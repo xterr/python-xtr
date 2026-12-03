@@ -70,7 +70,10 @@ class AccessTokenAuthenticator(
 
     A failed authentication is always answered here: a ``401`` whose
     ``WWW-Authenticate`` names ``invalid_token`` and says why, in the
-    error's public message — translated when a translator is given. As the
+    error's public message key as it is: a header value must stay encodable,
+    and a translation need not be. The JSON body carries the same reason as
+    ``error_description``, its parameters written in and translated when a
+    translator is given. As the
     firewall's stand-in entry point it also answers an unauthenticated
     request with the RFC 6750 challenge that carries no error code — an
     error code describes a token the client did send; it only stands in, so
@@ -137,8 +140,8 @@ class AccessTokenAuthenticator(
                 ``None`` accepts a token from whoever presents it, which is
                 what a bearer token is (RFC 6750, Section 1).
             translator: Translates the failure's public message the challenge
-                describes it with, or ``None`` to describe it as it is, its
-                parameters written in.
+                body describes it with, or ``None`` to describe it as it is,
+                its parameters written in. The header always keeps the key.
         """
         self._handler = handler
         self._extractor = extractor
@@ -248,12 +251,15 @@ class AccessTokenAuthenticator(
         return await json_challenge(
             self._responses,
             401,
-            {"error": "invalid_token"},
+            {
+                "error": "invalid_token",
+                "error_description": failure_message(error, self._translator),
+            },
             {
                 "WWW-Authenticate": access_token_challenge(
                     request,
                     error_code="invalid_token",
-                    error_description=failure_message(error, self._translator),
+                    error_description=error.get_message_key(),
                     error=error,
                     realm=self._realm,
                     resource_metadata_uri=self._resource_metadata_uri,

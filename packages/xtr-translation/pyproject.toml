@@ -20,10 +20,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # The locale data a fallback chain is worked out from — which locale a regional or script
-    # variant falls back to — and locale identifiers parsed. From 2.16 on, its parent data
-    # lets a script variant fall back to its language (`sr_Latn` to `sr`) instead of ending
-    # the chain there. 2.18 is the first release declaring support for Python 3.14.
+    # The CLDR parent-locale and likely-subtag data a fallback chain is computed from, and
+    # locale identifiers parsed. 2.18 is the first release declaring support for Python 3.14.
     "babel>=2.18",
     # ICU's message format, for the messages of an `+intl-icu` domain: plurals, selects,
     # numbers and dates written the ICU way. Its wheels embed ICU itself, so nothing else is

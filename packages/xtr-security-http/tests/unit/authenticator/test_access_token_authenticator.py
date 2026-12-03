@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 from xtr_http_kernel.bridge import ResponseFactory
@@ -378,7 +379,9 @@ async def test_a_failed_authentication_is_answered_with_the_invalid_token_challe
     assert 'realm="shop"' in challenge
     assert 'error="invalid_token"' in challenge
     assert "error_description=" in challenge
-    assert await response.get_body().get_contents() == b'{"error":"invalid_token"}'
+    assert await response.get_body().get_contents() == (
+        b'{"error":"invalid_token","error_description":"Invalid credentials."}'
+    )
 
 
 async def test_the_challenge_describes_the_failure_with_its_public_message() -> None:
@@ -391,17 +394,21 @@ async def test_the_challenge_describes_the_failure_with_its_public_message() -> 
     )
 
 
-async def test_the_challenge_description_carries_the_errors_data() -> None:
+async def test_the_challenge_header_keeps_the_raw_key_and_the_body_carries_the_data() -> None:
     error = AuthenticationError(
         "internal", message_key="Wait %minutes% minutes.", message_data={"%minutes%": 3}
     )
 
     response = await _authenticator().on_authentication_failure(_request(), error)
 
-    assert 'error_description="Wait 3 minutes."' in response.get_header_line("www-authenticate")
+    challenge = response.get_header_line("www-authenticate")
+    assert 'error_description="Wait %minutes% minutes."' in challenge
+    assert await response.get_body().get_contents() == (
+        b'{"error":"invalid_token","error_description":"Wait 3 minutes."}'
+    )
 
 
-async def test_the_challenge_description_is_translated_in_the_security_domain() -> None:
+async def test_the_body_description_is_translated_in_the_security_domain() -> None:
     translator = CatalogueTranslator(
         {"security": {"Invalid credentials.": "Identifiants refuses."}}
     )
@@ -411,8 +418,26 @@ async def test_the_challenge_description_is_translated_in_the_security_domain() 
     )
 
     challenge = response.get_header_line("www-authenticate")
-    assert 'error_description="Identifiants refuses."' in challenge
-    assert await response.get_body().get_contents() == b'{"error":"invalid_token"}'
+    assert 'error_description="Invalid credentials."' in challenge
+    assert await response.get_body().get_contents() == (
+        b'{"error":"invalid_token","error_description":"Identifiants refuses."}'
+    )
+
+
+async def test_a_translation_outside_latin_1_stays_out_of_the_headers() -> None:
+    translated = "Неверные учетные данные."
+    translator = CatalogueTranslator({"security": {"Invalid credentials.": translated}})
+
+    response = await _authenticator(translator=translator).on_authentication_failure(
+        _request(), InvalidAccessTokenError()
+    )
+
+    for name, values in response.get_headers().items():
+        for value in values:
+            _ = name.encode("latin-1")
+            _ = value.encode("latin-1")
+    body = cast("dict[str, object]", json.loads(await response.get_body().get_contents()))
+    assert body["error_description"] == translated
 
 
 async def test_the_constraint_names_the_scheme_of_the_challenge() -> None:
