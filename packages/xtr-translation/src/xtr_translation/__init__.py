@@ -17,7 +17,14 @@ from .catalogue import (
     TargetOperation,
 )
 from .catalogue_metadata_aware_interface import CatalogueMetadataAwareInterface
-from .dumper import CsvFileDumper, DumperInterface, FileDumper, IniFileDumper, JsonFileDumper
+from .dumper import (
+    CsvFileDumper,
+    DumperInterface,
+    FileDumper,
+    IniFileDumper,
+    JsonFileDumper,
+    YamlFileDumper,
+)
 from .formatter import (
     IntlFormatter,
     IntlFormatterInterface,
@@ -32,6 +39,7 @@ from .loader import (
     IniFileLoader,
     JsonFileLoader,
     LoaderInterface,
+    YamlFileLoader,
 )
 from .locale_fallback_provider import LocaleFallbackProvider
 from .message_catalogue import MessageCatalogue
@@ -72,5 +80,7 @@ __all__ = [
     "Translator",
     "TranslatorBag",
     "TranslatorBagInterface",
+    "YamlFileDumper",
+    "YamlFileLoader",
     "assert_valid_locale",
 ]
