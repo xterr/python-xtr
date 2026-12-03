@@ -69,6 +69,8 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-storage](packages/xtr-storage) | Files on local disk, in memory or in object stores, behind one async interface. |
 | [xtr-stopwatch](packages/xtr-stopwatch) | Named events timed in nested sections — one set per concurrent unit of work — for a profile's timeline. |
 | [xtr-remote-event](packages/xtr-remote-event) | Events received from another system, as one value type, handed to the consumer registered under their source's name. |
+| [xtr-translation](packages/xtr-translation) | Messages translated from catalogues in YAML, JSON, XLIFF, gettext and other formats, with fallbacks to related locales, ICU plurals, numbers and dates, extraction from Python source, and commands that list what a locale is missing. |
+| [xtr-translation-contracts](packages/xtr-translation-contracts) | The translation interfaces alone: a translator, a message translated later, a service told the locale, the plural rules they share, and a conformance suite. |
 | [xtr-web-profiler](packages/xtr-web-profiler) | In development, a toolbar on every page and a searchable profile of every request: timeline, logs, events, routing, the exception. |
 | [xtr-webhook](packages/xtr-webhook) | Webhooks received as events — verified and replay-bounded — and sent signed, in the legacy or the Standard Webhooks format. |
 | [xtr-workflow](packages/xtr-workflow) | Move objects through workflows and state machines — weighted places and transitions, guards, events at every step, definitions in code, config or on a class, dumped as Graphviz, PlantUML or Mermaid. |
@@ -301,6 +303,8 @@ graph LR
     mailer -. optional .-> messenger
     mailer -. optional .-> ratelimiter
     mailer -. optional .-> console
+    translationcon[xtr-translation-contracts]
+    translation[xtr-translation] --> translationcon
 ```
 
 The contracts packages exist so a library can depend on an interface without installing its
