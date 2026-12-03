@@ -27,7 +27,7 @@ To use a package alone, install it with `uv add` and read its README.
 |---|---|---|
 | [xtr-http-kernel](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-kernel) | Serves a FastAPI application from the kernel. Events turn each request into a response. | [API](https://xterr.github.io/python-xtr/api/xtr_http_kernel/) |
 | [xtr-web-profiler](https://github.com/xterr/python-xtr/tree/main/packages/xtr-web-profiler) | In development, shows a toolbar on each page and a profile of each request: time, logs, events, route and errors. | [API](https://xterr.github.io/python-xtr/api/xtr_web_profiler/) |
-| [xtr-http-foundation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-foundation) | Matchers for a request, tools for IP networks, and the session of a request. | [API](https://xterr.github.io/python-xtr/api/xtr_http_foundation/) |
+| [xtr-http-foundation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-foundation) | Matchers for a request, tools for IP networks, the language that a request asks for, and the session of a request. | [API](https://xterr.github.io/python-xtr/api/xtr_http_foundation/) |
 | [xtr-http-message](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-message) | HTTP requests, responses, streams, URIs and uploaded files, with one factory for all of them. | [API](https://xterr.github.io/python-xtr/api/xtr_http_message/) |
 | [xtr-http-client](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-client) | An async HTTP client with typed options, scoped clients, retries, a guard for private networks and a mock client for tests. | [API](https://xterr.github.io/python-xtr/api/xtr_http_client/) |
 

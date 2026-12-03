@@ -30,3 +30,9 @@ def test_it_exports_the_session_surface() -> None:
         "MemorySessionStorage",
         "SessionStorageInterface",
     } <= set(xtr_http_foundation.__all__)
+
+
+def test_it_exports_what_reads_the_languages_a_request_asks_for() -> None:
+    assert {"AcceptHeader", "AcceptHeaderItem", "languages", "preferred_language"} <= set(
+        xtr_http_foundation.__all__
+    )

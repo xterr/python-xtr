@@ -1,7 +1,7 @@
 [project]
 name = "xtr-http-foundation"
 version = "7.5.1"
-description = "Matchers that answer one question each about a request that arrived — method, path, host, port, scheme, headers, query, client address, JSON body — the helpers that place an IP in a network, and the session a stateful request carries: attributes under an ID cookie, kept in whatever storage the application points at."
+description = "Matchers that answer one question each about a request that arrived — method, path, host, port, scheme, headers, query, client address, JSON body — the helpers that place an IP in a network, the language a request asks for, matched against the locales an application answers in, and the session a stateful request carries: attributes under an ID cookie, kept in whatever storage the application points at."
 readme = "README.md"
 authors = [
     { name = "Xterr", email = "me@xterr.dev" }
@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.14.4"
 license = "MIT"
 license-files = ["LICENSE"]
-keywords = ["http", "request-matcher", "ip", "subnet", "session", "asyncio"]
+keywords = ["http", "request-matcher", "ip", "subnet", "session", "accept-language", "content-negotiation", "locale", "asyncio"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Framework :: AsyncIO",
