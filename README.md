@@ -305,6 +305,9 @@ graph LR
     mailer -. optional .-> console
     translationcon[xtr-translation-contracts]
     translation[xtr-translation] --> translationcon
+    securityhttp --> translationcon
+    securityjwt --> translationcon
+    oauth2server --> translationcon
 ```
 
 The contracts packages exist so a library can depend on an interface without installing its

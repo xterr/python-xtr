@@ -14,6 +14,7 @@ from xtr_security_core.user.password_upgrader_interface import PasswordUpgraderI
 from xtr_security_http._challenge import json_challenge
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
+from ._failure_message import failure_message
 from .abstract_authenticator import AbstractAuthenticator
 from .debug.unsupported_reasons import UnsupportedReasons
 from .interactive_authenticator_interface import InteractiveAuthenticatorInterface
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from xtr_security_core.authentication.token.token_interface import TokenInterface
     from xtr_security_core.exception import AuthenticationError
     from xtr_security_core.user.user_provider_interface import UserProviderInterface
+    from xtr_translation_contracts import TranslatorInterface
 
     from xtr_security_http.authentication.authentication_failure_handler_interface import (
         AuthenticationFailureHandlerInterface,
@@ -58,7 +60,8 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     The document is the request's parsed body — a JSON object, its two
     fields read by the configured paths — and the login answers as a
     machine reads it: no redirect to a form, a ``401`` carrying the error's
-    message when no failure handler is given. The passport carries a
+    public message — translated when a translator is given — when no failure
+    handler is given. The passport carries a
     password credential with badges for the method and the remember-me
     conditions — a copy of the document's own fields, the password erased
     from it — and the token the login earns is a username-password one.
@@ -70,10 +73,11 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_options",
         "_responses",
         "_success_handler",
+        "_translator",
         "_user_provider",
     )
 
-    def __init__(  # noqa: PLR0913, PLR0917 -- the translated constructor; every parameter is upstream's
+    def __init__(  # noqa: PLR0913, PLR0917 -- the translated constructor, plus the optional translator the bundle supplies when translation is active
         self,
         http_utils: HttpUtils,
         user_provider: UserProviderInterface,
@@ -81,6 +85,8 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         success_handler: AuthenticationSuccessHandlerInterface | None = None,
         failure_handler: AuthenticationFailureHandlerInterface | None = None,
         options: Mapping[str, object] | None = None,
+        *,
+        translator: TranslatorInterface | None = None,
     ) -> None:
         """Record the document's shape and the handlers that answer its login.
 
@@ -92,9 +98,11 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
             success_handler: Answers a successful login, or ``None`` to let
                 the request reach its endpoint with the token now set.
             failure_handler: Answers a failed one, or ``None`` to answer
-                with a ``401`` carrying the error's message.
+                with a ``401`` carrying the error's public message.
             options: Where the username and the password live in the
                 document, merged over the defaults.
+            translator: Translates that public message, or ``None`` to show
+                it as it is, its parameters written in.
         """
         self._http_utils = http_utils
         self._user_provider = user_provider
@@ -102,6 +110,7 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         self._success_handler = success_handler
         self._failure_handler = failure_handler
         self._options = {**_DEFAULT_OPTIONS, **(options or {})}
+        self._translator = translator
 
     @override
     def supports(self, request: ServerRequestInterface) -> bool:
@@ -206,10 +215,19 @@ class JsonLoginAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         request: ServerRequestInterface,
         error: AuthenticationError,
     ) -> ResponseInterface | None:
-        """Let the handler answer, or answer with a ``401`` carrying the error's message."""
+        """Let the handler answer, or answer with a ``401`` carrying the error's public message.
+
+        The public message only: the error's own message is for a log, and may
+        name a user or a reason a client must not learn.
+        """
         if self._failure_handler is not None:
             return await self._failure_handler.on_authentication_failure(request, error)
-        return await json_challenge(self._responses, 401, {"error": str(error)}, {})
+        return await json_challenge(
+            self._responses,
+            401,
+            {"error": failure_message(error, self._translator)},
+            {},
+        )
 
     @override
     def is_interactive(self) -> bool:

@@ -22,6 +22,7 @@ from xtr_security_http import AbstractAuthenticator, SelfValidatingPassport, Use
 from xtr_security_http.entry_point.authentication_entry_point_interface import (
     AuthenticationEntryPointInterface,
 )
+from xtr_translation_contracts import replace_parameters
 
 from xtr_security_jwt.event.jwt_authenticated_event import JwtAuthenticatedEvent
 from xtr_security_jwt.event.jwt_expired_event import JwtExpiredEvent
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
     from xtr_security_core.user.user_interface import UserInterface
     from xtr_security_core.user.user_provider_interface import UserProviderInterface
     from xtr_security_http.authenticator.passport.passport import Passport
+    from xtr_translation_contracts import TranslatorInterface
 
     from xtr_security_jwt.services.jwt_token_manager_interface import JwtTokenManagerInterface
     from xtr_security_jwt.token_extractor.token_extractor_interface import TokenExtractorInterface
@@ -60,6 +62,9 @@ _PAYLOAD_ATTRIBUTE: str = "payload"
 
 #: The passport and token attribute the raw compact token is stashed under.
 _TOKEN_ATTRIBUTE: str = "token"  # noqa: S105 -- an attribute name, not a secret
+
+#: The translation domain the public texts of authentication failures live in.
+_SECURITY_DOMAIN: str = "security"
 
 #: The per-request token extractions, keyed by the request message itself.
 #: One served message stands for one request, so its identity keys the
@@ -83,7 +88,8 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
     As the firewall's entry point it answers a request that carried no token with
     a ``401`` naming that the token was not found, dispatching the not-found event;
     a token that was refused draws the expired or the invalid event, and the
-    response either carries.
+    response either carries. Every response names the error's public message —
+    translated when a translator is given, its parameters written in either way.
     """
 
     __slots__ = (
@@ -92,10 +98,11 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
         "_jwt_manager",
         "_responses",
         "_token_extractor",
+        "_translator",
         "_user_provider",
     )
 
-    def __init__(  # noqa: PLR0913, PLR0917 -- a wiring constructor; the container fills every peer
+    def __init__(  # noqa: PLR0913, PLR0917 -- the translated constructor, plus the optional translator the bundle supplies when translation is active
         self,
         jwt_manager: JwtTokenManagerInterface,
         event_dispatcher: EventDispatcherInterface,
@@ -103,6 +110,8 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
         responses: ResponseFactoryInterface,
         user_provider: UserProviderInterface,
         firewall_name: str,
+        *,
+        translator: TranslatorInterface | None = None,
     ) -> None:
         """Verify tokens with ``jwt_manager`` and load users through ``user_provider``.
 
@@ -110,6 +119,8 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
         is the key its per-request token extraction is memoised under.
         ``responses`` builds the failure responses the entry point answers
         with, so the authenticator names no response class.
+        ``translator`` translates the message those responses carry; without
+        one it is shown as it is, its parameters written in.
         """
         self._jwt_manager = jwt_manager
         self._event_dispatcher = event_dispatcher
@@ -117,6 +128,7 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
         self._responses = responses
         self._user_provider = user_provider
         self._firewall_name = firewall_name
+        self._translator = translator
 
     @override
     def supports(self, request: ServerRequestInterface) -> bool | None:
@@ -260,7 +272,7 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
         """Answer a refused token with a ``401``, drawing the expired or invalid event."""
         response = await jwt_authentication_failure_response(
             self._responses,
-            error.get_message_key(),
+            self._message_of(error),
         )
         if isinstance(error, ExpiredTokenError):
             expired = JwtExpiredEvent(error, response, request)
@@ -287,11 +299,23 @@ class JwtAuthenticator(AbstractAuthenticator, AuthenticationEntryPointInterface)
             missing.__cause__ = error
         response = await jwt_authentication_failure_response(
             self._responses,
-            missing.get_message_key(),
+            self._message_of(missing),
         )
         event = JwtNotFoundEvent(missing, response, request)
         _ = await self._event_dispatcher.dispatch(event)
         return event.get_response()
+
+    def _message_of(self, error: AuthenticationError) -> str:
+        """Return the public text of ``error``, its data written in, translated when possible.
+
+        Only the public key is rendered: the internal message may name a claim
+        or a reason, and belongs in a log.
+        """
+        key = error.get_message_key()
+        data = error.get_message_data()
+        if self._translator is None:
+            return replace_parameters(key, data)
+        return self._translator.trans(key, data, _SECURITY_DOMAIN)
 
 
 def _is_attributes_based(

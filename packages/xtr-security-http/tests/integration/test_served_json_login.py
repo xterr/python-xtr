@@ -157,7 +157,8 @@ async def test_a_wrong_password_posted_as_the_body_is_answered_with_a_401() -> N
     )
 
     assert status == 401
-    assert json.loads(content) == {"error": "The presented credentials are invalid."}
+    # The public message, never the internal one the credentials check raised with.
+    assert json.loads(content) == {"error": "Invalid credentials."}
 
 
 async def test_the_route_still_reads_the_raw_body_after_the_login() -> None:

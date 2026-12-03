@@ -18,6 +18,7 @@ from xtr_security_core.user.in_memory_user_provider import InMemoryUserProvider
 
 from tests.support.http import FakeAccessTokenHandler, FakeSenderConstraint
 from tests.support.messages import make_message
+from tests.support.translator import CatalogueTranslator
 from xtr_security_http.access_token.access_token_handler_interface import (
     AccessTokenHandlerInterface,
 )
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
 
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_translation_contracts import TranslatorInterface
 
 pytestmark = pytest.mark.anyio
 
@@ -98,7 +100,10 @@ def _request(authorization: str | None = None) -> ServerRequestInterface:
     return make_message(headers=headers)
 
 
-def _authenticator(realm: str | None = "shop") -> AccessTokenAuthenticator:
+def _authenticator(
+    realm: str | None = "shop",
+    translator: TranslatorInterface | None = None,
+) -> AccessTokenAuthenticator:
     return AccessTokenAuthenticator(
         FakeAccessTokenHandler(_TOKENS),
         HeaderAccessTokenExtractor(),
@@ -107,6 +112,7 @@ def _authenticator(realm: str | None = "shop") -> AccessTokenAuthenticator:
             {"alice": {"password": None, "roles": [], "enabled": True}}
         ),
         realm=realm,
+        translator=translator,
     )
 
 
@@ -372,6 +378,40 @@ async def test_a_failed_authentication_is_answered_with_the_invalid_token_challe
     assert 'realm="shop"' in challenge
     assert 'error="invalid_token"' in challenge
     assert "error_description=" in challenge
+    assert await response.get_body().get_contents() == b'{"error":"invalid_token"}'
+
+
+async def test_the_challenge_describes_the_failure_with_its_public_message() -> None:
+    response = await _authenticator().on_authentication_failure(
+        _request(), InvalidAccessTokenError()
+    )
+
+    assert 'error_description="Invalid credentials."' in response.get_header_line(
+        "www-authenticate"
+    )
+
+
+async def test_the_challenge_description_carries_the_errors_data() -> None:
+    error = AuthenticationError(
+        "internal", message_key="Wait %minutes% minutes.", message_data={"%minutes%": 3}
+    )
+
+    response = await _authenticator().on_authentication_failure(_request(), error)
+
+    assert 'error_description="Wait 3 minutes."' in response.get_header_line("www-authenticate")
+
+
+async def test_the_challenge_description_is_translated_in_the_security_domain() -> None:
+    translator = CatalogueTranslator(
+        {"security": {"Invalid credentials.": "Identifiants refuses."}}
+    )
+
+    response = await _authenticator(translator=translator).on_authentication_failure(
+        _request(), InvalidAccessTokenError()
+    )
+
+    challenge = response.get_header_line("www-authenticate")
+    assert 'error_description="Identifiants refuses."' in challenge
     assert await response.get_body().get_contents() == b'{"error":"invalid_token"}'
 
 
