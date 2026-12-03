@@ -53,9 +53,11 @@ from .locale_fallback_provider import LocaleFallbackProvider
 from .message_catalogue import MessageCatalogue
 from .message_catalogue_interface import INTL_DOMAIN_SUFFIX, MessageCatalogueInterface
 from .metadata_aware_interface import MetadataAwareInterface
+from .reader import TranslationReader, TranslationReaderInterface
 from .translator import Translator
 from .translator_bag import TranslatorBag
 from .translator_bag_interface import TranslatorBagInterface
+from .writer import TranslationWriter, TranslationWriterInterface
 
 __all__ = [
     "INTL_DOMAIN_SUFFIX",
@@ -91,6 +93,10 @@ __all__ = [
     "QtFileDumper",
     "QtFileLoader",
     "TargetOperation",
+    "TranslationReader",
+    "TranslationReaderInterface",
+    "TranslationWriter",
+    "TranslationWriterInterface",
     "Translator",
     "TranslatorBag",
     "TranslatorBagInterface",
