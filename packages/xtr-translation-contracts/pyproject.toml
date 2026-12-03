@@ -100,6 +100,19 @@ fixable = ["ALL"]
 unfixable = []
 
 [tool.ruff.lint.per-file-ignores]
+# The shared plural-form table is a verbatim port of a published rule set: its numbers are
+# the rules, and its shape is one arm per language family, each answering with a position.
+"src/xtr_translation_contracts/translator_mixin.py" = [
+    "C901",    # one arm per language family
+    "PLR0911", # each arm answers with its position
+    "PLR0912", # see C901
+    "PLR2004", # the numbers are the rules
+]
+# A conformance suite is tests that happen to ship in `src`: it asserts, and the plural
+# counts it asserts with are its subject matter.
+"src/xtr_translation_contracts/testing/translator_test_case.py" = [
+    "S101", # assert is the point of a test
+]
 "tests/**/*.py" = [
     "S101",    # assert is the point of pytest
     "ARG",     # fixtures look unused

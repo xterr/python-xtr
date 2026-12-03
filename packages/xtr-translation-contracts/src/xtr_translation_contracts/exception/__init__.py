@@ -7,6 +7,7 @@ package raised it.
 
 from __future__ import annotations
 
+from .invalid_argument_error import InvalidArgumentError
 from .translation_error import TranslationError
 
-__all__ = ["TranslationError"]
+__all__ = ["InvalidArgumentError", "TranslationError"]
