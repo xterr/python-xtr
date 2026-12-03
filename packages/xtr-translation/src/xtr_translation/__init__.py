@@ -25,6 +25,7 @@ from .dumper import (
     JsonFileDumper,
     MoFileDumper,
     PoFileDumper,
+    QtFileDumper,
     XliffFileDumper,
     YamlFileDumper,
 )
@@ -44,6 +45,7 @@ from .loader import (
     LoaderInterface,
     MoFileLoader,
     PoFileLoader,
+    QtFileLoader,
     XliffFileLoader,
     YamlFileLoader,
 )
@@ -86,6 +88,8 @@ __all__ = [
     "OperationInterface",
     "PoFileDumper",
     "PoFileLoader",
+    "QtFileDumper",
+    "QtFileLoader",
     "TargetOperation",
     "Translator",
     "TranslatorBag",
