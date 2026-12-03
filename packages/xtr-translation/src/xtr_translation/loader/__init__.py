@@ -10,6 +10,7 @@ from .json_file_loader import JsonFileLoader
 from .loader_interface import LoaderInterface
 from .mo_file_loader import MoFileLoader
 from .po_file_loader import PoFileLoader
+from .xliff_file_loader import XliffFileLoader
 from .yaml_file_loader import YamlFileLoader
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "LoaderInterface",
     "MoFileLoader",
     "PoFileLoader",
+    "XliffFileLoader",
     "YamlFileLoader",
 ]

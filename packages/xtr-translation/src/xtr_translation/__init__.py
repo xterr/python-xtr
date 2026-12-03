@@ -25,6 +25,7 @@ from .dumper import (
     JsonFileDumper,
     MoFileDumper,
     PoFileDumper,
+    XliffFileDumper,
     YamlFileDumper,
 )
 from .formatter import (
@@ -43,6 +44,7 @@ from .loader import (
     LoaderInterface,
     MoFileLoader,
     PoFileLoader,
+    XliffFileLoader,
     YamlFileLoader,
 )
 from .locale_fallback_provider import LocaleFallbackProvider
@@ -88,6 +90,8 @@ __all__ = [
     "Translator",
     "TranslatorBag",
     "TranslatorBagInterface",
+    "XliffFileDumper",
+    "XliffFileLoader",
     "YamlFileDumper",
     "YamlFileLoader",
     "assert_valid_locale",

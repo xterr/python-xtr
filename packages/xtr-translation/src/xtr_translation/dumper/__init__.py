@@ -9,6 +9,7 @@ from .ini_file_dumper import IniFileDumper
 from .json_file_dumper import JsonFileDumper
 from .mo_file_dumper import MoFileDumper
 from .po_file_dumper import PoFileDumper
+from .xliff_file_dumper import XliffFileDumper
 from .yaml_file_dumper import YamlFileDumper
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "JsonFileDumper",
     "MoFileDumper",
     "PoFileDumper",
+    "XliffFileDumper",
     "YamlFileDumper",
 ]
