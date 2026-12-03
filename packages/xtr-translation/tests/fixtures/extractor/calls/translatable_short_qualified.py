@@ -1,8 +1,8 @@
-# type: ignore
-# Read by the extractor tests, never imported or run, so the checkers are told to let what it
-# names be (above for ty, below for the others), whether or not it exists where it is imported.
-# pyright: reportAttributeAccessIssue=false, reportUnknownMemberType=false, reportUnusedCallResult=false
-# ruff: noqa: INP001, PGH003
+# Read by the extractor tests, never imported or run: each message is built only to be found,
+# so the checkers are told to let the results go unused. The tests read the line each message
+# stands on, so this header keeps its length.
+# pyright: reportUnusedCallResult=false
+# ruff: noqa: INP001
 import xtr_translation
 
 xtr_translation.t("translatable-short-qualified plain key")

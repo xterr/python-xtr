@@ -29,6 +29,12 @@ from .dumper import (
     XliffFileDumper,
     YamlFileDumper,
 )
+from .extractor import (
+    AbstractFileExtractor,
+    ChainExtractor,
+    ExtractorInterface,
+    PythonAstExtractor,
+)
 from .formatter import (
     IntlFormatter,
     IntlFormatterInterface,
@@ -50,10 +56,14 @@ from .loader import (
     YamlFileLoader,
 )
 from .locale_fallback_provider import LocaleFallbackProvider
+from .locale_switcher import LocaleSwitcher
 from .message_catalogue import MessageCatalogue
 from .message_catalogue_interface import INTL_DOMAIN_SUFFIX, MessageCatalogueInterface
 from .metadata_aware_interface import MetadataAwareInterface
 from .reader import TranslationReader, TranslationReaderInterface
+from .static_message import StaticMessage
+from .t import t
+from .translatable_message import TranslatableMessage
 from .translator import Translator
 from .translator_bag import TranslatorBag
 from .translator_bag_interface import TranslatorBagInterface
@@ -61,13 +71,16 @@ from .writer import TranslationWriter, TranslationWriterInterface
 
 __all__ = [
     "INTL_DOMAIN_SUFFIX",
+    "AbstractFileExtractor",
     "AbstractOperation",
     "ArrayLoader",
     "Batch",
     "CatalogueMetadataAwareInterface",
+    "ChainExtractor",
     "CsvFileDumper",
     "CsvFileLoader",
     "DumperInterface",
+    "ExtractorInterface",
     "FileDumper",
     "FileLoader",
     "IdentityTranslator",
@@ -79,6 +92,7 @@ __all__ = [
     "JsonFileLoader",
     "LoaderInterface",
     "LocaleFallbackProvider",
+    "LocaleSwitcher",
     "MergeOperation",
     "MessageCatalogue",
     "MessageCatalogueInterface",
@@ -90,9 +104,12 @@ __all__ = [
     "OperationInterface",
     "PoFileDumper",
     "PoFileLoader",
+    "PythonAstExtractor",
     "QtFileDumper",
     "QtFileLoader",
+    "StaticMessage",
     "TargetOperation",
+    "TranslatableMessage",
     "TranslationReader",
     "TranslationReaderInterface",
     "TranslationWriter",
@@ -105,4 +122,5 @@ __all__ = [
     "YamlFileDumper",
     "YamlFileLoader",
     "assert_valid_locale",
+    "t",
 ]

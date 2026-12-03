@@ -78,6 +78,8 @@ CLASSIFIED: dict[str, Kind] = {
     "xtr_serializer.mapping._deferred_refusals:_KEPT": "per-call",
     # What the unit of work under way has timed.
     "xtr_stopwatch.stopwatch:Stopwatch._activity": "per-unit",
+    # The locale the unit of work under way switched its services to.
+    "xtr_translation.locale_switcher:LocaleSwitcher._locale": "per-unit",
     # The locale the unit of work under way translates in.
     "xtr_translation.translator:Translator._locale": "per-unit",
     # The subjects whose locks the call under way holds, set and reset with its token.
@@ -87,7 +89,12 @@ CLASSIFIED: dict[str, Kind] = {
 # Declared by the translation library before its bundle exists: the translation bundle
 # registers each of these as detached when it lands, and must then DELETE the entry here —
 # the reverse check below fails the moment a pending variable is actually registered.
-PENDING_DETACHMENT: frozenset[str] = frozenset({"xtr_translation.translator:Translator._locale"})
+PENDING_DETACHMENT: frozenset[str] = frozenset(
+    {
+        "xtr_translation.locale_switcher:LocaleSwitcher._locale",
+        "xtr_translation.translator:Translator._locale",
+    }
+)
 
 _DECLARED_NAMES = ("DETACHED_VARIABLE", "detached_variable")
 

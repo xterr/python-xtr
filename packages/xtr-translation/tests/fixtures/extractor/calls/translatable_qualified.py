@@ -1,13 +1,13 @@
-# type: ignore
-# Read by the extractor tests, never imported or run, so the checkers are told to let what it
-# names be (above for ty, below for the others), whether or not it exists where it is imported.
-# pyright: reportAttributeAccessIssue=false, reportMissingImports=false
-# pyright: reportUnknownMemberType=false, reportUnusedCallResult=false
-# ruff: noqa: INP001, PGH003
-import xtr_translation.translatable_message
-
+# Read by the extractor tests, never imported or run: each message is built only to be found,
+# so the checkers are told to let the results go unused. The tests read the line each message
+# stands on, so this header keeps its length; the imports name the class every way the
+# extractor must recognise it: through the package, through an alias of it, and through the
+# module the class is defined in.
+# pyright: reportUnusedCallResult=false
+# ruff: noqa: INP001
 import xtr_translation
 import xtr_translation as translation
+import xtr_translation.translatable_message
 
 xtr_translation.TranslatableMessage("translatable-qualified plain key")
 xtr_translation.TranslatableMessage("""translatable-qualified triple-quoted key""")
