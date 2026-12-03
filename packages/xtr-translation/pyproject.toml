@@ -31,9 +31,14 @@ dependencies = [
     # The interfaces a translator implements, and the error every translation error derives
     # from.
     "xtr-translation-contracts>=7.5,<8",
+    # The unit-participant hook the translator answers, so each unit of work starts at the
+    # default locale.
+    "xtr-service-contracts>=7.5,<8",
 ]
 
 [project.optional-dependencies]
+# What the shipped provider-factory test bases need to run: the runner they are written for.
+testing = ["pytest>=8.4"]
 # Catalogues in YAML are read and written with it. 6.0.3 is the first release with wheels
 # for Python 3.14.
 yaml = ["pyyaml>=6.0.3"]

@@ -6635,10 +6635,14 @@ source = { editable = "packages/xtr-translation" }
 dependencies = [
     { name = "babel" },
     { name = "icu4py" },
+    { name = "xtr-service-contracts" },
     { name = "xtr-translation-contracts" },
 ]
 
 [package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+]
 xliff = [
     { name = "xmlschema" },
 ]
@@ -6669,11 +6673,13 @@ dev = [
 requires-dist = [
     { name = "babel", specifier = ">=2.18" },
     { name = "icu4py", specifier = ">=1.2" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0.3" },
     { name = "xmlschema", marker = "extra == 'xliff'", specifier = ">=4.3" },
+    { name = "xtr-service-contracts", editable = "packages/xtr-service-contracts" },
     { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
-provides-extras = ["yaml", "xliff"]
+provides-extras = ["testing", "yaml", "xliff"]
 
 [package.metadata.requires-dev]
 dev = [

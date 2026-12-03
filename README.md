@@ -305,6 +305,7 @@ graph LR
     mailer -. optional .-> console
     translationcon[xtr-translation-contracts]
     translation[xtr-translation] --> translationcon
+    translation --> svccon
     securityhttp --> translationcon
     securityjwt --> translationcon
     oauth2server --> translationcon
