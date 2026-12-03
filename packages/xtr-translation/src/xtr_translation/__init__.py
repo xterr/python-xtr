@@ -23,6 +23,8 @@ from .dumper import (
     FileDumper,
     IniFileDumper,
     JsonFileDumper,
+    MoFileDumper,
+    PoFileDumper,
     YamlFileDumper,
 )
 from .formatter import (
@@ -39,6 +41,8 @@ from .loader import (
     IniFileLoader,
     JsonFileLoader,
     LoaderInterface,
+    MoFileLoader,
+    PoFileLoader,
     YamlFileLoader,
 )
 from .locale_fallback_provider import LocaleFallbackProvider
@@ -75,7 +79,11 @@ __all__ = [
     "MessageFormatter",
     "MessageFormatterInterface",
     "MetadataAwareInterface",
+    "MoFileDumper",
+    "MoFileLoader",
     "OperationInterface",
+    "PoFileDumper",
+    "PoFileLoader",
     "TargetOperation",
     "Translator",
     "TranslatorBag",

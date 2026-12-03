@@ -1,0 +1,10 @@
+#, python-format
+msgid "foo1"
+msgstr "bar1"
+
+#, fuzzy, python-format
+msgid "foo2"
+msgstr "fuzzy bar2"
+
+msgid "foo3"
+msgstr "bar3"

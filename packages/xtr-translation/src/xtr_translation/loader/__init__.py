@@ -8,6 +8,8 @@ from .file_loader import FileLoader
 from .ini_file_loader import IniFileLoader
 from .json_file_loader import JsonFileLoader
 from .loader_interface import LoaderInterface
+from .mo_file_loader import MoFileLoader
+from .po_file_loader import PoFileLoader
 from .yaml_file_loader import YamlFileLoader
 
 __all__ = [
@@ -17,5 +19,7 @@ __all__ = [
     "IniFileLoader",
     "JsonFileLoader",
     "LoaderInterface",
+    "MoFileLoader",
+    "PoFileLoader",
     "YamlFileLoader",
 ]
