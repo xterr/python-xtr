@@ -337,6 +337,10 @@ typed attributes rather than only a message.
 | `UnsupportedUserError` | `TypeError` | a user of the wrong class reached a provider, checker or resolver |
 | `BadMethodCallError` | — | a method was called on an object that refuses it by design — setting anything on a `NullToken` |
 
+An `AuthenticationError` carries its public text as a `message_key` and `message_data`, and this
+package ships translations of those messages in the `security` domain under
+`xtr_security_core/translations/`, which a translator reads when one is active.
+
 ## Layout
 
 ```
@@ -358,7 +362,8 @@ xtr_security_core/
 │   └── voter/                VoterInterface, Voter, Access, Vote, the built-in voters
 ├── role/                     RoleHierarchy, incl. wildcards
 ├── event/                    AuthenticationSuccessEvent, VoteEvent
-└── exception/                SecurityError, the root of everything this library raises
+├── exception/                SecurityError, the root of everything this library raises
+└── translations/             security.<locale>.xlf, the public messages in every shipped locale
 ```
 
 ## In an application
