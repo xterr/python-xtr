@@ -73,6 +73,7 @@ from xtr_scheduler.bundle import SchedulerBundle
 from xtr_security.bundle import SecurityBundle
 from xtr_security_jwt.bundle import JwtBundle
 from xtr_storage.bundle import StorageBundle
+from xtr_translation.bundle import TranslationBundle
 from xtr_web_profiler.bundle import WebProfilerBundle
 from xtr_webhook.bundle import WebhookBundle
 
@@ -103,4 +104,5 @@ BUNDLES = {
     RemoteEventBundle: {"all": True},
     SecurityBundle: {"all": True},
     WebProfilerBundle: {"dev": True},
+    TranslationBundle: {"all": True},
 }

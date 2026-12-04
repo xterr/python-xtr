@@ -2,8 +2,13 @@
 
 ## To 7.5
 
-7.5 adds the http kernel's OpenAPI export. Every package moves to 7.5 together; only the change
-below is one you can observe.
+7.5 adds the http kernel's OpenAPI export, translation, and the request's locale. Every package
+moves to 7.5 together; only the changes below are ones you can observe.
+
+### xtr-translation, xtr-translation-contracts
+
+- New packages: a translator over catalogue files, its bundle and its commands. See
+  [xtr-translation](packages/xtr-translation/README.md#use-in-an-application).
 
 ### xtr-http-kernel
 
@@ -12,6 +17,31 @@ below is one you can observe.
   `xtr-http-kernel[yaml]`. `--api-gateway` reshapes it for an Amazon API Gateway import and
   `--filter-tags TAG` keeps the operations of the tags named. Like the router commands, it reads
   the application from `--app` or `HttpKernelConfig.app`.
+- Each request now has a locale, kept on its state bag as `locale` and told to every service
+  implementing `LocaleAwareInterface`: `HttpKernelConfig` gains `default_locale` (`"en"`),
+  `enabled_locales`, `set_locale_from_accept_language` and `set_content_language_from_locale`,
+  both off by default. `RouteLocale()` names it from a route's `_locale` path parameter. Nothing
+  changes for an application that sets none of them.
+
+### xtr-http-foundation
+
+- xtr-http-foundation gains `AcceptHeader`, `AcceptHeaderItem`, `languages(request)` and
+  `preferred_language(request, locales)`, reading what a request's `Accept-Language` asks for.
+
+### xtr-security, xtr-security-http, xtr-security-jwt, xtr-security-oauth2-server
+
+- A failed JSON login now answers `{"error": <public message>}` — the error's message key with
+  its parameters filled in — where it answered the error's internal message before.
+- A failed access-token request's body is now
+  `{"error": "invalid_token", "error_description": <public message>}`; it carried `error`
+  alone before. `WWW-Authenticate`'s `error_description` carries the message key itself, its
+  parameters unfilled, so the header stays Latin-1 whatever the translation.
+- The JWT payload error's key no longer holds the claim name: it reads
+  `Unable to find key "%key%" in the token payload.`, the claim in its message data. The
+  rendered text is unchanged.
+- With `TranslationBundle` listed beside the security bundle (and xtr-translation's `xliff`
+  extra installed), these messages are answered in the request's locale, from the translations
+  xtr-security-core now ships.
 
 ## To 7.4
 
