@@ -13,8 +13,8 @@ if TYPE_CHECKING:
 __all__ = ["AcceptHeaderItem"]
 
 # The number a quality's text opens with. Only ASCII digits make one, and no word does: a
-# sender may write anything after "q=", and "nan" or "inf" read as a number would sort
-# nowhere — or everywhere.
+# sender may write anything after "q=", and "nan" read as a number would sort nowhere. The
+# number is then held to the range a quality has, 0 to 1, so "1e999" is no infinity.
 _LEADING_NUMBER: Final = re.compile(
     r"[ \t\n\r\v\f]*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
 )
@@ -28,7 +28,7 @@ def _quality(text: str) -> float:
     """
     number = _LEADING_NUMBER.match(text)
 
-    return float(number.group(1)) if number is not None else 0.0
+    return min(max(float(number.group(1)), 0.0), 1.0) if number is not None else 0.0
 
 
 @final

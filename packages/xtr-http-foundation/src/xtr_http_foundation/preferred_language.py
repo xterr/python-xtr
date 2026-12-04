@@ -55,7 +55,7 @@ def preferred_language(
     ``fr_CH`` and ``fr``. A locale answers when it is the one tried or narrower than it —
     ``fr`` is answered by ``fr_FR`` — so a language wanted more wins over an exact match
     wanted less, and a language is never answered by another its code begins with: ``fi``
-    is not ``fil``.
+    is not ``fil``. A language weighted ``0`` is one the request refuses, and never answers.
 
     Args:
         request: The request whose ``Accept-Language`` header is read.
@@ -68,7 +68,13 @@ def preferred_language(
         the first locale. Without locales, the language the request wants most, or ``None``
         when it names none.
     """
-    asked = languages(request)
+    # A language weighted 0 is one the client refuses: listed, but never answered in.
+    header = AcceptHeader.from_string(request.get_header_line("accept-language"))
+    asked = list(
+        dict.fromkeys(
+            _locale(item.get_value()) for item in header.all().values() if item.get_quality() > 0
+        )
+    )
     if not locales:
         return asked[0] if asked else None
 

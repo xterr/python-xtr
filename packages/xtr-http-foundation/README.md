@@ -420,7 +420,7 @@ preferred_language(request, ["de", "it"])  # "de": nothing asked for, so the fir
   language the request wants most, or `None` when it names none.
 - Every `Accept-Language` line the request carries is read, as one list. Equal weights keep the
   order the header lists them in, and a language weighted `0` is listed too, after every
-  language weighted more.
+  language weighted more — `languages()` lists it, `preferred_language()` never answers in it.
 
 `AcceptHeader` is what reads the header, and it reads any other accept header just as well —
 `Accept`, `Accept-Charset`, `Accept-Encoding`:

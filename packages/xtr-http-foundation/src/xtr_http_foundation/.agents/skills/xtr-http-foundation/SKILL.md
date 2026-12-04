@@ -271,7 +271,8 @@ html = accept.get("text/html")  # the item, or the range covering it best; None 
 - When nothing answers, or the request names no language, the first locale is the answer — so
   list the application's default first.
 - Every `Accept-Language` line the request carries counts, as one list; equal weights keep the
-  header's order, and a language weighted `0` is still listed, after every other.
+  header's order, and a language weighted `0` is still listed, after every other —
+  `preferred_language` never picks it.
 - `AcceptHeader.get(value)` gives the item naming the value or, failing that, the range covering
   it best: the most specific (`text/html`, then `text/*`, then `*/*`), then the one with more
   parameters, then the one wanted most. `has(value)` is exact — a range covering the value does

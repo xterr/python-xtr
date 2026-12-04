@@ -115,8 +115,9 @@ def test_it_reads_a_q_attribute_as_its_quality_rather_than_as_an_attribute() -> 
         ("0.8", 0.8),
         ("1", 1.0),
         (".5", 0.5),
-        ("5.", 5.0),
-        ("-1", -1.0),
+        ("5.", 1.0),
+        ("-1", 0.0),
+        ("1e999", 1.0),
         ("1e-1", 0.1),
         # Only the number the text opens with counts
         ("0.8abc", 0.8),

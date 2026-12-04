@@ -58,6 +58,11 @@ def test_a_request_asking_for_nothing_prefers_nothing() -> None:
     assert preferred_language(_asking(None)) is None
 
 
+def test_a_language_the_request_refuses_is_never_picked() -> None:
+    assert preferred_language(_asking("fr;q=0, de"), ["en", "fr"]) == "en"
+    assert preferred_language(_asking("fr;q=0, de")) == "de"
+
+
 _PREFERRED: list[tuple[str | None, str | None, list[str]]] = [
     # With no locales to choose from, the first language asked for
     ("es_PA", "es-pa, en-us; q=0.8, en; q=0.6", []),
