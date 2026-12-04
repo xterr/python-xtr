@@ -50,6 +50,16 @@ def test_without_enabled_locales_the_wanted_language_is_taken(
     assert state["locale"] == "pt_BR"
 
 
+def test_a_header_naming_no_enabled_locale_gets_the_default(
+    state: MutableMapping[str, object],
+) -> None:
+    listener = LocaleListener("fr", ("en", "fr"), use_accept_language=True)
+
+    listener.on_request(_event(state, "de"))
+
+    assert state["locale"] == "fr"
+
+
 def test_a_request_naming_no_language_keeps_the_default_but_varies(
     state: MutableMapping[str, object],
 ) -> None:

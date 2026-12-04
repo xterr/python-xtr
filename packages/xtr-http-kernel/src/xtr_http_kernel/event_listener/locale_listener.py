@@ -57,6 +57,15 @@ class LocaleListener:
         event.state[VARY_KEY] = True
         if not languages(event.request):
             return
-        preferred = preferred_language(event.request, self._enabled_locales or None)
+        # The default leads the list, so a header that names no enabled locale is answered in it.
+        candidates = (
+            (
+                self._default_locale,
+                *(locale for locale in self._enabled_locales if locale != self._default_locale),
+            )
+            if self._enabled_locales
+            else None
+        )
+        preferred = preferred_language(event.request, candidates)
         if preferred is not None and is_valid_locale(preferred):
             event.state[LOCALE_KEY] = preferred
