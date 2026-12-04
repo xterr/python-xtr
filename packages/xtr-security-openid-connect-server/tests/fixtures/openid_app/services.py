@@ -8,8 +8,9 @@ the login there; the others never open a session, so it stays unused for them.
 :class:`RequestUnit` stands for the session of the request's unit of work, one
 per request; :class:`ScopedIdentityProvider` takes it, the way a repository
 takes the session it reads through, so the deployment naming it proves the
-identity provider is built per request. Each unit records its identity in
-:data:`REQUEST_UNITS`.
+identity provider is built per request. Each unit records itself in
+:data:`REQUEST_UNITS`, kept alive there: an ``id`` alone could be reused by the
+next request's unit once the first is freed.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ __all__ = [
 ]
 
 #: The identity of every unit built, in the order the requests built them.
-REQUEST_UNITS: list[int] = []
+REQUEST_UNITS: list[RequestUnit] = []
 
 
 @as_service
@@ -55,7 +56,7 @@ class RequestUnit:
     __slots__ = ()
 
     def __init__(self) -> None:
-        REQUEST_UNITS.append(id(self))
+        REQUEST_UNITS.append(self)
 
 
 @final
