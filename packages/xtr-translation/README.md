@@ -38,6 +38,172 @@ uv add "xtr-translation[xliff]"   # XLIFF files checked against their schemas
 Requires Python 3.14.4+. The interfaces a library translates through are
 [xtr-translation-contracts](../xtr-translation-contracts), installed with this package.
 
+## Quick start
+
+```python
+from xtr_translation import ArrayLoader, Translator
+
+translator = Translator("fr")
+translator.add_loader("array", ArrayLoader())
+translator.add_resource("array", {"hello": "Bonjour %name%"}, "fr")
+
+translator.trans("hello", {"%name%": "Ana"})  # 'Bonjour Ana'
+translator.trans("goodbye")  # 'goodbye' — a message found nowhere reads as its id
+```
+
+A message lives in a **domain** — `messages` unless the call names another — and each locale
+has a **catalogue** of the domains' messages. Parameters are written into the translation as
+named, `%name%` here: any text is a parameter name, replaced longest first.
+
+## Catalogue files
+
+A file holds one domain in one locale, and is named for both: `<domain>.<locale>.<format>`.
+
+```python
+from xtr_translation import JsonFileLoader, Translator
+
+translator = Translator("fr")
+translator.add_loader("json", JsonFileLoader())
+translator.add_resource("json", "translations/messages.fr.json", "fr")
+translator.add_resource("json", "translations/security.fr.json", "fr", "security")
+```
+
+Or hand the translator its directories and let it find the files itself, the first time it
+translates — each searched through its subdirectories, a later directory's message winning:
+
+```python
+translator = Translator("fr", resource_directories=[("translations", ("json",))])
+translator.add_loader("json", JsonFileLoader())
+```
+
+| Format | Extension | Loader | Dumper |
+|---|---|---|---|
+| YAML (the `yaml` extra) | `yaml`, `yml` | `YamlFileLoader` | `YamlFileDumper` |
+| JSON | `json` | `JsonFileLoader` | `JsonFileDumper` |
+| XLIFF 1.2 and 2.0 (the `xliff` extra) | `xlf`, `xliff` | `XliffFileLoader` | `XliffFileDumper` |
+| gettext | `po`, `mo` | `PoFileLoader`, `MoFileLoader` | `PoFileDumper`, `MoFileDumper` |
+| CSV, INI | `csv`, `ini` | `CsvFileLoader`, `IniFileLoader` | `CsvFileDumper`, `IniFileDumper` |
+| Qt | `ts` | `QtFileLoader` | `QtFileDumper` |
+| a mapping in memory | — | `ArrayLoader` | — |
+
+A nested YAML or JSON document is read with dotted ids: `{"menu": {"home": "Accueil"}}` holds
+`menu.home`. An XLIFF file is checked against its schema; one with a document type declaration
+is refused, so an external entity is never read. With `cache_dir`, the translator keeps each
+locale's catalogue there as JSON once built; in `debug` mode it rebuilds one whose files changed.
+
+## Plurals
+
+A message choosing its words by number lists them separated by `|`, picked by the `%count%`
+parameter and the plural rule of the locale — or by an interval written before a form:
+
+```python
+translator.add_resource(
+    "array",
+    {"apples": "{0} Aucune pomme|{1} Une pomme|]1,Inf[ %count% pommes"},
+    "fr",
+)
+translator.trans("apples", {"%count%": 3})  # '3 pommes'
+```
+
+A domain whose name ends in `+intl-icu` holds messages in the ICU message format, with every
+language's own plural categories, gender-like selects, ordinals, and numbers and dates
+formatted for the locale:
+
+```python
+translator.add_resource(
+    "array",
+    {"files": "{count, plural, one {# fichier} other {# fichiers}} le {day, date, long}"},
+    "fr",
+    "messages+intl-icu",
+)
+translator.trans("files", {"count": 2, "day": date(2026, 12, 4)})  # '2 fichiers le 4 décembre 2026'
+```
+
+The call still names the plain domain: a message is looked up in its ICU variant first.
+
+## Fallbacks
+
+A message a locale lacks is looked up in the locales it falls back to — its parent by the
+Unicode CLDR (`es_AR` falls back to `es_419`, `en_AU` to `en_001`), then each wider one (`fr_CA`
+to `fr`) — and then in the fallback locales:
+
+```python
+translator.set_fallback_locales(["en"])
+```
+
+Global parameters fill every message of every locale:
+`translator.add_global_parameter("%site%", "Bookshop")`.
+
+## Translatable messages
+
+A message translated later — by whoever knows the locale — is a `TranslatableMessage`, `t()`
+for short. A parameter may itself be one, translated in the same locale:
+
+```python
+from xtr_translation import StaticMessage, t
+
+notice = t("order.shipped", {"%carrier%": t("carrier.post")}, "orders")
+notice.trans(translator, "fr")
+StaticMessage("Order #12").trans(translator)  # 'Order #12' — never translated
+```
+
+## Switching the locale
+
+The translator keeps its locale in the context it runs in: `set_locale` holds for the task
+that called it, never for another served at the same time. `LocaleSwitcher` switches every
+locale-aware service at once, for a block of code:
+
+```python
+from xtr_translation import LocaleSwitcher
+
+switcher = LocaleSwitcher("en", [translator])
+text = switcher.run_with_locale("fr", lambda locale: translator.trans("hello", {"%name%": "Ana"}))
+```
+
+`arun_with_locale` does the same around a coroutine; either restores the locale however the
+block ends.
+
+## Extracting messages from the code
+
+`PythonAstExtractor` reads Python source without running it, and finds every `trans()` and
+`t()` call and every `TranslatableMessage` built with a literal id:
+
+```python
+from xtr_translation import MessageCatalogue, PythonAstExtractor
+from xtr_translation.extractor.visitor import TransMethodVisitor, TranslatableMessageVisitor
+
+catalogue = MessageCatalogue("fr")
+PythonAstExtractor([TransMethodVisitor(), TranslatableMessageVisitor()]).extract("src", catalogue)
+```
+
+Each message found carries where it was found, as `sources` metadata.
+
+## Providers
+
+A provider keeps the translations at a translation service, reached by DSN; `translation:push`
+sends the local files there and `translation:pull` writes what it holds back. A provider is a
+`ProviderInterface` with a `ProviderFactoryInterface` serving its DSN scheme — tag the factory
+`translation.provider_factory`; `null://null` is the one built in, holding nothing.
+
+## Pseudo-localization
+
+`PseudoLocalizationTranslator` disguises every translation — accented look-alike letters,
+padding, brackets — so a layout that breaks on a longer language, or a text left
+untranslated, shows in development: `TranslationConfig(pseudo_localization=PseudoLocalizationConfig(enabled=True))`.
+
+## Commands
+
+With [xtr-console](../xtr-console) installed and the bundle active:
+
+| Command | Does |
+|---|---|
+| `debug:translation <locale>` | lists each message the code uses or the files hold, as missing, unused or the same as its fallback; the exit code says which were found |
+| `translation:extract <locale>` | finds the messages the code uses, and writes those the files lack (`--force`) or prints them (`--dump-messages`) |
+| `lint:translations` | formats every message of every catalogue, reporting the ones that fail |
+| `lint:xliff <path>` | checks XLIFF files against their schemas, as text, JSON or GitHub annotations |
+| `translation:push` / `translation:pull` | exchange the files with a configured provider |
+| `translation:update-xliff-sources` | writes the default locale's text as the source of every XLIFF unit |
+
 ## Use in an application
 
 Everything adding this package to an application on
