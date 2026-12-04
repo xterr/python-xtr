@@ -129,6 +129,30 @@ format, or replaces one, by tagging its own. Source extractors are tagged
 `LocaleSwitcher` switches the locale for a block of code, and `TranslationCacheWarmer` builds
 every catalogue on `cache:warmup`.
 
+### The request's locale
+
+With the [http kernel](../xtr-http-kernel#the-request-locale) bundle active, the translator
+answers each request in the locale the request settles on — the default, the one its
+`Accept-Language` header asks for, or the one its route names with `RouteLocale` — with no
+argument to pass:
+
+```python
+from fastapi import APIRouter
+from xtr_dependency_injection import Injected
+from xtr_http_kernel.routing import RouteLocale
+from xtr_translation_contracts import TranslatorInterface
+
+localized = APIRouter(prefix="/{_locale}", dependencies=[RouteLocale()])
+
+
+@localized.get("/hello")
+async def hello(translator: Injected[TranslatorInterface]) -> dict[str, str]:
+    return {"text": translator.trans("hello", {"%name%": "Ana"})}
+```
+
+The translator keeps the locale in the request's own context, so requests served at the same
+time never see each other's, and each unit of work starts again from the default.
+
 ## Development
 
 Developed in the [python-xtr](https://github.com/xterr/python-xtr) monorepo, under

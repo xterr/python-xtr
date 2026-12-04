@@ -6659,6 +6659,7 @@ yaml = [
 dev = [
     { name = "anyio" },
     { name = "basedpyright" },
+    { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pyyaml" },
@@ -6691,6 +6692,7 @@ provides-extras = ["testing", "yaml", "xliff"]
 dev = [
     { name = "anyio", specifier = ">=4.10" },
     { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },

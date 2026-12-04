@@ -74,6 +74,8 @@ dev = [
     "xtr-http-kernel>=7.5,<8",
     "xtr-web-profiler>=7.5,<8",
     "xtr-http-client>=7.5,<8",
+    # Serves the application in the request-locale tests, as a client would reach it.
+    "httpx>=0.27",
     # What the yaml and xliff extras install, so both are tested, and the types the YAML
     # code is checked against.
     "pyyaml>=6.0.3",
