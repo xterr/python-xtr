@@ -124,6 +124,8 @@ graph LR
     httpkernel --> httpmsgcon
     httpkernel --> clock
     httpkernel --> stopwatch
+    httpkernel --> httpfoundation
+    httpkernel --> translationcon
     webprofiler[xtr-web-profiler] --> httpkernel
     webprofiler --> di
     webprofiler --> httpmsgcon
