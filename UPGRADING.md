@@ -1,9 +1,9 @@
 # Upgrading
 
-## To 7.5
+## To 7.6
 
-7.5 adds the http kernel's OpenAPI export, translation, and the request's locale. Every package
-moves to 7.5 together; only the changes below are ones you can observe.
+7.6 adds translation and the request's locale. Every package moves to 7.6 together; only the
+changes below are ones you can observe.
 
 ### xtr-translation, xtr-translation-contracts
 
@@ -12,11 +12,6 @@ moves to 7.5 together; only the changes below are ones you can observe.
 
 ### xtr-http-kernel
 
-- `api:openapi:export` writes the application's OpenAPI description as JSON, to standard output
-  or with `-o PATH` to a file. `-y`/`--yaml` writes YAML and needs PyYAML: install
-  `xtr-http-kernel[yaml]`. `--api-gateway` reshapes it for an Amazon API Gateway import and
-  `--filter-tags TAG` keeps the operations of the tags named. Like the router commands, it reads
-  the application from `--app` or `HttpKernelConfig.app`.
 - Each request now has a locale, kept on its state bag as `locale` and told to every service
   implementing `LocaleAwareInterface`: `HttpKernelConfig` gains `default_locale` (`"en"`),
   `enabled_locales`, `set_locale_from_accept_language` and `set_content_language_from_locale`,
@@ -48,6 +43,19 @@ moves to 7.5 together; only the changes below are ones you can observe.
   xtr-translation-contracts; xtr-security, xtr-security-http, xtr-security-jwt and
   xtr-security-oauth2-server require xtr-translation-contracts. The contracts carry interfaces
   only — no translator is installed with them.
+
+## To 7.5
+
+7.5 adds the http kernel's OpenAPI export. Every package moves to 7.5 together; only the change
+below is one you can observe.
+
+### xtr-http-kernel
+
+- `api:openapi:export` writes the application's OpenAPI description as JSON, to standard output
+  or with `-o PATH` to a file. `-y`/`--yaml` writes YAML and needs PyYAML: install
+  `xtr-http-kernel[yaml]`. `--api-gateway` reshapes it for an Amazon API Gateway import and
+  `--filter-tags TAG` keeps the operations of the tags named. Like the router commands, it reads
+  the application from `--app` or `HttpKernelConfig.app`.
 
 ## To 7.4
 
