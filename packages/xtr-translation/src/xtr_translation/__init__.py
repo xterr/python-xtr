@@ -17,6 +17,7 @@ from .catalogue import (
     TargetOperation,
 )
 from .catalogue_metadata_aware_interface import CatalogueMetadataAwareInterface
+from .data_collector_translator import DataCollectorTranslator
 from .dumper import (
     CsvFileDumper,
     DumperInterface,
@@ -57,9 +58,11 @@ from .loader import (
 )
 from .locale_fallback_provider import LocaleFallbackProvider
 from .locale_switcher import LocaleSwitcher
+from .logging_translator import LoggingTranslator
 from .message_catalogue import MessageCatalogue
 from .message_catalogue_interface import INTL_DOMAIN_SUFFIX, MessageCatalogueInterface
 from .metadata_aware_interface import MetadataAwareInterface
+from .pseudo_localization_translator import PseudoLocalizationTranslator
 from .reader import TranslationReader, TranslationReaderInterface
 from .static_message import StaticMessage
 from .t import t
@@ -79,6 +82,7 @@ __all__ = [
     "ChainExtractor",
     "CsvFileDumper",
     "CsvFileLoader",
+    "DataCollectorTranslator",
     "DumperInterface",
     "ExtractorInterface",
     "FileDumper",
@@ -93,6 +97,7 @@ __all__ = [
     "LoaderInterface",
     "LocaleFallbackProvider",
     "LocaleSwitcher",
+    "LoggingTranslator",
     "MergeOperation",
     "MessageCatalogue",
     "MessageCatalogueInterface",
@@ -104,6 +109,7 @@ __all__ = [
     "OperationInterface",
     "PoFileDumper",
     "PoFileLoader",
+    "PseudoLocalizationTranslator",
     "PythonAstExtractor",
     "QtFileDumper",
     "QtFileLoader",
