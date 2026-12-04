@@ -34,6 +34,8 @@ dependencies = [
     # The unit-participant hook the translator answers, so each unit of work starts at the
     # default locale.
     "xtr-service-contracts>=7.5,<8",
+    # The logger the logging translator reports missing messages and locale changes to.
+    "xtr-logging-contracts>=7.5,<8",
 ]
 
 [project.optional-dependencies]
@@ -139,6 +141,9 @@ ignore = [
     "TRY003",
     "EM101",
     "EM102",
+    # The logging contract's LoggerInterface takes a context mapping, not the standard
+    # library's format arguments; PLE1205 reads one as the other.
+    "PLE1205",
 ]
 fixable = ["ALL"]
 unfixable = []
@@ -147,6 +152,10 @@ unfixable = []
 # The bundle registers factory functions whose signatures the container reads at
 # runtime; deferring these would register them under nothing.
 "src/xtr_translation/bundle/*.py" = ["TC001", "TC002", "TC003"]
+# Pseudo-localization swaps each character for a look-alike: the confusable characters are
+# the table itself, and the expectations its tests compare against.
+"src/xtr_translation/pseudo_localization_translator.py" = ["RUF001"]
+"tests/unit/test_pseudo_localization_translator.py" = ["RUF001"]
 "tests/**/*.py" = [
     "S101",    # assert is the point of pytest
     "ARG",     # fixtures look unused

@@ -6635,6 +6635,7 @@ source = { editable = "packages/xtr-translation" }
 dependencies = [
     { name = "babel" },
     { name = "icu4py" },
+    { name = "xtr-logging-contracts" },
     { name = "xtr-service-contracts" },
     { name = "xtr-translation-contracts" },
 ]
@@ -6676,6 +6677,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0.3" },
     { name = "xmlschema", marker = "extra == 'xliff'", specifier = ">=4.3" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
     { name = "xtr-service-contracts", editable = "packages/xtr-service-contracts" },
     { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]

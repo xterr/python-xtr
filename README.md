@@ -306,6 +306,7 @@ graph LR
     translationcon[xtr-translation-contracts]
     translation[xtr-translation] --> translationcon
     translation --> svccon
+    translation --> logcon
     securityhttp --> translationcon
     securityjwt --> translationcon
     oauth2server --> translationcon
