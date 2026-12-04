@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
+import secrets
 from base64 import b64encode
 from contextlib import suppress
 from contextvars import ContextVar
@@ -29,6 +28,7 @@ from .message_catalogue_interface import INTL_DOMAIN_SUFFIX
 from .translator_bag_interface import TranslatorBagInterface
 
 if TYPE_CHECKING:
+    import os
     from collections.abc import Mapping, Sequence
     from contextvars import Token
 
@@ -300,7 +300,22 @@ class Translator(
             assert_valid_locale(locale)
         if locale not in self._catalogues:
             self._load_catalogue(locale)
+            catalogue = self._catalogues[locale]
+            self._forget_unbacked()
+            return catalogue
         return self._catalogues[locale]
+
+    def _forget_unbacked(self) -> None:
+        """Drop the catalogues of locales backed by nothing: no resource, no fallback, no default.
+
+        Such a catalogue is only its fallbacks again, and the locale may come from a request:
+        kept, a client naming locale after locale would grow this translator without end. It is
+        rebuilt — cheaply, from the catalogues that are kept — each time it is asked for.
+        """
+        kept = {*self._resources, *self._fallback_locales, self._default_locale}
+        for name in [name for name in self._catalogues if name not in kept]:
+            del self._catalogues[name]
+            _ = self._global_translated.pop(name, None)
 
     @override
     def get_catalogues(self) -> list[MessageCatalogueInterface]:
@@ -353,6 +368,9 @@ class Translator(
             for key, value in self._global_parameters.items():
                 if isinstance(value, TranslatableInterface):
                     building[key] = value.trans(self, locale)
+            if locale not in self._catalogues:
+                # A locale whose catalogue is not kept keeps no rendering either.
+                _ = self._global_translated.pop(locale, None)
             translated = building
         return translated
 
@@ -401,7 +419,10 @@ class Translator(
             self._catalogues[locale] = cached
             return
         self._initialize_catalogue(locale)
-        _ = _dump_cache_file(path, self._catalogues[locale])
+        # Only a locale with resources of its own is worth a file: any other is its fallbacks
+        # again, and a request naming locale after locale must not fill the disk with them.
+        if locale in self._resources:
+            _ = _dump_cache_file(path, self._catalogues[locale])
 
     def _initialize_catalogue(self, locale: str) -> None:
         """Build ``locale``'s catalogue from the loaders and chain its fallbacks to it.
@@ -507,17 +528,22 @@ def _dump_cache_file(path: Path, catalogue: MessageCatalogueInterface) -> bool:
         "fallbacks": fallbacks,
         "resources": resources,
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
     # Written beside the destination and moved over it in one step: a reader never sees a
-    # half-written file, and of two writers racing, each leaves a complete one.
-    descriptor, name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    temporary = Path(name)
+    # half-written file, and of two writers racing, each leaves a complete one. Created with
+    # the permissions the process creates any file with, so a cache one user warms another
+    # reads. A directory that cannot be written only costs the cache: the catalogue was built
+    # already, and is translated from all the same.
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with temporary.open("x", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
         _ = temporary.replace(path)
+    except OSError:
+        return False
     finally:
-        temporary.unlink(missing_ok=True)
+        with suppress(OSError):
+            temporary.unlink(missing_ok=True)
     return True
 
 

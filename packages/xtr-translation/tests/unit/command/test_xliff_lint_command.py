@@ -97,6 +97,17 @@ async def test_a_correct_file_is_reported_ok(tmp_path: Path) -> None:
     assert "OK" in tester.display
 
 
+async def test_a_link_back_up_the_tree_is_not_walked_into(tmp_path: Path) -> None:
+    _ = _file(tmp_path, _xliff())
+    (tmp_path / "loop").symlink_to(tmp_path, target_is_directory=True)
+    tester = _tester()
+
+    code = await tester.execute([str(tmp_path)], verbosity=Verbosity.VERBOSE)
+
+    assert code == ExitCode.SUCCESS
+    assert tester.display.count("// OK in") == 1
+
+
 async def test_correct_files_are_reported_ok(tmp_path: Path) -> None:
     first = _file(tmp_path, _xliff())
     second = _file(tmp_path, _xliff(), "other.en.xlf")

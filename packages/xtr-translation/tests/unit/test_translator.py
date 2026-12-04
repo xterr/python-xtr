@@ -785,12 +785,69 @@ def test_translators_sharing_a_cache_directory_leave_each_others_cache_usable(
 
 
 def test_only_the_requested_locale_gets_a_cache_file(tmp_path: Path) -> None:
-    translator = Translator("a", cache_dir=tmp_path)
+    resource = tmp_path / "messages.a.json"
+    _write_messages(resource, {"foo": "foo (a)"})
+    cache_dir = tmp_path / "cache"
+    translator = Translator("a", cache_dir=cache_dir)
+    translator.add_loader("json", JsonFileLoader())
+    translator.add_resource("json", resource, "a")
     translator.set_fallback_locales(["b"])
 
     _ = translator.trans("bar")
 
-    assert len(list(tmp_path.glob("catalogue.*.json"))) == 1
+    assert len(list(cache_dir.glob("catalogue.*.json"))) == 1
+
+
+def test_a_locale_without_resources_of_its_own_gets_no_cache_file(tmp_path: Path) -> None:
+    resource = tmp_path / "messages.en.json"
+    _write_messages(resource, {"foo": "Foo"})
+    cache_dir = tmp_path / "cache"
+    translator = Translator("en", cache_dir=cache_dir)
+    translator.add_loader("json", JsonFileLoader())
+    translator.add_resource("json", resource, "en")
+    translator.set_fallback_locales(["en"])
+
+    for locale in ("zz_1", "zz_2", "zz_3"):
+        assert translator.trans("foo", locale=locale) == "Foo"
+
+    assert list(cache_dir.glob("catalogue.*.json")) == []
+
+
+def test_locales_backed_by_nothing_are_not_kept() -> None:
+    translator = Translator("en")
+    translator.add_loader("array", ArrayLoader())
+    translator.add_resource("array", {"foo": "Foo"}, "en")
+    translator.add_global_parameter("%site%", "Bookshop")
+    translator.set_fallback_locales(["en"])
+
+    for index in range(50):
+        assert translator.trans("foo", locale=f"zz{index}_x") == "Foo"
+        assert translator.trans("missing %site%", locale=f"yy{index}") == "missing Bookshop"
+
+    assert {catalogue.get_locale() for catalogue in translator.get_catalogues()} == {"en"}
+    assert set(translator._global_translated) <= {"en"}
+
+
+def test_a_cache_file_is_readable_by_others_and_an_unwritable_cache_is_skipped(
+    tmp_path: Path,
+) -> None:
+    resource = tmp_path / "messages.en.json"
+    _write_messages(resource, {"foo": "Foo"})
+    cache_dir = tmp_path / "cache"
+    translator = Translator("en", cache_dir=cache_dir)
+    translator.add_loader("json", JsonFileLoader())
+    translator.add_resource("json", resource, "en")
+    _ = translator.trans("foo")
+    (written,) = cache_dir.glob("catalogue.*.json")
+
+    blocked = tmp_path / "blocked"
+    _ = blocked.write_text("a file where the cache directory should be", encoding="utf-8")
+    unwritable = Translator("en", cache_dir=blocked / "cache")
+    unwritable.add_loader("json", JsonFileLoader())
+    unwritable.add_resource("json", resource, "en")
+
+    assert written.stat().st_mode & 0o044 == 0o044
+    assert unwritable.trans("foo") == "Foo"
 
 
 def test_each_set_of_fallback_locales_gets_its_own_cache_file(tmp_path: Path) -> None:

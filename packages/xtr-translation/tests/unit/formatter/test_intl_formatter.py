@@ -143,5 +143,14 @@ def test_a_pattern_is_parsed_once_per_locale() -> None:
     assert len(formatter._cache) == 2
 
 
+def test_the_parsed_patterns_kept_are_bounded() -> None:
+    formatter = IntlFormatter()
+
+    for index in range(4100):
+        _ = formatter.format_intl("{n, number}", f"zz{index}", {"n": 1})
+
+    assert len(formatter._cache) <= 4096
+
+
 def test_the_locale_shapes_the_output() -> None:
     assert IntlFormatter().format_intl("{n, number}", "de", {"n": 1000.5}) == "1.000,5"

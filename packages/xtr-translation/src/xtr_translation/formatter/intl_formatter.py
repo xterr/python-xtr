@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Final, final
 
 from icu4py.messageformat import MessageFormat
 from xtr_translation_contracts import InvalidArgumentError
@@ -13,6 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 __all__ = ["IntlFormatter"]
+
+_CACHED_PATTERNS: Final = 4096
+"""How many parsed patterns are kept before the cache starts over."""
 
 # What ICU takes as an argument value as it is; anything else reaches it as its text.
 # ``datetime`` is a ``date``, so it is covered too.
@@ -67,6 +70,10 @@ class IntlFormatter:
                 formatter = MessageFormat(message, locale)
             except ValueError as error:
                 raise InvalidArgumentError(f"Invalid message format: {error}") from error
+            if len(self._cache) >= _CACHED_PATTERNS:
+                # A locale may come from a request: a bound keeps a client naming locale after
+                # locale from growing the cache, at the cost of parsing again after a reset.
+                self._cache.clear()
             self._cache[locale, message] = formatter
 
         arguments: dict[str, _IcuValue] = {}

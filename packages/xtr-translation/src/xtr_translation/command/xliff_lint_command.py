@@ -172,7 +172,9 @@ def _files(file_or_directory: str) -> Iterator[Path]:
     if path.is_file():
         yield path
         return
-    for directory, subdirectories, names in path.walk(follow_symlinks=True):
+    # A symbolic link to a directory is never walked into, so one pointing back up the tree
+    # cannot make the walk endless — as the translation reader searches.
+    for directory, subdirectories, names in path.walk():
         subdirectories.sort()
         yield from (directory / name for name in sorted(names) if Path(name).suffix in _EXTENSIONS)
 
