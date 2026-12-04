@@ -48,6 +48,10 @@ class XliffFileDumper(FileDumper):
     messages twice gives the same document. A text holding ``&``, ``<`` or ``>`` is written as
     a CDATA section, so a translator reads it as it is.
 
+    A message whose ``source`` metadata is text has it written as the unit's source, the
+    message id staying in ``resname`` (1.2) or ``name`` (2.0). A 2.0 unit whose id is too long
+    for a name keeps the id as its source, since that is where a reader finds it.
+
     Options:
         path: The directory the files are written under (required by :meth:`dump`).
         xliff_version: ``"1.2"`` (the default) or ``"2.0"``.
@@ -129,7 +133,7 @@ def _xliff1(
         lines.extend(
             (
                 f"      <trans-unit{_attributes([('id', _unit_id(source)), ('resname', source)])}>",
-                f"        <source>{_escape(source)}</source>",
+                f"        <source>{_escape(_source_text(metadata, source))}</source>",
                 _target(metadata, target),
             )
         )
@@ -175,8 +179,10 @@ def _xliff2(messages: MessageCatalogueInterface, domain: str, default_locale: st
     for source, target in translations.items():
         metadata = _metadata(messages, source, domain)
         unit: list[tuple[str, object]] = [("id", _unit_id(source))]
-        if len(source.encode()) <= _MAX_NAME_BYTES:
+        named = len(source.encode()) <= _MAX_NAME_BYTES
+        if named:
             unit.append(("name", source))
+        source_text = _source_text(metadata, source) if named else source
         lines.append(f"    <unit{_attributes(unit)}>")
         notes = _notes(metadata)
         if notes:
@@ -189,7 +195,7 @@ def _xliff2(messages: MessageCatalogueInterface, domain: str, default_locale: st
         lines.extend(
             (
                 f"      <segment{_attributes(_mapping(metadata, 'segment-attributes').items())}>",
-                f"        <source>{_escape(source)}</source>",
+                f"        <source>{_escape(source_text)}</source>",
                 _target(metadata, target),
                 "      </segment>",
                 "    </unit>",
@@ -231,6 +237,11 @@ def _catalogue_metadata(messages: MessageCatalogueInterface, domain: str) -> Map
 def _mapping(metadata: Mapping[str, object], key: str) -> Mapping[str, object]:
     value = metadata.get(key)
     return cast("Mapping[str, object]", value) if isinstance(value, Mapping) else {}
+
+
+def _source_text(metadata: Mapping[str, object], source: str) -> str:
+    value = metadata.get("source")
+    return value if isinstance(value, str) else source
 
 
 def _notes(metadata: Mapping[str, object]) -> list[Mapping[str, object]]:

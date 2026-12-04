@@ -305,3 +305,98 @@ def test_a_note_without_content_is_left_out_of_xliff1() -> None:
     formatted = XliffFileDumper().format_catalogue(catalogue, "messages", {"default_locale": "en"})
 
     assert re.findall(r"<note[^>]*>[^<]*</note>", formatted) == ["<note>kept</note>"]
+
+
+def _navbar_catalogue() -> MessageCatalogue:
+    catalogue = MessageCatalogue(
+        "fr", {"messages": {"navbar.home": "Accueil", "navbar.about": "À propos"}}
+    )
+    catalogue.set_metadata("navbar.home", {"source": "Home"})
+    catalogue.set_metadata("navbar.about", {"source": "About"})
+    return catalogue
+
+
+def test_a_source_metadata_is_written_as_the_source_in_xliff1() -> None:
+    formatted = XliffFileDumper().format_catalogue(
+        _navbar_catalogue(), "messages", {"default_locale": "en"}
+    )
+
+    assert re.findall(r"<source>[^<]*</source>", formatted) == [
+        "<source>Home</source>",
+        "<source>About</source>",
+    ]
+    assert re.findall(r'resname="[^"]*"', formatted) == [
+        'resname="navbar.home"',
+        'resname="navbar.about"',
+    ]
+    assert "<target>Accueil</target>" in formatted
+
+
+def test_a_source_metadata_is_written_as_the_source_in_xliff2() -> None:
+    formatted = XliffFileDumper().format_catalogue(
+        _navbar_catalogue(), "messages", {"default_locale": "en", "xliff_version": "2.0"}
+    )
+
+    assert re.findall(r"<source>[^<]*</source>", formatted) == [
+        "<source>Home</source>",
+        "<source>About</source>",
+    ]
+    assert re.findall(r' name="[^"]*"', formatted) == [
+        ' name="navbar.home"',
+        ' name="navbar.about"',
+    ]
+
+
+def test_a_message_without_source_metadata_has_its_id_as_source() -> None:
+    catalogue = MessageCatalogue("fr", {"messages": {"navbar.home": "Accueil"}})
+
+    formatted = XliffFileDumper().format_catalogue(catalogue, "messages", {"default_locale": "en"})
+
+    assert "<source>navbar.home</source>" in formatted
+
+
+def test_an_unnamed_xliff2_unit_keeps_its_id_as_source(tmp_path: Path) -> None:
+    # The loader reads the id of an unnamed unit from its source, so the id must stay there.
+    key = "a" * 101
+    catalogue = MessageCatalogue("fr", {"messages": {key: "Accueil"}})
+    catalogue.set_metadata(key, {"source": "Home"})
+    XliffFileDumper().dump(catalogue, {"path": tmp_path, "xliff_version": "2.0"})
+
+    formatted = (tmp_path / "messages.fr.xlf").read_text(encoding="utf-8")
+
+    assert "name=" not in formatted
+    assert f"<source>{key}</source>" in formatted
+    assert list(XliffFileLoader().load(tmp_path / "messages.fr.xlf", "fr").all("messages")) == [key]
+
+
+def test_a_source_metadata_that_is_not_text_is_ignored() -> None:
+    catalogue = MessageCatalogue("fr", {"messages": {"navbar.home": "Accueil"}})
+    catalogue.set_metadata("navbar.home", {"source": ["not", "a", "string"]})
+
+    formatted = XliffFileDumper().format_catalogue(catalogue, "messages", {"default_locale": "en"})
+
+    assert "<source>navbar.home</source>" in formatted
+
+
+def test_a_source_survives_a_load_dump_round_trip() -> None:
+    document = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">\n'
+        '  <file source-language="en" target-language="fr" datatype="plaintext"'
+        ' original="file.ext">\n'
+        "    <body>\n"
+        '      <trans-unit id="1" resname="navbar.home">\n'
+        "        <source>Home</source>\n"
+        "        <target>Accueil</target>\n"
+        "      </trans-unit>\n"
+        "    </body>\n"
+        "  </file>\n"
+        "</xliff>\n"
+    )
+    catalogue = XliffFileLoader().load(document, "fr")
+
+    formatted = XliffFileDumper().format_catalogue(catalogue, "messages", {"default_locale": "en"})
+
+    assert catalogue.all("messages") == {"navbar.home": "Accueil"}
+    assert 'resname="navbar.home"' in formatted
+    assert "<source>Home</source>" in formatted
