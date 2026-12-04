@@ -109,6 +109,16 @@ def test_the_states_keep_their_values() -> None:
     ) == (0, 1, 2)
 
 
+def test_a_record_goes_to_on_collect_instead_of_the_own_list() -> None:
+    received: list[dict[str, object]] = []
+    collector = DataCollectorTranslator(_translator(), on_collect=received.append)
+
+    _ = collector.trans("foo")
+
+    assert [record["id"] for record in received] == ["foo"]
+    assert collector.get_collected_messages() == []
+
+
 @pytest.mark.parametrize(
     ("count", "expected"),
     [(3, 3), (2.5, 2.5), ("4", "4"), (" 4", None), ("four", None), (True, None), (None, None)],

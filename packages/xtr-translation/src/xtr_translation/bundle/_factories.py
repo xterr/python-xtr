@@ -17,6 +17,7 @@ from xtr_dependency_injection.integration import register_detached_variable
 from xtr_logging_contracts import LoggerInterface
 from xtr_translation_contracts import TranslatorInterface
 
+from xtr_translation.data_collector_translator import DataCollectorTranslator
 from xtr_translation.dumper.dumper_interface import DumperInterface
 from xtr_translation.extractor.chain_extractor import ChainExtractor
 from xtr_translation.extractor.extractor_interface import ExtractorInterface
@@ -26,7 +27,6 @@ from xtr_translation.extractor.visitor.translatable_message_visitor import (
     TranslatableMessageVisitor,
 )
 from xtr_translation.loader.loader_interface import LoaderInterface
-from xtr_translation.locale_fallback_provider import LocaleFallbackProvider
 from xtr_translation.locale_switcher import LocaleSwitcher
 from xtr_translation.logging_translator import LoggingTranslator
 from xtr_translation.provider.provider_factory_interface import ProviderFactoryInterface
@@ -82,9 +82,10 @@ async def translator(  # noqa: PLR0913 — one argument per setting the bundle h
         locale,
         cache_dir=cache_dir,
         debug=debug,
-        fallback_provider=LocaleFallbackProvider(fallbacks or (locale,)),
         resource_directories=[(directory, loader_formats) for directory in resource_directories],
     )
+    # Set rather than handed over: the fallbacks then vary the cache, and are reported.
+    built.set_fallback_locales(fallbacks or (locale,))
     # A new connection starts in the default locale, whatever the request it was copied from.
     register_detached_variable(*built.detached_variable)
     for name in loader_formats:
@@ -103,21 +104,24 @@ async def translator(  # noqa: PLR0913 — one argument per setting the bundle h
 
 
 def translator_interface_factory(
-    pseudo_localization: PseudoLocalizationConfig, *, logged: bool
+    pseudo_localization: PseudoLocalizationConfig, *, logged: bool, profiled: bool = False
 ) -> Callable[..., Awaitable[TranslatorInterface]]:
     """Return the factory of the translator the application asks for.
 
-    It is the translator itself, wrapped: in a logger of missing messages when ``logged``,
-    then in pseudo-localization when that is enabled. The profiler's collector wraps it in
-    between, when the profiler is on.
+    It is the translator itself, wrapped: in the profiler's recording translator when
+    ``profiled``, in a logger of missing messages when ``logged``, then in pseudo-localization
+    when that is enabled.
     """
 
     async def translator_interface(
-        translator: Translator, logger: LoggerInterface | None = None
+        translator: Translator,
+        logger: LoggerInterface | None = None,
+        collected: DataCollectorTranslator | None = None,
     ) -> TranslatorInterface:
-        wrapped: TranslatorInterface = translator
+        inner = translator if collected is None else collected
+        wrapped: TranslatorInterface = inner
         if logger is not None:
-            wrapped = LoggingTranslator(translator, logger)
+            wrapped = LoggingTranslator(inner, logger)
         if pseudo_localization.enabled:
             wrapped = PseudoLocalizationTranslator(
                 wrapped,
@@ -132,6 +136,8 @@ def translator_interface_factory(
     annotations: dict[str, object] = {"translator": Translator, "return": TranslatorInterface}
     if logged:
         annotations["logger"] = Annotated[LoggerInterface, Target(TRANSLATION_CHANNEL)]
+    if profiled:
+        annotations["collected"] = DataCollectorTranslator
     translator_interface.__annotations__ = annotations
     return named_factory(translator_interface, "translator_interface")
 

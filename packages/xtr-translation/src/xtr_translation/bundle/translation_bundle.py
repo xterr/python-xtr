@@ -163,10 +163,16 @@ class TranslationBundle(Bundle[TranslationConfig]):
             .set_argument("global_parameters", _escaped(builder, tuple(config.globals.items())))
             .add_tag(_UNIT_PARTICIPANT_TAG)
         )
+        profiled = _profiled(builder)
+        if profiled:
+            from ._profiler import register_profiler  # noqa: PLC0415 — needs xtr-http-kernel
+
+            register_profiler(services)
         _ = services.set(
             translator_interface_factory(
                 config.pseudo_localization,
                 logged=config.logging and bundle_active(builder, "logging"),
+                profiled=profiled,
             )
         )
         services.alias(TranslatorBagInterface, Translator)
@@ -264,6 +270,16 @@ def _alias_tagged(builder: ContainerBuilder, tag: str, interface: type) -> tuple
             builder.set_alias(interface, service, alias_qualifier=name, target_qualifier=qualifier)
             names[name] = None
     return tuple(names)
+
+
+def _profiled(builder: ContainerBuilder) -> bool:
+    """Tell whether the http kernel profiles requests, so the panel records translations."""
+    if not bundle_active(builder, "http_kernel"):
+        return False
+    # xtr-http-kernel is optional; its bundle being active proves it installed.
+    from xtr_http_kernel.bundle import profiling_active  # noqa: PLC0415 — optional peer
+
+    return profiling_active(builder)
 
 
 def _default_locale(builder: ContainerBuilder) -> str:

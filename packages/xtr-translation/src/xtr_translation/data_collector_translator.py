@@ -40,11 +40,21 @@ class DataCollectorTranslator(
     MESSAGE_MISSING: Final = 1
     MESSAGE_EQUALS_FALLBACK: Final = 2
 
-    __slots__ = ("_messages", "_translator")
+    __slots__ = ("_messages", "_on_collect", "_translator")
 
-    def __init__(self, translator: _WrappedTranslator) -> None:
-        """Wrap ``translator``, starting with nothing recorded."""
+    def __init__(
+        self,
+        translator: _WrappedTranslator,
+        on_collect: Callable[[dict[str, object]], None] | None = None,
+    ) -> None:
+        """Wrap ``translator``, starting with nothing recorded.
+
+        Given ``on_collect``, each record goes there instead of into this translator's own
+        list — a profiler keeping each request's records apart from the others served at the
+        same time.
+        """
         self._translator = translator
+        self._on_collect = on_collect
         self._messages: list[dict[str, object]] = []
 
     @override
@@ -137,18 +147,20 @@ class DataCollectorTranslator(
                 fallback = fallback.get_fallback_catalogue()
         else:
             state = self.MESSAGE_MISSING
-        self._messages.append(
-            {
-                "locale": catalogue.get_locale(),
-                "fallback_locale": fallback_locale,
-                "domain": domain,
-                "id": id,
-                "translation": translation,
-                "parameters": parameters,
-                "state": state,
-                "trans_choice_number": _numeric(parameters.get("%count%")),
-            }
-        )
+        record: dict[str, object] = {
+            "locale": catalogue.get_locale(),
+            "fallback_locale": fallback_locale,
+            "domain": domain,
+            "id": id,
+            "translation": translation,
+            "parameters": parameters,
+            "state": state,
+            "trans_choice_number": _numeric(parameters.get("%count%")),
+        }
+        if self._on_collect is None:
+            self._messages.append(record)
+        else:
+            self._on_collect(record)
 
 
 def _numeric(count: object) -> object:
