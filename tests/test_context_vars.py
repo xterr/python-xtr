@@ -86,15 +86,10 @@ CLASSIFIED: dict[str, Kind] = {
     "xtr_workflow._subject_locks:_HELD": "per-call",
 }
 
-# Declared by the translation library before its bundle exists: the translation bundle
-# registers each of these as detached when it lands, and must then DELETE the entry here —
-# the reverse check below fails the moment a pending variable is actually registered.
-PENDING_DETACHMENT: frozenset[str] = frozenset(
-    {
-        "xtr_translation.locale_switcher:LocaleSwitcher._locale",
-        "xtr_translation.translator:Translator._locale",
-    }
-)
+# A per-unit variable a library declares before the bundle registering it exists. The bundle
+# must then DELETE the entry here — the reverse check below fails the moment a pending
+# variable is actually registered.
+PENDING_DETACHMENT: frozenset[str] = frozenset()
 
 _DECLARED_NAMES = ("DETACHED_VARIABLE", "detached_variable")
 

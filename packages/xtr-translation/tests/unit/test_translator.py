@@ -953,6 +953,27 @@ def test_resource_directories_are_scanned_lazily_and_later_directories_win(
     assert translator.trans("denied", None, "security", "de") == "Abgelehnt"
 
 
+def test_resource_directories_are_searched_as_the_reader_searches_them(tmp_path: Path) -> None:
+    root = tmp_path / "translations"
+    (root / "admin").mkdir(parents=True)
+    (root / ".hidden").mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _write_messages(root / "admin" / "admin.fr.json", {"users": "Utilisateurs"})
+    _write_messages(root / ".hidden" / "messages.fr.json", {"secret": "caché"})
+    _write_messages(root / ".messages.fr.json", {"dot": "caché"})
+    _write_messages(outside / "messages.fr.json", {"linked": "lié"})
+    (root / "linked").symlink_to(outside, target_is_directory=True)
+
+    translator = Translator("fr", resource_directories=((root, ("json",)),))
+    translator.add_loader("json", JsonFileLoader())
+
+    assert translator.trans("users", None, "admin") == "Utilisateurs"
+    assert translator.trans("secret") == "secret"
+    assert translator.trans("dot") == "dot"
+    assert translator.trans("linked") == "linked"
+
+
 def test_warm_up_writes_a_cache_file_per_locale(tmp_path: Path) -> None:
     directory = tmp_path / "translations"
     directory.mkdir()

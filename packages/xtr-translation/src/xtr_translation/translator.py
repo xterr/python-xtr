@@ -357,23 +357,32 @@ class Translator(
         return translated
 
     def _scan_resource_directories(self) -> None:
-        """Register the catalogue files of the configured directories, once, on first use."""
+        """Register the catalogue files of the configured directories, once, on first use.
+
+        Each directory is searched through its subdirectories, as the translation reader
+        searches it, leaving hidden files and directories alone and never walking into a
+        symbolic link to a directory; each directory's files come in name order, before those
+        of its subdirectories.
+        """
         if self._scanned:
             return
         self._scanned = True
         for directory, formats in self._resource_directories:
             if not directory.is_dir():
                 continue
-            for path in sorted(directory.iterdir()):
-                if not path.is_file():
-                    continue
-                match path.name.rsplit(".", 2):
-                    case [domain, locale, format_name] if (
-                        domain and locale and format_name in formats
-                    ):
-                        self.add_resource(format_name, path, locale, domain)
-                    case _:
-                        pass
+            for parent, subdirectories, names in directory.walk():
+                subdirectories[:] = sorted(name for name in subdirectories if name[0] != ".")
+                for name in sorted(names):
+                    path = parent / name
+                    if name[0] == "." or not path.is_file():
+                        continue
+                    match name.rsplit(".", 2):
+                        case [domain, locale, format_name] if (
+                            domain and locale and format_name in formats
+                        ):
+                            self.add_resource(format_name, path, locale, domain)
+                        case _:
+                            pass
 
     def _cache_file_name(self, locale: str) -> str:
         """Name the cache file of ``locale``, varying with everything the content does."""
