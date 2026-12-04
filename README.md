@@ -193,6 +193,7 @@ graph LR
     securityhttp --> httpclientcon
     securityhttp --> cachecon
     security[xtr-security] --> securitycore
+    security --> translationcon
     security --> securityhttp
     security --> securitycsrf
     security --> passwordhasher

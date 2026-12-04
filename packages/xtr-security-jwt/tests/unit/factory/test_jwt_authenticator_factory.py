@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from xtr_translation_contracts import TranslatorInterface
+
 from xtr_security_jwt.bundle.jwt_authenticator_config import JwtAuthenticatorConfig
 from xtr_security_jwt.bundle.token_extractors_configs import (
     AuthorizationHeaderExtractorConfig,
@@ -12,6 +14,7 @@ from xtr_security_jwt.bundle.token_extractors_configs import (
 )
 from xtr_security_jwt.factory.jwt_authenticator_factory import (
     JwtAuthenticatorFactory,
+    _authenticator_factory,
     _extractors_from,
 )
 from xtr_security_jwt.token_extractor.authorization_header_token_extractor import (
@@ -55,3 +58,11 @@ def test_every_enabled_extractor_is_built_in_the_fixed_order() -> None:
         CookieTokenExtractor,
         SplitCookieExtractor,
     ]
+
+
+def test_the_authenticator_asks_for_the_translator_only_when_translation_is_active() -> None:
+    translated = _authenticator_factory("api", (object, "e"), None, translated=True)
+    untranslated = _authenticator_factory("api", (object, "e"), None, translated=False)
+
+    assert translated.__annotations__["translator"] is TranslatorInterface
+    assert "translator" not in untranslated.__annotations__

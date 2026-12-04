@@ -855,6 +855,11 @@ removing it undoes.
   with the security core, whose clock the trust resolver measures recent authentication with;
   the [logging](../xtr-logging) and [console](../xtr-console) bundles whenever those packages
   are installed.
+  The [translation](../xtr-translation) bundle never comes along: listed beside it, it reads the
+  translations of the security messages shipped with
+  [xtr-security-core](../xtr-security-core) before the application's own, and a JSON login or
+  an access-token firewall answers a failure in the request's locale. It needs the `xliff`
+  extra of xtr-translation, the format those translations are in.
 - **Configure** — the recipe writes `<app>/config/packages/security.py` holding the defaults: no
   firewall yet, and the affirmative strategy. Changing what its `@configure` function returns
   changes that — see [Configure](#configure) and [Kernel / bundle](#kernel--bundle).

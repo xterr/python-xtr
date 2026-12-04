@@ -5932,6 +5932,7 @@ dependencies = [
     { name = "xtr-security-core" },
     { name = "xtr-security-csrf" },
     { name = "xtr-security-http" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -5950,6 +5951,7 @@ dev = [
     { name = "xtr-lock" },
     { name = "xtr-logging" },
     { name = "xtr-password-hasher", extra = ["bcrypt"] },
+    { name = "xtr-translation", extra = ["xliff"] },
 ]
 
 [package.metadata]
@@ -5967,6 +5969,7 @@ requires-dist = [
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 
 [package.metadata.requires-dev]
@@ -5985,6 +5988,7 @@ dev = [
     { name = "xtr-lock", editable = "packages/xtr-lock" },
     { name = "xtr-logging", editable = "packages/xtr-logging" },
     { name = "xtr-password-hasher", extras = ["bcrypt"], editable = "packages/xtr-password-hasher" },
+    { name = "xtr-translation", extras = ["xliff"], editable = "packages/xtr-translation" },
 ]
 
 [[package]]

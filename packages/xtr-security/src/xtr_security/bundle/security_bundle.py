@@ -14,8 +14,10 @@ the firewall that matched each request, before routing.
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, final, override
 
+import xtr_security_core
 from xtr_dependency_injection import (
     Bundle,
     PassStage,
@@ -135,6 +137,18 @@ class SecurityBundle(Bundle[SecurityConfig]):
             stage=PassStage.BEFORE_OPTIMIZATION,
             priority=BUNDLE_PASS_PRIORITY - 2,
         )
+
+    @override
+    def prepend_extension(self, builder: ContainerBuilder) -> None:
+        """When translation is active, have it read the security messages' translations.
+
+        They are read before every directory the application configures, so its own
+        translation of a security message wins. The translation bundle is never required:
+        a required peer is activated whenever its package is installed, and an application
+        that installed it without listing it must not get translation that way.
+        """
+        if bundle_active(builder, "translation"):
+            builder.prepend_extension_config("translation", _add_security_translations)
 
     @override
     def load_extension(
@@ -285,3 +299,18 @@ def _has_oidc_token_generators(config: SecurityConfig) -> bool:
         for firewall in config.firewalls.values()
         for authenticator in firewall.authenticators
     )
+
+
+def _add_security_translations(config: object) -> object:
+    """Put the translations of the security messages first among the translation paths.
+
+    Read first, so every directory configured after them — the application's own above all —
+    overrides a message they translate.
+    """
+    # Needs xtr-translation, which the translation bundle being active proves installed.
+    from xtr_translation.bundle import TranslationConfig  # noqa: PLC0415 — optional peer
+
+    translations = str(Path(xtr_security_core.__file__).parent / "translations")
+    if not isinstance(config, TranslationConfig) or translations in config.paths:
+        return config
+    return replace(config, paths=(translations, *config.paths))

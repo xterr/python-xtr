@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, final
+from typing import TYPE_CHECKING, Annotated, cast, final
 
 # These annotate factory parameters and returns the container reads at runtime,
 # so the marker, the qualifier helper and the types stay importable here.
-from xtr_dependency_injection import Target, named_factory
+from xtr_dependency_injection import Target, bundle_active, named_factory
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_security_core.user.user_provider_interface import UserProviderInterface
 from xtr_security_oauth2_server_core.resource_server import ResourceServer
+from xtr_translation_contracts import TranslatorInterface
 
 from xtr_security_oauth2_server.bundle.oauth2_authenticator_config import (
     OAuth2AuthenticatorConfig,
@@ -75,8 +76,10 @@ class OAuth2Factory:
         user_provider: ServiceKey | None,
     ) -> Sequence[ServiceKey]:
         """Register the access-token authenticator for ``firewall_name``."""
-        del builder, config
-        authenticator = _authenticator_factory(firewall_name, user_provider)
+        del config
+        authenticator = _authenticator_factory(
+            firewall_name, user_provider, translated=bundle_active(builder, "translation")
+        )
         key = services.set(authenticator, qualifier=firewall_name, lifetime="scoped").key
 
         return (key,)
@@ -85,6 +88,8 @@ class OAuth2Factory:
 def _authenticator_factory(
     firewall_name: str,
     user_provider: ServiceKey | None,
+    *,
+    translated: bool,
 ) -> Callable[..., Awaitable[OAuth2Authenticator]]:
     """Return a factory building the authenticator from injected services.
 
@@ -103,6 +108,7 @@ def _authenticator_factory(
         resource_server: ResourceServer,
         provider: UserProviderInterface,
         config: OAuth2ServerConfig,
+        translator: object | None = None,
     ) -> OAuth2Authenticator:
         return OAuth2Authenticator(
             responses,
@@ -110,9 +116,10 @@ def _authenticator_factory(
             provider,
             config.role_prefix,
             firewall_name,
+            translator=cast("TranslatorInterface | None", translator),
         )
 
-    oauth2_authenticator.__annotations__ = {
+    annotations: dict[str, object] = {
         "responses": ResponseFactoryInterface,
         "resource_server": ResourceServer,
         "provider": _qualified(user_provider)
@@ -121,6 +128,9 @@ def _authenticator_factory(
         "config": OAuth2ServerConfig,
         "return": OAuth2Authenticator,
     }
+    if translated:
+        annotations["translator"] = TranslatorInterface
+    oauth2_authenticator.__annotations__ = annotations
 
     return named_factory(oauth2_authenticator, f"oauth2_authenticator_{firewall_name}")
 

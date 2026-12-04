@@ -348,6 +348,7 @@ async def test_a_service_is_issued_a_token(tmp_path, monkeypatch) -> None:
    user signs in with a self-issued token); `setup(app, kernel)`, which adds the endpoints.
 4. **Brings along** — the security, clock, event-dispatcher and HTTP-kernel bundles always; the
    logging and console bundles when installed.
+   With `TranslationBundle` listed too, a refused access token is answered in the request's locale.
 5. **Configure** — `issuer`, `private_key`, `encryption_key`, `scopes.available`, `persistence` in
    `<app>/config/packages/oauth2_server.py`; the three firewalls in `<app>/config/packages/security.py`; a listener
    on `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE`.

@@ -50,6 +50,15 @@ class _Recorder:
         return _RecordingDefinition(cast("ServiceKey", (object, qualifier)))
 
 
+@final
+class _NoBundles:
+    """A builder stand-in for a build in which no peer bundle is active."""
+
+    def has_parameter(self, name: str) -> bool:
+        del name
+        return False
+
+
 def test_it_carries_its_interface_key_and_config() -> None:
     factory = JsonLoginFactory()
 
@@ -66,7 +75,7 @@ def test_a_json_login_without_a_user_provider_fails_the_build() -> None:
     with pytest.raises(InvalidConfigurationError):
         _ = JsonLoginFactory().create_authenticator(
             _Recorder(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-            None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+            _NoBundles(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
             "api",
             JsonLoginConfig(),
             None,
@@ -78,7 +87,7 @@ def test_it_builds_a_json_login_authenticator_without_configured_handlers() -> N
 
     keys = JsonLoginFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        _NoBundles(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
         "api",
         JsonLoginConfig(check_path="/api/login"),
         (UserProviderInterface, "users"),
@@ -109,7 +118,7 @@ def test_the_configured_handlers_reach_the_authenticator() -> None:
 
     _ = JsonLoginFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        _NoBundles(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
         "api",
         JsonLoginConfig(
             success_handler=_UserSuccessHandler,
@@ -127,7 +136,7 @@ def test_the_registered_factory_names_the_authenticator_it_provides() -> None:
 
     _ = JsonLoginFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        _NoBundles(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
         "api",
         JsonLoginConfig(),
         (UserProviderInterface, "users"),

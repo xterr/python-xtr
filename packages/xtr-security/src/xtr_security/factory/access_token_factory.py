@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Annotated, assert_never, cast, final, override
 
 # These annotate factory parameters and returns the container reads at runtime,
 # so the marker, the qualifier helper and the return types stay importable here.
-from xtr_dependency_injection import Target, named_factory
+from xtr_dependency_injection import Target, bundle_active, named_factory
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_security_http import (
     AccessTokenAuthenticator,
@@ -19,6 +19,7 @@ from xtr_security_http import (
 from xtr_security_http.access_token.access_token_extractor_interface import (  # noqa: TC002
     AccessTokenExtractorInterface,
 )
+from xtr_translation_contracts import TranslatorInterface
 
 from xtr_security.bundle.authenticator_configs import AccessTokenConfig, ExtractorName
 from xtr_security.exception import InvalidConfigurationError
@@ -127,6 +128,7 @@ class AccessTokenFactory(StatelessAuthenticatorFactoryInterface):
             settings.realm,
             settings.resource_metadata_uri,
             settings.sender_constraint,
+            translated=bundle_active(builder, "translation"),
         )
         key = services.set(authenticator, qualifier=firewall_name, lifetime="scoped").key
         return (key,)
@@ -203,6 +205,8 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
     realm: str | None,
     resource_metadata_uri: str | None,
     sender_constraint: str | None,
+    *,
+    translated: bool,
 ) -> Callable[..., Awaitable[AccessTokenAuthenticator]]:
     """Return a factory building the access-token authenticator from injected services.
 
@@ -213,12 +217,14 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
     way, so the factory is never handed the whole container.
     """
 
-    async def access_token_authenticator(
+    async def access_token_authenticator(  # noqa: PLR0913 -- one parameter per service the container hands over
         handler: object,
         extractor: object,
         responses: ResponseFactoryInterface,
         provider: object | None = None,
         constraint: object | None = None,
+        *,
+        translator: object | None = None,
     ) -> AccessTokenAuthenticator:
         return AccessTokenAuthenticator(
             cast("AccessTokenHandlerInterface", handler),
@@ -228,6 +234,7 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
             realm=realm,
             resource_metadata_uri=resource_metadata_uri,
             sender_constraint=cast("SenderConstraintInterface | None", constraint),
+            translator=cast("TranslatorInterface | None", translator),
         )
 
     annotations: dict[str, object] = {
@@ -240,6 +247,8 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
         annotations["provider"] = _qualified(user_provider)
     if sender_constraint is not None:
         annotations["constraint"] = _qualified((SenderConstraintInterface, sender_constraint))
+    if translated:
+        annotations["translator"] = TranslatorInterface
     access_token_authenticator.__annotations__ = annotations
     return named_factory(access_token_authenticator, f"authenticator_{firewall_name}")
 
