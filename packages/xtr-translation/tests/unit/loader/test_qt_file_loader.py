@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from typing import TYPE_CHECKING
 
@@ -153,6 +154,7 @@ def test_an_undeclared_entity_is_refused(tmp_path: Path) -> None:
         _ = QtFileLoader().load(resource, "en")
 
 
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs POSIX permissions")
 def test_a_file_that_cannot_be_read_is_not_found(tmp_path: Path) -> None:
     resource = _write(tmp_path, "<TS/>")
     resource.chmod(0)
