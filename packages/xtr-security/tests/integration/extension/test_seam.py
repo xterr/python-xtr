@@ -51,7 +51,10 @@ async def test_the_fake_handler_rejects_an_unknown_token(client: httpx.AsyncClie
     response = await client.get("/api/ping", headers={"authorization": "Bearer denied"})
 
     assert response.status_code == 401
-    assert response.json() == {"error": "invalid_token"}
+    assert response.json() == {
+        "error": "invalid_token",
+        "error_description": "Invalid credentials.",
+    }
 
 
 async def test_the_fakes_scope_gates_a_route(client: httpx.AsyncClient) -> None:

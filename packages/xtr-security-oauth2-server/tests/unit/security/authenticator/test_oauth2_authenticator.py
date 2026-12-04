@@ -12,6 +12,7 @@ from xtr_security_oauth2_server_core.resource_server import ResourceServer
 
 from tests.support.messages import document_of, server_request
 from tests.support.repositories import InMemoryAccessTokenRepository
+from tests.support.translator import CatalogueTranslator
 from tests.support.users import SecurityUser
 from xtr_security_oauth2_server.security.authentication.token.oauth2_token import OAuth2Token
 from xtr_security_oauth2_server.security.authenticator.oauth2_authenticator import (
@@ -94,7 +95,10 @@ def _message(headers: Mapping[str, str] | None = None) -> ServerRequestInterface
     return server_request("GET", "/api/me", headers=headers)
 
 
-def _authenticator(attributes: Mapping[str, object]) -> OAuth2Authenticator:
+def _authenticator(
+    attributes: Mapping[str, object],
+    translator: CatalogueTranslator | None = None,
+) -> OAuth2Authenticator:
     """Return the authenticator over a resource server answering with ``attributes``."""
     validator = _ReadToken(attributes)
 
@@ -104,6 +108,7 @@ def _authenticator(attributes: Mapping[str, object]) -> OAuth2Authenticator:
         _KnownUsers(),
         ROLE_PREFIX,
         FIREWALL,
+        translator=translator,
     )
 
 
@@ -224,6 +229,61 @@ async def test_a_request_that_proved_nothing_is_challenged_with_a_bearer_scheme(
     # A refusal must never be kept by a cache: a proxy answering another
     # caller with it would tell the wrong person about the right one.
     assert answered.get_header_line("Cache-Control") == "no-store"
+
+
+async def test_a_request_that_proved_nothing_is_told_a_token_is_required() -> None:
+    answered = await _authenticator({}).start(_message())
+
+    body = cast("dict[str, object]", await document_of(answered))
+    assert body["message"] == "An access token is required to call this."
+
+
+async def test_a_challenge_drawn_by_an_error_names_its_public_message() -> None:
+    from xtr_security_core.exception import BadCredentialsError  # noqa: PLC0415 -- used only here
+
+    answered = await _authenticator({}).start(_message(), BadCredentialsError("internal"))
+
+    body = cast("dict[str, object]", await document_of(answered))
+    assert body["message"] == "Invalid credentials."
+
+
+async def test_a_challenge_drawn_by_an_error_writes_its_data_into_the_message() -> None:
+    from xtr_security_core.exception import AuthenticationError  # noqa: PLC0415 -- used only here
+
+    error = AuthenticationError("internal", message_key="Wait %n%.", message_data={"%n%": 2})
+
+    answered = await _authenticator({}).start(_message(), error)
+
+    body = cast("dict[str, object]", await document_of(answered))
+    assert body["message"] == "Wait 2."
+
+
+async def test_a_challenge_is_translated_in_the_security_domain() -> None:
+    translator = CatalogueTranslator(
+        {"security": {"An access token is required to call this.": "Jeton requis."}},
+    )
+
+    answered = await _authenticator({}, translator).start(_message())
+
+    body = cast("dict[str, object]", await document_of(answered))
+    assert body["message"] == "Jeton requis."
+
+
+async def test_a_refusal_is_translated_while_its_challenge_keeps_the_public_key() -> None:
+    translator = CatalogueTranslator(
+        {"security": {"The access token could not be accepted.": "Jeton refuse."}},
+    )
+
+    answered = await _authenticator({}, translator).on_authentication_failure(
+        _message(), OAuth2AuthenticationFailedError.create("Nope.")
+    )
+
+    assert answered is not None
+    body = cast("dict[str, object]", await document_of(answered))
+    assert body["message"] == "Jeton refuse."
+    assert 'error_description="The access token could not be accepted."' in (
+        answered.get_header_line("WWW-Authenticate")
+    )
 
 
 async def test_a_refusal_of_this_package_is_answered_with_what_it_carries() -> None:

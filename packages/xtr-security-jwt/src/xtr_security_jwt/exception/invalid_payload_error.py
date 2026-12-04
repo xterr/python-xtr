@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from xtr_security_core.exception import AuthenticationError
+from xtr_translation_contracts import replace_parameters
 
 __all__ = ["InvalidPayloadError"]
 
@@ -15,16 +18,20 @@ class InvalidPayloadError(AuthenticationError):
     proves nobody. Drawn from
     :class:`~xtr_security_core.exception.AuthenticationError`.
 
+    The public key is one text for every claim, the claim written in through
+    ``%key%``, so a translation catalogue holds it once.
+
     Attributes:
         invalid_key: The claim the payload was expected to carry.
     """
 
+    MESSAGE_KEY: ClassVar[str] = 'Unable to find key "%key%" in the token payload.'
+
     def __init__(self, invalid_key: str, message: str | None = None) -> None:
         """Record the ``invalid_key`` the payload did not carry."""
         self.invalid_key: str = invalid_key
+        data = {"%key%": invalid_key}
         super().__init__(
-            message
-            if message is not None
-            else f'Unable to find key "{invalid_key}" in the token payload.',
-            message_key=f'Unable to find key "{invalid_key}" in the token payload.',
+            message if message is not None else replace_parameters(self.MESSAGE_KEY, data),
+            message_data=data,
         )

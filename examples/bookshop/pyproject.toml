@@ -49,6 +49,10 @@ dependencies = [
     # what it read runs on the bus, where a sender that times out never waits.
     "xtr-remote-event",
     "xtr-webhook",
+    # The greeting route translates into the request's locale; the security messages come
+    # translated too, from XLIFF files.
+    "xtr-translation[xliff,yaml]>=7.5.1",
+    "xtr-translation-contracts",
 ]
 
 [project.scripts]
@@ -110,6 +114,8 @@ xtr-serializer           = { path = "../../packages/xtr-serializer", editable = 
 xtr-service-contracts    = { path = "../../packages/xtr-service-contracts", editable = true }
 xtr-storage              = { path = "../../packages/xtr-storage", editable = true }
 xtr-stopwatch            = { path = "../../packages/xtr-stopwatch", editable = true }
+xtr-translation          = { path = "../../packages/xtr-translation", editable = true }
+xtr-translation-contracts = { path = "../../packages/xtr-translation-contracts", editable = true }
 xtr-security             = { path = "../../packages/xtr-security", editable = true }
 xtr-security-core        = { path = "../../packages/xtr-security-core", editable = true }
 xtr-security-http        = { path = "../../packages/xtr-security-http", editable = true }

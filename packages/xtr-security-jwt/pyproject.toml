@@ -26,6 +26,9 @@ dependencies = [
     "xtr-event-dispatcher>=7.5,<8",
     "xtr-dependency-injection>=7.5,<8",
     "xtr-security>=7.5,<8",
+    # The translator the authenticator renders its failure messages through, when the
+    # application translates.
+    "xtr-translation-contracts>=7.5,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.

@@ -1,0 +1,2 @@
+hello: "Bonjour %name%, bienvenue sur %site%"
+only_in_english: "Seulement en français"

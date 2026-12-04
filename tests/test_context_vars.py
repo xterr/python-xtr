@@ -8,6 +8,10 @@ starts inside another's unit, so each one is classified here, with the reason, a
 fails on any that is not, any entry naming a variable that no longer exists, and any per-unit
 variable no bundle registers as detached.
 
+A per-unit variable may land one commit before the bundle that registers it. Such a variable
+is named in ``PENDING_DETACHMENT`` while it waits; the check flips the moment the registration
+appears, so the allowance cannot outlive the wiring it waits for.
+
 The checker reads the sources as syntax only, so it runs without importing any package.
 """
 
@@ -74,11 +78,22 @@ CLASSIFIED: dict[str, Kind] = {
     "xtr_serializer.mapping._deferred_refusals:_KEPT": "per-call",
     # What the unit of work under way has timed.
     "xtr_stopwatch.stopwatch:Stopwatch._activity": "per-unit",
+    # The locale the unit of work under way switched its services to.
+    "xtr_translation.locale_switcher:LocaleSwitcher._locale": "per-unit",
+    # The locale the unit of work under way translates in.
+    "xtr_translation.translator:Translator._locale": "per-unit",
     # The subjects whose locks the call under way holds, set and reset with its token.
     "xtr_workflow._subject_locks:_HELD": "per-call",
 }
 
+# A per-unit variable a library declares before the bundle registering it exists. The bundle
+# must then DELETE the entry here — the reverse check below fails the moment a pending
+# variable is actually registered.
+PENDING_DETACHMENT: frozenset[str] = frozenset()
+
 _DECLARED_NAMES = ("DETACHED_VARIABLE", "detached_variable")
+
+_NOTHING_PENDING: frozenset[str] = frozenset()
 
 
 def _sources(root: Path) -> Iterator[tuple[str, ast.Module]]:
@@ -270,19 +285,34 @@ def collect(root: Path) -> tuple[set[str], set[str]]:
     return found | detached, detached
 
 
-def problems(found: set[str], detached: set[str], classified: Mapping[str, Kind]) -> list[str]:
+def problems(
+    found: set[str],
+    detached: set[str],
+    classified: Mapping[str, Kind],
+    pending: frozenset[str] = _NOTHING_PENDING,
+) -> list[str]:
     """Say what is wrong with ``classified`` against what the sources declare."""
     issues = [f"unclassified: {name}" for name in sorted(found - set(classified))]
     issues += [f"stale: {name}" for name in sorted(set(classified) - found)]
     issues += [
         f"per-unit but not detached: {name}"
         for name, kind in sorted(classified.items())
-        if kind == "per-unit" and name in found and name not in detached
+        if kind == "per-unit" and name in found and name not in detached and name not in pending
     ]
     issues += [
         f"detached but not per-unit: {name}"
         for name in sorted(detached)
         if name in classified and classified[name] != "per-unit"
+    ]
+    issues += [
+        f"registered as detached, delete it from PENDING_DETACHMENT: {name}"
+        for name in sorted(pending)
+        if name in detached
+    ]
+    issues += [
+        f"pending but not a classified per-unit variable: {name}"
+        for name in sorted(pending)
+        if name not in found or classified.get(name) != "per-unit"
     ]
     return issues
 
@@ -290,7 +320,7 @@ def problems(found: set[str], detached: set[str], classified: Mapping[str, Kind]
 def test_every_context_variable_is_classified_and_per_unit_state_is_detached() -> None:
     found, detached = collect(_ROOT)
 
-    assert problems(found, detached, CLASSIFIED) == []
+    assert problems(found, detached, CLASSIFIED, PENDING_DETACHMENT) == []
 
 
 def _tree(root: Path, module: str, source: str) -> None:

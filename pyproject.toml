@@ -60,6 +60,8 @@ xtr-slack-notifier       = { workspace = true }
 xtr-stopwatch            = { workspace = true }
 xtr-storage              = { workspace = true }
 xtr-telegram-notifier    = { workspace = true }
+xtr-translation          = { workspace = true }
+xtr-translation-contracts = { workspace = true }
 xtr-web-profiler         = { workspace = true }
 xtr-webhook              = { workspace = true }
 xtr-workflow             = { workspace = true }

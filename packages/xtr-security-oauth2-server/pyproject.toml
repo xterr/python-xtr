@@ -32,6 +32,9 @@ dependencies = [
     "xtr-logging-contracts>=7.5,<8",
     "xtr-dependency-injection>=7.5,<8",
     "xtr-http-message-contracts>=7.5,<8",
+    # The translator the resource-server authenticator renders its refusals through, when the
+    # application translates.
+    "xtr-translation-contracts>=7.5,<8",
     # The endpoints are typed with the kernel's own response — the object an
     # application's container hands them is both an HTTP message and a response
     # the framework can send — and the authenticator turns the request being

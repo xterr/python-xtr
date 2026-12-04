@@ -34,7 +34,7 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-event-dispatcher-contracts](packages/xtr-event-dispatcher-contracts) | The event dispatching interfaces alone, for libraries that emit events without choosing who hears them. |
 | [xtr-http-client](packages/xtr-http-client) | An async HTTP client behind one interface: typed options in, a response read on demand out, with scoped clients, retries, a pace, a trace, a private-network guard and a mock for tests. |
 | [xtr-http-client-contracts](packages/xtr-http-client-contracts) | The async HTTP client interfaces alone: a request call, a response read on demand, typed options, errors, and a conformance suite. |
-| [xtr-http-foundation](packages/xtr-http-foundation) | One question each about a request that arrived, composed into one matcher — the helpers that place an IP in a network, and the session a stateful request carries: attributes under an ID cookie, in whatever storage the application points at. |
+| [xtr-http-foundation](packages/xtr-http-foundation) | One question each about a request that arrived, composed into one matcher — the helpers that place an IP in a network, the language a request asks for, and the session a stateful request carries: attributes under an ID cookie, in whatever storage the application points at. |
 | [xtr-http-kernel](packages/xtr-http-kernel) | A request lifecycle for FastAPI applications: requests turned into responses through events, wired by a container. |
 | [xtr-http-message](packages/xtr-http-message) | The HTTP message interfaces implemented: requests, responses, streams, URIs, uploaded files and one factory for all six. |
 | [xtr-http-message-contracts](packages/xtr-http-message-contracts) | The HTTP message interfaces alone: requests, responses, streams, URIs, uploaded files and their factories. |
@@ -69,6 +69,8 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-storage](packages/xtr-storage) | Files on local disk, in memory or in object stores, behind one async interface. |
 | [xtr-stopwatch](packages/xtr-stopwatch) | Named events timed in nested sections — one set per concurrent unit of work — for a profile's timeline. |
 | [xtr-remote-event](packages/xtr-remote-event) | Events received from another system, as one value type, handed to the consumer registered under their source's name. |
+| [xtr-translation](packages/xtr-translation) | Messages translated from catalogues in YAML, JSON, XLIFF, gettext and other formats, with fallbacks to related locales, ICU plurals, numbers and dates, extraction from Python source, and commands that list what a locale is missing. |
+| [xtr-translation-contracts](packages/xtr-translation-contracts) | The translation interfaces alone: a translator, a message translated later, a service told the locale, the plural rules they share, and a conformance suite. |
 | [xtr-web-profiler](packages/xtr-web-profiler) | In development, a toolbar on every page and a searchable profile of every request: timeline, logs, events, routing, the exception. |
 | [xtr-webhook](packages/xtr-webhook) | Webhooks received as events — verified and replay-bounded — and sent signed, in the legacy or the Standard Webhooks format. |
 | [xtr-workflow](packages/xtr-workflow) | Move objects through workflows and state machines — weighted places and transitions, guards, events at every step, definitions in code, config or on a class, dumped as Graphviz, PlantUML or Mermaid. |
@@ -122,6 +124,8 @@ graph LR
     httpkernel --> httpmsgcon
     httpkernel --> clock
     httpkernel --> stopwatch
+    httpkernel --> httpfoundation
+    httpkernel --> translationcon
     webprofiler[xtr-web-profiler] --> httpkernel
     webprofiler --> di
     webprofiler --> httpmsgcon
@@ -189,6 +193,7 @@ graph LR
     securityhttp --> httpclientcon
     securityhttp --> cachecon
     security[xtr-security] --> securitycore
+    security --> translationcon
     security --> securityhttp
     security --> securitycsrf
     security --> passwordhasher
@@ -301,6 +306,13 @@ graph LR
     mailer -. optional .-> messenger
     mailer -. optional .-> ratelimiter
     mailer -. optional .-> console
+    translationcon[xtr-translation-contracts]
+    translation[xtr-translation] --> translationcon
+    translation --> svccon
+    translation --> logcon
+    securityhttp --> translationcon
+    securityjwt --> translationcon
+    oauth2server --> translationcon
 ```
 
 The contracts packages exist so a library can depend on an interface without installing its

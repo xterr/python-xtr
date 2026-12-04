@@ -42,6 +42,7 @@ from xtr_security_core.exception import (
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_http import CurrentUser, IsGranted
 from xtr_security_jwt import JwtTokenManagerInterface
+from xtr_translation_contracts import TranslatorInterface
 
 from bookshop.entity.order import Order
 from bookshop.exception.unknown_book_error import UnknownBookError
@@ -96,6 +97,15 @@ async def health(
 ) -> dict[str, object]:
     """``GET /health`` — the kernel, a parameter holding ``env()``, a variable."""
     return {"shop": shop, "tier": tier, "environment": kernel.environment, "debug": kernel.debug}
+
+
+@router.get("/greeting")
+async def greeting(
+    translator: Injected[TranslatorInterface],
+    shop: Annotated[str, Autowire(param="shop.name")],
+) -> dict[str, str]:
+    """``GET /greeting`` — in the language the request's ``Accept-Language`` asks for."""
+    return {"greeting": translator.trans("greeting", {"%shop%": shop})}
 
 
 @router.get("/books")

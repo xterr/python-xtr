@@ -1,0 +1,31 @@
+# The recipe for xtr-translation: what *Use in an application* in the README
+# takes, as data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+# It brings the http kernel, logging and console bundles when their packages
+# are installed.
+"xtr_translation.bundle:TranslationBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle's own defaults written out, as the place the application's
+# translation settings are changed.
+"config/packages/translation.py" = "files/config/translation.py.tmpl"
+
+# No [env], no [keys], and nothing to ignore: the catalogues are cached under
+# kernel.cache_dir, which is ignored already.
+
+[gitignore]
+lines = []
+
+[notes]
+steps = [
+  "Create the translations directory beside the application package — <project>/translations — and put the catalogues there, one file per domain and locale: messages.fr.yaml, messages+intl-icu.fr.yaml for ICU messages.",
+  "Install xtr-translation[yaml] for YAML catalogues and xtr-translation[xliff] for XLIFF ones; a catalogue in a format whose extra is missing fails the first translation, naming the extra.",
+  "Set default_locale and enabled_locales on the http kernel configuration: the translator follows the request's locale.",
+]
+check = [
+  "<script> debug:bundles — translation is listed and active",
+  "<script> lint:translations — every catalogue's messages format",
+]

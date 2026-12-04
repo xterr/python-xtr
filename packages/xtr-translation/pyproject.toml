@@ -1,0 +1,220 @@
+[project]
+name = "xtr-translation"
+version = "7.5.1"
+description = "Messages translated from catalogues in YAML, JSON, XLIFF, gettext and other formats — fallbacks to related locales, ICU plurals, numbers and dates, and the commands that find what is missing."
+readme = "README.md"
+authors = [
+    { name = "Xterr", email = "me@xterr.dev" }
+]
+requires-python = ">=3.14.4"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["translation", "i18n", "l10n", "locale", "icu", "messageformat", "xliff", "gettext", "pluralization"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Internationalization",
+    "Topic :: Software Development :: Localization",
+    "Typing :: Typed",
+]
+dependencies = [
+    # The CLDR parent-locale and likely-subtag data a fallback chain is computed from, and
+    # locale identifiers parsed. 2.18 is the first release declaring support for Python 3.14.
+    "babel>=2.18",
+    # ICU's message format, for the messages of an `+intl-icu` domain: plurals, selects,
+    # numbers and dates written the ICU way. Its wheels embed ICU itself, so nothing else is
+    # installed beside it. 1.2 is the first release with wheels for Python 3.15 as well as
+    # 3.14, and the first whose wheels carry ICU's own licence.
+    "icu4py>=1.2",
+    # The interfaces a translator implements, and the error every translation error derives
+    # from.
+    "xtr-translation-contracts>=7.5,<8",
+    # The unit-participant hook the translator answers, so each unit of work starts at the
+    # default locale.
+    "xtr-service-contracts>=7.5,<8",
+    # The logger the logging translator reports missing messages and locale changes to.
+    "xtr-logging-contracts>=7.5,<8",
+]
+
+[project.optional-dependencies]
+# What the shipped provider-factory test bases need to run: the runner they are written for.
+testing = ["pytest>=8.4"]
+# Catalogues in YAML are read and written with it. 6.0.3 is the first release with wheels
+# for Python 3.14.
+yaml = ["pyyaml>=6.0.3"]
+# XLIFF files are checked against the XLIFF schemas with it; reading one needs only the
+# standard library. 4.3 is the first release that supports Python 3.15 as well as 3.14.
+xliff = ["xmlschema>=4.3"]
+
+# Advertises the bundle so debug:bundles can name it when installed but not listed.
+# Advertising activates nothing: an application lists the bundles it wants.
+[project.entry-points."xtr_dependency_injection.bundles"]
+translation = "xtr_translation.bundle:TranslationBundle"
+
+# Advertises the recipe — what *Use in an application* takes — for recipes:sync.
+[project.entry-points."xtr_recipes"]
+translation = "xtr_translation.recipe"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.31.7",
+    "ruff>=0.14.7",
+    "pytest>=8.4",
+    "pytest-cov>=7.1",
+    "anyio>=4.10",
+    "ty>=0.0.83",
+    # The container the bundle is written for, and the packages it integrates with when the
+    # application installs them too — never extras: installing one is what turns its
+    # integration on. Each integration is tested against the real package.
+    "xtr-dependency-injection>=7.5,<8",
+    "xtr-console>=7.5,<8",
+    "xtr-logging>=7.5,<8",
+    "xtr-http-kernel>=7.5,<8",
+    "xtr-web-profiler>=7.5,<8",
+    "xtr-http-client>=7.5,<8",
+    # Serves the application in the request-locale tests, as a client would reach it.
+    "httpx>=0.27",
+    # What the yaml and xliff extras install, so both are tested, and the types the YAML
+    # code is checked against.
+    "pyyaml>=6.0.3",
+    "types-pyyaml>=6.0.12",
+    "xmlschema>=4.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10.0"]
+build-backend = "uv_build"
+
+# ─────────────────────────────────────────────────────────────────
+# basedpyright — typeCheckingMode = "all" sets every report flag to error
+# ─────────────────────────────────────────────────────────────────
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.14"
+pythonPlatform = "All"
+include = ["src", "tests"]
+exclude = ["**/__pycache__", "**/.venv", "**/build", "**/dist", ".tmp"]
+
+reportUnusedCallResult = "warning"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnusedVariable = "error"
+reportMissingParameterType = "error"
+reportPrivateUsage = "error"
+
+# An error message long enough to be useful has to wrap, and a 100-column
+# limit puts the break inside the string.
+reportImplicitStringConcatenation = "none"
+
+# Tests check state a class keeps to itself, for the same reason ruff's
+# SLF001 is off for tests.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportPrivateUsage = "none"
+
+# ─────────────────────────────────────────────────────────────────
+# ruff — select = ["ALL"], minimal justified ignores
+# ─────────────────────────────────────────────────────────────────
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Formatter conflicts (ruff documents these)
+    "COM812",
+    "ISC001",
+    # Mutually-exclusive docstring conventions; keep the modern one
+    "D203",
+    "D213",
+    # Project-specific noise
+    "CPY001",
+    "FBT001",
+    "FBT002",
+    "TD002",
+    "TD003",
+    "FIX002",
+    # Exceptions compose their own messages from typed fields; the string at a
+    # raise site is a `reason` data field. See xtr_translation/exception/.
+    "TRY003",
+    "EM101",
+    "EM102",
+    # The logging contract's LoggerInterface takes a context mapping, not the standard
+    # library's format arguments; PLE1205 reads one as the other.
+    "PLE1205",
+]
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.per-file-ignores]
+# The bundle registers factory functions whose signatures the container reads at
+# runtime; deferring these would register them under nothing.
+"src/xtr_translation/bundle/*.py" = ["TC001", "TC002", "TC003"]
+# xtr-console and the container read a command's annotations at runtime.
+"src/xtr_translation/command/*.py" = ["TC001", "TC002", "TC003"]
+# Pseudo-localization swaps each character for a look-alike: the confusable characters are
+# the table itself, and the expectations its tests compare against.
+"src/xtr_translation/pseudo_localization_translator.py" = ["RUF001"]
+"tests/unit/test_pseudo_localization_translator.py" = ["RUF001"]
+"tests/**/*.py" = [
+    "S101",    # assert is the point of pytest
+    "ARG",     # fixtures look unused
+    "PLR2004", # magic numbers in test data
+    "SLF001",  # tests reach into privates
+    "D",       # test names are the docs
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# The bundle's configuration dataclasses are read field by field at runtime, so the
+# imports their annotations name must stay out of TYPE_CHECKING blocks.
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-decorators = ["dataclasses.dataclass"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
+
+# ─────────────────────────────────────────────────────────────────
+# ty — a second opinion on the source
+# ─────────────────────────────────────────────────────────────────
+[tool.ty.src]
+include = ["src", "tests"]
+
+# ─────────────────────────────────────────────────────────────────
+# pytest
+# ─────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+omit = [
+    # The provider-factory test bases are tests shipped for a provider library to run against
+    # its own factory, not library code: what they assert is measured where a factory
+    # subclasses them. Here that is the null provider's, run through them by
+    # `tests/unit/provider/test_null_provider_factory.py`.
+    "*/xtr_translation/testing/*",
+]
+
+[tool.coverage.report]
+# CI runs the tests with --cov; a change taking coverage below this fails there.
+fail_under = 95
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    # A Protocol body states a contract; there is nothing there to run.
+    "^\\s*\\.\\.\\.$",
+]

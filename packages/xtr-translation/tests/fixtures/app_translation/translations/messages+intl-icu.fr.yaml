@@ -1,0 +1,1 @@
+apples: "{count, plural, one {# pomme} other {# pommes}}"

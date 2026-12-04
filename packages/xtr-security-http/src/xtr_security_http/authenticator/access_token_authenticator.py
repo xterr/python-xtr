@@ -14,6 +14,7 @@ from xtr_security_http.authenticator._access_token_challenge import (
     access_token_challenge,
 )
 from xtr_security_http.authenticator._access_token_scopes import extract_scopes, normalize_scope
+from xtr_security_http.authenticator._failure_message import failure_message
 from xtr_security_http.authenticator.fallback_user_loader import FallbackUserLoader
 from xtr_security_http.authenticator.passport.self_validating_passport import SelfValidatingPassport
 from xtr_security_http.authorization.oauth2_scope_voter import OAuth2ScopeVoter
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from xtr_security_core.authentication.token.token_interface import TokenInterface
     from xtr_security_core.user.user_interface import UserInterface
     from xtr_security_core.user.user_provider_interface import UserProviderInterface
+    from xtr_translation_contracts import TranslatorInterface
 
     from xtr_security_http.access_token.access_token_extractor_interface import (
         AccessTokenExtractorInterface,
@@ -67,7 +69,11 @@ class AccessTokenAuthenticator(
     the user's behalf, and its scheme and parameters are the challenge's.
 
     A failed authentication is always answered here: a ``401`` whose
-    ``WWW-Authenticate`` names ``invalid_token`` and says why. As the
+    ``WWW-Authenticate`` names ``invalid_token`` and says why, in the
+    error's public message key as it is: a header value must stay encodable,
+    and a translation need not be. The JSON body carries the same reason as
+    ``error_description``, its parameters written in and translated when a
+    translator is given. As the
     firewall's stand-in entry point it also answers an unauthenticated
     request with the RFC 6750 challenge that carries no error code — an
     error code describes a token the client did send; it only stands in, so
@@ -95,10 +101,11 @@ class AccessTokenAuthenticator(
         "_responses",
         "_sender_constraint",
         "_success_handler",
+        "_translator",
         "_user_provider",
     )
 
-    def __init__(  # noqa: PLR0913, PLR0917 -- a wiring constructor; the handlers and peers are optional
+    def __init__(  # noqa: PLR0913, PLR0917 -- the translated constructor, plus the optional translator the bundle supplies when translation is active
         self,
         handler: AccessTokenHandlerInterface,
         extractor: AccessTokenExtractorInterface,
@@ -109,6 +116,8 @@ class AccessTokenAuthenticator(
         realm: str | None = None,
         resource_metadata_uri: str | None = None,
         sender_constraint: SenderConstraintInterface | None = None,
+        *,
+        translator: TranslatorInterface | None = None,
     ) -> None:
         """Record the handler, extractor, response factory, optional peers and challenge settings.
 
@@ -130,6 +139,9 @@ class AccessTokenAuthenticator(
                 beyond holding the access token, for it to be accepted;
                 ``None`` accepts a token from whoever presents it, which is
                 what a bearer token is (RFC 6750, Section 1).
+            translator: Translates the failure's public message the challenge
+                body describes it with, or ``None`` to describe it as it is,
+                its parameters written in. The header always keeps the key.
         """
         self._handler = handler
         self._extractor = extractor
@@ -140,6 +152,7 @@ class AccessTokenAuthenticator(
         self._realm = realm
         self._resource_metadata_uri = resource_metadata_uri
         self._sender_constraint = sender_constraint
+        self._translator = translator
 
     @property
     def extractor(self) -> AccessTokenExtractorInterface:
@@ -238,7 +251,10 @@ class AccessTokenAuthenticator(
         return await json_challenge(
             self._responses,
             401,
-            {"error": "invalid_token"},
+            {
+                "error": "invalid_token",
+                "error_description": failure_message(error, self._translator),
+            },
             {
                 "WWW-Authenticate": access_token_challenge(
                     request,

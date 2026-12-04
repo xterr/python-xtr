@@ -371,6 +371,8 @@ recipe can do; the `setup(app, kernel)` and firewall steps it prints for you to 
 3. **Brings along** — the event-dispatcher and http-kernel bundles always; the clock bundle,
    installed with the security core, whose clock the trust resolver reads; the logging and
    console bundles whenever those packages are installed.
+   Never the translation bundle: list `TranslationBundle` (xtr-translation with its `xliff`
+   extra) beside it and the security messages are answered in the request's locale.
 4. **Configure** — the recipe writes `<app>/config/packages/security.py` holding the defaults: no
    firewall yet, and the affirmative strategy. Changing what its `@configure` function returns,
    a `SecurityConfig`, changes it.

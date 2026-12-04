@@ -538,6 +538,8 @@ removing it undoes.
   installed, which is where an authorization request arriving with no resource owner is reported,
   on the `oauth2_server` channel; the [console](../xtr-console) bundle when xtr-console is
   installed, for the commands.
+  With the [translation](../xtr-translation) bundle listed too, a refused access token is
+  answered in the request's locale.
 - **Configure** — with no configuration the bundle builds and boots, and issues nothing: a
   `<app>/config/packages/oauth2_server.py` `@configure` function returning an `OAuth2ServerConfig` says who
   this server is (`authorization_server.issuer`), what it signs and seals with

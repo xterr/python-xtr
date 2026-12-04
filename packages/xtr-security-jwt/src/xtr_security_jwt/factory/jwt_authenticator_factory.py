@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING, Annotated, cast, final
 
 # These annotate factory parameters and returns the container reads at runtime,
 # so the marker, the qualifier helper and the return types stay importable here.
-from xtr_dependency_injection import Target, named_factory
+from xtr_dependency_injection import Target, bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_security_core.user.user_provider_interface import UserProviderInterface
+from xtr_translation_contracts import TranslatorInterface
 
 from xtr_security_jwt.bundle.jwt_authenticator_config import JwtAuthenticatorConfig
 from xtr_security_jwt.bundle.jwt_config import JwtConfig
@@ -80,9 +81,14 @@ class JwtAuthenticatorFactory:
         user_provider: ServiceKey | None,
     ) -> Sequence[ServiceKey]:
         """Register the token extractor and the self-issued-token authenticator."""
-        del builder, config
+        del config
         extractor_key = _register_extractor(services, firewall_name)
-        authenticator = _authenticator_factory(firewall_name, extractor_key, user_provider)
+        authenticator = _authenticator_factory(
+            firewall_name,
+            extractor_key,
+            user_provider,
+            translated=bundle_active(builder, "translation"),
+        )
         key = services.set(authenticator, qualifier=firewall_name, lifetime="scoped").key
         return (key,)
 
@@ -147,6 +153,8 @@ def _authenticator_factory(
     firewall_name: str,
     extractor_key: ServiceKey,
     user_provider: ServiceKey | None,
+    *,
+    translated: bool,
 ) -> Callable[..., Awaitable[JwtAuthenticator]]:
     """Return a factory building the authenticator from injected services.
 
@@ -156,12 +164,14 @@ def _authenticator_factory(
     factory is never handed the whole container.
     """
 
-    async def jwt_authenticator(
+    async def jwt_authenticator(  # noqa: PLR0913 -- one parameter per service the container hands over
         manager: JwtTokenManagerInterface,
         dispatcher: EventDispatcherInterface,
         extractor: object,
         responses: ResponseFactoryInterface,
         provider: UserProviderInterface,
+        *,
+        translator: object | None = None,
     ) -> JwtAuthenticator:
         return JwtAuthenticator(
             manager,
@@ -170,9 +180,10 @@ def _authenticator_factory(
             responses,
             provider,
             firewall_name,
+            translator=cast("TranslatorInterface | None", translator),
         )
 
-    jwt_authenticator.__annotations__ = {
+    annotations: dict[str, object] = {
         "manager": JwtTokenManagerInterface,
         "dispatcher": EventDispatcherInterface,
         "extractor": _qualified(extractor_key),
@@ -182,6 +193,9 @@ def _authenticator_factory(
         else UserProviderInterface,
         "return": JwtAuthenticator,
     }
+    if translated:
+        annotations["translator"] = TranslatorInterface
+    jwt_authenticator.__annotations__ = annotations
     return named_factory(jwt_authenticator, f"jwt_authenticator_{firewall_name}")
 
 

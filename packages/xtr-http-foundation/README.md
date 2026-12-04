@@ -2,7 +2,7 @@
 
 # xtr-http-foundation
 
-**One question each about a request that arrived, composed into one matcher — and the helpers that place an IP in a network, count a request against the limits it names, and set a cookie on the response.**
+**One question each about a request that arrived, composed into one matcher — and the helpers that place an IP in a network, count a request against the limits it names, find the language it asks for, and set a cookie on the response.**
 
 <img alt="python 3.14+" src="https://img.shields.io/badge/python-%E2%89%A5%203.14-3776AB?logo=python&logoColor=white">
 <img alt="asyncio" src="https://img.shields.io/badge/asyncio-native-1f6feb">
@@ -37,9 +37,9 @@ uv add xtr-http-foundation
 ```
 
 Requires Python 3.14.4+. The one runtime dependency is
-[xtr-http-message-contracts](../xtr-http-message-contracts), because a matcher and a request
-rate limiter read a request that arrived and nothing else; the address helpers and the cookie
-builder are built on the standard library.
+[xtr-http-message-contracts](../xtr-http-message-contracts), because a matcher, a request
+rate limiter and the language negotiation read a request that arrived and nothing else; the
+address helpers and the cookie builder are built on the standard library.
 
 ## Quick start
 
@@ -388,6 +388,61 @@ The path and the domain must be the ones the cookie was set with: a browser tell
 by name, path and domain together. A name carrying `__Secure-` or `__Host-` must be built
 `secure=True`, and a `__Host-` name must carry no `domain` and the path `/` — a browser
 silently discards the cookie otherwise, so the builder refuses it first.
+
+## The language a request asks for
+
+A request names the languages it reads in its `Accept-Language` header, each weighted by how
+much it is wanted. `languages(request)` lists them, the most wanted first, and
+`preferred_language(request, locales)` picks, out of the locales an application can answer in,
+the one to answer with:
+
+```python
+from xtr_http_foundation import languages, preferred_language
+from xtr_http_message import ServerRequest
+
+request = ServerRequest("GET", "/", {"Accept-Language": "fr-CH, fr;q=0.9, en;q=0.8"})
+
+languages(request)  # ["fr_CH", "fr", "en"]
+preferred_language(request, ["en", "fr"])  # "fr"
+preferred_language(request, ["de", "it"])  # "de": nothing asked for, so the first locale
+```
+
+- **A language is written the way a locale is**: `en-us` reads as `en_US`, `zh-hant-tw` as
+  `zh_Hant_TW`, and a variant, an extension or private use after the region is left out. The
+  locales handed to `preferred_language` are read the same way and come back in that form —
+  `fr-ch` answers as `fr_CH`.
+- **The languages are tried in the order they are wanted, each one then wider**: `fr_Latn_CH`
+  tries `fr_Latn_CH`, `fr_Latn`, `fr_CH` and `fr`, and a locale answers when it is the one tried
+  or a region or script of it. A language wanted more therefore wins over an exact match wanted
+  less, and `fi` is never answered by `fil`.
+- **When nothing answers**, or the request names no language, the first locale does: it is the
+  application's own first choice. Called without locales, `preferred_language` gives the
+  language the request wants most, or `None` when it names none.
+- Every `Accept-Language` line the request carries is read, as one list. Equal weights keep the
+  order the header lists them in, and a language weighted `0` is listed too, after every
+  language weighted more — `languages()` lists it, `preferred_language()` never answers in it.
+
+`AcceptHeader` is what reads the header, and it reads any other accept header just as well —
+`Accept`, `Accept-Charset`, `Accept-Encoding`:
+
+```python
+from xtr_http_foundation import AcceptHeader
+
+accept = AcceptHeader.from_string("text/plain;q=0.5, text/html, text/*;q=0.8, */*;q=0.1")
+
+accept.first().get_value()  # "text/html"
+list(accept.all())  # ["text/html", "text/*", "text/plain", "*/*"]
+accept.get("text/x-dvi").get_quality()  # 0.8: text/* covers it
+accept.has("text/x-dvi")  # False: only a range lists it
+```
+
+Each `AcceptHeaderItem` carries its value, its quality — `1.0` unless one is given — its place in
+the header, and its other parameters. `get(value)` answers with the item listing the value
+itself or, failing that, the range covering it best: the one naming most of it, then the one
+carrying more parameters, then the one wanted most. Text that strays from the header's grammar
+is read as far as it goes and never refused, since it comes from whoever sent the request: a
+quality that opens with no number reads as `0.0`, a quoted value may hold commas and
+semicolons, and a value listed twice keeps its last entry.
 
 ## Errors
 

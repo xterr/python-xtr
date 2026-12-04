@@ -25,11 +25,17 @@ To use a package alone, install it with `uv add` and read its README.
 
 | Package | What it does | API |
 |---|---|---|
-| [xtr-http-kernel](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-kernel) | Serves a FastAPI application from the kernel. Events turn each request into a response. | [API](https://xterr.github.io/python-xtr/api/xtr_http_kernel/) |
+| [xtr-http-kernel](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-kernel) | Serves a FastAPI application from the kernel. Events turn each request into a response, in the locale it settles on. | [API](https://xterr.github.io/python-xtr/api/xtr_http_kernel/) |
 | [xtr-web-profiler](https://github.com/xterr/python-xtr/tree/main/packages/xtr-web-profiler) | In development, shows a toolbar on each page and a profile of each request: time, logs, events, route and errors. | [API](https://xterr.github.io/python-xtr/api/xtr_web_profiler/) |
-| [xtr-http-foundation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-foundation) | Matchers for a request, tools for IP networks, and the session of a request. | [API](https://xterr.github.io/python-xtr/api/xtr_http_foundation/) |
+| [xtr-http-foundation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-foundation) | Matchers for a request, tools for IP networks, the language that a request asks for, and the session of a request. | [API](https://xterr.github.io/python-xtr/api/xtr_http_foundation/) |
 | [xtr-http-message](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-message) | HTTP requests, responses, streams, URIs and uploaded files, with one factory for all of them. | [API](https://xterr.github.io/python-xtr/api/xtr_http_message/) |
 | [xtr-http-client](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-client) | An async HTTP client with typed options, scoped clients, retries, a guard for private networks and a mock client for tests. | [API](https://xterr.github.io/python-xtr/api/xtr_http_client/) |
+
+## Translation
+
+| Package | What it does | API |
+|---|---|---|
+| [xtr-translation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-translation) | Translates messages from catalogue files into the request's locale, with fallbacks, ICU plurals and the commands that find what is missing. | [API](https://xterr.github.io/python-xtr/api/xtr_translation/) |
 
 ## Security
 
@@ -105,3 +111,4 @@ describes why they exist.
 | [xtr-http-message-contracts](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-message-contracts) | HTTP messages and their factories. | [API](https://xterr.github.io/python-xtr/api/xtr_http_message_contracts/) |
 | [xtr-logging-contracts](https://github.com/xterr/python-xtr/tree/main/packages/xtr-logging-contracts) | The logger, eight levels and a logger that discards each record. | [API](https://xterr.github.io/python-xtr/api/xtr_logging_contracts/) |
 | [xtr-service-contracts](https://github.com/xterr/python-xtr/tree/main/packages/xtr-service-contracts) | The container, and what a container does with a service. | [API](https://xterr.github.io/python-xtr/api/xtr_service_contracts/) |
+| [xtr-translation-contracts](https://github.com/xterr/python-xtr/tree/main/packages/xtr-translation-contracts) | A translator, a message translated later, a service told the locale, and the plural rules they share. | [API](https://xterr.github.io/python-xtr/api/xtr_translation_contracts/) |

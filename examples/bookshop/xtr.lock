@@ -216,6 +216,20 @@
     ],
     "recipe": "ee91d0d685fcbead4303f4c9383a2f15fe2a270b6b0dcec582f69458227af982"
   },
+  "xtr-translation": {
+    "bundles": {
+      "xtr_translation.bundle:TranslationBundle": "listed"
+    },
+    "env": [],
+    "files": {
+      "src/bookshop/config/packages/translation.py": {
+        "adopted": false,
+        "sha256": "04a463f4e7534d02cb15932fd25fcc41da708459b4232f3fe88b8d063db3b7a9"
+      }
+    },
+    "gitignore": [],
+    "recipe": "31d746f87f3dc0db6c5fa184defceca65da604f4f2da678fba7b4fa111ff8ef8"
+  },
   "xtr-web-profiler": {
     "bundles": {
       "xtr_web_profiler.bundle:WebProfilerBundle": "listed"

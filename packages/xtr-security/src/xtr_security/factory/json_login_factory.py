@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, cast, final, override
 
-from xtr_dependency_injection import Target
+from xtr_dependency_injection import Target, bundle_active
 from xtr_http_message_contracts.factory import (
     ResponseFactoryInterface,
 )
@@ -18,6 +18,7 @@ from xtr_security_http.authentication.authentication_failure_handler_interface i
 from xtr_security_http.authentication.authentication_success_handler_interface import (  # noqa: TC002 -- a factory signature the container reads
     AuthenticationSuccessHandlerInterface,
 )
+from xtr_translation_contracts import TranslatorInterface
 
 from xtr_security.bundle.authenticator_configs import JsonLoginConfig
 from xtr_security.exception import InvalidConfigurationError
@@ -88,7 +89,7 @@ class JsonLoginFactory(AuthenticatorFactoryInterface):
         Built per request: the provider it holds may be one of the request's
         services.
         """
-        del builder
+        translated = bundle_active(builder, "translation")
         settings = cast("JsonLoginConfig", config)
         if user_provider is None:
             raise InvalidConfigurationError(
@@ -102,12 +103,14 @@ class JsonLoginFactory(AuthenticatorFactoryInterface):
             "password_path": settings.password_path,
         }
 
-        def json_login_authenticator(
+        def json_login_authenticator(  # noqa: PLR0913 -- one parameter per service the container hands over
             http_utils: HttpUtils,
             provider: UserProviderInterface,
             responses: ResponseFactoryInterface,
             success_handler: object | None = None,
             failure_handler: object | None = None,
+            *,
+            translator: object | None = None,
         ) -> JsonLoginAuthenticator:
             return JsonLoginAuthenticator(
                 http_utils,
@@ -116,6 +119,7 @@ class JsonLoginFactory(AuthenticatorFactoryInterface):
                 cast("AuthenticationSuccessHandlerInterface | None", success_handler),
                 cast("AuthenticationFailureHandlerInterface | None", failure_handler),
                 options,
+                translator=cast("TranslatorInterface | None", translator),
             )
 
         annotations: dict[str, object] = {
@@ -128,6 +132,8 @@ class JsonLoginFactory(AuthenticatorFactoryInterface):
             annotations["success_handler"] = settings.success_handler
         if settings.failure_handler is not None:
             annotations["failure_handler"] = settings.failure_handler
+        if translated:
+            annotations["translator"] = TranslatorInterface
         json_login_authenticator.__annotations__ = annotations
         json_login_authenticator.__name__ = f"json_login_authenticator_{firewall_name}"
         json_login_authenticator.__qualname__ = json_login_authenticator.__name__

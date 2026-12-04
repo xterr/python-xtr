@@ -57,6 +57,8 @@ members = [
     "xtr-stopwatch",
     "xtr-storage",
     "xtr-telegram-notifier",
+    "xtr-translation",
+    "xtr-translation-contracts",
     "xtr-web-profiler",
     "xtr-webhook",
     "xtr-workflow",
@@ -516,6 +518,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/14/25/0cbd7a440080def5e6f063720c3b190a25f8aa2938c1e34415dc18241596/aws_xray_sdk-2.15.0.tar.gz", hash = "sha256:794381b96e835314345068ae1dd3b9120bd8b4e21295066c37e8814dbb341365", size = 76315, upload-time = "2025-10-29T20:59:45Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ef/c3/f30a7a63e664acc7c2545ca0491b6ce8264536e0e5cad3965f1d1b91e960/aws_xray_sdk-2.15.0-py2.py3-none-any.whl", hash = "sha256:422d62ad7d52e373eebb90b642eb1bb24657afe03b22a8df4a8b2e5108e278a3", size = 103228, upload-time = "2025-10-29T21:00:24.12Z" },
+]
+
+[[package]]
+name = "babel"
+version = "2.19.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/44/744169ce3677a541439bc9506ef08bd85674e9d6e3895ebe5a87ff65fb7a/babel-2.19.0.tar.gz", hash = "sha256:fddd2cbbbac7c299af3c2880be23609c331bd94f0912baca6cb0abfe054dfc27", size = 10695455, upload-time = "2026-11-24T20:14:32.427Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl", hash = "sha256:6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b", size = 10983582, upload-time = "2026-11-24T20:14:30.163Z" },
 ]
 
 [[package]]
@@ -1092,6 +1103,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e0/4d/f332313098c1de1b2d2ff91cf2674415cc7cddab2ca1b01ae29774bd5fdf/docstring_parser-0.18.0.tar.gz", hash = "sha256:292510982205c12b1248696f44959db3cdd1740237a968ea1e2e7a900eeb2015", size = 29341, upload-time = "2026-04-14T04:09:19.867Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a7/5f/ed01f9a3cdffbd5a008556fc7b2a08ddb1cc6ace7effa7340604b1d16699/docstring_parser-0.18.0-py3-none-any.whl", hash = "sha256:b3fcbed555c47d8479be0796ef7e19c2670d428d72e96da63f3a40122860374b", size = 22484, upload-time = "2026-04-14T04:09:18.638Z" },
+]
+
+[[package]]
+name = "elementpath"
+version = "5.1.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/9d/766386c47959bb8b014242af8770c869350884a3c3f7054375576e11f30a/elementpath-5.1.4.tar.gz", hash = "sha256:3c912a9c41311ac5244c038867670d7c0b0fec0e444813608e5b846dbb3428ac", size = 381114, upload-time = "2026-08-08T20:29:22.963Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/b0/b709cc33ccb0288f41f2d92dfd754d2ccf925cb9277a66effbc132cd004c/elementpath-5.1.4-py3-none-any.whl", hash = "sha256:5ec8d7bb44b16c98414a6a95e20cb150f3cbfc3cac65edc14773288c7a937376", size = 261881, upload-time = "2026-08-08T20:29:20.649Z" },
 ]
 
 [[package]]
@@ -1762,6 +1782,49 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/02/e7/94f8232d4a74cc99514c13a9f995811485a6903d48e5d952771ef6322e30/hyperframe-6.1.0.tar.gz", hash = "sha256:f630908a00854a7adeabd6382b43923a4c4cd4b821fcb527e6ab9e15382a3b08", size = 26566, upload-time = "2025-01-22T21:41:49.302Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/48/30/47d0bf6072f7252e6521f3447ccfa40b421b6824517f82854703d0f5a98b/hyperframe-6.1.0-py3-none-any.whl", hash = "sha256:b03380493a519fce58ea5af42e4a42317bf9bd425596f7a0835ffce80f1a42e5", size = 13007, upload-time = "2025-01-22T21:41:47.295Z" },
+]
+
+[[package]]
+name = "icu4py"
+version = "1.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/36/8a64fd99cae5404f7e7eae79515a8fe99dbeae5076d43b0b20b56f2e1a74/icu4py-1.2.0.tar.gz", hash = "sha256:80f09b57ef22acd568e3a619afb4ea5528d05a634749012c8e8e2deef95b3a07", size = 13949, upload-time = "2026-10-20T22:25:12.847Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1a/89/f0f95e7ac36789be9e0cb447faccb17eb30d6ecd4a1bb8f51cd65f63a603/icu4py-1.2.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:d909c4c4f34fd3052c9db2c810fa3b971278e3107fd4d8b5f5ef5b60233580ea", size = 15838749, upload-time = "2026-10-20T22:23:35.9Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/7c/1b9dd5cd1ba61b6b0747cd0480f232616b233c94582516c586a35cd053e1/icu4py-1.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:ac046e8d1ea02d88ba9d62c4b3b385f615063fa91618d9fd92ec319e3881a529", size = 15477670, upload-time = "2026-10-20T22:23:39.522Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/0c/91a5208f4307c144a5800cae4423f57c35133c975d41216dd51b671ad1ec/icu4py-1.2.0-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:7c375f02431e4bfb23a8f5c166a9ace5f3c74b679a8bd1130207f4dbd8f9608f", size = 15820372, upload-time = "2026-10-20T22:23:42.641Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/96/6dea734ae44a85ac370ab5b8a520e768be84bd1e7685846ee9f7b1cc355a/icu4py-1.2.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ab5ca345fed85e9bdc429cd5ce73820961301c0b7edc91a34957eab952c67fe9", size = 15953514, upload-time = "2026-10-20T22:23:46.015Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/c8/f2ed56206e59d590489593f2cd97b1f46ca4650c7cfe4693ade1475bef64/icu4py-1.2.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:b63c1e1fdf9685ae1f388f9d858b13d9a6e868bcd04ccf123063c558b1456849", size = 16852169, upload-time = "2026-10-20T22:23:49.46Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/bb/2004ce36fad851b541905dece1785558349f342a265109dd7d9e38dc0c3d/icu4py-1.2.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:6b07d181ff61a16d0dd9f323a8a102cab58df538112d979cf1c2edb33cac3c1d", size = 17001601, upload-time = "2026-10-20T22:23:52.486Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/53/2c81db0c268f98a2bcf4168b730e299e15c312002601ddb009b0a481434f/icu4py-1.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:282894be7fc4533410107482a19845f00a9f2162f96b19a54e91d1a5d0d5f4a6", size = 15880876, upload-time = "2026-10-20T22:23:55.584Z" },
+    { url = "https://files.pythonhosted.org/packages/31/e9/d641efcdb105145f1027d1bd42c9548ac7a73bee62fcfb130b6447f48fd3/icu4py-1.2.0-cp314-cp314-win_arm64.whl", hash = "sha256:ed4375ae2897ae8cc91a175235fcefe01d019052fea63996b0c83411b27666e1", size = 15838262, upload-time = "2026-10-20T22:23:58.597Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/99/572221ed919f1372130fdfe329e8688720e6eb497fa796c89f0a1bd87586/icu4py-1.2.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:28637a646f7a9b1dcb6a15a6c3133c2ef139f298a2a168a4fc85c57241a96f6b", size = 15840025, upload-time = "2026-10-20T22:24:01.768Z" },
+    { url = "https://files.pythonhosted.org/packages/71/bc/e2ad67c8d2adbb4ad5cb4e7461609ccc0c5fba3aaf32d714557b223876b6/icu4py-1.2.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:b415ab51e60ee928ced8066bac60997a153834894db14862bb53ccf95a966d95", size = 15478911, upload-time = "2026-10-20T22:24:04.968Z" },
+    { url = "https://files.pythonhosted.org/packages/11/74/86c0fbb0efbf86d688fa726ec3b0012912749024b7de2ab909fed1990b50/icu4py-1.2.0-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d78472e462f4b8fd8176f868ddf89c5bc6ac74df3a83dd1ea5ed1a4902549f8e", size = 15833137, upload-time = "2026-10-20T22:24:07.977Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/23/230ef4ebb6678190a9c6e89ff795066302c9ddf40c24506f5813c452493e/icu4py-1.2.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:30ba67eb844179bdd5eba87b3d60af88af18451c739e66ca2f64d639a442eb67", size = 15965511, upload-time = "2026-10-20T22:24:11.02Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/c7/fe545effd87896c81c8f861872cb027e9e74d7403f99724c423bec9e368c/icu4py-1.2.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:6c6b842469d840f37b3c32fd1cbc907ac03e6c81688147ccb9e9257d84bec2a5", size = 16864294, upload-time = "2026-10-20T22:24:13.964Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/55/a4c8e17590e30524571199bcbb742146417c23b14b877a57fed109eb35b1/icu4py-1.2.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:e0dfec7b190a63d424714db3c5a733a58331b87324860ce01254247c15901da1", size = 17012844, upload-time = "2026-10-20T22:24:16.875Z" },
+    { url = "https://files.pythonhosted.org/packages/48/41/427fb23d5eb26d10a732452ca8037af3fa28b3c4bb752d377cab8f7823e9/icu4py-1.2.0-cp314-cp314t-win_amd64.whl", hash = "sha256:8bc292ad3b9644672e09615c900c2e31f2d1b537db1d79179e992708d76864d8", size = 15882081, upload-time = "2026-10-20T22:24:19.832Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/a1/8631c61da7246a57746212d77954ef141fe4617f5aaa64d37aeedffe549e/icu4py-1.2.0-cp314-cp314t-win_arm64.whl", hash = "sha256:569bdfb63f57c85ece1483520e012f8a6eb6abc1a4007db970bf5837a784b5de", size = 15839373, upload-time = "2026-10-20T22:24:23.132Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/69/83f868056dc3e94c7dd17ca75d2d9ecd2411f0aa558a5d40f1393df2c48f/icu4py-1.2.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:b0a7398824ce88beb6c166a907be26d5f46aeb7d1ae69abdef838c1a234aeab9", size = 15838745, upload-time = "2026-10-20T22:24:26.037Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/2d/e3c2d96556bed9a450329ec91861b8b2d024d568da160e64680ba40855bd/icu4py-1.2.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:2b6e56c69139dcad2e933153fc5af605060f4566b1730894ba8e5cd8c5d926a1", size = 15477659, upload-time = "2026-10-20T22:24:28.974Z" },
+    { url = "https://files.pythonhosted.org/packages/00/2b/23d92e3a08ad3ac8f61342cea1a0bd2906491beb394f28ad94f6fddf82bd/icu4py-1.2.0-cp315-cp315-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:af548560ae8a24b97c32c98060cf57951795856128ee42f0893a261c832e0490", size = 15821041, upload-time = "2026-10-20T22:24:32.258Z" },
+    { url = "https://files.pythonhosted.org/packages/99/29/3bb089076bbbeabcea869927c8813f1b05b892ec0ed4b1422e0a97d80a73/icu4py-1.2.0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7d97ab0630e82e340fb58adc9cc2ef2a0230117f409a735f4ea21a04d4541da8", size = 15954207, upload-time = "2026-10-20T22:24:35.363Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/0b/bd73fd88233a919540f9b127b4eda39a14fa6b3bfbcdcea061f3ab2a3e08/icu4py-1.2.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:0deab6726886904159238fc6805e9a49f0858797ffb52ace16328f11c00885fc", size = 16852833, upload-time = "2026-10-20T22:24:38.775Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/23/a12619a5f16c8d2e544bd51e1bc937a9dc14d942049e4ea41e9f0f970067/icu4py-1.2.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:3150c794c0e49c56af91bf688f7a0e4400561344077a69f28c8d52019b152f2e", size = 17002348, upload-time = "2026-10-20T22:24:41.734Z" },
+    { url = "https://files.pythonhosted.org/packages/15/3b/276309ff1c0b0758500df53b30368f31a82a5521fd24c1060321ccf7fe25/icu4py-1.2.0-cp315-cp315-win_amd64.whl", hash = "sha256:4e76c7e9425629daf5e86611f6a8d4b71a8346a5e3fcb684bd8bbf3cc2f4ddb2", size = 15880895, upload-time = "2026-10-20T22:24:44.401Z" },
+    { url = "https://files.pythonhosted.org/packages/09/fa/aae1b3339a5f95a8433e339a943aff930d48005d63fda6edaf77c4fbd506/icu4py-1.2.0-cp315-cp315-win_arm64.whl", hash = "sha256:2bfdd4c29a346f7c3efb74dea4d3cc20d6b1cea89b6a372feee439ac8599b0fc", size = 15838239, upload-time = "2026-10-20T22:24:46.933Z" },
+    { url = "https://files.pythonhosted.org/packages/08/f9/b185f4b202949e61d20b79331794bdd38aa4a67d09128a3b0b4009a38953/icu4py-1.2.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:97732ac7adc93ec8b981ae7b9a2010db73c6c9937243b1e0c727c0928364c1a4", size = 15840037, upload-time = "2026-10-20T22:24:49.963Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/33/0225150c4f5245d7aabdcc823db34df39a625d0c001ee5fe270aed1fe0cd/icu4py-1.2.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:9e15ed5b128bc5216bdfe53c3db8adac6893d99b68ae3f3213d00dc56bc89796", size = 15478896, upload-time = "2026-10-20T22:24:52.795Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/99/89487ccb1936381ca39a895645eb9f9aa3170788c79291604c458d9159ac/icu4py-1.2.0-cp315-cp315t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9623feb95399b91690d33486e23ed43a351f7e4aa2c43931a151060bc8ec4e62", size = 15833111, upload-time = "2026-10-20T22:24:55.427Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/0e/61723b6dc39a6afaf7ec2db5c4fe8d3512ba60e1c9a32918351e77afbbf2/icu4py-1.2.0-cp315-cp315t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:620b9db146811ced961b071fc4fdd87d33453ae796578e3a79ae6add8676d757", size = 15965581, upload-time = "2026-10-20T22:24:58.181Z" },
+    { url = "https://files.pythonhosted.org/packages/59/70/e97518ab69435692108f0a90b701c55e615812685f10b612b158b9da8441/icu4py-1.2.0-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:c62dde59c8e30620a32f2e4ea624249782ac4cdf9e635a1244a3e80655bd08f7", size = 16864524, upload-time = "2026-10-20T22:25:01.174Z" },
+    { url = "https://files.pythonhosted.org/packages/54/fe/8bf890c559ba03d7a28fa40dc74e15575f23dac3826e21acfd818c5e4e18/icu4py-1.2.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:b6e426981f4ac6b0007e484f46d2bb496b4f1c901e32cb6dd98703c8e38598bb", size = 17012920, upload-time = "2026-10-20T22:25:04.219Z" },
+    { url = "https://files.pythonhosted.org/packages/26/ef/5efb501f9b7bd3043dfd76d1bef143082b561edb810517b6f0f7e04ab7d6/icu4py-1.2.0-cp315-cp315t-win_amd64.whl", hash = "sha256:7821f3554b013a01abbd8a195c8fdfc1ccb856eb8756c07e0a5c6a99537f1a29", size = 15882061, upload-time = "2026-10-20T22:25:07.195Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/14/1ea5e4b803c6ce6ff74a2760ddb28f418b8ca0461363959aa05d79ec0bab/icu4py-1.2.0-cp315-cp315t-win_arm64.whl", hash = "sha256:222255fca9797257704e18d7a637ad266e7ac7946803baa2a59c23a7acf2a760", size = 15839344, upload-time = "2026-10-20T22:25:10.118Z" },
 ]
 
 [[package]]
@@ -4061,6 +4124,18 @@ wheels = [
 ]
 
 [[package]]
+name = "xmlschema"
+version = "4.3.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "elementpath" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/55/f0/2431c2c8f77326757f2e2b1d79226c17b2abfe44a78a41c7d7b944e90732/xmlschema-4.3.2.tar.gz", hash = "sha256:f3b33a21a2b2cdc404ddc3fb599d8bc1dee90b155d547370672e6e684746b8d6", size = 682724, upload-time = "2026-06-30T06:11:50.744Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5c/fb/8be39dc47b0ed9bbc80f384906eed87fa974c9b377a7a430118c3b405550/xmlschema-4.3.2-py3-none-any.whl", hash = "sha256:cf5c970a30f6ebcb3da35260e694704cc0b6794d8ace46125bb2a95e38ed9307", size = 504613, upload-time = "2026-06-30T06:11:47.462Z" },
+]
+
+[[package]]
 name = "xmltodict"
 version = "1.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -4831,11 +4906,13 @@ dependencies = [
     { name = "xtr-dependency-injection" },
     { name = "xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
     { name = "xtr-http-message" },
     { name = "xtr-http-message-contracts" },
     { name = "xtr-logging-contracts" },
     { name = "xtr-service-contracts" },
     { name = "xtr-stopwatch" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.optional-dependencies]
@@ -4870,11 +4947,13 @@ requires-dist = [
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
     { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts", editable = "packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
     { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
     { name = "xtr-service-contracts", editable = "packages/xtr-service-contracts" },
     { name = "xtr-stopwatch", editable = "packages/xtr-stopwatch" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 provides-extras = ["yaml"]
 
@@ -5853,6 +5932,7 @@ dependencies = [
     { name = "xtr-security-core" },
     { name = "xtr-security-csrf" },
     { name = "xtr-security-http" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -5871,6 +5951,7 @@ dev = [
     { name = "xtr-lock" },
     { name = "xtr-logging" },
     { name = "xtr-password-hasher", extra = ["bcrypt"] },
+    { name = "xtr-translation", extra = ["xliff"] },
 ]
 
 [package.metadata]
@@ -5888,6 +5969,7 @@ requires-dist = [
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 
 [package.metadata.requires-dev]
@@ -5906,6 +5988,7 @@ dev = [
     { name = "xtr-lock", editable = "packages/xtr-lock" },
     { name = "xtr-logging", editable = "packages/xtr-logging" },
     { name = "xtr-password-hasher", extras = ["bcrypt"], editable = "packages/xtr-password-hasher" },
+    { name = "xtr-translation", extras = ["xliff"], editable = "packages/xtr-translation" },
 ]
 
 [[package]]
@@ -5999,6 +6082,7 @@ dependencies = [
     { name = "xtr-rate-limiter" },
     { name = "xtr-security-core" },
     { name = "xtr-security-csrf" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.optional-dependencies]
@@ -6040,6 +6124,7 @@ requires-dist = [
     { name = "xtr-rate-limiter", editable = "packages/xtr-rate-limiter" },
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 provides-extras = ["oidc"]
 
@@ -6072,6 +6157,7 @@ dependencies = [
     { name = "xtr-security" },
     { name = "xtr-security-core" },
     { name = "xtr-security-http" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -6100,6 +6186,7 @@ requires-dist = [
     { name = "xtr-security", editable = "packages/xtr-security" },
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 
 [package.metadata.requires-dev]
@@ -6138,6 +6225,7 @@ dependencies = [
     { name = "xtr-security-http" },
     { name = "xtr-security-jwt" },
     { name = "xtr-security-oauth2-server-core" },
+    { name = "xtr-translation-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -6173,6 +6261,7 @@ requires-dist = [
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
     { name = "xtr-security-jwt", editable = "packages/xtr-security-jwt" },
     { name = "xtr-security-oauth2-server-core", editable = "packages/xtr-security-oauth2-server-core" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
 
 [package.metadata.requires-dev]
@@ -6545,6 +6634,116 @@ dev = [
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-http-client", editable = "packages/xtr-http-client" },
     { name = "xtr-recipes", editable = "packages/xtr-recipes" },
+]
+
+[[package]]
+name = "xtr-translation"
+version = "7.5.1"
+source = { editable = "packages/xtr-translation" }
+dependencies = [
+    { name = "babel" },
+    { name = "icu4py" },
+    { name = "xtr-logging-contracts" },
+    { name = "xtr-service-contracts" },
+    { name = "xtr-translation-contracts" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+]
+xliff = [
+    { name = "xmlschema" },
+]
+yaml = [
+    { name = "pyyaml" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pyyaml" },
+    { name = "ruff" },
+    { name = "ty" },
+    { name = "types-pyyaml" },
+    { name = "xmlschema" },
+    { name = "xtr-console" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-http-client" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-logging" },
+    { name = "xtr-web-profiler" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "babel", specifier = ">=2.18" },
+    { name = "icu4py", specifier = ">=1.2" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" },
+    { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0.3" },
+    { name = "xmlschema", marker = "extra == 'xliff'", specifier = ">=4.3" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
+    { name = "xtr-service-contracts", editable = "packages/xtr-service-contracts" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
+]
+provides-extras = ["testing", "yaml", "xliff"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "xmlschema", specifier = ">=4.3" },
+    { name = "xtr-console", editable = "packages/xtr-console" },
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-http-client", editable = "packages/xtr-http-client" },
+    { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-logging", editable = "packages/xtr-logging" },
+    { name = "xtr-web-profiler", editable = "packages/xtr-web-profiler" },
+]
+
+[[package]]
+name = "xtr-translation-contracts"
+version = "7.5.1"
+source = { editable = "packages/xtr-translation-contracts" }
+
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" }]
+provides-extras = ["testing"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
 ]
 
 [[package]]

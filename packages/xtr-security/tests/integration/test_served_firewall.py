@@ -46,7 +46,10 @@ async def test_an_unknown_token_is_an_invalid_token(client: httpx.AsyncClient) -
     response = await client.get("/api/me", headers={"authorization": "Bearer nope"})
 
     assert response.status_code == 401
-    assert response.json() == {"error": "invalid_token"}
+    assert response.json() == {
+        "error": "invalid_token",
+        "error_description": "Invalid credentials.",
+    }
     assert 'error="invalid_token"' in response.headers["www-authenticate"]
 
 

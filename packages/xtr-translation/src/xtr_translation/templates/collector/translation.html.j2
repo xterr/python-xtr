@@ -1,0 +1,109 @@
+{#
+  Every message the request translated, merged by locale, domain and id.
+
+  A message is defined when the locale's catalogue holds it, a fallback when a
+  locale of the fallback chain does, and missing when none does — it then reads
+  as its id. The parameters of each call are kept, one set per call.
+#}
+{% block toolbar %}
+{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% set missing = collector.data.get("count_missings") or 0 %}
+{% set fallbacks = collector.data.get("count_fallbacks") or 0 %}
+{% set icon %}
+<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 3.5h6"></path>
+  <path d="M5.5 2v1.5c0 3-1.5 5-3.5 6"></path>
+  <path d="M4 6.5c1 1.5 2.5 2.5 4 3"></path>
+  <path d="M8.5 14l2.75-6 2.75 6"></path>
+  <path d="M9.5 12h3.5"></path>
+</svg>
+<span class="xtr-toolbar-value">{{ collector.data.get("locale") or "?" }}</span>
+{% endset %}
+{% set text %}
+<dl class="xtr-toolbar-rows">
+  <dt>Locale</dt><dd>{{ collector.data.get("locale") or "?" }}</dd>
+  <dt>Defined</dt><dd>{{ collector.data.get("count_defines") or 0 }}</dd>
+  <dt>Fallbacks</dt><dd>{{ fallbacks }}</dd>
+  <dt>Missing</dt><dd>{{ missing }}</dd>
+</dl>
+{% endset %}
+{{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name), status="red" if missing else ("yellow" if fallbacks else "normal")) }}
+{% endblock %}
+
+{% block menu %}
+<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 3.5h6"></path>
+  <path d="M5.5 2v1.5c0 3-1.5 5-3.5 6"></path>
+  <path d="M8.5 14l2.75-6 2.75 6"></path>
+</svg>
+<span class="xtr-menu-label">Translation</span>
+{% if collector.data.get("count_missings") %}
+<span class="xtr-menu-count xtr-menu-count-red" title="messages missing">{{ collector.data.get("count_missings") }}</span>
+{% else %}
+<span class="xtr-menu-count">{{ (collector.data.get("messages") or [])|length }}</span>
+{% endif %}
+{% endblock %}
+
+{% block panel %}
+{% set messages = collector.data.get("messages") or [] %}
+{% set states = {0: ("defined", "green"), 1: ("missing", "red"), 2: ("fallback", "yellow")} %}
+<h1 class="xtr-panel-title">Translation</h1>
+<section class="xtr-card">
+  <div class="xtr-card-body">
+    <table class="xtr-table xtr-table-key">
+      <tbody>
+        <tr><td>Locale</td><td class="xtr-cell-mono">{{ collector.data.get("locale") or "?" }}</td></tr>
+        <tr><td>Fallback locales</td><td class="xtr-cell-mono">{{ (collector.data.get("fallback_locales") or [])|join(", ") or "none" }}</td></tr>
+        <tr><td>Defined</td><td class="xtr-cell-mono">{{ collector.data.get("count_defines") or 0 }}</td></tr>
+        <tr><td>Fallbacks</td><td class="xtr-cell-mono">{{ collector.data.get("count_fallbacks") or 0 }}</td></tr>
+        <tr><td>Missing</td><td class="xtr-cell-mono">{{ collector.data.get("count_missings") or 0 }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="xtr-card xtr-card-flush">
+  <header class="xtr-card-head">
+    <h2 class="xtr-card-title">Messages</h2>
+    <span class="xtr-card-note">each once, with how often the request asked for it</span>
+  </header>
+  {% if messages %}
+  <div class="xtr-scroll">
+    <table class="xtr-table">
+      <thead>
+        <tr>
+          <th scope="col">State</th>
+          <th scope="col">Locale</th>
+          <th scope="col">Domain</th>
+          <th scope="col">Times</th>
+          <th scope="col">Id</th>
+          <th scope="col">Translation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for message in messages %}
+        {% set state = states.get(message.get("state"), ("?", "")) %}
+        <tr>
+          <td><span class="xtr-badge xtr-badge-{{ state[1] }}">{{ state[0] }}</span></td>
+          <td class="xtr-cell-mono">{{ message.get("locale") }}{% if message.get("fallback_locale") %} → {{ message.get("fallback_locale") }}{% endif %}</td>
+          <td class="xtr-cell-mono">{{ message.get("domain") }}</td>
+          <td class="xtr-cell-num">{{ message.get("count") }}</td>
+          <td class="xtr-cell-mono xtr-break">{{ message.get("id") }}</td>
+          <td class="xtr-break">
+            {{ message.get("translation") }}
+            {% if message.get("parameters") and message.get("parameters")[0] %}
+            <details class="xtr-dump">
+              <summary><span class="xtr-dump-type">parameters</span></summary>
+              <ul><li>{{ message.get("parameters")|profiler_dump }}</li></ul>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="xtr-empty">This request translated nothing.</p>
+  {% endif %}
+</section>
+{% endblock %}

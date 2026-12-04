@@ -16,12 +16,19 @@ along too, with the header value that sets a cookie on the client, or clears one
 
 A request can also be stateful: a session carries attributes under an ID cookie, kept in
 whatever storage the application points at.
+
+And a request says what it would rather be answered with: an accept header is read into
+the items it lists, the most wanted first, and the languages a request asks for are
+matched against the locales an application can answer in.
 """
 
 from __future__ import annotations
 
+from .accept_header import AcceptHeader
+from .accept_header_item import AcceptHeaderItem
 from .chain_request_matcher import ChainRequestMatcher
 from .ip_utils import IpUtils
+from .preferred_language import languages, preferred_language
 from .rate_limiter import (
     AbstractRequestRateLimiter,
     PeekableRequestRateLimiterInterface,
@@ -49,6 +56,8 @@ from .session.storage import MemorySessionStorage, SessionStorageInterface
 
 __all__ = [
     "AbstractRequestRateLimiter",
+    "AcceptHeader",
+    "AcceptHeaderItem",
     "AttributesRequestMatcher",
     "CallableRequestMatcher",
     "ChainRequestMatcher",
@@ -74,4 +83,6 @@ __all__ = [
     "SessionStorageInterface",
     "cleared_cookie_header_value",
     "cookie_header_value",
+    "languages",
+    "preferred_language",
 ]

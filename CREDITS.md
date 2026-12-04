@@ -6,7 +6,7 @@ contributors.
 
 | Project | Translated into |
 |---|---|
-| [Symfony](https://symfony.com) | xtr-amqp-messenger, xtr-cache, xtr-cache-contracts, xtr-clock, xtr-console, xtr-dependency-injection, xtr-dotenv, xtr-event-dispatcher, xtr-event-dispatcher-contracts, xtr-http-client, xtr-http-client-contracts, xtr-http-foundation, xtr-http-kernel, xtr-lock, xtr-logging, xtr-mailer, xtr-messenger, xtr-mime, xtr-notifier, xtr-orm, xtr-orm-messenger, xtr-password-hasher, xtr-rate-limiter, xtr-recipes, xtr-remote-event, xtr-scheduler, xtr-security, xtr-security-core, xtr-security-csrf, xtr-security-http, xtr-serializer, xtr-service-contracts, xtr-slack-notifier, xtr-stopwatch, xtr-telegram-notifier, xtr-web-profiler, xtr-webhook, xtr-workflow |
+| [Symfony](https://symfony.com) | xtr-amqp-messenger, xtr-cache, xtr-cache-contracts, xtr-clock, xtr-console, xtr-dependency-injection, xtr-dotenv, xtr-event-dispatcher, xtr-event-dispatcher-contracts, xtr-http-client, xtr-http-client-contracts, xtr-http-foundation, xtr-http-kernel, xtr-lock, xtr-logging, xtr-mailer, xtr-messenger, xtr-mime, xtr-notifier, xtr-orm, xtr-orm-messenger, xtr-password-hasher, xtr-rate-limiter, xtr-recipes, xtr-remote-event, xtr-scheduler, xtr-security, xtr-security-core, xtr-security-csrf, xtr-security-http, xtr-serializer, xtr-service-contracts, xtr-slack-notifier, xtr-stopwatch, xtr-telegram-notifier, xtr-translation, xtr-translation-contracts, xtr-web-profiler, xtr-webhook, xtr-workflow |
 | [MakerBundle](https://github.com/symfony/maker-bundle) | xtr-maker |
 | [Monolog](https://github.com/Seldaek/monolog) | xtr-logging |
 | [PSR-3 Logger Interface](https://github.com/php-fig/log) (PHP-FIG) | xtr-logging-contracts |
@@ -19,6 +19,8 @@ contributors.
 | [thephpleague/oauth2-server](https://github.com/thephpleague/oauth2-server) (Alex Bilbie) and its token revocation and introspection [pull request #1473](https://github.com/thephpleague/oauth2-server/pull/1473) (Hafez Divandari) | xtr-security-oauth2-server, xtr-security-oauth2-server-core |
 | [thephpleague/oauth2-server-bundle](https://github.com/thephpleague/oauth2-server-bundle) (Robin Chalas, Trikoder) | xtr-security-oauth2-server |
 | [steverhoades/oauth2-openid-connect-server](https://github.com/steverhoades/oauth2-openid-connect-server) (Steve Rhoades) | xtr-security-openid-connect-server |
+| [Lithium](https://github.com/UnionOfRAD/lithium) (Union of RAD) and the gettext PO parser by Clemens Tolboom | xtr-translation |
 
-All of them are released under the MIT license. Each package's `LICENSE` carries the copyright
-lines of the projects it was translated from.
+All of them are released under the MIT license, except Lithium, released under the BSD 3-Clause
+license. Each package's `LICENSE` carries the copyright lines of the projects it was translated
+from.

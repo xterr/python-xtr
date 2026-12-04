@@ -16,6 +16,7 @@ from xtr_security_http.entry_point.authentication_entry_point_interface import (
 )
 from xtr_security_oauth2_server_core.bearer_challenge import bearer_challenge
 from xtr_security_oauth2_server_core.exception.oauth_server_error import OAuthServerError
+from xtr_translation_contracts import replace_parameters
 
 from xtr_security_oauth2_server.security.authentication.token.oauth2_token import OAuth2Token
 from xtr_security_oauth2_server.security.exception.oauth2_authentication_error import (
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from xtr_security_core.user.user_provider_interface import UserProviderInterface
     from xtr_security_http.authenticator.passport.passport import Passport
     from xtr_security_oauth2_server_core.resource_server import ResourceServer
+    from xtr_translation_contracts import TranslatorInterface
 
 __all__ = ["OAuth2Authenticator"]
 
@@ -55,6 +57,12 @@ _SCOPES_ATTRIBUTE: Final = "oauth_scopes"
 _PASSPORT_ACCESS_TOKEN_ID: Final = "access_token_id"  # noqa: S105 -- an attribute name, not a secret
 _PASSPORT_CLIENT_ID: Final = "oauth_client_id"
 _PASSPORT_SCOPES: Final = "scopes"
+
+#: The translation domain the public texts of authentication failures live in.
+_SECURITY_DOMAIN: Final = "security"
+
+#: What a request that presented no token at all is told.
+_REQUIRED_MESSAGE: Final = "An access token is required to call this."
 
 
 @final
@@ -80,6 +88,11 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
     request lacking any authentication information be told no reason: a caller
     that presented nothing has learned nothing about this server beyond that a
     token is how it would be read.
+
+    The message every answer carries is the refusal's public text — translated
+    when a translator is given, its parameters written in either way. The
+    challenge header keeps the untranslated text: a header value is ASCII,
+    and a translation need not be.
     """
 
     __slots__ = (
@@ -87,16 +100,19 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
         "_resource_server",
         "_responses",
         "_role_prefix",
+        "_translator",
         "_user_provider",
     )
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- the translated constructor, plus the optional translator the bundle supplies when translation is active
         self,
         responses: ResponseFactoryInterface,
         resource_server: ResourceServer,
         user_provider: UserProviderInterface,
         role_prefix: str,
         realm: str,
+        *,
+        translator: TranslatorInterface | None = None,
     ) -> None:
         """Read tokens through ``resource_server``, loading users from ``user_provider``.
 
@@ -111,12 +127,15 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
             realm: The protection space the challenge names — the firewall
                 this authenticator was built for, since an application serving
                 two of them protects two different things.
+            translator: Translates the message a refusal carries, or ``None``
+                to show it as it is, its parameters written in.
         """
         self._responses = responses
         self._resource_server = resource_server
         self._user_provider = user_provider
         self._role_prefix = role_prefix
         self._realm = realm
+        self._translator = translator
 
     @override
     def supports(self, request: ServerRequestInterface) -> bool | None:
@@ -204,7 +223,7 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
         if isinstance(error, OAuth2AuthenticationError):
             return await _refusal(
                 self._responses,
-                error.get_message_key(),
+                self._render(error.get_message_key(), error.get_message_data()),
                 error.get_status_code(),
                 error.get_headers(),
             )
@@ -229,9 +248,9 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
         """
         del request
         message = (
-            error.get_message_key()
+            self._render(error.get_message_key(), error.get_message_data())
             if error is not None
-            else "An access token is required to call this."
+            else self._render(_REQUIRED_MESSAGE, {})
         )
 
         return await _refusal(
@@ -245,6 +264,12 @@ class OAuth2Authenticator(AbstractAuthenticator, AuthenticationEntryPointInterfa
     def __repr__(self) -> str:
         """Name the type, the role prefix and the realm, which are configuration."""
         return f"{type(self).__name__}(role_prefix={self._role_prefix!r}, realm={self._realm!r})"
+
+    def _render(self, key: str, data: Mapping[str, object]) -> str:
+        """Return the public text ``key``, ``data`` written in, translated when possible."""
+        if self._translator is None:
+            return replace_parameters(key, data)
+        return self._translator.trans(key, data, _SECURITY_DOMAIN)
 
 
 async def _refusal(

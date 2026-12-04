@@ -316,6 +316,8 @@ removing it undoes.
   [clock](../xtr-clock) and the [event dispatcher](../xtr-event-dispatcher) always, because this
   bundle requires them; the [console](../xtr-console) bundle when xtr-console is installed, for
   the commands.
+  With the [translation](../xtr-translation) bundle listed too, a refused token is answered in
+  the request's locale.
 - **Configure** — with no configuration the bundle builds and boots, the issuer is the kernel's
   name, and nothing signs until a key is named: a `<app>/config/packages/jwt.py` `@configure` function
   returning a `JwtConfig(secret_key=…)`, and a firewall that lists `JwtAuthenticatorConfig()`

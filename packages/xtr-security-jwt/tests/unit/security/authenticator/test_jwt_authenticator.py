@@ -22,6 +22,7 @@ from tests.support.fakes import (
 )
 from tests.support.keys import RSA_PRIVATE_PEM
 from tests.support.messages import make_message
+from tests.support.translator import CatalogueTranslator
 from xtr_security_jwt.encoder.default_jwt_encoder import DefaultJwtEncoder
 from xtr_security_jwt.event.jwt_authenticated_event import JwtAuthenticatedEvent
 from xtr_security_jwt.event.jwt_expired_event import JwtExpiredEvent
@@ -67,6 +68,7 @@ def _authenticator(
     dispatcher: RecordingDispatcher | None = None,
     *,
     claim: str = "username",
+    translator: CatalogueTranslator | None = None,
 ) -> tuple[JwtAuthenticator, RecordingDispatcher]:
     the_dispatcher = dispatcher if dispatcher is not None else RecordingDispatcher()
     authenticator = JwtAuthenticator(
@@ -76,6 +78,7 @@ def _authenticator(
         ResponseFactory(),
         provider,
         "api",
+        translator=translator,
     )
     return authenticator, the_dispatcher
 
@@ -251,6 +254,66 @@ async def test_on_failure_of_an_invalid_token_dispatches_invalid() -> None:
 
     assert response is not None
     assert JwtInvalidEvent in dispatcher.types()
+
+
+async def test_on_failure_names_the_errors_public_message() -> None:
+    clock = MockClock("2024-01-01 00:00:00")
+    authenticator, _ = _authenticator(clock, PlainUserProvider(InMemoryUser("ada")))
+
+    response = await authenticator.on_authentication_failure(make_message(), ExpiredTokenError())
+
+    assert response is not None
+    assert await response.get_body().get_contents() == b'{"code":401,"message":"Expired JWT Token"}'
+
+
+async def test_start_names_the_token_missing() -> None:
+    clock = MockClock("2024-01-01 00:00:00")
+    authenticator, _ = _authenticator(clock, PlainUserProvider(InMemoryUser("ada")))
+
+    response = await authenticator.start(make_message())
+
+    assert await response.get_body().get_contents() == (
+        b'{"code":401,"message":"JWT Token not found"}'
+    )
+
+
+async def test_on_failure_writes_the_errors_data_into_its_message() -> None:
+    clock = MockClock("2024-01-01 00:00:00")
+    authenticator, _ = _authenticator(clock, PlainUserProvider(InMemoryUser("ada")))
+
+    response = await authenticator.on_authentication_failure(
+        make_message(), InvalidPayloadError("username")
+    )
+
+    assert response is not None
+    assert await response.get_body().get_contents() == (
+        b'{"code":401,"message":"Unable to find key \\"username\\" in the token payload."}'
+    )
+
+
+async def test_on_failure_translates_the_message_in_the_security_domain() -> None:
+    clock = MockClock("2024-01-01 00:00:00")
+    translator = CatalogueTranslator({"security": {"Expired JWT Token": "Jeton expire"}})
+    authenticator, _ = _authenticator(
+        clock, PlainUserProvider(InMemoryUser("ada")), translator=translator
+    )
+
+    response = await authenticator.on_authentication_failure(make_message(), ExpiredTokenError())
+
+    assert response is not None
+    assert await response.get_body().get_contents() == b'{"code":401,"message":"Jeton expire"}'
+
+
+async def test_start_translates_the_missing_token_message() -> None:
+    clock = MockClock("2024-01-01 00:00:00")
+    translator = CatalogueTranslator({"security": {"JWT Token not found": "Jeton absent"}})
+    authenticator, _ = _authenticator(
+        clock, PlainUserProvider(InMemoryUser("ada")), translator=translator
+    )
+
+    response = await authenticator.start(make_message())
+
+    assert await response.get_body().get_contents() == b'{"code":401,"message":"Jeton absent"}'
 
 
 async def test_start_answers_401_not_found_and_dispatches_not_found() -> None:

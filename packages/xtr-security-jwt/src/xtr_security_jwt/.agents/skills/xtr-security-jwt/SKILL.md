@@ -279,6 +279,7 @@ undoes.
    security family requires.
 4. **Brings along** — the security, clock and event dispatcher bundles always; the console
    bundle when xtr-console is installed.
+   With `TranslationBundle` listed too, a refused token is answered in the request's locale.
 5. **Configure** — the recipe mints the development key the written `<app>/config/packages/jwt.py`
    points `secret_key` at; another checkout mints its own with
    `uv run xtr-recipes recipes:install xtr-security-jwt`, sealed with the `JWT_PASSPHRASE` in its

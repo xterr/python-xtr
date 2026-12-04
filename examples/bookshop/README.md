@@ -203,6 +203,20 @@ def webhook(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
   `remote_event/payment_webhook_consumer.py`) puts every arrived event on the audit trail, in a worker. A
   sender waiting on a handler is a sender that times out and sends the webhook again.
 
+### Translation — the request's language
+
+`GET /greeting` answers in English or French, whichever the request's `Accept-Language` asks
+for (`config/packages/http_kernel.py`), from `translations/messages.<locale>.yaml`; the security
+messages come translated from the files xtr-security-core ships.
+
+```sh
+curl -i -H 'Accept-Language: fr' localhost:8080/greeting   # Content-Language: fr, Vary: Accept-Language
+                                                           # {"greeting": "Bienvenue chez The Bookshop (dev) !"}
+curl -i localhost:8080/greeting                            # English, the default
+uv run bookshop lint:translations                          # every message of en and fr formats
+uv run bookshop debug:translation fr                       # greeting is used and translated
+```
+
 ## Layout
 
 ```

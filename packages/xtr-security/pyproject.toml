@@ -37,6 +37,8 @@ dependencies = [
     # The login-throttling wiring builds the two limiter factories a firewall's
     # attempts count under, over the application's own storage service.
     "xtr-rate-limiter>=7.5,<8",
+    # The authenticator factories hand the translator over when translation is active.
+    "xtr-translation-contracts>=7.5,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -69,6 +71,8 @@ dev = [
     "xtr-lock>=7.5,<8",
     # The token handlers' wiring is tested with the logging bundle active.
     "xtr-logging>=7.5,<8",
+    # The security messages are tested translated, with the translation bundle active.
+    "xtr-translation[xliff]>=7.5,<8",
 ]
 
 [build-system]

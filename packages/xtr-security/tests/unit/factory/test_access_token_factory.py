@@ -119,12 +119,27 @@ def test_it_wires_the_sender_constraint_by_its_service_name() -> None:
         "api",
         "/.well-known/oauth-protected-resource",
         "api.constraint",
+        translated=False,
     )
 
     assert (
         factory.__annotations__["constraint"]
         == Annotated[SenderConstraintInterface, Target("api.constraint")]
     )
+
+
+def test_it_asks_for_the_translator_only_when_translation_is_active() -> None:
+    from xtr_translation_contracts import TranslatorInterface
+
+    from xtr_security.factory.access_token_factory import _authenticator_factory
+
+    def factory(*, translated: bool) -> object:
+        return _authenticator_factory(
+            "api", (object, "h"), (object, "e"), None, None, None, None, translated=translated
+        )
+
+    assert factory(translated=True).__annotations__["translator"] is TranslatorInterface
+    assert "translator" not in factory(translated=False).__annotations__
 
 
 class _NoServices:

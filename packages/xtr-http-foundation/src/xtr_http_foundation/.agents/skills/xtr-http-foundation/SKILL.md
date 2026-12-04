@@ -1,6 +1,6 @@
 ---
 name: xtr-http-foundation
-description: How to say "is this request one of mine" with xtr-http-foundation — one matcher per question about a request that arrived (method, path, host, port, scheme, header, query, attribute, client address, JSON body, or whatever a callable reads), chained into one, plus the IpUtils address helpers, the request-rate-limiter contracts, the header values that set or clear a response cookie, and the session a stateful request carries — attributes under an ID cookie in whatever storage the application points at. Use when a firewall, webhook endpoint, rate limiter, router or middleware has to decide which requests it claims; when replacing a tangle of ifs with something testable; when writing a request parser's matcher; when a login form or an endpoint must throttle requests by who sends them; when a response must set or clear a cookie; when a request must remember something between requests; and when checking whether an address is inside a subnet, is private, or must be logged without identifying one machine.
+description: How to say "is this request one of mine" with xtr-http-foundation — one matcher per question about a request that arrived (method, path, host, port, scheme, header, query, attribute, client address, JSON body, or any callable), chained into one, plus the IpUtils address helpers, the request-rate-limiter contracts, the header values that set or clear a response cookie, the language a request asks for, and a stateful request's session — attributes under an ID cookie in any storage. Use when a firewall, webhook endpoint, rate limiter, router or middleware decides which requests it claims; when replacing a tangle of ifs with something testable; when writing a request parser's matcher; when an endpoint must throttle requests by who sends them; when a response must set or clear a cookie; when answering in the language a request asks for, or reading any accept header; when a request must keep state between requests; and when checking whether an address is in a subnet, is private, or must be anonymized for a log.
 ---
 
 # xtr-http-foundation
@@ -8,9 +8,10 @@ description: How to say "is this request one of mine" with xtr-http-foundation �
 A matcher answers one question about a request that arrived, and a chain of them answers the
 whole of it — so what a piece of code claims is a value it can be handed rather than a
 condition written into it. Beside them live the address helpers those questions are built on,
-the contracts that count a request against the limits it names, and the header values that set
-or clear a response cookie. A request can also be stateful: a session carries attributes under
-an ID cookie, kept in whatever storage the application points at.
+the contracts that count a request against the limits it names, the header values that set or
+clear a response cookie, and the reading of the language a request asks for. A request can also
+be stateful: a session carries attributes under an ID cookie, kept in whatever storage the
+application points at.
 
 ## Quick reference
 
@@ -39,6 +40,13 @@ an ID cookie, kept in whatever storage the application points at.
   `session.staged_set_cookie()`, `session.is_started()`. `SessionCookieConfig()` is the
   cookie's shape — `secure` unset means `Secure` on https requests, resolved by
   `Session.from_request` — and `MemorySessionStorage` the storage that needs nothing else.
+- `languages(request)` → the languages its `Accept-Language` header asks for, the most wanted
+  first, each written as a locale (`en-us` → `en_US`). `preferred_language(request, locales)`
+  → the locale to answer in, or the first locale when none answers; without locales, the
+  request's first choice or `None`.
+- `AcceptHeader.from_string(text)` reads any accept header — `first()`, `all()`, `get(value)`,
+  `has(value)`, `filter(pattern)`, `add(item)` — into `AcceptHeaderItem`s carrying
+  `get_value()`, `get_quality()`, `get_index()` and `get_attributes()`.
 
 ## Claim the requests that are yours
 
@@ -242,6 +250,36 @@ staged = session.staged_set_cookie()  # the Set-Cookie value, or None when the I
   response — is wiring this package does not ship; it lands with the security wiring that owns
   the response event.
 
+## Answer in the language a request asks for
+
+```python
+from xtr_http_foundation import AcceptHeader, languages, preferred_language
+
+languages(request)  # ["fr_CH", "fr", "en"] for "fr-CH, fr;q=0.9, en;q=0.8"
+locale = preferred_language(request, ["en", "fr"])  # "fr"
+
+accept = AcceptHeader.from_string(request.get_header_line("accept"))
+html = accept.get("text/html")  # the item, or the range covering it best; None if nothing does
+```
+
+- Languages are read into the form a locale is written in — `en-us` as `en_US`, `zh-hant-tw`
+  as `zh_Hant_TW`, any variant, extension or private use left out — and the locales passed in
+  are read the same way and come back in that form: `fr-ch` answers as `fr_CH`.
+- Each language is tried as asked for, then wider (`fr_Latn_CH`, `fr_Latn`, `fr_CH`, `fr`), and
+  a locale answers when it is the one tried or narrower: `fr_FR` answers `fr`. A language
+  wanted more beats an exact match wanted less, and `fi` is never answered by `fil`.
+- When nothing answers, or the request names no language, the first locale is the answer — so
+  list the application's default first.
+- Every `Accept-Language` line the request carries counts, as one list; equal weights keep the
+  header's order, and a language weighted `0` is still listed, after every other —
+  `preferred_language` never picks it.
+- `AcceptHeader.get(value)` gives the item naming the value or, failing that, the range covering
+  it best: the most specific (`text/html`, then `text/*`, then `*/*`), then the one with more
+  parameters, then the one wanted most. `has(value)` is exact — a range covering the value does
+  not count.
+- Malformed text never raises: a quality that opens with no number reads as `0.0`, and a value
+  listed twice keeps its last entry.
+
 ## Testing
 
 A matcher is a value, so a test hands it a request it built and asserts the one answer:
@@ -269,6 +307,8 @@ async def test_it_claims_a_post_from_inside_the_network() -> None:
   as nothing supplied.
 - Set what `AttributesRequestMatcher` reads with `request.with_attribute(name, value)`.
 - Pass the body as bytes for `IsJsonRequestMatcher`; nothing has to be rewound by hand.
+- Give `{"Accept-Language": "fr-CH, fr;q=0.9"}` as the headers for `languages` and
+  `preferred_language`; a list of values stands for several header lines.
 
 ## Use in an application
 
@@ -324,3 +364,7 @@ load, keep or remove an entry.
   storages refuse it there, loudly; serialise to a JSON type first.
 - Do not call a session's data members without awaiting them — every member that can reach
   the storage is async.
+- Do not pass one locale as a string to `preferred_language`: it takes a sequence of locales,
+  and a string is read one character at a time.
+- Do not expect `languages()` to leave out a language weighted `0`: it is listed, after every
+  language weighted more.

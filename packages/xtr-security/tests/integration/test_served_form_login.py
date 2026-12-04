@@ -150,7 +150,8 @@ async def test_a_json_login_with_a_wrong_password_is_refused(client: httpx.Async
     response = await client.post("/api/login", json={"username": "ada", "password": "wrong"})
 
     assert response.status_code == 401
-    assert response.json() == {"error": "The presented credentials are invalid."}
+    # The public message, never the internal one the credentials check raised with.
+    assert response.json() == {"error": "Invalid credentials."}
 
 
 async def test_a_switch_posted_in_a_form_switches_the_user(client: httpx.AsyncClient) -> None:
