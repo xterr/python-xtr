@@ -76,9 +76,10 @@ def build_firewall_map(  # noqa: PLR0913 -- the bundle's whole build, keyed by w
 ) -> None:
     """Register a firewall context per firewall and the HTTP edge's firewall map.
 
-    For each firewall this registers its authenticators through their factories,
-    its own dispatcher with the listeners only it runs, and a context factory
-    that gathers an authenticator manager, an access map, an entry point and the
+    For each firewall this registers its authenticators through their factories
+    — with the firewall listeners those factories contribute — its own
+    dispatcher with the listeners only it runs, and a context factory that
+    gathers an authenticator manager, an access map, an entry point and the
     firewall's OpenAPI scheme. The listeners every secured firewall shares join
     the main dispatcher, once. A final factory asks a locator for every context,
     by firewall name, and pairs each with its matcher into the map.
@@ -160,7 +161,7 @@ def _build_firewall_context(  # noqa: PLR0913 -- a wiring call gathering one fir
         refuse_csrf_route_markers_on_a_stateless_firewall(name, firewall)
         provider_qualifier = firewall.provider
         register_dispatcher(services, name)
-        auth_qualifiers, entry_point_qualifier = register_authenticators(
+        auth_qualifiers, entry_point_qualifier, factory_listeners = register_authenticators(
             services, config, name, firewall, provider_qualifier, builder=builder
         )
         access_map = AccessMap()
@@ -227,7 +228,9 @@ def _build_firewall_context(  # noqa: PLR0913 -- a wiring call gathering one fir
             entry_point_qualifier=entry_point_qualifier,
             access_map=access_map,
             expose=config.expose_security_errors,
-            extra_listeners=extra_listeners,
+            # What the authenticators' factories contributed joins behind the
+            # bundle's own steps; the sorting pass puts each where it runs.
+            extra_listeners=(*extra_listeners, *factory_listeners),
             context_listener=context_listener,
             logout_listener=logout_listener,
             channel_listener=channel_listener,

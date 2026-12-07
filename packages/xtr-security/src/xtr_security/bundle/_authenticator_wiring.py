@@ -13,12 +13,15 @@ from xtr_security_http.authenticator.authenticator_interface import (
 
 from xtr_security.bundle._entry_point_wiring import entry_point_kind, resolve_entry_point
 from xtr_security.exception import InvalidConfigurationError
+from xtr_security.factory.firewall_listener_factory_interface import (
+    FirewallListenerFactoryInterface,
+)
 from xtr_security.factory.stateless_authenticator_factory_interface import (
     StatelessAuthenticatorFactoryInterface,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
@@ -57,14 +60,18 @@ def register_authenticators(  # noqa: PLR0913 -- a wiring call gathering one fir
     provider_qualifier: str | None,
     *,
     builder: ContainerBuilder,
-) -> tuple[tuple[str, ...], str | None]:
+) -> tuple[tuple[str, ...], str | None, tuple[str, ...]]:
     """Register the firewall's authenticators, aliased for collection, sorted by priority.
 
     Each authenticator is aliased to
     :class:`~xtr_security_http.authenticator.authenticator_interface.AuthenticatorInterface`
     under a qualifier of its own, so the context factory gathers them from a
-    ``Mapping`` and picks this firewall's, in order. Returns those qualifiers and
-    the one the entry point answers on.
+    ``Mapping`` and picks this firewall's, in order. A factory that also
+    contributes firewall listeners registers them right after its
+    authenticators, from the same configuration; their qualifiers are gathered
+    in the order the authenticators run, for the firewall's chain. Returns the
+    authenticators' qualifiers, the one the entry point answers on, and the
+    contributed listeners' qualifiers.
     """
     factories = authenticator_factories(config)
     token_handler_factories = {factory.key: factory for factory in config.token_handler_factories}
@@ -84,6 +91,9 @@ def register_authenticators(  # noqa: PLR0913 -- a wiring call gathering one fir
     # cannot leave the kinds answering for authenticators they do not
     # describe.
     ordered_entries: list[tuple[int, ServiceKey, str]] = []
+    # Each contributed listener keeps its factory's priority, so the listeners
+    # are gathered in the order the factories' authenticators run.
+    listener_entries: list[tuple[int, str]] = []
     for authenticator_config in firewall.authenticators:
         factory = match_authenticator_factory(factories, authenticator_config, name)
         prepared = prepare_factory(factory, token_handler_factories)
@@ -99,7 +109,14 @@ def register_authenticators(  # noqa: PLR0913 -- a wiring call gathering one fir
         )
         kind = entry_point_kind(prepared, authenticator_config)
         ordered_entries.extend((prepared.priority, key, kind) for key in created)
+        listener_entries.extend(
+            (prepared.priority, listener)
+            for listener in contributed_listeners(
+                prepared, services, builder, name, authenticator_config
+            )
+        )
     ordered_entries.sort(key=lambda entry: -entry[0])
+    listener_entries.sort(key=lambda entry: -entry[0])
     ordered = [key for _, key, _ in ordered_entries]
     kinds = [kind for _, _, kind in ordered_entries]
 
@@ -114,7 +131,29 @@ def register_authenticators(  # noqa: PLR0913 -- a wiring call gathering one fir
         )
         qualifiers.append(qualifier)
     entry_point_qualifier = resolve_entry_point(config, name, firewall, ordered, qualifiers, kinds)
-    return tuple(qualifiers), entry_point_qualifier
+    return (
+        tuple(qualifiers),
+        entry_point_qualifier,
+        tuple(listener for _, listener in listener_entries),
+    )
+
+
+def contributed_listeners(
+    factory: AuthenticatorFactoryInterface,
+    services: ServiceConfigurator,
+    builder: ContainerBuilder,
+    firewall_name: str,
+    authenticator_config: object,
+) -> Sequence[str]:
+    """Return the qualifiers of the firewall listeners ``factory`` registers, if it adds any.
+
+    Only a factory implementing
+    :class:`~xtr_security.factory.firewall_listener_factory_interface.FirewallListenerFactoryInterface`
+    is asked; any other kind of authenticator brings no listener of its own.
+    """
+    if isinstance(factory, FirewallListenerFactoryInterface):
+        return factory.create_listeners(services, builder, firewall_name, authenticator_config)
+    return ()
 
 
 def register_missing_user_provider(services: ServiceConfigurator, name: str) -> ServiceKey:

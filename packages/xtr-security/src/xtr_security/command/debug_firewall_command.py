@@ -55,7 +55,13 @@ class DebugFirewallCommand:
         return ExitCode.SUCCESS
 
     def _describe(self, io: ConsoleStyle, firewall_map: FirewallMapInterface, name: str) -> int:
-        """Describe one firewall, or report it is not configured."""
+        """Describe one firewall, or report it is not configured.
+
+        The listener chain is listed in the order it runs — the order the
+        bundle's sorting pass left it in — with each step's priority, so a step
+        an authenticator factory contributed shows where it stands among the
+        bundle's own and the application's.
+        """
         if not firewall_map.has(name):
             io.error(f'No firewall named "{escape(name)}"; known are {list(firewall_map.names())}.')
             return ExitCode.INVALID
@@ -65,6 +71,17 @@ class DebugFirewallCommand:
         io.text(f"Entry point: {escape(_name_of(context.entry_point))}")
         io.text(f"Access-denied handler: {escape(_name_of(context.access_denied_handler))}")
         io.text(f"Scope-denied handler: {escape(_name_of(context.scope_denied_handler))}")
+        io.section("Listeners")
+        if not context.listeners:
+            io.text("none")
+            return ExitCode.SUCCESS
+        io.table(
+            ("Listener", "Priority"),
+            [
+                (escape(type(listener).__name__), str(listener.get_priority()))
+                for listener in context.listeners
+            ],
+        )
         return ExitCode.SUCCESS
 
 

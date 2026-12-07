@@ -25,6 +25,12 @@ async def scoped() -> dict[str, str]:
     return {"status": "scoped"}
 
 
+@app.get("/other/ping")
+async def other_ping() -> dict[str, str]:
+    """A route the second firewall guards, whose chain runs no second step."""
+    return {"status": "ok"}
+
+
 kernel = Kernel(
     "tests.fixtures.seam_app",
     env="test",

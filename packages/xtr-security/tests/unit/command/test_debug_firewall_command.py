@@ -1,4 +1,4 @@
-"""``debug:firewall`` lists the firewalls, or describes one, or reports an unknown."""
+"""``debug:firewall`` lists the firewalls, or describes one and its chain, or reports an unknown."""
 
 from __future__ import annotations
 
@@ -47,6 +47,28 @@ async def test_it_describes_one_firewall(application: Application) -> None:
     assert exit_code == 0
     assert "Entry point" in tester.display
     assert "AccessTokenAuthenticator" in tester.display
+
+
+async def test_it_lists_one_firewalls_listeners_in_the_order_they_run(
+    application: Application,
+) -> None:
+    tester = CommandTester(application, "debug:firewall")
+
+    exit_code = await tester.execute(["api"])
+
+    assert exit_code == 0
+    listed = tester.display.split("Listeners", 1)[1]
+    assert listed.index("AuthenticatorManagerListener") < listed.index("AccessListener")
+    assert "-255" in listed
+
+
+async def test_it_reports_a_firewall_running_no_listener(application: Application) -> None:
+    tester = CommandTester(application, "debug:firewall")
+
+    exit_code = await tester.execute(["open"])
+
+    assert exit_code == 0
+    assert tester.display.split("Listeners", 1)[1].split()[-1] == "none"
 
 
 async def test_it_reports_an_unknown_firewall(application: Application) -> None:

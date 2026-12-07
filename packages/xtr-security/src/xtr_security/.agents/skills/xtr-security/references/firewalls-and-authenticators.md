@@ -550,6 +550,12 @@ token storage, the decision manager and the firewall's own access map, registere
 `firewall_access_listener_name(firewall)` and ordered by its `-255` priority after the
 authentication step.
 
+An authenticator whose factory implements `FirewallListenerFactoryInterface` brings steps of
+its own (see [Adding a kind of authenticator](#adding-a-kind-of-authenticator)): every firewall
+listing it gets them, behind the bundle's steps and ahead of the ones `listeners` names, ordered
+with the rest by priority; a firewall without it gets none. `debug:firewall <name>` lists the
+chain in the order it runs, each step with its priority.
+
 ## User providers
 
 | Configuration | Loads a user from |
@@ -721,3 +727,44 @@ parameters are filled per call, never a listener service, which the dispatcher k
 application's life.
 `add_token_handler_factory` and `add_user_provider_factory` are the same seam for the other two
 registries. An application configures what those factories accept; it does not write factories.
+
+A kind of authenticator that needs a step of the firewall's own — a second sign-in step, say —
+has its factory implement `FirewallListenerFactoryInterface` (from `xtr_security.bundle`) too.
+Right after `create_authenticator`, for each firewall listing the authenticator, the bundle calls
+`create_listeners(services, builder, firewall_name, config)` with the same configuration
+instance and parks the qualifiers it returns on that firewall's chain. Register each listener
+under its own class — the sorting pass reads `get_priority()` and `@FirewallListenerOrder` off
+it — and alias it under `FirewallListenerInterface` with the qualifier you return; a qualifier
+nothing is aliased under fails the build. Put the firewall's name in the qualifier: it names one
+service in the whole application.
+
+```python
+from collections.abc import Sequence
+
+from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
+from xtr_security_http import AbstractListener, FirewallListenerInterface
+
+
+class SecondStepListener(AbstractListener):
+    async def supports(self, request) -> bool | None: ...
+    async def authenticate(self, request_event) -> None: ...  # set_response() to answer
+
+    @staticmethod
+    def get_priority() -> int:
+        return -220  # behind a step at -200, ahead of the access step at -255
+
+
+class SecondStepFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInterface):
+    ...  # key, priority, config_type and create_authenticator, as for any factory
+
+    def create_listeners(self, services, builder, firewall_name, config) -> Sequence[str]:
+        qualifier = f"{firewall_name}#second_step"
+        _ = services.set(SecondStepListener, qualifier=qualifier, lifetime="scoped")
+        services.alias(
+            FirewallListenerInterface,
+            SecondStepListener,
+            alias_qualifier=qualifier,
+            target_qualifier=qualifier,
+        )
+        return (qualifier,)
+```

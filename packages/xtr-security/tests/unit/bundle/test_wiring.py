@@ -69,6 +69,7 @@ from xtr_security.bundle.firewall_context import FirewallContext
 from xtr_security.exception import InvalidConfigurationError
 from xtr_security.factory import (
     AuthenticatorFactoryInterface,
+    FirewallListenerFactoryInterface,
     OidcLoginFactory,
     StatelessAuthenticatorFactoryInterface,
 )
@@ -830,6 +831,43 @@ def test_an_oidc_login_firewall_parks_its_refresh_listener_in_the_chain() -> Non
         firewall_manager_listener_name("api"),
         firewall_access_listener_name("api"),
         "api#oidc_token_refresh_listener",
+    )
+
+
+@final
+class _ListenerContributingFactory(_RecordingFactory, FirewallListenerFactoryInterface):
+    """A recording factory that also contributes one firewall listener."""
+
+    @override
+    def create_listeners(
+        self,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+        firewall_name: str,
+        config: object,
+    ) -> Sequence[str]:
+        del services, builder, config
+        return (f"{firewall_name}#contributed_listener",)
+
+
+def test_a_factorys_listeners_join_the_chain_ahead_of_the_applications_own() -> None:
+    services = _RecordingConfigurator()
+
+    _build_firewall_context(
+        cast("ServiceConfigurator", cast("object", services)),
+        SecurityConfig(authenticator_factories=(_ListenerContributingFactory(_NeedyConfig),)),
+        "api",
+        FirewallConfig(authenticators=(_NeedyConfig(),), listeners=("late",)),
+        {},
+        builder=NO_PEERS,
+        csrf_wired=False,
+    )
+
+    assert services.definitions[-1].arguments["listeners"] == (
+        firewall_manager_listener_name("api"),
+        firewall_access_listener_name("api"),
+        "api#contributed_listener",
+        "late",
     )
 
 

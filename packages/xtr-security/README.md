@@ -678,6 +678,13 @@ request's token storage, the decision manager and the firewall's own access map,
 under `firewall_access_listener_name(firewall)` and ordered by its `-255` priority after the
 authentication step.
 
+An authenticator can bring steps of its own: when its factory implements
+`FirewallListenerFactoryInterface` (see [Extending](#extending)), every firewall listing the
+authenticator gets the listeners the factory registers for it, and no other firewall does. They
+join the chain behind the bundle's own steps and ahead of the ones `listeners` names, and are
+ordered with the rest by their priority. `debug:firewall <name>` lists a firewall's chain in the
+order it runs, each step with its priority.
+
 ### Token handlers
 
 An access-token authenticator (`AccessTokenConfig`) names a `token_handler` the bundle builds
@@ -807,6 +814,41 @@ A factory whose authenticator can settle on a user without a provider — as the
 can, its handler building the user — inherits `StatelessAuthenticatorFactoryInterface`, and is
 handed no provider rather than a `MissingUserProvider` when the application configures none.
 
+An authenticator that needs a step of the firewall's own — a second sign-in step holding a
+half-signed-in request back, say — has its factory implement `FirewallListenerFactoryInterface`
+as well. Right after `create_authenticator`, for every firewall listing the authenticator, the
+bundle calls `create_listeners(services, builder, firewall_name, config)` with the same
+configuration and parks the qualifiers it returns on that firewall's chain. Register each
+listener under its own class and alias it under `FirewallListenerInterface` with the qualifier
+returned: the sorting pass reads the priority off that class, and fails the build naming a
+qualifier no listener is aliased under.
+
+```python
+from collections.abc import Sequence
+
+from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
+from xtr_security_http import FirewallListenerInterface
+
+
+class SecondStepFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInterface):
+    ...  # key, priority, config_type and create_authenticator, as for any factory
+
+    def create_listeners(self, services, builder, firewall_name, config) -> Sequence[str]:
+        qualifier = f"{firewall_name}#second_step"  # one service per firewall
+        _ = services.set(SecondStepListener, qualifier=qualifier, lifetime="scoped")
+        services.alias(
+            FirewallListenerInterface,
+            SecondStepListener,
+            alias_qualifier=qualifier,
+            target_qualifier=qualifier,
+        )
+        return (qualifier,)
+```
+
+`SecondStepListener` extends `AbstractListener` (from `xtr_security_http`), and its
+`get_priority()` says where it runs: at `-220`, behind a step at `-200` and ahead of the access
+step at `-255`.
+
 ## Profiler panel
 
 When the http kernel's profiler is on (`HttpKernelConfig(profiler=ProfilerConfig(enabled=True))`),
@@ -931,9 +973,10 @@ as the event dispatcher bundle traces its own; `debug:event-dispatcher --dispatc
 security.event_dispatcher.api` lists one firewall's listeners.
 
 With a console bundle active it also registers `debug:firewall [name]`, which lists the
-configured firewalls or describes one, and `security:hash-password`, which hashes a password
-with the configured factory. A firewall whose OIDC login carries a `token_generator` block
-adds a third: `security:oidc:generate-token <user-identifier>` mints a token through that
+configured firewalls or describes one — its entry point, its handlers and its listener chain in
+the order it runs, each step with its priority — and `security:hash-password`, which hashes a
+password with the configured factory. A firewall whose OIDC login carries a `token_generator`
+block adds a third: `security:oidc:generate-token <user-identifier>` mints a token through that
 firewall's generator — `--firewall` naming which when several mint, `--algorithm` and
 `--issuer` the choice when several are declared, `--ttl` and `--not-before` the token's
 lifetime and start — printed bare, ready to be presented. The command is registered only
@@ -962,7 +1005,8 @@ xtr_security/
 ├── command/                   debug:firewall
 ├── data_collector/            SecurityDataCollector, the profiler's security panel
 ├── factory/                   authenticator factory interface + the built-in factories,
-│                              with add_authenticator_factory
+│                              with add_authenticator_factory and the firewall-listener
+│                              factory interface
 ├── access_token/              token-handler factory interface + built-ins,
 │                              with add_token_handler_factory
 ├── user_provider/             user-provider factory interface + built-ins,
