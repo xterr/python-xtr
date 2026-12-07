@@ -70,6 +70,33 @@ jobs:
           uv run --locked --exact basedpyright
           uv run --locked --exact ty check
 
+  # The next Python, before the packages support it: every package's tests on 3.15, reported but
+  # never failing the workflow. Once it is green across the board, 3.15 joins the matrix above and
+  # the classifiers, and this job goes.
+  next-python:
+    name: ${{ matrix.package }} on 3.15 (not yet supported)
+    needs: checks
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.checks.outputs.packages) }}
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.15"
+          ignore-nothing-to-cache: true
+      - name: Tests
+        if: hashFiles(format('packages/{0}/tests/**', matrix.package)) != ''
+        run: uv run --locked --exact pytest
+
   # The example application composes every package's bundle; that it still
   # builds, boots and reports its bundles is the end-to-end check.
   example:
