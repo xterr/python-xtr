@@ -3,7 +3,8 @@
 ## To 7.8
 
 7.8 tells a remembered login from a proven one, and a sign-in still in progress from a finished
-one. Every package moves to 7.8 together; only the changes below are ones you can observe.
+one, and its ID tokens say how the end-user signed in. Every package moves to 7.8 together; only
+the changes below are ones you can observe.
 
 ### xtr-security-core
 
@@ -43,6 +44,16 @@ one. Every package moves to 7.8 together; only the changes below are ones you ca
   found nothing.
 - `OpenIdPromptListener` takes a required keyword argument, `trust_resolver`. The bundle hands it
   the application's resolver; a step built by hand passes one.
+- The ID token states `amr`, the methods the signed-in end-user proved: every method on the
+  firewall's token but the unspecified `*`, sorted; when the request carried a `max_age`, only
+  those proven within it; and `mfa` beside them when they prove factors of two kinds, or one of
+  them already says `mfa`. A sign-in proving no named method — one an access token establishes, a
+  remembered one — states none, and the discovery document's `claims_supported` names `amr`.
+  `OpenIdAuthorizationRequest` holds the methods (`get_amr`, `set_amr`), the authorization code
+  seals them, and `IdTokenResponse.set_identity` takes them as a keyword-only `amr`; a code sealed
+  before the upgrade still redeems, its ID token stating no `amr`.
+- `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
+  dispatcher fills them from the container; a call made by hand passes them.
 
 ## To 7.7
 

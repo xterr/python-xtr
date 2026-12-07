@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from xtr_security_oauth2_server_core.request_types.authorization_request import AuthorizationRequest
 
 from xtr_security_openid_connect_server.exception.invalid_argument_error import (
     InvalidArgumentError,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 __all__ = ["OpenIdAuthorizationRequest"]
 
@@ -21,15 +24,15 @@ class OpenIdAuthorizationRequest(AuthorizationRequest):
     what the identity layer needs from the original request waits here while
     the resource owner decides: the ``nonce`` the ID token repeats back, the
     ``prompt`` and ``max_age`` that say whether the end-user has to sign in
-    again first, and when they last did. Everything else is the shipped
-    request's, and the grant goes on filling it in as it always did.
+    again first, and when and how they last did. Everything else is the
+    shipped request's, and the grant goes on filling it in as it always did.
 
-    Each of the four is absent until it is set, and absent means not asked
+    Each of the five is absent until it is set, and absent means not asked
     for: no ``nonce`` to repeat, no ``prompt`` value, no limit on how old a
-    sign-in may be, no known sign-in time.
+    sign-in may be, no known sign-in time, no known method it was made with.
     """
 
-    __slots__ = ("_auth_time", "_max_age", "_nonce", "_prompt")
+    __slots__ = ("_amr", "_auth_time", "_max_age", "_nonce", "_prompt")
 
     def __init__(self) -> None:
         """Start an empty request, carrying nothing of a sign-in yet."""
@@ -38,6 +41,7 @@ class OpenIdAuthorizationRequest(AuthorizationRequest):
         self._prompt: frozenset[str] = frozenset()
         self._max_age: int | None = None
         self._auth_time: int | None = None
+        self._amr: tuple[str, ...] = ()
 
     def get_nonce(self) -> str | None:
         """Return the ``nonce`` the request carried, or ``None`` for none."""
@@ -86,3 +90,14 @@ class OpenIdAuthorizationRequest(AuthorizationRequest):
     def set_auth_time(self, auth_time: int | None) -> None:
         """Record when the end-user last signed in, ``None`` when that is not known."""
         self._auth_time = auth_time
+
+    def get_amr(self) -> tuple[str, ...]:
+        """Return the methods the end-user signed in with, as the ID token's ``amr`` lists them.
+
+        Empty when none is known: the ID token then states no ``amr``.
+        """
+        return self._amr
+
+    def set_amr(self, amr: Sequence[str]) -> None:
+        """Record the methods the end-user signed in with, in the order the ID token lists them."""
+        self._amr = tuple(amr)

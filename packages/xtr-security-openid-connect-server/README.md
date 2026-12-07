@@ -20,8 +20,8 @@ server" is the other half, and this package is it — an add-on bundle that turn
 an OpenID Connect provider for the authorization code flow, without changing how the server works.
 
 - 🪪 **An ID token** — the token answer to a sign-in carries a signed `id_token` naming the
-  end-user: `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, the `nonce` the client sent, and an
-  `at_hash` binding the access token answered beside it.
+  end-user: `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, the methods they signed in with as
+  `amr`, the `nonce` the client sent, and an `at_hash` binding the access token answered beside it.
 - 👤 **`/userinfo`** — `GET` and `POST`; answers the subject plus the claims the token's scopes
   reveal, from the application's own users, and fails closed.
 - 🔎 **`/.well-known/openid-configuration`** — one document: the authorization server's own
@@ -321,7 +321,7 @@ the ID token is signed with the authorization server's key, and there is one of 
 | `ClaimExtractor` | shared | Holds every claim set — the protocol's four, then the application's — and picks the claims a token's scopes reveal out of a user's |
 | `IdTokenSettings` | shared | What an ID token is signed with and how long it lasts, read off the authorization server's settings — and, for `EdDSA`, the curve of its key |
 | `IdentityProviderInterface` | shared | The class `identity_provider` names. Unset, a stand-in raises `InvalidConfigurationError` naming the setting the first time a user is needed |
-| `OpenIdAuthCodeGrant` | shared, tagged `GRANT_TAG` | The code flow carrying the sign-in: it seals the `nonce` and the sign-in time into the code, and hands them to the token answer when it is redeemed |
+| `OpenIdAuthCodeGrant` | shared, tagged `GRANT_TAG` | The code flow carrying the sign-in: it seals the `nonce`, the sign-in time and its methods into the code, and hands them to the token answer when it is redeemed |
 | `UserInfoController` | per request | Answers `/userinfo`, over the request's own token storage |
 | `OpenIdMetadataContributor` | shared, tagged `METADATA_TAG` | The provider's fields of the description |
 | `OpenIdPromptListener` | per request, qualifier `openid_connect_server#prompt_listener` | The firewall chain step deciding `prompt` and `max_age`, also aliased under `FirewallListenerInterface` |
@@ -340,7 +340,7 @@ This package hears and raises nothing of its own: it uses the authorization serv
 
 | Name | Listener | Priority |
 |---|---|---|
-| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when the end-user last signed in, from the newest proof on the firewall's token of a signed-in end-user, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
+| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when and how the end-user last signed in, from the proofs on the firewall's token of a signed-in end-user, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
 
 A consent listener of the application's runs **below** that priority — the default `0` does —
 because resolving a request stops the listeners after it, and the sign-in time has to be recorded
@@ -375,6 +375,15 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
 `state` echoed back. A remembered sign-in that proved no credential leaves the sign-in time
 unknown: the ID token then states none, and a `max_age` request treats it as stale. A sign-in
 still in progress has proven something without signing anyone in, so it states none either.
+
+How they signed in is the ID token's `amr`: the methods the firewall's token holds a proof of, as
+RFC 8176 names them (`pwd`, `otp`, `hwk`, … — `AuthenticationMethod` in xtr-security-core),
+sorted. The unspecified `*` an authenticator stating no method records is never listed; when the
+request carried a `max_age`, only the methods proven within it are, so a factor proven at an
+earlier sign-in and carried over is not claimed for this one; and `mfa` joins them when they prove
+factors of two kinds — something the end-user knows (`pwd`, `pin`, `kba`), holds (`otp`, `hwk`,
+`swk`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`, `retina`, `vbm`) — or when one of them
+already says `mfa`. A sign-in proving no named method states no `amr`. `acr` is not claimed.
 
 ## Use in an application
 
@@ -481,10 +490,12 @@ which the endpoints deliver. `parse_prompt` raises it as `invalid_request`, `log
 ```
 xtr_security_openid_connect_server/
 ├── _endpoint_paths.py          where each endpoint lives by default, and its route name
+├── _sign_in_standing.py        nobody, a sign-in in progress, or signed in, read through the resolver
+├── _authentication_method_kinds.py  the kind of factor each method proves, for amr's mfa
 ├── routing/                    the endpoints, and the two route resources routes files register
 ├── controller/                 UserInfoController
 ├── grant/                      OpenIdAuthCodeGrant
-├── request_types/              OpenIdAuthorizationRequest: nonce, prompt, max_age, auth_time
+├── request_types/              OpenIdAuthorizationRequest: nonce, prompt, max_age, auth_time, amr
 ├── response_types/             IdTokenResponse
 ├── firewall/                   OpenIdPromptListener
 ├── event_listener/             the listener recording the sign-in time, and its priority

@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 _AN_HOUR = timedelta(hours=1)
 _AUTH_TIME = int(FROZEN_NOW.timestamp()) - 30
 _NONCE = "n-0S6_WzA2Mj"
+_AMR = ("mfa", "otp", "pwd")
 
 pytestmark = pytest.mark.anyio
 
@@ -86,7 +87,7 @@ async def _signed_in(
     signer = make_signer(algorithm, audience)
     response_type = _response(algorithm, ttl, signer)
     response_type.set_access_token(_access_token(signer))
-    response_type.set_identity("alice", "my-client", _AUTH_TIME, _NONCE)
+    response_type.set_identity("alice", "my-client", _AUTH_TIME, _NONCE, amr=_AMR)
     body = await _body(response_type)
     id_token = jwt.decode(str(body["id_token"]), signing_key(algorithm), algorithms=[algorithm])
     return body, id_token
@@ -108,6 +109,7 @@ async def test_the_id_token_makes_identity_claims_only(algorithm: str) -> None:
         "iat",
         "auth_time",
         "nonce",
+        "amr",
         "at_hash",
     }
     assert id_token.claims["iss"] == ISSUER
@@ -115,6 +117,12 @@ async def test_the_id_token_makes_identity_claims_only(algorithm: str) -> None:
     assert id_token.claims["iat"] == int(FROZEN_NOW.timestamp())
     assert id_token.claims["auth_time"] == _AUTH_TIME
     assert id_token.claims["nonce"] == _NONCE
+
+
+async def test_the_methods_the_sign_in_was_made_with_are_a_list_in_their_order() -> None:
+    _, id_token = await _signed_in("RS256")
+
+    assert id_token.claims["amr"] == ["mfa", "otp", "pwd"]
 
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
@@ -175,7 +183,7 @@ async def test_the_header_names_the_type_the_algorithm_and_the_key(algorithm: st
     assert id_token.header["kid"] == make_signer(algorithm).key_id
 
 
-async def test_an_unknown_auth_time_and_an_absent_nonce_are_left_out() -> None:
+async def test_an_unknown_auth_time_an_absent_nonce_and_no_known_method_are_left_out() -> None:
     signer = make_signer("RS256")
     response_type = _response("RS256", signer=signer)
     response_type.set_access_token(_access_token(signer))
@@ -186,6 +194,7 @@ async def test_an_unknown_auth_time_and_an_absent_nonce_are_left_out() -> None:
 
     assert "auth_time" not in claims
     assert "nonce" not in claims
+    assert "amr" not in claims
 
 
 async def test_with_no_identity_there_is_no_id_token() -> None:
@@ -222,11 +231,12 @@ async def test_a_copy_keeps_its_identity_to_itself() -> None:
 
 
 def test_the_identity_it_records_is_scalars_only() -> None:
-    # Scalars are what a shallow copy may share safely: nothing a later request
-    # sets can reach through them into an earlier request's answer.
+    # Scalars, and a tuple of them, are what a shallow copy may share safely:
+    # nothing a later request sets can reach through them into an earlier
+    # request's answer.
     before = _response("RS256")
     after = copy.copy(before)
-    after.set_identity("alice", "my-client", _AUTH_TIME, _NONCE)
+    after.set_identity("alice", "my-client", _AUTH_TIME, _NONCE, amr=list(_AMR))
     held_before = cast("dict[str, object]", vars(before))
     held_after = cast("dict[str, object]", vars(after))
 
@@ -235,7 +245,14 @@ def test_the_identity_it_records_is_scalars_only() -> None:
     }
 
     assert recorded
-    assert all(isinstance(value, str | int | None) for value in recorded.values())
+    assert all(_is_immutable(value) for value in recorded.values())
+
+
+def _is_immutable(value: object) -> bool:
+    """Tell whether ``value`` is a scalar, or a tuple of them, which nothing can change."""
+    if isinstance(value, tuple):
+        return all(_is_immutable(item) for item in cast("tuple[object, ...]", value))
+    return isinstance(value, str | int | None)
 
 
 @final

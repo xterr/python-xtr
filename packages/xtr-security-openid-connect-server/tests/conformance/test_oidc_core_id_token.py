@@ -5,6 +5,10 @@ flow. What the standard requires of its claims and its signature is read off
 that token, and the token is then handed to the repository's own relying
 party — its signature verifier, with strict key usage, and its claim checks —
 which the provider shares no code with.
+
+The resource owner is established by an access token, which proves no method
+of the end-user's; the claims saying how the end-user signed in are read off a
+deployment where they sign in with a form.
 """
 
 from __future__ import annotations
@@ -19,7 +23,14 @@ import pytest
 from xtr_security_core.exception import AuthenticationError
 from xtr_security_http.oidc.oidc_jwks import OidcJwks
 
-from tests.fixtures.openid_app.config import ALGORITHM, DISCOVERY_ALGORITHM, DISCOVERY_ENV
+from tests.fixtures.openid_app.config import (
+    ALGORITHM,
+    DISCOVERY_ALGORITHM,
+    DISCOVERY_ENV,
+    FORM_LOGIN_ENV,
+    USER_IDENTIFIER,
+    USER_PASSWORD,
+)
 from tests.support.relying_party import relying_party_of
 from tests.support.served import (
     CLIENT_ID,
@@ -54,7 +65,7 @@ pytestmark = pytest.mark.anyio
 #: What the token itself may claim: who signed in, for whom, when, and how
 #: it is tied to the request and to the access token beside it.
 IDENTITY_CLAIMS: Final = frozenset(
-    {"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "at_hash"},
+    {"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "amr", "at_hash"},
 )
 
 #: The longest subject the standard allows.
@@ -76,6 +87,21 @@ async def _id_token_claims(**extra: str) -> Mapping[str, object]:
         issued = await signed_in(client, **extra)
 
     return claims_of(text_field(issued, "id_token"))
+
+
+async def _id_token_claims_of_a_form_login() -> Mapping[str, object]:
+    """Sign in with the form, then at the provider, and return what the ID token claims."""
+    async with serving(served_application(openid_kernel(FORM_LOGIN_ENV))) as client:
+        logged_in = await client.post(
+            "/login_check",
+            params={"_username": USER_IDENTIFIER, "_password": USER_PASSWORD},
+        )
+        assert logged_in.status_code == 302, logged_in.text
+        authorized = await client.get("/authorize", params=authorization_query())
+        redeemed = await redeem(client, redirected_with(authorized)["code"])
+
+    assert redeemed.status_code == 200, redeemed.text
+    return claims_of(text_field(json_of(redeemed), "id_token"))
 
 
 # Section 2 — ID Token
@@ -218,6 +244,22 @@ async def test_an_id_token_changed_by_one_character_is_refused() -> None:
 
     with pytest.raises(AuthenticationError):
         _ = await relying_party.signature_verifier.verify(tampered)
+
+
+# Section 2 — ID Token, the authentication methods
+
+
+async def test_amr_names_the_methods_the_end_user_signed_in_with() -> None:
+    # "amr OPTIONAL. Authentication Methods References. JSON array of strings
+    # that are identifiers for authentication methods used in the
+    # authentication." The end-user proved a password, which RFC 8176 names pwd.
+    assert (await _id_token_claims_of_a_form_login())["amr"] == ["pwd"]
+
+
+async def test_a_sign_in_proving_no_method_of_the_end_users_states_no_amr() -> None:
+    # An access token establishes the resource owner here: it says nothing of
+    # how they signed in, so no identifier is claimed rather than a made-up one.
+    assert "amr" not in await _id_token_claims()
 
 
 # Section 5.4 — the scope claims are the userinfo endpoint's

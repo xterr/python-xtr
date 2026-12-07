@@ -1,4 +1,4 @@
-"""When the end-user signed in, read off the firewall's token onto the sign-in request."""
+"""When and how the end-user signed in, read off the firewall's token onto the sign-in request."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from xtr_security_oauth2_server_core.request_types.authorization_request import 
 
 import xtr_security_openid_connect_server
 from tests.support.sign_in_in_progress import SecondStepTrustResolver, SignInInProgressToken
+from tests.support.signing import FROZEN_NOW, make_clock
 from xtr_security_openid_connect_server.event_listener.auth_time_listener import (
     AUTH_TIME_LISTENER_PRIORITY,
     stamp_auth_time,
@@ -36,8 +37,10 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 _USER: Final = InMemoryUser("alice", roles=["ROLE_USER"])
-_PASSWORD_PROOF: Final = 1_772_600_000
-_SECOND_FACTOR_PROOF: Final = 1_772_600_060
+_NOW: Final = int(FROZEN_NOW.timestamp())
+_PASSWORD_PROOF: Final = _NOW - 60
+_SECOND_FACTOR_PROOF: Final = _NOW
+_AN_HOUR: Final = 3600
 
 
 def _event(request: AuthorizationRequestInterface) -> AuthorizationRequestResolveEvent:
@@ -62,10 +65,16 @@ def _security(token: TokenInterface | None) -> Security:
     return Security(storage, _NoDecision())
 
 
-async def _stamped(token: TokenInterface | None) -> OpenIdAuthorizationRequest:
-    """Return a sign-in request once the listener read ``token`` onto it."""
+async def _stamped(
+    token: TokenInterface | None,
+    max_age: int | None = None,
+) -> OpenIdAuthorizationRequest:
+    """Return a sign-in request asking for ``max_age``, once the listener read ``token`` onto it."""
     request = OpenIdAuthorizationRequest()
-    await stamp_auth_time(_event(request), _security(token), SecondStepTrustResolver())
+    request.set_max_age(max_age)
+    await stamp_auth_time(
+        _event(request), _security(token), SecondStepTrustResolver(), make_clock()
+    )
     return request
 
 
@@ -73,34 +82,122 @@ async def test_the_newest_proof_is_when_the_end_user_signed_in() -> None:
     # A re-login adds a newer proof beside the older ones; the sign-in the
     # ID token reports is the latest of them.
     request = await _stamped(
-        _signed_in({"password": _PASSWORD_PROOF, "otp": _SECOND_FACTOR_PROOF}),
+        _signed_in({"pwd": _PASSWORD_PROOF, "otp": _SECOND_FACTOR_PROOF}),
     )
 
     assert request.get_auth_time() == _SECOND_FACTOR_PROOF
 
 
-async def test_a_token_proving_nothing_leaves_the_sign_in_time_unknown() -> None:
+async def test_a_token_proving_nothing_leaves_when_and_how_unknown() -> None:
     # A remembered login proves no credential, so nothing says when one was shown.
     request = await _stamped(_signed_in({}))
 
     assert request.get_auth_time() is None
+    assert request.get_amr() == ()
 
 
-async def test_nobody_signed_in_leaves_the_sign_in_time_unknown() -> None:
+async def test_nobody_signed_in_leaves_when_and_how_unknown() -> None:
     request = await _stamped(None)
 
     assert request.get_auth_time() is None
+    assert request.get_amr() == ()
 
 
-async def test_a_sign_in_in_progress_leaves_the_sign_in_time_unknown() -> None:
+async def test_a_sign_in_in_progress_leaves_when_and_how_unknown() -> None:
     # Its password is proven, but nobody is signed in until its second step
-    # is taken: that proof is no sign-in time an ID token may state.
+    # is taken: that proof is no sign-in an ID token may state.
     token = SignInInProgressToken(_USER, "main", ["ROLE_USER"])
     token.set_authentication_proofs({"pwd": _PASSWORD_PROOF})
 
     request = await _stamped(token)
 
     assert request.get_auth_time() is None
+    assert request.get_amr() == ()
+
+
+async def test_the_method_proven_is_the_one_stated() -> None:
+    request = await _stamped(_signed_in({"pwd": _PASSWORD_PROOF}))
+
+    assert request.get_amr() == ("pwd",)
+
+
+async def test_the_methods_are_stated_sorted() -> None:
+    request = await _stamped(_signed_in({"swk": _NOW, "hwk": _NOW, "otp": _NOW}))
+
+    assert request.get_amr() == ("hwk", "otp", "swk")
+
+
+async def test_the_unspecified_method_is_never_stated() -> None:
+    # It names no method a client could read.
+    request = await _stamped(_signed_in({"*": _PASSWORD_PROOF, "pwd": _PASSWORD_PROOF}))
+
+    assert request.get_amr() == ("pwd",)
+
+
+async def test_a_sign_in_proving_only_an_unspecified_method_states_none() -> None:
+    request = await _stamped(_signed_in({"*": _PASSWORD_PROOF}))
+
+    assert request.get_amr() == ()
+
+
+async def test_factors_of_two_kinds_are_stated_as_several() -> None:
+    request = await _stamped(
+        _signed_in({"pwd": _PASSWORD_PROOF, "otp": _SECOND_FACTOR_PROOF}),
+    )
+
+    assert request.get_amr() == ("mfa", "otp", "pwd")
+
+
+async def test_two_methods_of_one_kind_are_one_factor() -> None:
+    # A password and a PIN are both something the end-user knows.
+    request = await _stamped(_signed_in({"pwd": _NOW, "pin": _NOW}))
+
+    assert request.get_amr() == ("pin", "pwd")
+
+
+async def test_a_method_proving_no_factor_counts_for_none() -> None:
+    request = await _stamped(_signed_in({"pwd": _NOW, "geo": _NOW}))
+
+    assert request.get_amr() == ("geo", "pwd")
+
+
+async def test_a_method_stating_several_factors_is_taken_at_its_word() -> None:
+    # A passkey that checks who holds it proves more than one factor at once.
+    request = await _stamped(_signed_in({"hwk": _NOW, "mfa": _NOW, "user": _NOW}))
+
+    assert request.get_amr() == ("hwk", "mfa", "user")
+
+
+async def test_with_a_max_age_only_the_methods_proven_within_it_are_stated() -> None:
+    # The second factor was proven at an earlier sign-in and carried over:
+    # it is no part of the sign-in the client accepts.
+    request = await _stamped(
+        _signed_in({"otp": _NOW - 2 * _AN_HOUR, "pwd": _NOW - 10}),
+        max_age=_AN_HOUR,
+    )
+
+    assert request.get_amr() == ("pwd",)
+
+
+async def test_without_a_max_age_every_method_proven_is_stated() -> None:
+    request = await _stamped(_signed_in({"otp": _NOW - 2 * _AN_HOUR, "pwd": _NOW - 10}))
+
+    assert request.get_amr() == ("mfa", "otp", "pwd")
+
+
+async def test_a_method_proven_max_age_ago_is_still_within_it() -> None:
+    request = await _stamped(_signed_in({"pwd": _NOW - _AN_HOUR}), max_age=_AN_HOUR)
+
+    assert request.get_amr() == ("pwd",)
+
+
+async def test_the_sign_in_time_is_the_newest_proof_whatever_the_max_age() -> None:
+    request = await _stamped(
+        _signed_in({"otp": _NOW - 2 * _AN_HOUR, "pwd": _NOW - 10}),
+        max_age=_AN_HOUR,
+    )
+
+    assert request.get_auth_time() == _NOW - 10
 
 
 async def test_a_request_that_is_not_a_sign_in_is_left_alone() -> None:
@@ -110,8 +207,9 @@ async def test_a_request_that_is_not_a_sign_in_is_left_alone() -> None:
 
     await stamp_auth_time(
         event,
-        _security(_signed_in({"password": _PASSWORD_PROOF})),
+        _security(_signed_in({"pwd": _PASSWORD_PROOF})),
         SecondStepTrustResolver(),
+        make_clock(),
     )
 
     assert event.get_authorization_request() is request
@@ -123,8 +221,9 @@ async def test_it_leaves_the_consent_decision_to_the_listeners_after_it() -> Non
 
     await stamp_auth_time(
         event,
-        _security(_signed_in({"password": _PASSWORD_PROOF})),
+        _security(_signed_in({"pwd": _PASSWORD_PROOF})),
         SecondStepTrustResolver(),
+        make_clock(),
     )
 
     assert event.get_response() is None

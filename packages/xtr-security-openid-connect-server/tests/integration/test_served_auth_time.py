@@ -1,13 +1,14 @@
-"""When the end-user signed in, as a served ID token states it.
+"""When and how the end-user signed in, as a served ID token states it.
 
 The deployment signs the end-user in with a form, on a stateful firewall, so
 the token the firewall keeps records when they proved their password. The
 deployment's consent listener approves at the default priority, after the
-provider has read that time off the token; the ID token then states it.
+provider has read that time and that method off the token; the ID token then
+states both.
 
 Where the prompt is decided, one end-user's sign-in takes a second step after
 her password, and nothing there takes it: a sign-in still in progress reaches
-the endpoint, and has no sign-in time to state.
+the endpoint, and has no sign-in time or method to state.
 """
 
 from __future__ import annotations
@@ -113,6 +114,16 @@ async def test_the_id_token_states_when_the_end_user_signed_in() -> None:
     assert abs(auth_time - logged_in_at) <= 5
 
 
+async def test_the_id_token_states_the_method_the_end_user_signed_in_with() -> None:
+    app = served_application(openid_kernel(FORM_LOGIN_ENV))
+
+    async with serving(app) as client:
+        await _log_in(client, USER_IDENTIFIER, USER_PASSWORD)
+        claims = await _signed_in(client)
+
+    assert claims["amr"] == ["pwd"]
+
+
 async def test_each_sign_in_states_its_own_end_users_sign_in_time() -> None:
     clock = MockClock()
     app = served_application(openid_kernel(FORM_LOGIN_ENV))
@@ -132,9 +143,9 @@ async def test_each_sign_in_states_its_own_end_users_sign_in_time() -> None:
     assert second_login - first_login == _MINUTE
 
 
-async def test_a_sign_in_still_in_progress_states_no_sign_in_time() -> None:
+async def test_a_sign_in_still_in_progress_states_neither_when_nor_how() -> None:
     # Her password is proven, but she is not signed in until her second step
-    # is taken: that proof is no sign-in time an ID token may state.
+    # is taken: that proof is no sign-in an ID token may state.
     clock = MockClock()
     app = served_application(openid_kernel(PROMPT_ENV))
 
@@ -145,3 +156,4 @@ async def test_a_sign_in_still_in_progress_states_no_sign_in_time() -> None:
 
     assert claims["sub"] == SECOND_STEP_USER_IDENTIFIER
     assert "auth_time" not in claims
+    assert "amr" not in claims

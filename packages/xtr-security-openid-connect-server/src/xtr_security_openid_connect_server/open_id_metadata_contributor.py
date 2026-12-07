@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 __all__ = ["OpenIdMetadataContributor"]
 
 #: The claims an ID token itself carries, whichever scopes were granted.
-_ID_TOKEN_CLAIMS: Final = ("sub", "iss", "aud", "exp", "iat", "auth_time", "nonce")
+_ID_TOKEN_CLAIMS: Final = ("sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr")
 
 
 @final

@@ -36,7 +36,7 @@ package adding a second factor does — so the requirements about an end-user
 
 | Module | Standard | Tests | Gaps |
 |---|---|---|---|
-| `test_oidc_core_id_token.py` | Core 1.0 § 2, § 3.1.3.3, § 3.1.3.6, § 3.1.3.7, § 10.1, § 15.1 — the ID token | 19 | — |
+| `test_oidc_core_id_token.py` | Core 1.0 § 2, § 3.1.3.3, § 3.1.3.6, § 3.1.3.7, § 10.1, § 15.1 — the ID token | 21 | — |
 | `test_oidc_core_authentication_request.py` | Core 1.0 § 3.1, § 3.1.2, § 3.1.3.2, § 15.1 — the authentication request, `prompt`, `max_age` | 19 | — |
 | `test_oidc_core_userinfo.py` | Core 1.0 § 5.3, § 5.4 — the userinfo endpoint | 11 | — |
 | `test_oidc_core_refresh.py` | Core 1.0 § 12 — refresh | 2 | — |
@@ -57,6 +57,7 @@ a decision recorded for this provider, pinned by the test named.
 | 2 | `aud` MUST contain the client's `client_id` | `test_the_audience_is_the_client_that_asked` |
 | 2 | `exp` and `iat` are required, the token expiring after it was issued | `test_the_token_expires_after_it_was_issued`; the relying party's time checks in `test_the_relying_party_accepts_the_id_token` |
 | 2 | A `nonce` sent MUST be returned unmodified in the ID token | `test_the_nonce_the_request_sent_is_claimed_unmodified`, `test_no_nonce_is_claimed_when_the_request_sent_none`, `test_two_codes_redeemed_at_once_each_carry_their_own_nonce` |
+| 2 | `amr` (OPTIONAL): a JSON array of identifiers of the authentication methods used — RFC 8176's | `test_amr_names_the_methods_the_end_user_signed_in_with`; none is made up for a sign-in proving no method of the end-user's — `test_a_sign_in_proving_no_method_of_the_end_users_states_no_amr` |
 | 2 | ID tokens MUST be signed with JWS, never `none` | `test_the_token_is_signed_with_a_real_algorithm`, `test_an_id_token_changed_by_one_character_is_refused` |
 | 2 | No `x5u`, `x5c`, `jku` or `jwk` header (SHOULD NOT) | `test_the_header_carries_no_key_by_value_or_by_reference` |
 | 3.1 | The authorization code flow, end to end, against a client implementation | `test_a_client_application_signs_its_user_in_with_the_provider` |
@@ -134,8 +135,9 @@ plan's *Must NOT have* list — so there is no test of it.
   published unsupported.
 - **Pairwise subject identifiers** (Core § 8.1). *Must NOT*; only `public` is
   published.
-- **`acr` and `amr`** (Core § 2, § 3.1.2.1 `acr_values`). *Must NOT* beyond
-  ignoring the parameter — the § 15.1 minimum, which is tested.
+- **`acr`** (Core § 2, § 3.1.2.1 `acr_values`). *Must NOT* beyond ignoring the
+  parameter — the § 15.1 minimum, which is tested. `amr` is claimed, see § 2
+  above.
 - **`offline_access`** (Core § 11). *Must NOT*.
 - **Dynamic client registration** and what Core § 15.2 asks of a dynamic
   provider (the `id_token` response types, `request_uri`). *Must NOT*.

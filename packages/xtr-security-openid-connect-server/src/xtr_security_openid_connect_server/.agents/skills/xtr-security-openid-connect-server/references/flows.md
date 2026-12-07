@@ -14,10 +14,10 @@ What a sign-in does end to end, and what each request parameter changes.
    and `max_age`. A request asking for `openid` and naming no `redirect_uri` is `invalid_request`,
    answered as a document, because it named nowhere to send a refusal.
 4. `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` is dispatched. `stamp_auth_time` records the
-   sign-in time at priority `2048`; the application's consent listener, below it, approves, denies
-   or answers a page.
-5. The code is minted with the `nonce` and the sign-in time sealed into it beside what the shipped
-   flow seals, and the browser goes back to the redirect URI.
+   sign-in time and the methods it was made with at priority `2048`; the application's consent
+   listener, below it, approves, denies or answers a page.
+5. The code is minted with the `nonce`, the sign-in time and its methods sealed into it beside
+   what the shipped flow seals, and the browser goes back to the redirect URI.
 6. The client redeems the code at `/token`. The shipped half runs first, so an unreadable, expired,
    spent or another client's code is refused in the protocol's own words. Then the sign-in is read
    back out of the code and handed to the answer.
@@ -34,10 +34,18 @@ What a sign-in does end to end, and what each request parameter changes.
 | `iat` | The clock, when the answer is built |
 | `exp` | `iat + id_token_ttl`, or the access token's own expiry when that setting is unset |
 | `auth_time` | The newest authentication proof on the firewall's token at the authorization endpoint, when an end-user is signed in. Omitted when unknown, and for a sign-in still in progress |
+| `amr` | The methods the signed-in end-user proved, as RFC 8176 names them, sorted: every one on the firewall's token but the unspecified `*`; with a `max_age`, only those proven within it; and `mfa` beside them when they prove factors of two kinds, or one already states it. Omitted when there are none, and for a sign-in still in progress |
 | `nonce` | The `nonce` the authorization request carried. Omitted when it carried none |
 | `at_hash` | The left half of the digest of the access token string answered beside it, base64url without padding, under the digest the `alg` signs with — for `EdDSA`, the one its key's curve signs with: SHA-512 over Ed25519, 114 octets of SHAKE256 over Ed448 |
 
 Nothing else. `name`, `email`, `address` and `phone_number` are `/userinfo`'s, never the ID token's.
+
+The kinds of factor `mfa` counts: knowledge — `pwd`, `pin`, `kba`; possession — `otp`, `hwk`,
+`swk`, `sms`, `tel`, `sc`; inherence — `fpt`, `face`, `iris`, `retina`, `vbm`. Two methods of
+one kind are one factor proven twice; a method of none of them (`geo`, `user`, `rba`, …) counts
+for nothing. A method proven at an earlier sign-in and carried over to this one's token is stated
+only while no `max_age` excludes it, so a client asking for a fresh sign-in reads only what was
+proven within it.
 
 An ID token is answered only when the grant handed the answer an identity **and** the granted
 scopes contain `openid`. The refresh grant hands none, so a refresh answer never carries one.

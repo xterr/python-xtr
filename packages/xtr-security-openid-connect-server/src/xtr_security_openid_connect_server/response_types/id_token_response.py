@@ -21,7 +21,7 @@ from xtr_security_openid_connect_server.id_token_settings import (
 from xtr_security_openid_connect_server.token_hash import token_hash
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from xtr_security_oauth2_server_core.entities.access_token_entity_interface import (
         AccessTokenEntityInterface,
@@ -43,10 +43,11 @@ class IdTokenResponse(BearerTokenResponse):
     Put in place of the shipped answer through the authorization server's
     ``response_type_class``, and built by the container from its constructor.
 
-    The ID token says who signed in, to which client, when, and how long the
-    statement holds — nothing else. What the end-user's profile says is
-    answered by the userinfo endpoint, to whoever holds the access token, so
-    building this answer reads nothing and asks nothing.
+    The ID token says who signed in, to which client, when and with which
+    methods, and how long the statement holds — nothing else. What the
+    end-user's profile says is answered by the userinfo endpoint, to whoever
+    holds the access token, so building this answer reads nothing and asks
+    nothing.
 
     It is signed with the key the access token is signed with, so a client
     verifies both against the one key set the server publishes. Its
@@ -55,9 +56,9 @@ class IdTokenResponse(BearerTokenResponse):
     string.
 
     The sign-in is set per request, on the copy of this answer the server
-    hands the grant, and is held as plain values only: a shallow copy shares
-    whatever its template holds, and one request's sign-in must never reach
-    another request's answer.
+    hands the grant, and is held as plain values only — strings, a number, a
+    tuple of strings: a shallow copy shares whatever its template holds, and
+    one request's sign-in must never reach another request's answer.
     """
 
     def __init__(
@@ -74,6 +75,7 @@ class IdTokenResponse(BearerTokenResponse):
         self._client_id: str | None = None
         self._auth_time: int | None = None
         self._nonce: str | None = None
+        self._amr: tuple[str, ...] = ()
 
     def set_identity(
         self,
@@ -81,6 +83,8 @@ class IdTokenResponse(BearerTokenResponse):
         client_id: str,
         auth_time: int | None,
         nonce: str | None,
+        *,
+        amr: Sequence[str] = (),
     ) -> None:
         """Carry the sign-in the token was earned by, so the answer can state it.
 
@@ -91,11 +95,15 @@ class IdTokenResponse(BearerTokenResponse):
                 or ``None`` when that is not known.
             nonce: The ``nonce`` the authorization request carried, or
                 ``None`` when it carried none.
+            amr: The methods the end-user signed in with, as the ID token's
+                ``amr`` lists them; empty when none is known, and the ID token
+                then states none.
         """
         self._subject = subject
         self._client_id = client_id
         self._auth_time = auth_time
         self._nonce = nonce
+        self._amr = tuple(amr)
 
     @override
     def get_extra_params(self, access_token: AccessTokenEntityInterface) -> Mapping[str, object]:
@@ -142,6 +150,8 @@ class IdTokenResponse(BearerTokenResponse):
             claims["auth_time"] = self._auth_time
         if self._nonce is not None:
             claims["nonce"] = self._nonce
+        if self._amr:
+            claims["amr"] = list(self._amr)
         claims["at_hash"] = token_hash(
             access_token.to_string(),
             self._settings.algorithm,

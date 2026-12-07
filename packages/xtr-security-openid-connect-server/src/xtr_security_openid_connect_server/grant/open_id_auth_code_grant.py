@@ -45,6 +45,7 @@ __all__ = ["OpenIdAuthCodeGrant"]
 #: The names the sign-in is sealed into the code under, beside the flow's own.
 _NONCE: Final[str] = "nonce"
 _AUTH_TIME: Final[str] = "auth_time"
+_AMR: Final[str] = "amr"
 
 #: The scope a client asks for to sign the end-user in, rather than only to act for them.
 _OPENID_SCOPE: Final[str] = "openid"
@@ -69,9 +70,10 @@ class OpenIdAuthCodeGrant(AuthCodeGrant):
     Everything the shipped flow does, plus what a sign-in needs to remember
     across consent and the redirect: the ``nonce`` the client sent, the
     ``prompt`` and ``max_age`` it asked to be signed in with, and when the
-    end-user last signed in. The ``nonce`` and the sign-in time are sealed into
-    the code beside what the flow seals, and handed to the token answer when
-    the code is redeemed, so the ID token can state them.
+    end-user last signed in, and how. The ``nonce``, the sign-in time and the
+    methods it was made with are sealed into the code beside what the flow
+    seals, and handed to the token answer when the code is redeemed, so the
+    ID token can state them.
 
     The token answer must be able to carry an ID token. One that cannot means
     the server was configured with another answer, which is this server's
@@ -165,7 +167,10 @@ class OpenIdAuthCodeGrant(AuthCodeGrant):
         auth_code: AuthCodeEntityInterface,
         authorization_request: AuthorizationRequestInterface,
     ) -> dict[str, object]:
-        """Seal the ``nonce`` and the sign-in time into the code, when there are any."""
+        """Seal the ``nonce``, the sign-in time and its methods into the code, when there are any.
+
+        The methods are sealed as a list, the shape JSON gives back.
+        """
         payload = super().get_auth_code_payload(auth_code, authorization_request)
         if isinstance(authorization_request, OpenIdAuthorizationRequest):
             nonce = authorization_request.get_nonce()
@@ -174,6 +179,9 @@ class OpenIdAuthCodeGrant(AuthCodeGrant):
             auth_time = authorization_request.get_auth_time()
             if auth_time is not None:
                 payload[_AUTH_TIME] = auth_time
+            amr = authorization_request.get_amr()
+            if amr:
+                payload[_AMR] = list(amr)
 
         return payload
 
@@ -217,6 +225,7 @@ class OpenIdAuthCodeGrant(AuthCodeGrant):
                 client_id,
                 self._payload_whole_number(payload, _AUTH_TIME),
                 self._payload_text(payload, _NONCE),
+                amr=self._payload_names(payload, _AMR),
             )
 
         return answered

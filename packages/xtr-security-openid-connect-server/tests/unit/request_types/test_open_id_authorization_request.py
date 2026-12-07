@@ -114,6 +114,28 @@ def test_it_forgets_an_auth_time_set_back_to_none() -> None:
     assert request.get_auth_time() is None
 
 
+def test_it_carries_no_methods_until_some_are_set() -> None:
+    assert OpenIdAuthorizationRequest().get_amr() == ()
+
+
+def test_it_hands_back_the_methods_it_was_given_in_their_order() -> None:
+    request = OpenIdAuthorizationRequest()
+    request.set_amr(["mfa", "otp", "pwd"])
+
+    assert request.get_amr() == ("mfa", "otp", "pwd")
+
+
+def test_the_methods_it_holds_are_its_own() -> None:
+    # It crosses the consent step as it was set: a list changed afterwards
+    # by whoever handed it over changes nothing the request holds.
+    methods = ["pwd"]
+    request = OpenIdAuthorizationRequest()
+    request.set_amr(methods)
+    methods.append("otp")
+
+    assert request.get_amr() == ("pwd",)
+
+
 def test_its_reading_holds_no_nonce() -> None:
     # The nonce is what ties an ID token to the browser session that asked for
     # it, so it stays out of a log line, as the state does.
