@@ -34,6 +34,9 @@ from xtr_security_http.authenticator.passport.badge.pre_authenticated_user_badge
 from xtr_security_http.authenticator.passport.badge.user_badge import UserBadge
 from xtr_security_http.authenticator.passport.credentials import PasswordCredentials
 from xtr_security_http.authenticator.passport.self_validating_passport import SelfValidatingPassport
+from xtr_security_http.event.authentication_token_created_event import (
+    AuthenticationTokenCreatedEvent,
+)
 from xtr_security_http.event.check_passport_event import CheckPassportEvent
 from xtr_security_http.event.interactive_login_event import InteractiveLoginEvent
 from xtr_security_http.event.login_failure_event import LoginFailureEvent
@@ -721,3 +724,34 @@ async def test_authenticate_user_carries_the_badges_and_attributes_as_given() ->
     passport = successes[0].get_passport()
     assert passport.has_badge(PasswordCredentials)
     assert passport.get_attribute("tenant") == "acme"
+
+
+async def test_the_token_created_event_carries_the_request() -> None:
+    dispatcher = RecordingDispatcher()
+    manager = AuthenticatorManager([_Authenticator()], TokenStorage(), dispatcher, "api")
+    state = SecurityState()
+    message = make_message()
+    _ = manager.supports(message, state)
+
+    _ = await manager.authenticate_request(message, state)
+
+    created = [
+        event for event in dispatcher.events if isinstance(event, AuthenticationTokenCreatedEvent)
+    ]
+    assert len(created) == 1
+    assert created[0].get_request() is message
+
+
+async def test_authenticate_user_carries_the_request_on_the_token_created_event() -> None:
+    dispatcher = RecordingDispatcher()
+    manager = AuthenticatorManager([_Authenticator()], TokenStorage(), dispatcher, "api")
+    user = InMemoryUser("alice", roles=["ROLE_USER"])
+    message = make_message()
+
+    _ = await manager.authenticate_user(user, _Authenticator(), message)
+
+    created = [
+        event for event in dispatcher.events if isinstance(event, AuthenticationTokenCreatedEvent)
+    ]
+    assert len(created) == 1
+    assert created[0].get_request() is message

@@ -3,7 +3,7 @@
 ## To 7.8
 
 7.8 tells a remembered login from a proven one. Every package moves to 7.8 together; only the
-change below is one you can observe.
+changes below are ones you can observe.
 
 ### xtr-security-core
 
@@ -15,6 +15,15 @@ change below is one you can observe.
   point instead of refusing it with a `403`. Guard a page a remembered caller must still reach
   with `IS_AUTHENTICATED_REMEMBERED` or a role rather than `IS_AUTHENTICATED_FULLY`; a resolver
   of your own overriding `is_remember_me` keeps deciding as it did.
+
+### xtr-security-http
+
+- `AuthenticationTokenCreatedEvent` carries the request the login arrived with: an optional
+  third argument, read back through `get_request()`. The authenticator manager passes it on both
+  paths that create a token — a request-driven login and `authenticate_user` — so a listener that
+  must decide what comes next for this very request no longer has to find the request elsewhere.
+  Nothing breaks: an event built with the two arguments it took before still builds, and its
+  request reads `None`.
 
 ## To 7.7
 
