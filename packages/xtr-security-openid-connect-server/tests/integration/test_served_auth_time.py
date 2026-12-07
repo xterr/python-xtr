@@ -4,6 +4,10 @@ The deployment signs the end-user in with a form, on a stateful firewall, so
 the token the firewall keeps records when they proved their password. The
 deployment's consent listener approves at the default priority, after the
 provider has read that time off the token; the ID token then states it.
+
+Where the prompt is decided, one end-user's sign-in takes a second step after
+her password, and nothing there takes it: a sign-in still in progress reaches
+the endpoint, and has no sign-in time to state.
 """
 
 from __future__ import annotations
@@ -16,6 +20,9 @@ from xtr_http_kernel.testing import override_services
 
 from tests.fixtures.openid_app.config import (
     FORM_LOGIN_ENV,
+    PROMPT_ENV,
+    SECOND_STEP_USER_IDENTIFIER,
+    SECOND_STEP_USER_PASSWORD,
     SECOND_USER_IDENTIFIER,
     SECOND_USER_PASSWORD,
     USER_IDENTIFIER,
@@ -123,3 +130,18 @@ async def test_each_sign_in_states_its_own_end_users_sign_in_time() -> None:
     assert (first["sub"], first["auth_time"]) == (USER_IDENTIFIER, first_login)
     assert (second["sub"], second["auth_time"]) == (SECOND_USER_IDENTIFIER, second_login)
     assert second_login - first_login == _MINUTE
+
+
+async def test_a_sign_in_still_in_progress_states_no_sign_in_time() -> None:
+    # Her password is proven, but she is not signed in until her second step
+    # is taken: that proof is no sign-in time an ID token may state.
+    clock = MockClock()
+    app = served_application(openid_kernel(PROMPT_ENV))
+
+    with override_services(app, {Clock: Clock(clock)}):
+        async with serving(app) as client:
+            await _log_in(client, SECOND_STEP_USER_IDENTIFIER, SECOND_STEP_USER_PASSWORD)
+            claims = await _signed_in(client)
+
+    assert claims["sub"] == SECOND_STEP_USER_IDENTIFIER
+    assert "auth_time" not in claims

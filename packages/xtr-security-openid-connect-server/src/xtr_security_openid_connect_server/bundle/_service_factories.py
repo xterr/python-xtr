@@ -27,6 +27,9 @@ from xtr_http_kernel.bridge import (
 from xtr_http_message_contracts.factory import (
     ResponseFactoryInterface,  # noqa: TC002 -- read by the container at runtime
 )
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,  # noqa: TC002 -- read by the container at runtime
+)
 from xtr_security_core.authentication.token.storage.token_storage_interface import (
     TokenStorageInterface,  # noqa: TC002 -- read by the container at runtime
 )
@@ -152,6 +155,7 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
     http_utils: HttpUtils,
     response_factory: ResponseFactoryInterface,
     bridge: StarletteHttpFactoryInterface,
+    trust_resolver: AuthenticationTrustResolverInterface,
     clock: ClockInterface,
     *,
     login_path: str,
@@ -159,6 +163,9 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
     authorize_path: str,
 ) -> OpenIdPromptListener:
     """Build the prompt step, timing sign-ins against the application's clock.
+
+    The trust resolver is the application's, so a resolver decorated to know
+    a sign-in that takes more than one step tells the step about it too.
 
     The three settings are the bundle's to set on the definition.
     """
@@ -168,6 +175,7 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
         http_utils,
         response_factory,
         bridge,
+        trust_resolver=trust_resolver,
         login_path=login_path,
         login_firewall=login_firewall,
         authorize_path=authorize_path,

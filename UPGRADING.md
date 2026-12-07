@@ -2,8 +2,8 @@
 
 ## To 7.8
 
-7.8 tells a remembered login from a proven one. Every package moves to 7.8 together; only the
-changes below are ones you can observe.
+7.8 tells a remembered login from a proven one, and a sign-in still in progress from a finished
+one. Every package moves to 7.8 together; only the changes below are ones you can observe.
 
 ### xtr-security-core
 
@@ -24,6 +24,25 @@ changes below are ones you can observe.
   must decide what comes next for this very request no longer has to find the request elsewhere.
   Nothing breaks: an event built with the two arguments it took before still builds, and its
   request reads `None`.
+
+### xtr-security-openid-connect-server
+
+- The prompt step and `stamp_auth_time` read the login firewall's token through the application's
+  `AuthenticationTrustResolverInterface`: an end-user is signed in when the token is fully
+  authenticated or remembered, and a sign-in is still in progress when it is authenticated short
+  of that — a second step after the password still to take. Such a sign-in now answers
+  `prompt=none` with `login_required`, where it went on to the code; `prompt=login`, and a
+  `max_age` its newest proof is older than, abandon it — the token is cleared — before sending to
+  the login page; and it states no `auth_time`. The shipped resolver calls no token a sign-in in
+  progress, so only a deployment whose resolver does sees a difference.
+- When `prompt=login` or an exceeded `max_age` sends the end-user to the login page, the session
+  is marked: `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds
+  `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE`, new in
+  `xtr_security_openid_connect_server.prompt`, until the login succeeds. A login page reading
+  `AuthenticationUtils.get_re_authentication_attribute()` now finds one of them there, where it
+  found nothing.
+- `OpenIdPromptListener` takes a required keyword argument, `trust_resolver`. The bundle hands it
+  the application's resolver; a step built by hand passes one.
 
 ## To 7.7
 

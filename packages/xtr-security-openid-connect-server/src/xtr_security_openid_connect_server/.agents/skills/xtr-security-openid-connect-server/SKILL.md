@@ -212,6 +212,15 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
   step, before the endpoint refuses an anonymous request.
 - `prompt=login`, or an exceeded `max_age`, parks the request in the session and redirects to
   `login_path`; the return trip carries the same request with `login` taken out of `prompt`.
+- That redirect marks `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` in the session with
+  `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE`
+  (`xtr_security_openid_connect_server.prompt`) until the login succeeds; a login page reads it with
+  `AuthenticationUtils(request).get_re_authentication_attribute()`.
+- Where the end-user stands is the application's trust resolver's to say: signed in is
+  `is_full_fledged` or `is_remember_me`; a sign-in still in progress — a second step to take — is
+  `is_authenticated` and neither. It is refused `login_required` for `prompt=none`, states no
+  `auth_time`, and is cleared from the token storage before `prompt=login`, or a `max_age` its
+  newest proof is older than, sends to the login page.
 - A remembered sign-in proves no credential, so the sign-in time is unknown: the ID token states no
   `auth_time`, and any `max_age` treats it as stale.
 - `prompt=select_account` and an unknown value are `invalid_request`, never ignored.

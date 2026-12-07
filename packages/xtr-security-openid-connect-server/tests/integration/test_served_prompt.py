@@ -9,6 +9,9 @@ nowhere to keep the request while the end-user signs in.
 What is left of ``prompt`` once the step is done with it is the application's:
 the deployment's consent listener reads it, and answers the one client its
 consent was never given for either with a refusal or with its consent page.
+
+A re-login the client demanded is marked for the login page, which answers
+what the re-authentication there was asked for.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from tests.fixtures.openid_app.listeners import CONSENT_PAGE
 from tests.support.served import (
     CLIENT_ID,
     CONSENT_CLIENT_ID,
+    LOGIN_PATH,
     REDIRECT_URI,
     SCOPE,
     VERIFIER,
@@ -46,6 +50,10 @@ from tests.support.signing import ISSUER
 from xtr_security_openid_connect_server.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
+from xtr_security_openid_connect_server.prompt import (
+    RE_AUTHENTICATION_MAX_AGE,
+    RE_AUTHENTICATION_PROMPT_LOGIN,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping
@@ -55,7 +63,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 _STATE: Final = "xyz"
-_LOGIN_PATH: Final = "/login"
 _MINUTE: Final = 60
 
 
@@ -137,9 +144,16 @@ async def _relogin_round_trip(client: httpx.AsyncClient, **extra: str) -> httpx.
     """Ask for ``extra``, sign in at the login page, follow the way back, and return its answer."""
     sent = await _authorize(client, **extra)
     assert sent.status_code == 302
-    assert sent.headers["location"] == _LOGIN_PATH
+    assert sent.headers["location"] == LOGIN_PATH
     back = (await _log_in(client)).headers["location"]
     return await client.get(back)
+
+
+async def _re_authentication_asked_for(client: httpx.AsyncClient) -> object:
+    """Return what the login page says the re-authentication it is shown for was asked for."""
+    page = await client.get(LOGIN_PATH)
+    assert page.status_code == 200, page.text
+    return json_of(page)["re_authentication"]
 
 
 async def test_prompt_none_with_nobody_signed_in_is_refused_at_the_redirect_uri(
@@ -216,7 +230,26 @@ async def test_prompt_login_sends_a_signed_in_end_user_to_sign_in_again(
     answered = await _authorize(client, prompt="login")
 
     assert answered.status_code == 302
-    assert answered.headers["location"] == _LOGIN_PATH
+    assert answered.headers["location"] == LOGIN_PATH
+
+
+async def test_prompt_login_tells_the_login_page_a_re_authentication_is_asked_for(
+    client: httpx.AsyncClient,
+) -> None:
+    _ = await _log_in(client)
+    _ = await _authorize(client, prompt="login")
+
+    assert await _re_authentication_asked_for(client) == RE_AUTHENTICATION_PROMPT_LOGIN
+
+
+async def test_the_re_authentication_asked_for_ends_with_the_sign_in_made(
+    client: httpx.AsyncClient,
+) -> None:
+    _ = await _log_in(client)
+    _ = await _authorize(client, prompt="login")
+    _ = await _log_in(client)
+
+    assert await _re_authentication_asked_for(client) is None
 
 
 async def test_the_way_back_from_the_login_page_no_longer_asks_for_a_login(
@@ -255,6 +288,26 @@ async def test_a_sign_in_older_than_max_age_is_made_again(
     auth_time = (await _id_token_claims(client, redirected_with(answered)["code"]))["auth_time"]
     assert isinstance(auth_time, int)
     assert abs(auth_time - signed_in_again_at) <= 5
+
+
+async def test_a_sign_in_older_than_max_age_tells_the_login_page_why_it_is_made_again(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _log_in(client)
+    clock.sleep(10 * _MINUTE)
+    _ = await _authorize(client, max_age="60")
+
+    assert await _re_authentication_asked_for(client) == RE_AUTHENTICATION_MAX_AGE
+
+
+async def test_a_first_sign_in_is_no_re_authentication(client: httpx.AsyncClient) -> None:
+    # Nobody was signed in, so whatever sign-in comes is fresh: nothing is
+    # being made again.
+    sent = await _authorize(client, max_age="60")
+
+    assert sent.headers["location"] == LOGIN_PATH
+    assert await _re_authentication_asked_for(client) is None
 
 
 async def test_a_sign_in_within_max_age_goes_straight_on_to_the_code(

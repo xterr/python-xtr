@@ -33,7 +33,7 @@ What a sign-in does end to end, and what each request parameter changes.
 | `aud` | The client's identifier, as a string |
 | `iat` | The clock, when the answer is built |
 | `exp` | `iat + id_token_ttl`, or the access token's own expiry when that setting is unset |
-| `auth_time` | The newest authentication proof on the firewall's token at the authorization endpoint. Omitted when unknown |
+| `auth_time` | The newest authentication proof on the firewall's token at the authorization endpoint, when an end-user is signed in. Omitted when unknown, and for a sign-in still in progress |
 | `nonce` | The `nonce` the authorization request carried. Omitted when it carried none |
 | `at_hash` | The left half of the digest of the access token string answered beside it, base64url without padding, under the digest the `alg` signs with — for `EdDSA`, the one its key's curve signs with: SHA-512 over Ed25519, 114 octets of SHAKE256 over Ed448 |
 
@@ -48,12 +48,21 @@ Read as a space-separated set. A value this server does not act on, and `none` b
 value, are `invalid_request` — refused rather than ignored, so a client never carries on believing
 it was honoured. `select_account` is therefore refused too.
 
-| Value | Nobody signed in | Signed in |
-|---|---|---|
-| (none) | The endpoint's own `access_denied`, or whatever the login firewall does | The flow goes on |
-| `none` | `login_required` at the validated redirect URI, with `state` echoed back | The flow goes on; the consent listener raises `consent_required(event)` if consent is still needed |
-| `login` | Redirect to `login_path` | Redirect to `login_path` — they sign in again |
-| `consent` | The login firewall's business; then the consent listener's | The consent listener shows its page |
+Where the end-user stands is read off the login firewall's token through the application's
+`AuthenticationTrustResolverInterface`, and nothing else:
+
+- **signed in** — `is_full_fledged(token)` or `is_remember_me(token)`;
+- **a sign-in in progress** — `is_authenticated(token)` and neither of those: a sign-in with a step
+  still to take, a second factor after the password, which the package adding the step tells the
+  resolver about;
+- **nobody** — anything else.
+
+| Value | Nobody signed in | Sign-in in progress | Signed in |
+|---|---|---|---|
+| (none) | The endpoint's own `access_denied`, or whatever the login firewall does | The steps after the prompt step finish it, then the flow goes on | The flow goes on |
+| `none` | `login_required` at the validated redirect URI, with `state` echoed back | `login_required`, the same — nobody is signed in until the last step is taken | The flow goes on; the consent listener raises `consent_required(event)` if consent is still needed |
+| `login` | Redirect to `login_path`, marked `RE_AUTHENTICATION_PROMPT_LOGIN` | Abandoned — cleared from the token storage — then the same redirect | Redirect to `login_path`, marked — they sign in again |
+| `consent` | Redirect to `login_path`; then the consent listener's | As with no `prompt` | The consent listener shows its page |
 
 ## `max_age`
 
@@ -61,24 +70,37 @@ A whole number of seconds, zero or more; anything else is `invalid_request`.
 
 The sign-in's age is the newest authentication proof on the firewall's token, measured against the
 injected clock. A token that proves nothing — a remembered login — has no known sign-in time, so it
-is never fresh enough for any `max_age`.
+is never fresh enough for any `max_age`. A sign-in in progress is measured the same way, by the
+proof it holds so far.
 
 | State | Outcome |
 |---|---|
 | Fresh enough | The flow goes on; the ID token states `auth_time` |
-| Too old, or unknown | A re-login: redirect to `login_path`, the request parked |
+| Too old, or unknown | A re-login: redirect to `login_path`, the request parked, marked `RE_AUTHENTICATION_MAX_AGE` |
 | Too old with `prompt=none` | `login_required` — no page may be shown |
+| A sign-in in progress, fresh enough | The steps after the prompt step finish it; back at the endpoint its age is decided again |
+| A sign-in in progress, too old | Abandoned — cleared from the token storage — then the same re-login |
+| Nobody signed in | Redirect to `login_path`, not marked: a first sign-in is fresh whatever the `max_age` |
 
 ## The re-login round trip
 
 `prompt=login`, or an exceeded `max_age`, parks the authorization request in the login firewall's
-session and answers a `302` to `login_path`:
+session, marks the re-authentication there, and answers a `302` to `login_path`:
 
 1. The request kept is the original one with `login` taken out of `prompt`, and `prompt` dropped
    when nothing is left in it — so the return trip goes on to the code instead of asking again. A
    request that arrived as a posted form is kept as the `GET` the return trip makes.
-2. The end-user signs in on the login page. The firewall sends them back to the parked path.
-3. The chain runs again. `prompt` no longer asks for a re-login, the sign-in is new, and the flow
+2. The session's `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds
+   `RE_AUTHENTICATION_PROMPT_LOGIN` (`"oidc_prompt_login"`) or `RE_AUTHENTICATION_MAX_AGE`
+   (`"oidc_max_age"`), both from `xtr_security_openid_connect_server.prompt`. The login page reads
+   it with `AuthenticationUtils(request).get_re_authentication_attribute()`; whatever runs during
+   the login reads it the same way — still there when the token is created — to know a fresh
+   sign-in was demanded, so nothing remembered, a device trusted earlier say, stands in for a step.
+   The form login removes it once it succeeds.
+3. A sign-in still in progress is cleared from the token storage first: finished, it would let a
+   proof older than the request stand in for the fresh sign-in.
+4. The end-user signs in on the login page. The firewall sends them back to the parked path.
+5. The chain runs again. `prompt` no longer asks for a re-login, the sign-in is new, and the flow
    goes on.
 
 The firewall must keep a session for step 1. A stateless one raises `InvalidConfigurationError`

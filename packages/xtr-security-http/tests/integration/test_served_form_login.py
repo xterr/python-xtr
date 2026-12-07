@@ -25,6 +25,7 @@ from xtr_security_core.user import InMemoryUser
 from tests.support.contexts import FakeFirewallContext
 from tests.support.served import message_factory, send
 from xtr_security_http._security_state import security_state_of
+from xtr_security_http.authentication.authentication_utils import AuthenticationUtils
 from xtr_security_http.authentication.authenticator_manager import AuthenticatorManager
 from xtr_security_http.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
@@ -33,6 +34,9 @@ from xtr_security_http.authentication.default_authentication_success_handler imp
     DefaultAuthenticationSuccessHandler,
 )
 from xtr_security_http.authenticator.form_login_authenticator import FormLoginAuthenticator
+from xtr_security_http.event.authentication_token_created_event import (
+    AuthenticationTokenCreatedEvent,
+)
 from xtr_security_http.event_listener.check_credentials_listener import CheckCredentialsListener
 from xtr_security_http.firewall.abstract_listener import AbstractListener
 from xtr_security_http.firewall.authenticator_manager_listener import (
@@ -44,6 +48,8 @@ from xtr_security_http.http_utils import HttpUtils
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from starlette.requests import Request
     from starlette.types import ASGIApp
     from xtr_http_kernel import RequestEvent
@@ -88,7 +94,13 @@ class _ContinuingSuccess:
 
 @final
 class _SessionStep(AbstractListener):
-    """Parks a session on the request's state, the way the context step does."""
+    """Parks a session on the request's state, the way the context step does.
+
+    A fresh one, unless the test hands over the session the request reattached.
+    """
+
+    def __init__(self, session: Session | None = None) -> None:
+        self._session = session
 
     @override
     async def supports(self, request: ServerRequestInterface) -> bool | None:
@@ -97,7 +109,7 @@ class _SessionStep(AbstractListener):
     @override
     async def authenticate(self, request_event: RequestEvent) -> None:
         security_state_of(request_event.state).attributes[SecurityRequestAttributes.SESSION] = (
-            Session(MemorySessionStorage())
+            self._session if self._session is not None else Session(MemorySessionStorage())
         )
 
 
@@ -110,6 +122,9 @@ async def _echo_username(request: Request) -> PlainTextResponse:
 def _application(
     success_handler: AuthenticationSuccessHandlerInterface,
     options: dict[str, object] | None = None,
+    *,
+    session: Session | None = None,
+    on_token_created: Callable[[AuthenticationTokenCreatedEvent], Awaitable[None]] | None = None,
 ) -> ASGIApp:
     """Return an application whose one firewall logs in through a real form login."""
     http_utils = HttpUtils(ResponseFactory())
@@ -123,6 +138,8 @@ def _application(
     credentials = EventDispatcher()
     hasher = UserPasswordHasher(PasswordHasherFactory({InMemoryUser: PlaintextPasswordHasher()}))
     credentials.add_subscriber(CheckCredentialsListener(hasher, PlaintextPasswordHasher()))
+    if on_token_created is not None:
+        credentials.add_listener(AuthenticationTokenCreatedEvent, on_token_created)
     manager = AuthenticatorManager([form_login], TokenStorage(), credentials, "main")
     firewall_map = FirewallMap(
         [
@@ -133,7 +150,7 @@ def _application(
                     authenticator_manager=manager,
                     access_listener=object(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
                     listeners=(
-                        _SessionStep(),
+                        _SessionStep(session),
                         AuthenticatorManagerListener(manager, StarletteHttpFactory()),
                     ),
                 ),
@@ -165,6 +182,34 @@ async def test_a_login_form_posted_as_its_body_logs_the_user_in() -> None:
 
     assert status == 302
     assert headers["location"] == "/after"
+
+
+async def test_a_re_authentication_asked_for_is_still_read_when_the_token_is_created() -> None:
+    # A step deciding, as the token is created, whether a fresh sign-in was
+    # demanded reads the attribute the re-authentication left in the session:
+    # the form login removes it only once the login has succeeded.
+    session = Session(MemorySessionStorage())
+    await session.set(
+        SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE, "IS_AUTHENTICATED_FULLY"
+    )
+    read: list[str | None] = []
+
+    async def read_the_re_authentication(event: AuthenticationTokenCreatedEvent) -> None:
+        request = event.get_request()
+        assert request is not None
+        read.append(await AuthenticationUtils(request).get_re_authentication_attribute())
+
+    status, _headers, _content = await send(
+        _application(_redirecting(), session=session, on_token_created=read_the_re_authentication),
+        "POST",
+        "/login_check",
+        b"_username=alice&_password=secret",
+        content_type=_FORM,
+    )
+
+    assert status == 302
+    assert read == ["IS_AUTHENTICATED_FULLY"]
+    assert await session.has(SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE) is False
 
 
 async def test_a_posted_target_on_another_origin_lands_on_the_default_target() -> None:

@@ -7,6 +7,14 @@ parameter. A sign-in that cannot be made the way it was asked for ends in one
 of two refusals, each delivered to the client like any other:
 :func:`login_required` when the end-user would have to sign in, and
 :func:`consent_required` when they would have to be asked for consent.
+
+A sign-in the client demands be made afresh — ``prompt=login``, or one older
+than ``max_age`` — sends the end-user to the login page with the session
+marked: the re-authentication attribute holds
+:data:`RE_AUTHENTICATION_PROMPT_LOGIN` or :data:`RE_AUTHENTICATION_MAX_AGE`
+until the login succeeds. Whatever runs during that login reads it to know a
+fresh sign-in was asked for, and why: nothing remembered from an earlier one —
+a device trusted then, say — may stand in for one of its steps.
 """
 
 from __future__ import annotations
@@ -21,7 +29,21 @@ if TYPE_CHECKING:
         AuthorizationRequestResolveEvent,
     )
 
-__all__ = ["consent_required", "login_required", "parse_prompt"]
+__all__ = [
+    "RE_AUTHENTICATION_MAX_AGE",
+    "RE_AUTHENTICATION_PROMPT_LOGIN",
+    "consent_required",
+    "login_required",
+    "parse_prompt",
+]
+
+#: What the re-authentication attribute holds while the end-user signs in
+#: again because the client sent ``prompt=login``.
+RE_AUTHENTICATION_PROMPT_LOGIN: Final = "oidc_prompt_login"
+
+#: What the re-authentication attribute holds while the end-user signs in
+#: again because their sign-in was older than the ``max_age`` the client sent.
+RE_AUTHENTICATION_MAX_AGE: Final = "oidc_max_age"
 
 #: The ``prompt`` values this server acts on.
 _ACTED_ON: Final[frozenset[str]] = frozenset({"none", "login", "consent"})

@@ -20,6 +20,10 @@ tokens' own firewall in front of it.
 The environments deciding ``prompt`` and ``max_age`` list the provider's
 prompt step in a firewall's chain: the form login's, which keeps a session to
 return to after a re-login, or the access tokens' own, which keeps none.
+
+One end-user of the form login, ``carol``, has a second step to take after
+her password where the prompt is decided: ``second_step.py`` holds her
+sign-in in progress once the password is proven.
 """
 
 from __future__ import annotations
@@ -71,6 +75,8 @@ __all__ = [
     "PROMPT_ENV",
     "PROMPT_LISTENER",
     "SCOPED_IDENTITY_PROVIDER_ENV",
+    "SECOND_STEP_USER_IDENTIFIER",
+    "SECOND_STEP_USER_PASSWORD",
     "SECOND_USER_IDENTIFIER",
     "SECOND_USER_PASSWORD",
     "SHORT_ID_TOKEN_ENV",
@@ -115,6 +121,11 @@ USER_PASSWORD: Final[str] = "alices-password"
 #: A second end-user, who signs in with the form after the first.
 SECOND_USER_IDENTIFIER: Final[str] = "bob"
 SECOND_USER_PASSWORD: Final[str] = "bobs-password"
+
+#: An end-user whose sign-in has a second step to take after the password,
+#: where the prompt is decided.
+SECOND_STEP_USER_IDENTIFIER: Final[str] = "carol"
+SECOND_STEP_USER_PASSWORD: Final[str] = "carols-password"
 
 #: The environments, each named for the one setting it changes.
 OPEN_PROOF_KEY_ENV: Final[str] = "open_proof_key"
@@ -370,6 +381,10 @@ def signing_in_with_a_form(config: SecurityConfig) -> SecurityConfig:
                     USER_IDENTIFIER: {"password": USER_PASSWORD, "roles": ["ROLE_USER"]},
                     SECOND_USER_IDENTIFIER: {
                         "password": SECOND_USER_PASSWORD,
+                        "roles": ["ROLE_USER"],
+                    },
+                    SECOND_STEP_USER_IDENTIFIER: {
+                        "password": SECOND_STEP_USER_PASSWORD,
                         "roles": ["ROLE_USER"],
                     },
                 },

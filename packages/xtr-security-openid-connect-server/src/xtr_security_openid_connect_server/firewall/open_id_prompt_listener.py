@@ -15,6 +15,9 @@ from xtr_http_kernel.bridge import (
 from xtr_http_message_contracts.factory import (
     ResponseFactoryInterface,  # noqa: TC002 -- read by the container at runtime
 )
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,  # noqa: TC002 -- read by the container at runtime
+)
 from xtr_security_core.authentication.token.storage.token_storage_interface import (
     TokenStorageInterface,  # noqa: TC002 -- read by the container at runtime
 )
@@ -30,10 +33,18 @@ from xtr_security_oauth2_server_core.authorization_server import (
 )
 from xtr_security_oauth2_server_core.exception.oauth_server_error import OAuthServerError
 
+from xtr_security_openid_connect_server._sign_in_standing import (
+    SignInStanding,
+    sign_in_standing_of,
+)
 from xtr_security_openid_connect_server.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
-from xtr_security_openid_connect_server.prompt import login_required
+from xtr_security_openid_connect_server.prompt import (
+    RE_AUTHENTICATION_MAX_AGE,
+    RE_AUTHENTICATION_PROMPT_LOGIN,
+    login_required,
+)
 from xtr_security_openid_connect_server.request_types.open_id_authorization_request import (
     OpenIdAuthorizationRequest,
 )
@@ -75,11 +86,25 @@ class OpenIdPromptListener(AbstractListener):
     the endpoint refuses a request nobody is signed in on, which is exactly the
     request ``prompt=none`` has to be answered for.
 
-    ``prompt=none`` with nobody signed in, or with a sign-in too old, is
-    refused with ``login_required``, delivered to the client. A sign-in that
-    has to be made again sends the end-user to the login page, keeping the
-    request in their session to return to — with ``login`` taken out of
-    ``prompt``, so the return trip goes on to the code instead of asking again.
+    Where the end-user stands is read off the firewall's token through the
+    trust resolver: signed in when fully authenticated or remembered, a
+    sign-in still in progress when authenticated short of that — a second
+    step still to take, say — and nobody otherwise. Only a signed-in end-user
+    is one ``prompt=none`` may go on for: nobody, a sign-in in progress and a
+    sign-in too old are all refused with ``login_required``, delivered to the
+    client.
+
+    A sign-in that has to be made again sends the end-user to the login page,
+    keeping the request in their session to return to — with ``login`` taken
+    out of ``prompt``, so the return trip goes on to the code instead of
+    asking again. When the client demanded it — ``prompt=login``, or a
+    sign-in older than ``max_age`` — the session is marked with the
+    re-authentication attribute as well, so the login knows a fresh sign-in
+    was asked for; and a sign-in still in progress is abandoned, because
+    finishing it would not be the sign-in asked for. Otherwise a sign-in in
+    progress goes on to the steps after this one, which finish it and come
+    back here, where its age is decided again.
+
     A request the authorization server refuses outright is answered as the
     endpoint answers it: at the redirect URI only when it was validated, as a
     plain document otherwise.
@@ -104,6 +129,7 @@ class OpenIdPromptListener(AbstractListener):
         "_login_path",
         "_response_factory",
         "_token_storage",
+        "_trust_resolver",
     )
 
     def __init__(  # noqa: PLR0913 -- one step built from the parts it answers through and three settings
@@ -114,6 +140,7 @@ class OpenIdPromptListener(AbstractListener):
         response_factory: ResponseFactoryInterface,
         bridge: StarletteHttpFactoryInterface,
         *,
+        trust_resolver: AuthenticationTrustResolverInterface,
         login_path: str,
         login_firewall: str,
         authorize_path: str,
@@ -131,6 +158,8 @@ class OpenIdPromptListener(AbstractListener):
             response_factory: Builds the response a refusal is written on.
             bridge: Turns a message response into one the lifecycle's event
                 accepts.
+            trust_resolver: Reads where the end-user behind the token stands:
+                signed in, a sign-in still in progress, or nobody.
             login_path: Where an end-user asked to sign in again is sent.
             login_firewall: The firewall signing them in there, whose session
                 keeps the request to return to.
@@ -143,6 +172,7 @@ class OpenIdPromptListener(AbstractListener):
         self._http_utils = http_utils
         self._response_factory = response_factory
         self._bridge = bridge
+        self._trust_resolver = trust_resolver
         self._login_path = login_path
         self._login_firewall = login_firewall
         self._authorize_path = authorize_path
@@ -182,33 +212,52 @@ class OpenIdPromptListener(AbstractListener):
     ) -> None:
         """Act on what ``authorization_request`` asks of the end-user's sign-in.
 
+        ``prompt=none`` goes on only for a signed-in end-user whose sign-in is
+        no older than ``max_age``. ``prompt=login`` always sends the end-user
+        to sign in again. Otherwise nobody is sent to sign in, and a sign-in —
+        made or still in progress — older than ``max_age`` is made again.
+
         Raises:
             OAuthServerError: ``login_required`` for ``prompt=none`` when the
-                end-user would have to sign in.
+                end-user would have to sign in, or finish signing in.
         """
         prompt = authorization_request.get_prompt()
-        fresh = self._is_fresh(self._token_storage.get_token(), authorization_request.get_max_age())
+        token = self._token_storage.get_token()
+        standing = sign_in_standing_of(self._trust_resolver, token)
+        recent = self._is_within(token, authorization_request.get_max_age())
         if _NONE in prompt:
-            if not fresh:
+            if standing is not SignInStanding.SIGNED_IN or not recent:
                 raise login_required(
                     authorization_request.get_redirect_uri(),
                     authorization_request.get_state(),
                 )
             return
-        if _LOGIN in prompt or not fresh:
-            await self._send_to_login(request_event, query, prompt)
+        if _LOGIN in prompt:
+            re_authentication_attribute = RE_AUTHENTICATION_PROMPT_LOGIN
+        elif standing is SignInStanding.NOBODY:
+            re_authentication_attribute = None
+        elif recent:
+            return
+        else:
+            re_authentication_attribute = RE_AUTHENTICATION_MAX_AGE
+        if standing is SignInStanding.IN_PROGRESS:
+            # The sign-in asked for starts from its first step: a pending one,
+            # finished, would let an older proof stand in for a fresh one.
+            self._token_storage.set_token(None)
+        await self._send_to_login(request_event, query, prompt, re_authentication_attribute)
 
-    def _is_fresh(self, token: TokenInterface | None, max_age: int | None) -> bool:
-        """Tell whether someone is signed in, recently enough for ``max_age``.
+    def _is_within(self, token: TokenInterface | None, max_age: int | None) -> bool:
+        """Tell whether the sign-in ``token`` stands for is no older than ``max_age``.
 
-        The newest proof on the token is when they last signed in. A token
-        proving nothing — a remembered login — has no known sign-in time, so
-        it is never recent enough for a ``max_age``.
+        The newest proof on the token is when the sign-in was made — for one
+        still in progress, the proof it holds so far. A token proving nothing
+        — a remembered login — has no known sign-in time, so it is never
+        recent enough for a ``max_age``; with none asked, any sign-in is.
         """
-        if token is None or token.get_user() is None:
-            return False
         if max_age is None:
             return True
+        if token is None:
+            return False
         signed_in_at = max(token.get_authentication_proofs().values(), default=None)
         if signed_in_at is None:
             return False
@@ -220,11 +269,17 @@ class OpenIdPromptListener(AbstractListener):
         request_event: RequestEvent,
         query: list[tuple[str, str]],
         prompt: frozenset[str],
+        re_authentication_attribute: str | None,
     ) -> None:
         """Keep the request to return to, without ``login``, and send the end-user to sign in.
 
         Only the request ``supports`` is handed carries the request's state
         bag; the session the chain parked is reached through it.
+
+        A sign-in the client demanded be made afresh is marked in the session
+        under the re-authentication attribute, holding
+        ``re_authentication_attribute``: whatever runs during the login reads
+        it, and the login removes it once it succeeds.
 
         Raises:
             InvalidConfigurationError: When the request has no session parked,
@@ -248,6 +303,11 @@ class OpenIdPromptListener(AbstractListener):
             kept.append((_PROMPT, " ".join(sorted(remaining))))
         target = f"{request.get_uri().get_path()}?{urlencode(kept)}"
         await save_target_path(session, self._login_firewall, target)
+        if re_authentication_attribute is not None:
+            await session.set(
+                SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE,
+                re_authentication_attribute,
+            )
         await self._answer(
             request_event,
             self._http_utils.create_redirect_response(request, self._login_path),

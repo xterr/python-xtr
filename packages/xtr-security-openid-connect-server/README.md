@@ -209,6 +209,18 @@ firewall must keep a session, because the authorization request waits in it whil
 signs in again. A configured `login_firewall` that does not list it fails the build, since
 `max_age` and `prompt=login` would otherwise go unenforced.
 
+The step reads where the end-user stands through the application's trust resolver: signed in when
+the firewall's token is fully authenticated or remembered, and a sign-in still in progress when it
+is authenticated short of that — a package adding a second step after the password tells the
+resolver so. A sign-in in progress is no end-user `prompt=none` may go on for, and it is abandoned
+when `prompt=login`, or a `max_age` its newest proof is older than, asks for a fresh sign-in;
+otherwise the steps after this one finish it, and the request comes back to be decided again. A
+re-login the client demanded marks the session:
+`SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds `RE_AUTHENTICATION_PROMPT_LOGIN` or
+`RE_AUTHENTICATION_MAX_AGE`, from `xtr_security_openid_connect_server.prompt`, until the login
+succeeds, so the login page — `AuthenticationUtils.get_re_authentication_attribute()` — and
+whatever runs during the login know a fresh sign-in was asked for.
+
 ### 4. Sign in
 
 ```console
@@ -328,7 +340,7 @@ This package hears and raises nothing of its own: it uses the authorization serv
 
 | Name | Listener | Priority |
 |---|---|---|
-| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when the end-user last signed in, from the newest proof on the firewall's token, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
+| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when the end-user last signed in, from the newest proof on the firewall's token of a signed-in end-user, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
 
 A consent listener of the application's runs **below** that priority — the default `0` does —
 because resolving a request stops the listeners after it, and the sign-in time has to be recorded
@@ -361,7 +373,8 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
 
 `consent_required(event)` builds the refusal, delivered to the validated redirect URI with the
 `state` echoed back. A remembered sign-in that proved no credential leaves the sign-in time
-unknown: the ID token then states none, and a `max_age` request treats it as stale.
+unknown: the ID token then states none, and a `max_age` request treats it as stale. A sign-in
+still in progress has proven something without signing anyone in, so it states none either.
 
 ## Use in an application
 
@@ -480,7 +493,7 @@ xtr_security_openid_connect_server/
 ├── claim_extractor.py          the claim sets, and picking a user's claims through them
 ├── id_token_settings.py        what an ID token is signed with, and how long it lasts
 ├── token_hash.py               at_hash
-├── prompt.py                   parse_prompt, login_required, consent_required
+├── prompt.py                   parse_prompt, login_required, consent_required, the re-login marks
 ├── open_id_metadata_contributor.py  the provider's fields of the description
 ├── exception/                  OpenIdConnectServerError and the three under it
 ├── recipe/                     what recipes:sync applies
