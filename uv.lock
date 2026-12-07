@@ -6410,6 +6410,7 @@ version = "7.7.0"
 source = { editable = "packages/xtr-security-two-factor" }
 dependencies = [
     { name = "xtr-clock" },
+    { name = "xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts" },
     { name = "xtr-http-foundation" },
     { name = "xtr-http-message-contracts" },
@@ -6426,7 +6427,6 @@ dev = [
     { name = "ruff" },
     { name = "ty" },
     { name = "xtr-dependency-injection" },
-    { name = "xtr-event-dispatcher" },
     { name = "xtr-http-message" },
     { name = "xtr-security" },
 ]
@@ -6434,6 +6434,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "xtr-clock", editable = "packages/xtr-clock" },
+    { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts", editable = "packages/xtr-event-dispatcher-contracts" },
     { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
@@ -6450,7 +6451,6 @@ dev = [
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
-    { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-security", editable = "packages/xtr-security" },
 ]

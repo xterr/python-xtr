@@ -12,6 +12,13 @@ events the step announces are re-exported here, with
 :class:`TwoFactorAuthenticationEvents`, the names they are dispatched under;
 the errors live in :mod:`xtr_security_two_factor.exception`.
 
+On a firewall's own dispatcher, :class:`AuthenticationTokenListener` puts the
+pending token in place of the token a first factor's login created,
+:class:`AuthenticationSuccessEventSuppressor` keeps that login from being
+announced as a finished sign-in, and :class:`SuppressRememberMeListener` holds
+its remember-me cookie back until the second step is done — the marks those
+steps leave on a token are named by :class:`TwoFactorTokenAttributes`.
+
 A provider is one way of proving the second factor
 (:class:`TwoFactorProviderInterface`), declared with
 :func:`as_two_factor_provider` and found by name in a
@@ -40,6 +47,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .authentication.token import (
     TwoFactorToken,
+    TwoFactorTokenAttributes,
     TwoFactorTokenFactory,
     TwoFactorTokenFactoryInterface,
     TwoFactorTokenInterface,
@@ -78,7 +86,12 @@ from .event import (
     TwoFactorCodeReusedEvent,
     TwoFactorCodeValidEvent,
 )
-from .event_listener import PendingTokenRefreshListener
+from .event_listener import (
+    AuthenticationSuccessEventSuppressor,
+    AuthenticationTokenListener,
+    PendingTokenRefreshListener,
+    SuppressRememberMeListener,
+)
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
 from .model import PreferredProviderInterface
 from .provider import (
@@ -98,6 +111,8 @@ __all__ = [
     "AuthenticationContextFactory",
     "AuthenticationContextFactoryInterface",
     "AuthenticationContextInterface",
+    "AuthenticationSuccessEventSuppressor",
+    "AuthenticationTokenListener",
     "BackupCodeConsumedEvent",
     "DefaultIpWhitelistProvider",
     "IpWhitelistCondition",
@@ -106,6 +121,7 @@ __all__ = [
     "PendingTokenRefreshListener",
     "PreferredProviderInterface",
     "PreparationRecorderInterface",
+    "SuppressRememberMeListener",
     "TokenPreparationRecorder",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
@@ -134,6 +150,7 @@ __all__ = [
     "TwoFactorProviderInterface",
     "TwoFactorProviderRegistry",
     "TwoFactorToken",
+    "TwoFactorTokenAttributes",
     "TwoFactorTokenFactory",
     "TwoFactorTokenFactoryInterface",
     "TwoFactorTokenInterface",

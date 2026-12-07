@@ -252,6 +252,7 @@ graph LR
     twofactor[xtr-security-two-factor] --> securitycore
     twofactor --> securityhttp
     twofactor --> eventcon
+    twofactor --> events
     twofactor --> httpmsgcon
     twofactor --> httpfoundation
     twofactor --> clock

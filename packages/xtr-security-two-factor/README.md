@@ -32,8 +32,9 @@ uv add xtr-security-two-factor
 ```
 
 Requires Python 3.14.4+. It depends on the security family's [core](../xtr-security-core) and
-[HTTP edge](../xtr-security-http), the [event dispatcher contracts](../xtr-event-dispatcher-contracts),
-the [HTTP message contracts](../xtr-http-message-contracts), the
+[HTTP edge](../xtr-security-http), the [event dispatcher](../xtr-event-dispatcher) and its
+[contracts](../xtr-event-dispatcher-contracts), the
+[HTTP message contracts](../xtr-http-message-contracts), the
 [HTTP foundation](../xtr-http-foundation) and the [clock](../xtr-clock) — all come with it.
 
 ## Quick start
@@ -191,6 +192,47 @@ if await conditions.should_perform_two_factor_authentication(context):
 A condition of the application's own implements `TwoFactorConditionInterface`; it is asynchronous,
 so it may read a store.
 
+## Starting the step on a firewall
+
+A firewall's login runs the step through three listeners, each a subscriber on that firewall's own
+dispatcher — a firewall without the second step never meets them. The bundle registers them per
+firewall, once it follows.
+
+| Listener | Hears | Priority | Does |
+|---|---|---|---|
+| `AuthenticationTokenListener` | the token a login created | 0 | builds the first factor's context, asks the conditions and then the providers, and puts the pending token in place of the first factor's |
+| `AuthenticationSuccessEventSuppressor` | the settled authentication | 255 | stops the event for a pending token: the account check at 256 still weighs the first factor, and nothing after it hears a sign-in that is not finished |
+| `SuppressRememberMeListener` | the login's success | -48 | withdraws the remember-me ask of a pending login — the cookie is set at -64 — and marks the pending token, so the step asks for the cookie again when it completes |
+
+```python
+from xtr_event_dispatcher import EventDispatcher
+
+from xtr_security_two_factor import (
+    AuthenticationContextFactory,
+    AuthenticationSuccessEventSuppressor,
+    AuthenticationTokenListener,
+    SuppressRememberMeListener,
+)
+
+firewall_dispatcher = EventDispatcher()
+firewall_dispatcher.add_subscriber(
+    AuthenticationTokenListener("main", conditions, initiator, AuthenticationContextFactory()),
+)
+firewall_dispatcher.add_subscriber(AuthenticationSuccessEventSuppressor())
+firewall_dispatcher.add_subscriber(SuppressRememberMeListener())
+```
+
+- **A remembered cookie waits for the second factor.** Issued after the first factor alone, it
+  would sign the browser in again past the second step, so it is held back and asked for again
+  once the step completes.
+- **The marks are flags a session keeps.** `TwoFactorTokenAttributes` names them:
+  `USE_REMEMBER_ME` on a pending token whose login asked to be remembered, `COMPLETE` on the first
+  factor's token the second step hands back finished — a token carrying it, or a pending token, is
+  never weighed for a second step again.
+- **No request, no step.** Every condition and provider reads the request the first factor arrived
+  with, so a token announced without one — an event built by hand, outside a firewall's login —
+  starts no second step.
+
 ## While the step is pending
 
 A pending token stands for a user halfway through signing in, and authorization tells it from a
@@ -294,12 +336,14 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 ```
 xtr_security_two_factor/
 ├── authentication/                the trust resolver telling a pending sign-in from a finished one
-│   └── token/                     the pending token, its interface, and the factory creating it
+│   └── token/                     the pending token, its interface, the factory creating it, and
+│                                  the marks the step leaves on a token
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name
 ├── event/                         the events the second step announces
-├── event_listener/                the listener keeping a pending sign-in across its user's reloads
+├── event_listener/                the listeners starting the step on a firewall's login, and the
+│                                  one keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
 ├── ip_whitelist/                  the allow list of addresses a sign-in may skip the step from
 ├── model/                         what a user class implements: the provider it prefers
