@@ -124,8 +124,11 @@ These apply to every package that ships a bundle. Read
   subclass.
 - Hooks are optional and each has one job: `build`, `prepend_extension`, `load_extension`,
   `process`, `async boot`, `async shutdown`.
-- Declare optional peers with `@required_bundle(Target, ignore_on_invalid=True)`; hard peers
-  drop the flag.
+- Declare hard peers with `@required_bundle(Target)`. Declare an optional peer with
+  `@required_bundle(Target, ignore_on_invalid=True)` only when activating it for an application
+  that merely installed its package is harmless: a declared peer is forced active, even over the
+  application's environment flags. Otherwise ship no declaration and probe the peer with
+  `bundle_active` before wiring what needs it.
 - The config type is a frozen dataclass buildable with no arguments; validate in
   `__post_init__`.
 - The bundle's zero-config path must build and boot with no application configuration and do
