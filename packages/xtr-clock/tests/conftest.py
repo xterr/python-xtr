@@ -7,7 +7,9 @@ import pytest
 
 from xtr_clock import Clock
 
-pytest_plugins = ["xtr_clock.pytest_plugin"]
+# The kernel's own plugin keeps the factory code of every kernel a test builds out of this
+# package's directory.
+pytest_plugins = ["xtr_clock.pytest_plugin", "xtr_dependency_injection.testing.pytest_plugin"]
 
 if TYPE_CHECKING:
     from collections.abc import Generator

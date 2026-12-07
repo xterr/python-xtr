@@ -88,6 +88,8 @@ then boots. Each boot hook and each service reads the replacements.
 > The pytest plugin of the container offers `booted_kernel` and `container`
 > fixtures. Add `pytest_plugins = ["xtr_dependency_injection.testing.pytest_plugin"]`
 > to `tests/conftest.py` and return the kernel from an `xtr_kernel` fixture.
+> The plugin also keeps the compiled code of your test kernels out of the
+> project. It writes this code in the temporary directory of the test session.
 
 ## Drive the web application
 
