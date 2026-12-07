@@ -40,6 +40,7 @@ nav = [
     "guides/agent-runs.md",
     "guides/security.md",
     "guides/testing.md",
+    "guides/deployment.md",
   ] },
   { "Components" = "components/index.md" },
   { "Architecture" = [
