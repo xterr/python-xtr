@@ -1397,7 +1397,8 @@ mail    default -> base shop.config:mail -> transform shop.config:mail_prod  Mai
 ```
 
 Render one section with `render("bundles" | "configs" | "definitions" | "scan" | "boot")`. The
-console bundle exposes them as `debug:bundles`, `debug:config` and `debug:container`.
+console bundle exposes them as `debug:bundles`, `debug:config`, `debug:container` and
+`debug:boot`.
 
 The scan section lists the modules imported, the objects an environment condition left out,
 and the modules set aside where a listed bundle is not active (see
