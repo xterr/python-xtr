@@ -56,10 +56,15 @@ class BootRecorder:
 
 
 def _peak_memory() -> int | None:
-    """Return the most memory the process has held, in bytes; ``None`` on Windows."""
-    if sys.platform == "win32":
+    """Return the most memory the process has held, in bytes; ``None`` where unknown.
+
+    The ``resource`` module is missing on Windows and on the WebAssembly builds,
+    so it is imported here, and its absence answers ``None``.
+    """
+    try:
+        import resource  # noqa: PLC0415 — absent on some platforms, so read where it is used
+    except ImportError:
         return None
-    import resource  # noqa: PLC0415 — only where the platform has it.
 
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # macOS counts bytes; every other platform with the module counts kibibytes.

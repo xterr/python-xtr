@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import sys
 from types import ModuleType
 
@@ -56,7 +57,7 @@ def test_the_report_counts_the_modules_loaded_before_the_first_phase() -> None:
     assert recorder.freeze().modules_at_start <= len(sys.modules)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no resource module")
+@pytest.mark.skipif(importlib.util.find_spec("resource") is None, reason="no resource module")
 def test_peak_memory_is_measured_where_the_platform_can() -> None:
     peak = BootRecorder().freeze().peak_memory
 
@@ -64,7 +65,10 @@ def test_peak_memory_is_measured_where_the_platform_can() -> None:
     assert peak > 0
 
 
-def test_peak_memory_is_not_measured_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
+def test_peak_memory_is_not_measured_where_the_platform_has_no_resource_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Windows and the WebAssembly builds ship no resource module; None makes importing it fail.
+    monkeypatch.setitem(sys.modules, "resource", None)
 
     assert BootRecorder().freeze().peak_memory is None
