@@ -47,6 +47,10 @@ dev = [
     # A dispatcher the refreshed-user check is announced through, to place the
     # pending token's listener among the check's other listeners.
     "xtr-event-dispatcher>=7.7,<8",
+    # A kernel of the security bundle, where a decoration of the trust resolver
+    # is proven to reach every reader of the resolver.
+    "xtr-dependency-injection>=7.7,<8",
+    "xtr-security>=7.7,<8",
 ]
 
 [build-system]

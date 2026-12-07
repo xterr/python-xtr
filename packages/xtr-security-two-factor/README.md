@@ -191,6 +191,47 @@ if await conditions.should_perform_two_factor_authentication(context):
 A condition of the application's own implements `TwoFactorConditionInterface`; it is asynchronous,
 so it may read a store.
 
+## While the step is pending
+
+A pending token stands for a user halfway through signing in, and authorization tells it from a
+finished sign-in:
+
+- **`TwoFactorAuthenticationTrustResolver`** decorates the trust resolver every reader asks — the
+  authenticated voter, the firewall's listeners. A pending token is authenticated: it carries the
+  user the first factor authenticated. It is never remembered, never fully authenticated and never
+  recent. So a pending sign-in **satisfies `IS_AUTHENTICATED`**, and `CurrentUser()` returns its user
+  on any route the firewall lets it reach; a route that needs a finished sign-in asks for
+  `IS_AUTHENTICATED_FULLY`, or for a role, and a pending token is granted neither.
+- **`recency_requires_second_factor=True`** makes a sign-in a second factor stands behind recent
+  (`IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_VERY_RECENTLY`) only while a proof of that factor
+  is: a password entered again is not enough. The decorated resolver measures it, in its own
+  windows; `second_factor_methods` names the methods that count, `otp` unless told otherwise.
+- **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
+  nothing else: the attribute of the step's own paths,
+  `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.
+- **`TwoFactorAccessDecider`** tells whether the firewall's rules already open a request to a pending
+  sign-in — a `PUBLIC_ACCESS` path, a path whose rule the pending token is granted, the firewall's
+  logout path. Every other path waits for the second factor.
+
+```python
+from xtr_security_core.authentication.authentication_trust_resolver import (
+    AuthenticationTrustResolver,
+)
+
+from xtr_security_two_factor import TwoFactorAuthenticationTrustResolver
+
+trust_resolver = TwoFactorAuthenticationTrustResolver(AuthenticationTrustResolver())
+assert trust_resolver.is_authenticated(pending)
+assert not trust_resolver.is_full_fledged(pending)
+```
+
+The container decorates the class the security bundle registers the resolver under,
+`AuthenticationTrustResolver`, not the interface its readers ask for: the interface is an alias, and
+a decoration's target is found before any alias is. A decoration of the class is what the
+interface then resolves to, and the decorator derives from that class, because the container
+holds a decoration of a class to be one. The bundle registers the decoration, the voter and the
+decider once it follows.
+
 ## Events
 
 Every moment of the second step is announced as an event of its own class, naming the firewall it
@@ -252,7 +293,9 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 
 ```
 xtr_security_two_factor/
-├── authentication/token/          the pending token, its interface, and the factory creating it
+├── authentication/                the trust resolver telling a pending sign-in from a finished one
+│   └── token/                     the pending token, its interface, and the factory creating it
+├── authorization/                 the voter and the decider of what a pending sign-in may reach
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name
 ├── event/                         the events the second step announces

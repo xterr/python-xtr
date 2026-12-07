@@ -26,6 +26,12 @@ Before that, each :class:`TwoFactorConditionInterface` a
 :class:`AuthenticatedTokenCondition`, :class:`IpWhitelistCondition`,
 :class:`MultiFactorProofCondition` — and a step kept from starting is
 announced.
+
+While the step is pending, :class:`TwoFactorAuthenticationTrustResolver` tells
+every reader of the trust resolver that the sign-in is not finished,
+:class:`TwoFactorInProgressVoter` grants the step's own paths, and
+:class:`TwoFactorAccessDecider` tells which other paths the firewall's rules
+already open to it.
 """
 
 from __future__ import annotations
@@ -38,10 +44,14 @@ from .authentication.token import (
     TwoFactorTokenFactoryInterface,
     TwoFactorTokenInterface,
 )
+from .authentication.two_factor_authentication_trust_resolver import (
+    TwoFactorAuthenticationTrustResolver,
+)
 from .authentication_context import AuthenticationContext
 from .authentication_context_factory import AuthenticationContextFactory
 from .authentication_context_factory_interface import AuthenticationContextFactoryInterface
 from .authentication_context_interface import AuthenticationContextInterface
+from .authorization import TwoFactorAccessDecider, TwoFactorInProgressVoter
 from .condition import (
     AuthenticatedTokenCondition,
     IpWhitelistCondition,
@@ -99,6 +109,7 @@ __all__ = [
     "TokenPreparationRecorder",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
+    "TwoFactorAccessDecider",
     "TwoFactorAuthenticationAttemptEvent",
     "TwoFactorAuthenticationCompleteEvent",
     "TwoFactorAuthenticationEvent",
@@ -108,6 +119,7 @@ __all__ = [
     "TwoFactorAuthenticationRequiredEvent",
     "TwoFactorAuthenticationSkippedEvent",
     "TwoFactorAuthenticationSuccessEvent",
+    "TwoFactorAuthenticationTrustResolver",
     "TwoFactorCodeCheckEvent",
     "TwoFactorCodeEvent",
     "TwoFactorCodeInvalidEvent",
@@ -115,6 +127,7 @@ __all__ = [
     "TwoFactorCodeValidEvent",
     "TwoFactorConditionInterface",
     "TwoFactorConditionRegistry",
+    "TwoFactorInProgressVoter",
     "TwoFactorProviderDecider",
     "TwoFactorProviderDeciderInterface",
     "TwoFactorProviderInitiator",
