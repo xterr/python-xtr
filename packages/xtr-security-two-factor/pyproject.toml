@@ -41,6 +41,9 @@ dev = [
     # The library speaks the message contracts; the tests need a request to
     # hand an event, which is what the implementation is for.
     "xtr-http-message>=7.7,<8",
+    # A dispatcher the refreshed-user check is announced through, to place the
+    # pending token's listener among the check's other listeners.
+    "xtr-event-dispatcher>=7.7,<8",
 ]
 
 [build-system]

@@ -41,6 +41,48 @@ come with it.
 Follows with the authenticator and the bundle: a firewall gains a `two_factor` authenticator, and a
 user with a second factor enrolled is asked for a code after the first factor.
 
+## The pending token
+
+When the first factor succeeds for a user with a second factor enrolled, a `TwoFactorToken` takes
+the place of the token the first factor created, and wraps it until the second step is done:
+
+```python
+from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
+from xtr_security_core.user.in_memory_user import InMemoryUser
+
+from xtr_security_two_factor import TwoFactorTokenFactory
+
+user = InMemoryUser("ada", roles=["ROLE_USER"])
+first_factor = UsernamePasswordToken(user, "main", ["ROLE_USER"])
+
+pending = TwoFactorTokenFactory().create(first_factor, "main", ["totp", "backup_code"])
+
+assert pending.get_role_names() == ()  # nothing a role allows yet
+assert pending.get_user() is user  # the user and the proofs are the wrapped token's
+assert pending.get_current_two_factor_provider() == "totp"
+
+pending.prefer_two_factor_provider("backup_code")  # the user picked another way
+pending.set_two_factor_provider_prepared("backup_code")
+pending.set_two_factor_provider_complete("backup_code")  # the code proved it
+assert pending.get_authenticated_token() is first_factor  # what the sign-in ends with
+```
+
+- **No role.** A pending token grants nothing a role allows, whatever roles the first factor fixed.
+- **The user and the proofs are the wrapped token's.** The firewall reloads the user on every
+  request and sets it on the token it holds — the pending one — which hands it on, so the sign-in
+  ends with the reloaded user rather than the stand-in a session kept, and with the proof the
+  first factor recorded. Its attributes are its own: a mark set on the pending step stays off the
+  finished sign-in.
+- **Kept in the session** with the token it wraps nested in its state, as any token is, beside the
+  providers still pending, the ones prepared and when the step started — read from the factory's
+  clock, so a test freezes it with `TwoFactorTokenFactory(MockClock(...))`. A session whose wrapped
+  token cannot be rebuilt holds no pending token, and the request goes on signed out.
+- **Weighed against the wrapped token when the user is reloaded.** The firewall's comparison of a
+  reloaded user weighs its roles against the token's, and a pending token has none.
+  `PendingTokenRefreshListener` compares against the wrapped token instead, so a pending sign-in
+  lasts across the requests between the two steps, while a user whose password or roles changed is
+  still signed out. The bundle registers it, ahead of the check's other listeners, once it follows.
+
 ## Events
 
 Every moment of the second step is announced as an event of its own class, naming the firewall it
@@ -102,7 +144,9 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 
 ```
 xtr_security_two_factor/
+├── authentication/token/          the pending token, its interface, and the factory creating it
 ├── event/                         the events the second step announces
+├── event_listener/                the listener keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```

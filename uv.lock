@@ -6424,6 +6424,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "ty" },
+    { name = "xtr-event-dispatcher" },
     { name = "xtr-http-message" },
 ]
 
@@ -6444,6 +6445,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
 ]
 

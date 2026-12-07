@@ -5,7 +5,10 @@ password, an OpenID Connect login — leaves a pending token that can do nothing
 but finish the second step or abandon it, and a code from an authenticator app,
 a backup code or a trusted device finishes it.
 
-The events the step announces are re-exported here, with
+:class:`TwoFactorToken` is that pending token, created by a
+:class:`TwoFactorTokenFactoryInterface`; :class:`PendingTokenRefreshListener`
+keeps it signed in while the firewall reloads its user between the steps. The
+events the step announces are re-exported here, with
 :class:`TwoFactorAuthenticationEvents`, the names they are dispatched under;
 the errors live in :mod:`xtr_security_two_factor.exception`.
 """
@@ -14,6 +17,12 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .authentication.token import (
+    TwoFactorToken,
+    TwoFactorTokenFactory,
+    TwoFactorTokenFactoryInterface,
+    TwoFactorTokenInterface,
+)
 from .event import (
     BackupCodeConsumedEvent,
     TrustedDeviceAddedEvent,
@@ -32,10 +41,12 @@ from .event import (
     TwoFactorCodeReusedEvent,
     TwoFactorCodeValidEvent,
 )
+from .event_listener import PendingTokenRefreshListener
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
     "BackupCodeConsumedEvent",
+    "PendingTokenRefreshListener",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
     "TwoFactorAuthenticationAttemptEvent",
@@ -52,6 +63,10 @@ __all__ = [
     "TwoFactorCodeInvalidEvent",
     "TwoFactorCodeReusedEvent",
     "TwoFactorCodeValidEvent",
+    "TwoFactorToken",
+    "TwoFactorTokenFactory",
+    "TwoFactorTokenFactoryInterface",
+    "TwoFactorTokenInterface",
     "__version__",
 ]
 
