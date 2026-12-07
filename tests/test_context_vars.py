@@ -35,6 +35,10 @@ CLASSIFIED: dict[str, Kind] = {
     "xtr_cache.lock_registry:_HELD": "per-call",
     # The clock in force; a clock is meant to cross connections and units.
     "xtr_clock.clock:Clock._current": "process-wide",
+    # Where builds keep their factory code: set once by the testing plugin, for every build.
+    "xtr_dependency_injection.compiler._factory_code_cache:FACTORY_CODE_ROOT": "process-wide",
+    # The factory code cache of the container being created, set and reset around its creation.
+    "xtr_dependency_injection.compiler._wireup_bridge:_FACTORY_CODE": "per-call",
     # The connection a served request belongs to.
     "xtr_dependency_injection.integration._resolvers:_SERVED": "per-unit",
     # The units of work open in this context.
