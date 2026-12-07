@@ -11,6 +11,15 @@ keeps it signed in while the firewall reloads its user between the steps. The
 events the step announces are re-exported here, with
 :class:`TwoFactorAuthenticationEvents`, the names they are dispatched under;
 the errors live in :mod:`xtr_security_two_factor.exception`.
+
+A provider is one way of proving the second factor
+(:class:`TwoFactorProviderInterface`), declared with
+:func:`as_two_factor_provider` and found by name in a
+:class:`TwoFactorProviderRegistry`. When a first factor succeeds,
+:class:`TwoFactorProviderInitiator` asks each provider, through the
+:class:`AuthenticationContextInterface` of that first factor, whether the user
+has its factor, and holds the first factor's token back in a pending one when
+some have.
 """
 
 from __future__ import annotations
@@ -23,6 +32,11 @@ from .authentication.token import (
     TwoFactorTokenFactoryInterface,
     TwoFactorTokenInterface,
 )
+from .authentication_context import AuthenticationContext
+from .authentication_context_factory import AuthenticationContextFactory
+from .authentication_context_factory_interface import AuthenticationContextFactoryInterface
+from .authentication_context_interface import AuthenticationContextInterface
+from .decorator import as_two_factor_provider
 from .event import (
     BackupCodeConsumedEvent,
     TrustedDeviceAddedEvent,
@@ -42,11 +56,28 @@ from .event import (
     TwoFactorCodeValidEvent,
 )
 from .event_listener import PendingTokenRefreshListener
+from .model import PreferredProviderInterface
+from .provider import (
+    PreparationRecorderInterface,
+    TokenPreparationRecorder,
+    TwoFactorProviderDecider,
+    TwoFactorProviderDeciderInterface,
+    TwoFactorProviderInitiator,
+    TwoFactorProviderInterface,
+    TwoFactorProviderRegistry,
+)
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
+    "AuthenticationContext",
+    "AuthenticationContextFactory",
+    "AuthenticationContextFactoryInterface",
+    "AuthenticationContextInterface",
     "BackupCodeConsumedEvent",
     "PendingTokenRefreshListener",
+    "PreferredProviderInterface",
+    "PreparationRecorderInterface",
+    "TokenPreparationRecorder",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
     "TwoFactorAuthenticationAttemptEvent",
@@ -63,11 +94,17 @@ __all__ = [
     "TwoFactorCodeInvalidEvent",
     "TwoFactorCodeReusedEvent",
     "TwoFactorCodeValidEvent",
+    "TwoFactorProviderDecider",
+    "TwoFactorProviderDeciderInterface",
+    "TwoFactorProviderInitiator",
+    "TwoFactorProviderInterface",
+    "TwoFactorProviderRegistry",
     "TwoFactorToken",
     "TwoFactorTokenFactory",
     "TwoFactorTokenFactoryInterface",
     "TwoFactorTokenInterface",
     "__version__",
+    "as_two_factor_provider",
 ]
 
 try:

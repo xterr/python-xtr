@@ -22,7 +22,7 @@ session between the two steps, and only the second factor turns it back into the
 factor created.
 
 The package is being built in steps; [Layout](#layout) lists what is in place. The authenticator,
-the firewall step, the providers — authenticator apps, backup codes —, trusted devices,
+the firewall step, the shipped providers — authenticator apps, backup codes —, trusted devices,
 throttling, storage and the bundle follow.
 
 ## Install
@@ -82,6 +82,74 @@ assert pending.get_authenticated_token() is first_factor  # what the sign-in end
   `PendingTokenRefreshListener` compares against the wrapped token instead, so a pending sign-in
   lasts across the requests between the two steps, while a user whose password or roles changed is
   still signed out. The bundle registers it, ahead of the check's other listeners, once it follows.
+
+## Providers
+
+A provider is one way of proving the second factor — an authenticator app, a code sent by email.
+It implements `TwoFactorProviderInterface`: whether the user the first factor authenticated has its
+factor at all, whether it has something to send before it can check a code, sending it, checking
+a code, and the method a proof of it is recorded under — `otp` for a one-time code, as RFC 8176
+names it. Declare one under the name a pending token waits on it by:
+
+```python
+from xtr_security_core.user.user_interface import UserInterface
+
+from xtr_security_two_factor import AuthenticationContextInterface, as_two_factor_provider
+
+
+@as_two_factor_provider("sms")
+class SmsTwoFactorProvider:
+    async def begin_authentication(self, context: AuthenticationContextInterface) -> bool: ...
+
+    def needs_preparation(self) -> bool:
+        return True  # a code is texted before the form is shown
+
+    async def prepare_authentication(self, user: UserInterface) -> None: ...
+
+    async def validate_authentication_code(
+        self, user: UserInterface, authentication_code: str
+    ) -> bool: ...
+
+    def get_authentication_method(self) -> str:
+        return "sms"
+```
+
+When a first factor succeeds, `TwoFactorProviderInitiator` asks every provider of a
+`TwoFactorProviderRegistry`, in the order they were registered, whether the user has its factor,
+handing each the `AuthenticationContextInterface` of that first factor: the request, the token, the
+passport, the user and the firewall. When some have, it holds the first factor's token back in a
+pending one waiting on them:
+
+```python
+from xtr_security_two_factor import (
+    AuthenticationContextFactory,
+    TwoFactorProviderDecider,
+    TwoFactorProviderInitiator,
+    TwoFactorProviderRegistry,
+    TwoFactorTokenFactory,
+)
+
+initiator = TwoFactorProviderInitiator(
+    TwoFactorProviderRegistry({"sms": SmsTwoFactorProvider()}),
+    TwoFactorTokenFactory(),
+    TwoFactorProviderDecider(),
+)
+context = AuthenticationContextFactory().create(request, first_factor, passport, "main")
+pending = await initiator.begin_two_factor_authentication(context)  # None: no second factor
+```
+
+- **One factor at a time.** A user with several is asked first for the one registered first, or
+  for the one `TwoFactorProviderDecider` prefers: a user class implementing
+  `PreferredProviderInterface` names it. A decider of the application's own
+  (`TwoFactorProviderDeciderInterface`) reads the preference from wherever it keeps it.
+- **Prepared once.** A provider with nothing to send is counted prepared as the step starts, so a
+  client speaking JSON submits its code at once. One that sends something is prepared when its
+  form is first shown, and `TokenPreparationRecorder` records that on the pending token: the form
+  shown again sends nothing twice, and a sign-in that starts over prepares afresh.
+- **Declared on the class.** `as_two_factor_provider` only records the name on the class; the
+  bundle reads it back with `two_factor_providers_declared_on` and tags the class's service
+  `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name, once it follows. A subclass
+  declares nothing until it is decorated too, so two classes never answer to one name.
 
 ## Events
 
@@ -145,9 +213,14 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 ```
 xtr_security_two_factor/
 ├── authentication/token/          the pending token, its interface, and the factory creating it
+├── decorator/                     as_two_factor_provider: a provider declared under its name
 ├── event/                         the events the second step announces
 ├── event_listener/                the listener keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
+├── model/                         what a user class implements: the provider it prefers
+├── provider/                      the provider contract, the registry, the initiator, the decider
+│                                  and the preparation recorder
+├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```
 
