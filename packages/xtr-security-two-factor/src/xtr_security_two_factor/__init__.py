@@ -4,13 +4,56 @@ A user who enrolled a second factor signs in in two steps. The first factor — 
 password, an OpenID Connect login — leaves a pending token that can do nothing
 but finish the second step or abandon it, and a code from an authenticator app,
 a backup code or a trusted device finishes it.
+
+The events the step announces are re-exported here, with
+:class:`TwoFactorAuthenticationEvents`, the names they are dispatched under;
+the errors live in :mod:`xtr_security_two_factor.exception`.
 """
 
 from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
-__all__ = ["__version__"]
+from .event import (
+    BackupCodeConsumedEvent,
+    TrustedDeviceAddedEvent,
+    TrustedDeviceTheftEvent,
+    TwoFactorAuthenticationAttemptEvent,
+    TwoFactorAuthenticationCompleteEvent,
+    TwoFactorAuthenticationEvent,
+    TwoFactorAuthenticationFailureEvent,
+    TwoFactorAuthenticationFormEvent,
+    TwoFactorAuthenticationRequiredEvent,
+    TwoFactorAuthenticationSkippedEvent,
+    TwoFactorAuthenticationSuccessEvent,
+    TwoFactorCodeCheckEvent,
+    TwoFactorCodeEvent,
+    TwoFactorCodeInvalidEvent,
+    TwoFactorCodeReusedEvent,
+    TwoFactorCodeValidEvent,
+)
+from .two_factor_authentication_events import TwoFactorAuthenticationEvents
+
+__all__ = [
+    "BackupCodeConsumedEvent",
+    "TrustedDeviceAddedEvent",
+    "TrustedDeviceTheftEvent",
+    "TwoFactorAuthenticationAttemptEvent",
+    "TwoFactorAuthenticationCompleteEvent",
+    "TwoFactorAuthenticationEvent",
+    "TwoFactorAuthenticationEvents",
+    "TwoFactorAuthenticationFailureEvent",
+    "TwoFactorAuthenticationFormEvent",
+    "TwoFactorAuthenticationRequiredEvent",
+    "TwoFactorAuthenticationSkippedEvent",
+    "TwoFactorAuthenticationSuccessEvent",
+    "TwoFactorCodeCheckEvent",
+    "TwoFactorCodeEvent",
+    "TwoFactorCodeInvalidEvent",
+    "TwoFactorCodeReusedEvent",
+    "TwoFactorCodeValidEvent",
+    "__version__",
+]
 
 try:
     __version__ = version("xtr-security-two-factor")
