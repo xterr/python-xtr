@@ -14,6 +14,7 @@ from xtr_security_core.authentication import (
 from xtr_security_core.authentication.token import (
     AbstractToken,
     NullToken,
+    RememberMeToken,
     UsernamePasswordToken,
 )
 from xtr_security_core.user import InMemoryUser
@@ -28,6 +29,13 @@ def _resolver() -> AuthenticationTrustResolver:
 
 def _token(proofs: dict[str, int] | None = None) -> UsernamePasswordToken:
     token = UsernamePasswordToken(InMemoryUser("alice"), "api", ["ROLE_USER"])
+    if proofs is not None:
+        token.set_authentication_proofs(proofs)
+    return token
+
+
+def _remembered(proofs: dict[str, int] | None = None) -> RememberMeToken:
+    token = RememberMeToken(InMemoryUser("alice", roles=["ROLE_USER"]), "api")
     if proofs is not None:
         token.set_authentication_proofs(proofs)
     return token
@@ -66,6 +74,26 @@ def test_a_token_with_a_user_is_authenticated_and_full_fledged() -> None:
 
 def test_no_token_is_remembered() -> None:
     assert _resolver().is_remember_me(_token()) is False
+
+
+def test_a_remember_me_token_is_remembered() -> None:
+    assert _resolver().is_remember_me(_remembered()) is True
+
+
+def test_a_remember_me_token_is_not_full_fledged() -> None:
+    resolver = _resolver()
+    token = _remembered()
+
+    assert resolver.is_authenticated(token) is True
+    assert resolver.is_full_fledged(token) is False
+
+
+def test_a_remember_me_token_is_never_recent() -> None:
+    resolver = _resolver()
+    token = _remembered({AuthenticationMethod.PASSWORD: _NOW_TS})
+
+    assert resolver.is_authenticated_recently(token) is False
+    assert resolver.is_authenticated_very_recently(token) is False
 
 
 def test_without_proofs_nothing_is_recent() -> None:

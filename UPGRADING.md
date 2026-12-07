@@ -1,5 +1,21 @@
 # Upgrading
 
+## To 7.8
+
+7.8 tells a remembered login from a proven one. Every package moves to 7.8 together; only the
+change below is one you can observe.
+
+### xtr-security-core
+
+- `AuthenticationTrustResolver.is_remember_me(token)` answers `True` for a `RememberMeToken`,
+  where it answered `False` for every token. A login a remember-me cookie re-established is
+  therefore no longer fully authenticated: `IS_AUTHENTICATED_FULLY` and the two recency
+  attributes are refused it, while `IS_AUTHENTICATED_REMEMBERED`, `IS_REMEMBERED` and
+  `IS_AUTHENTICATED` are granted, and the firewall's exception listener sends it to the entry
+  point instead of refusing it with a `403`. Guard a page a remembered caller must still reach
+  with `IS_AUTHENTICATED_REMEMBERED` or a role rather than `IS_AUTHENTICATED_FULLY`; a resolver
+  of your own overriding `is_remember_me` keeps deciding as it did.
+
 ## To 7.7
 
 7.7 measures what building the kernel costs and keeps the costliest step from one start to the

@@ -6,6 +6,9 @@ or the user a switch settled on — so a test that reads the page back
 exercises the whole chain: the login that stages the cookie, the response
 listener that writes it, the authenticator that spends it, and the switch
 step that changes the user under the request's own feet.
+
+Two more pages name the strength their access rule asks of a caller, so a
+test can read how far a remembered login reaches.
 """
 
 from __future__ import annotations
@@ -45,6 +48,20 @@ async def login_page(response: Injected[Response]) -> Response:
 async def secure_page(response: Injected[Response]) -> Response:
     """The page the channel rule demands HTTPS of."""
     _ = await response.get_body().write(b"<p>secure</p>")
+    return response.with_header("content-type", "text/html")
+
+
+@app.get("/fully")
+async def fully_page(response: Injected[Response]) -> Response:
+    """The page the access rule asks a proven login of."""
+    _ = await response.get_body().write(b"<p>fully</p>")
+    return response.with_header("content-type", "text/html")
+
+
+@app.get("/remembered")
+async def remembered_page(response: Injected[Response]) -> Response:
+    """The page the access rule lets a remembered login reach."""
+    _ = await response.get_body().write(b"<p>remembered</p>")
     return response.with_header("content-type", "text/html")
 
 
