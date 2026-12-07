@@ -39,6 +39,7 @@ after `uv tool install xtr-cli`. Run the `xtr-recipes` commands with
 
 | Command | Package | What it does |
 |---|---|---|
+| `debug:boot` | `xtr-console` | Shows the time that each phase of the kernel build took, the modules that each phase loaded, and the peak memory. |
 | `debug:bundles` | `xtr-console` | Lists each bundle that the kernel found, and the installed bundles that are not active. It also lists the modules that the kernel ignores because a package is missing. |
 | `debug:config` | `xtr-console` | Shows the configuration of each bundle, or of one bundle. |
 | `debug:container` | `xtr-console` | Lists the services of the container. The `--tag` option selects the services with a tag. |
