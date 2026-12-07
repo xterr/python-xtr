@@ -39,6 +39,13 @@ It installs the package and applies its recipe — the bundle, its configuration
 environment variables — and prints any step left to do by hand. `xtr.lock` records what was
 applied; commit it.
 
+## Deploy
+
+Build the image with `UV_COMPILE_BYTECODE=1` set before `uv sync`, so no process compiles a
+module at start, and keep `var/` writable: every build outside `test` keeps the container's
+compiled code in `var/cache/<APP_ENV>`, and the next start reads it. The *Deploy an application*
+guide of the xtr documentation has the steps.
+
 ## Check
 
 ```sh

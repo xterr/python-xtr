@@ -15,6 +15,7 @@ application with the name `shop`. To make this application, do the steps in
 | [Stop an agent run](agent-runs.md) | Stop an agent run in a web request, or in a background job on a worker. |
 | [Protect a web application](security.md) | Add a firewall, users and access rules. |
 | [Test an application](testing.md) | Test the kernel, the web application and your services. |
+| [Deploy an application](deployment.md) | Prepare the caches of an application in its image, so that each start is fast. |
 
 Each package README has more examples. The [Components](../components/index.md)
 page has a link to each README.
