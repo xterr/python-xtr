@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+import sys
 from email import policy as stdlib_policy
 from email.headerregistry import Address, AddressHeader, Group
 from email.parser import BytesParser, HeaderParser
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
@@ -28,11 +29,21 @@ from xtr_mime.exception import RfcComplianceError
 if TYPE_CHECKING:
     from xtr_mime._engine import HeaderValue
 
+_FOLDS_A_LONG_NAME: Final = sys.version_info >= (3, 15)
+"""Whether the standard library folds a display name longer than a line.
+
+From 3.15 it writes one as encoded words over as many lines as it takes; before, it leaves
+the name on one line longer than 998 octets, which the engine refuses.
+"""
+
 
 @pytest.mark.parametrize(
     "value",
     [
-        [Mailbox("a" * 5000, "a@example.com")],
+        pytest.param(
+            [Mailbox("a" * 5000, "a@example.com")],
+            marks=pytest.mark.skipif(_FOLDS_A_LONG_NAME, reason="folded within the limit"),
+        ),
         [MailboxGroup("g, " * 2000, ())],
         [Mailbox("", "a" * 1000 + "@example.com")],
     ],
@@ -40,6 +51,17 @@ if TYPE_CHECKING:
 def test_an_address_header_with_a_line_longer_than_998_is_refused(value: HeaderValue) -> None:
     with pytest.raises(RfcComplianceError, match="998"):
         _ = _engine.fold_header("To", value)
+
+
+@pytest.mark.skipif(not _FOLDS_A_LONG_NAME, reason="left on one line, and refused")
+def test_a_display_name_longer_than_a_line_is_folded_and_reads_back() -> None:
+    field = _engine.fold_header("To", [Mailbox("a" * 5000, "a@example.com")])
+
+    assert max(len(line) for line in field.split("\r\n")) <= 998
+    parsed = HeaderParser(policy=stdlib_policy.default).parsestr(field + "\r\n\r\n")
+    header = cast("AddressHeader", parsed["To"])
+    read = [(address.display_name, address.addr_spec) for address in header.addresses]
+    assert read == [("a" * 5000, "a@example.com")]
 
 
 def test_an_address_with_a_non_ascii_display_name_round_trips() -> None:

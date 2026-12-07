@@ -1,8 +1,11 @@
 """The table of MIME types and extensions, and the guessers asked about a file's type.
 
 The table is the standard library's built-in one — the same on every host, whatever its
-``mime.types`` files hold — so the expected entries are ones it has from 3.11 on; where a case
-names an entry it lacks, a comment says which and what stands in.
+``mime.types`` files hold — but not the same in every release: 3.15 follows the registry
+closer (``.ai`` is ``application/pdf`` there, and ``image/jpg`` is gone). So the expected
+entries are ones every supported release has alike; a case needing an entry only some releases
+have hands the table a fixed standard table instead, and where a case names an entry the table
+lacks, a comment says which and what stands in.
 """
 
 from __future__ import annotations
@@ -92,10 +95,12 @@ def test_a_guesser_that_cannot_run_is_never_asked() -> None:
 def test_get_extensions_lists_a_type_s_extensions_preferred_first() -> None:
     mime_types = MimeTypes()
 
-    # The standard table has no "application/mbox"; PDF is a type with exactly one extension.
-    assert mime_types.get_extensions("application/pdf") == ["pdf"]
-    # The standard table lists its preferred extension first: "ps", then "ai" and "eps".
-    assert mime_types.get_extensions("application/postscript") == ["ps", "ai", "eps"]
+    # The standard table has no "application/mbox"; JSON is a type with exactly one extension.
+    assert mime_types.get_extensions("application/json") == ["json"]
+    # The standard table lists its preferred extension first: "ps", then the others.
+    postscript = mime_types.get_extensions("application/postscript")
+    assert postscript[0] == "ps"
+    assert "eps" in postscript
     assert "svg" in mime_types.get_extensions("image/svg+xml")
     # The standard table knows SVG by its registered name only, not as "image/svg".
     assert mime_types.get_extensions("image/svg") == []
@@ -105,9 +110,9 @@ def test_get_extensions_lists_a_type_s_extensions_preferred_first() -> None:
 def test_get_mime_types_lists_an_extension_s_types_preferred_first() -> None:
     mime_types = MimeTypes()
 
-    # The standard table has no "mbox"; "pdf" is an extension with exactly one type.
-    assert mime_types.get_mime_types("pdf") == ["application/pdf"]
-    assert "application/postscript" in mime_types.get_mime_types("ai")
+    # The standard table has no "mbox"; "json" is an extension with exactly one type.
+    assert mime_types.get_mime_types("json") == ["application/json"]
+    assert "application/postscript" in mime_types.get_mime_types("eps")
     assert "application/postscript" in mime_types.get_mime_types("ps")
     # The standard table maps "svg" to the registered name only, without "image/svg".
     assert mime_types.get_mime_types("svg") == ["image/svg+xml"]
@@ -132,13 +137,25 @@ def test_a_csv_file_is_named_with_a_type_whose_extension_is_csv() -> None:
 
 
 def test_an_extra_map_ranks_before_the_standard_table() -> None:
-    mime_types = MimeTypes({"image/x-gif": ["gif"], "application/pdf": ["pdfa", "pdf"]})
+    mime_types = MimeTypes({"image/x-gif": ["gif"], "application/json": ["jsonc", "json"]})
 
     assert mime_types.get_mime_types("gif") == ["image/x-gif", "image/gif"]
-    assert mime_types.get_extensions("application/pdf") == ["pdfa", "pdf"]
+    assert mime_types.get_extensions("application/json") == ["jsonc", "json"]
 
 
-def test_a_common_type_ranks_after_the_registered_one() -> None:
+@final
+class _StandardTable:
+    """The standard library's table, reduced to one extension a registered and a common type share.
+
+    ``types_map[False]`` is the common types, ``types_map[True]`` the registered ones.
+    """
+
+    types_map: Final = ({".jpg": "image/jpg"}, {".jpg": "image/jpeg"})
+
+
+def test_a_common_type_ranks_after_the_registered_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Releases disagree on the common types (3.15 has no "image/jpg"): a fixed table stands in.
+    monkeypatch.setattr(mimetypes, "MimeTypes", _StandardTable)
     mime_types = MimeTypes()
 
     assert mime_types.get_mime_types("jpg") == ["image/jpeg", "image/jpg"]
@@ -148,8 +165,8 @@ def test_a_common_type_ranks_after_the_registered_one() -> None:
 def test_a_lookup_falls_back_to_lower_case() -> None:
     mime_types = MimeTypes()
 
-    assert mime_types.get_mime_types("PDF") == ["application/pdf"]
-    assert mime_types.get_extensions("Application/PDF") == ["pdf"]
+    assert mime_types.get_mime_types("JSON") == ["application/json"]
+    assert mime_types.get_extensions("Application/JSON") == ["json"]
 
 
 def test_every_entry_of_the_standard_table_is_known() -> None:
@@ -166,11 +183,11 @@ def test_every_entry_of_the_standard_table_is_known() -> None:
 def test_a_returned_list_is_the_caller_s_own() -> None:
     mime_types = MimeTypes()
 
-    mime_types.get_extensions("application/pdf").append("pdfx")
-    mime_types.get_mime_types("pdf").append("application/x-pdf")
+    mime_types.get_extensions("application/json").append("jsonc")
+    mime_types.get_mime_types("json").append("text/json")
 
-    assert mime_types.get_extensions("application/pdf") == ["pdf"]
-    assert mime_types.get_mime_types("pdf") == ["application/pdf"]
+    assert mime_types.get_extensions("application/json") == ["json"]
+    assert mime_types.get_mime_types("json") == ["application/json"]
 
 
 def test_the_last_registered_guesser_is_asked_first() -> None:
