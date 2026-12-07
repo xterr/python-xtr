@@ -253,6 +253,7 @@ graph LR
     twofactor --> securityhttp
     twofactor --> eventcon
     twofactor --> httpmsgcon
+    twofactor --> httpfoundation
     twofactor --> clock
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di

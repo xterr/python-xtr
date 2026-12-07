@@ -20,6 +20,12 @@ A provider is one way of proving the second factor
 :class:`AuthenticationContextInterface` of that first factor, whether the user
 has its factor, and holds the first factor's token back in a pending one when
 some have.
+
+Before that, each :class:`TwoFactorConditionInterface` a
+:class:`TwoFactorConditionRegistry` holds may keep the step from starting —
+:class:`AuthenticatedTokenCondition`, :class:`IpWhitelistCondition`,
+:class:`MultiFactorProofCondition` — and a step kept from starting is
+announced.
 """
 
 from __future__ import annotations
@@ -36,6 +42,13 @@ from .authentication_context import AuthenticationContext
 from .authentication_context_factory import AuthenticationContextFactory
 from .authentication_context_factory_interface import AuthenticationContextFactoryInterface
 from .authentication_context_interface import AuthenticationContextInterface
+from .condition import (
+    AuthenticatedTokenCondition,
+    IpWhitelistCondition,
+    MultiFactorProofCondition,
+    TwoFactorConditionInterface,
+    TwoFactorConditionRegistry,
+)
 from .decorator import as_two_factor_provider
 from .event import (
     BackupCodeConsumedEvent,
@@ -56,6 +69,7 @@ from .event import (
     TwoFactorCodeValidEvent,
 )
 from .event_listener import PendingTokenRefreshListener
+from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
 from .model import PreferredProviderInterface
 from .provider import (
     PreparationRecorderInterface,
@@ -69,11 +83,16 @@ from .provider import (
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
+    "AuthenticatedTokenCondition",
     "AuthenticationContext",
     "AuthenticationContextFactory",
     "AuthenticationContextFactoryInterface",
     "AuthenticationContextInterface",
     "BackupCodeConsumedEvent",
+    "DefaultIpWhitelistProvider",
+    "IpWhitelistCondition",
+    "IpWhitelistProviderInterface",
+    "MultiFactorProofCondition",
     "PendingTokenRefreshListener",
     "PreferredProviderInterface",
     "PreparationRecorderInterface",
@@ -94,6 +113,8 @@ __all__ = [
     "TwoFactorCodeInvalidEvent",
     "TwoFactorCodeReusedEvent",
     "TwoFactorCodeValidEvent",
+    "TwoFactorConditionInterface",
+    "TwoFactorConditionRegistry",
     "TwoFactorProviderDecider",
     "TwoFactorProviderDeciderInterface",
     "TwoFactorProviderInitiator",

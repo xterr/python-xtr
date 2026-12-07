@@ -6411,6 +6411,7 @@ source = { editable = "packages/xtr-security-two-factor" }
 dependencies = [
     { name = "xtr-clock" },
     { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
     { name = "xtr-http-message-contracts" },
     { name = "xtr-security-core" },
     { name = "xtr-security-http" },
@@ -6432,6 +6433,7 @@ dev = [
 requires-dist = [
     { name = "xtr-clock", editable = "packages/xtr-clock" },
     { name = "xtr-event-dispatcher-contracts", editable = "packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },

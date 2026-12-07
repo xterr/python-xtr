@@ -33,8 +33,8 @@ uv add xtr-security-two-factor
 
 Requires Python 3.14.4+. It depends on the security family's [core](../xtr-security-core) and
 [HTTP edge](../xtr-security-http), the [event dispatcher contracts](../xtr-event-dispatcher-contracts),
-the [HTTP message contracts](../xtr-http-message-contracts) and the [clock](../xtr-clock) — all
-come with it.
+the [HTTP message contracts](../xtr-http-message-contracts), the
+[HTTP foundation](../xtr-http-foundation) and the [clock](../xtr-clock) — all come with it.
 
 ## Quick start
 
@@ -151,12 +151,52 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name, once it follows. A subclass
   declares nothing until it is decorated too, so two classes never answer to one name.
 
+## Conditions
+
+Before any provider is asked, the conditions of a `TwoFactorConditionRegistry` decide whether a
+second step starts at all, for reasons that have nothing to do with what the user enrolled. They
+are asked in order, and the first to say no settles it: the conditions after it are not asked, and
+a `TwoFactorAuthenticationSkippedEvent` is dispatched with the request, the first factor's token and
+the firewall.
+
+```python
+from xtr_event_dispatcher import EventDispatcher
+
+from xtr_security_two_factor import (
+    AuthenticatedTokenCondition,
+    DefaultIpWhitelistProvider,
+    IpWhitelistCondition,
+    MultiFactorProofCondition,
+    TwoFactorConditionRegistry,
+)
+
+conditions = TwoFactorConditionRegistry(
+    [
+        AuthenticatedTokenCondition(),
+        IpWhitelistCondition(DefaultIpWhitelistProvider(["10.0.0.0/8"])),
+        MultiFactorProofCondition(),
+    ],
+    EventDispatcher(),
+)
+if await conditions.should_perform_two_factor_authentication(context):
+    pending = await initiator.begin_two_factor_authentication(context)
+```
+
+| Condition | A second step starts unless |
+|---|---|
+| `AuthenticatedTokenCondition(security_tokens=...)` | the first factor's token is of a class not listed — by default a password's (`UsernamePasswordToken`) and every other interactive sign-in's (`PostAuthenticationToken`). The class itself must be listed, not a parent: a remembered sign-in, an identity the server vouched for and a user an administrator switched to start no step |
+| `IpWhitelistCondition(ip_whitelist_provider)` | the sign-in came from an address or network on the allow list. The address is the one the server accepted the connection from, as login throttling counts it: behind a proxy, have the server resolve the forwarded headers (`--proxy-headers`). `DefaultIpWhitelistProvider` supplies one list; an `IpWhitelistProviderInterface` of the application's own supplies one per sign-in |
+| `MultiFactorProofCondition()` | the first factor already stated it proved several factors: its `AuthenticationMethodBadge` names `mfa`, as a passkey checking its holder does |
+
+A condition of the application's own implements `TwoFactorConditionInterface`; it is asynchronous,
+so it may read a store.
+
 ## Events
 
 Every moment of the second step is announced as an event of its own class, naming the firewall it
 happened on; a listener subscribes to the class, or to the name `TwoFactorAuthenticationEvents`
-holds for it. Nothing announces them yet: the authenticator, the firewall step and the providers
-that do follow.
+holds for it. The conditions announce a skipped step; the authenticator, the firewall step and the
+providers announcing the rest follow.
 
 | Event | Name | Carries | Announced when |
 |---|---|---|---|
@@ -213,10 +253,12 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 ```
 xtr_security_two_factor/
 ├── authentication/token/          the pending token, its interface, and the factory creating it
+├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name
 ├── event/                         the events the second step announces
 ├── event_listener/                the listener keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
+├── ip_whitelist/                  the allow list of addresses a sign-in may skip the step from
 ├── model/                         what a user class implements: the provider it prefers
 ├── provider/                      the provider contract, the registry, the initiator, the decider
 │                                  and the preparation recorder

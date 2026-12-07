@@ -26,6 +26,9 @@ dependencies = [
     # The events the second step announces, and the request they carry.
     "xtr-event-dispatcher-contracts>=7.7,<8",
     "xtr-http-message-contracts>=7.7,<8",
+    # The address a sign-in came from, placed in the networks an allow list
+    # names.
+    "xtr-http-foundation>=7.7,<8",
     # When a pending step started, read from a clock a test can freeze.
     "xtr-clock>=7.7,<8",
 ]
