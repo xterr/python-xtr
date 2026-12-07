@@ -1,5 +1,37 @@
 # Upgrading
 
+## To 7.7
+
+7.7 measures what building the kernel costs and keeps the costliest step from one start to the
+next. Every package moves to 7.7 together; only the changes below are ones you can observe.
+
+### xtr-dependency-injection
+
+- Every build outside the `test` environment keeps the engine's compiled factory code in
+  `var/cache/<environment>/container/factories.<interpreter>.bin`, and the next build loads it
+  instead of compiling again. Each entry is keyed by the source it was compiled from, so the
+  file never needs clearing by hand; a damaged file is ignored and written again. A directory
+  that cannot be written leaves the build uncached, never failed: keep `var/` writable, or
+  write the file at image build by running any command once, `cache:warmup` say. See
+  [Factory code cache](packages/xtr-dependency-injection/README.md#factory-code-cache) and the
+  [deployment guide](docs/guides/deployment.md).
+- `KernelReport` gains `boot`, a `BootReport`: every phase of the build as a `BootPhase`
+  with its duration and the modules loaded, the peak memory, and a `FactoryCodeReport` of how
+  many factories the build loaded and compiled. `render("boot")` prints it. See
+  [Diagnostics](packages/xtr-dependency-injection/README.md#diagnostics).
+- The testing plugin keeps the factory code of the kernels a suite builds for other
+  environments in the session's temporary directory (the `xtr_factory_code_root` fixture), so a
+  suite leaves nothing in the project.
+
+### xtr-console
+
+- New `debug:boot` command: the boot report of the build it runs in.
+
+### xtr-cli
+
+- The README of a new application gains a *Deploy* section: compile bytecode at image build
+  and keep `var/` writable.
+
 ## To 7.6
 
 7.6 adds translation and the request's locale. Every package moves to 7.6 together; only the
