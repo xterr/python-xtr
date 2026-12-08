@@ -79,6 +79,10 @@ the changes below are ones you can observe.
   before the upgrade still redeems, its ID token stating no `amr`.
 - `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
   dispatcher fills them from the container; a call made by hand passes them.
+- `max_age=0` asks what `prompt=login` asks, as OpenID Connect Core's errata reads it: the
+  end-user signs in again whenever they last did, `prompt=none` beside it is answered
+  `login_required`, and the request kept to return to leaves `max_age` out. A sign-in made in the
+  same second as the request read as fresh enough for it, and went on to the code.
 
 ### xtr-security-oauth2-server
 

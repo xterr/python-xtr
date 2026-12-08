@@ -361,6 +361,41 @@ async def test_prompt_login_abandons_a_sign_in_in_progress() -> None:
     assert "prompt" not in await _kept_to_return_to(session)
 
 
+async def test_max_age_zero_sends_an_end_user_signed_in_this_very_second_to_sign_in() -> None:
+    # OpenID Connect Core errata: max_age=0 asks what prompt=login asks.
+    event, session = await _decided_in_a_session(_listener(_signed_in(_NOW)), max_age="0")
+
+    assert _sent_to_sign_in(event)
+    assert await _re_authentication_asked_for(session) == RE_AUTHENTICATION_PROMPT_LOGIN
+
+
+async def test_max_age_zero_is_left_out_of_the_request_to_return_to() -> None:
+    _, session = await _decided_in_a_session(
+        _listener(_signed_in(_NOW)),
+        max_age="0",
+        nonce="n-1",
+    )
+
+    kept = await _kept_to_return_to(session)
+    assert "max_age" not in kept
+    assert "prompt" not in kept
+    assert (kept["nonce"], kept["state"]) == ("n-1", "xyz")
+
+
+async def test_max_age_zero_abandons_a_sign_in_in_progress() -> None:
+    storage = _holding(_in_progress())
+
+    _ = await _decided_in_a_session(_listener_over(storage), max_age="0")
+
+    assert storage.get_token() is None
+
+
+async def test_max_age_zero_is_too_old_for_prompt_none_whenever_the_sign_in_was() -> None:
+    event = await _decided(_listener(_signed_in(_NOW)), prompt="none", max_age="0")
+
+    assert _location_query(event)["error"] == "login_required"
+
+
 async def test_prompt_login_abandons_a_sign_in_in_progress_however_recent() -> None:
     storage = _holding(_in_progress(_NOW))
 

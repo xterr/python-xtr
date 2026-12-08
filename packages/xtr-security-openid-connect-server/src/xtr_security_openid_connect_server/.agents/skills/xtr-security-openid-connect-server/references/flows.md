@@ -81,6 +81,10 @@ injected clock. A token that proves nothing — a remembered login — has no kn
 is never fresh enough for any `max_age`. A sign-in in progress is measured the same way, by the
 proof it holds so far.
 
+`max_age=0` asks what `prompt=login` asks (OpenID Connect Core errata): no sign-in is fresh enough
+for it, `prompt=none` beside it is `login_required`, and the request parked for the return trip
+leaves it out, as it leaves `login` out of `prompt`.
+
 | State | Outcome |
 |---|---|
 | Fresh enough | The flow goes on; the ID token states `auth_time` |

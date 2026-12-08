@@ -377,6 +377,35 @@ async def test_a_sign_in_still_in_progress_older_than_max_age_is_started_over(
     assert _sent_to_sign_in(await _ask(browser))
 
 
+async def test_max_age_zero_has_an_end_user_signed_in_this_very_second_sign_in_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # Errata set 2: "max_age=0 is equivalent to prompt=login." A sign-in no
+    # time at all ago is no fresh one: the end-user signs in again, and the
+    # request they return to goes on to the code.
+    _ = await _log_in(browser)
+
+    sent = await _ask(browser, max_age="0")
+    assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    signed_in_again_at = int(clock.now().timestamp())
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert redirected_with(answered)["state"] == STATE
+    assert (await _id_token_claims(browser, answered))["auth_time"] == signed_in_again_at
+
+
+async def test_max_age_zero_with_prompt_none_is_refused_at_the_redirect_uri(
+    browser: httpx.AsyncClient,
+) -> None:
+    # max_age=0 asks for a sign-in afresh, which prompt=none forbids showing.
+    _ = await _log_in(browser)
+
+    answered = await _ask(browser, prompt="none", max_age="0")
+
+    assert _refused_with(answered) == ("login_required", STATE)
+
+
 # Section 3.1.2.6 — Authentication Error Response
 
 

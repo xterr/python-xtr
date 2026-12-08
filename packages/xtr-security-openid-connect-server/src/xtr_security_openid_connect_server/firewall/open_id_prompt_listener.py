@@ -69,6 +69,7 @@ _DECIDED_BY: Final[frozenset[str]] = frozenset({"prompt", "max_age"})
 _PROMPT: Final = "prompt"
 _NONE: Final = "none"
 _LOGIN: Final = "login"
+_MAX_AGE: Final = "max_age"
 
 #: Where the two settings the refusal below names are written.
 _SECURITY_CONFIG_FILE: Final = "<app>/config/packages/security.py"
@@ -216,15 +217,20 @@ class OpenIdPromptListener(AbstractListener):
         no older than ``max_age``. ``prompt=login`` always sends the end-user
         to sign in again. Otherwise nobody is sent to sign in, and a sign-in —
         made or still in progress — older than ``max_age`` is made again.
+        ``max_age=0`` asks what ``prompt=login`` asks, as OpenID Connect
+        Core's errata reads it: no sign-in is ever recent enough for it.
 
         Raises:
             OAuthServerError: ``login_required`` for ``prompt=none`` when the
                 end-user would have to sign in, or finish signing in.
         """
         prompt = authorization_request.get_prompt()
+        max_age = authorization_request.get_max_age()
+        if max_age == 0:
+            prompt |= {_LOGIN}
         token = self._token_storage.get_token()
         standing = sign_in_standing_of(self._trust_resolver, token)
-        recent = self._is_within(token, authorization_request.get_max_age())
+        recent = self._is_within(token, max_age)
         if _NONE in prompt:
             if standing is not SignInStanding.SIGNED_IN or not recent:
                 raise login_required(
@@ -252,11 +258,12 @@ class OpenIdPromptListener(AbstractListener):
         The newest proof on the token is when the sign-in was made — for one
         still in progress, the proof it holds so far. A token proving nothing
         — a remembered login — has no known sign-in time, so it is never
-        recent enough for a ``max_age``; with none asked, any sign-in is.
+        recent enough for a ``max_age``; with none asked, any sign-in is,
+        and with ``0``, none is.
         """
         if max_age is None:
             return True
-        if token is None:
+        if token is None or max_age == 0:
             return False
         signed_in_at = max(token.get_authentication_proofs().values(), default=None)
         if signed_in_at is None:
@@ -275,6 +282,10 @@ class OpenIdPromptListener(AbstractListener):
 
         Only the request ``supports`` is handed carries the request's state
         bag; the session the chain parked is reached through it.
+
+        A ``max_age`` of ``0`` is left out of the request kept, as ``login``
+        is: it asked for this very sign-in, and the return trip goes on to the
+        code instead of asking again.
 
         A sign-in the client demanded be made afresh is marked in the session
         under the re-authentication attribute, holding
@@ -297,7 +308,11 @@ class OpenIdPromptListener(AbstractListener):
                 f"firewall signing end-users in at {self._login_path} in login_firewall in "
                 f"{_CONFIG_FILE}.",
             )
-        kept = [(name, value) for name, value in query if name != _PROMPT]
+        kept = [
+            (name, value)
+            for name, value in query
+            if name != _PROMPT and not (name == _MAX_AGE and _is_zero(value))
+        ]
         remaining = prompt - {_LOGIN}
         if remaining:
             kept.append((_PROMPT, " ".join(sorted(remaining))))
@@ -346,3 +361,8 @@ class OpenIdPromptListener(AbstractListener):
     def __repr__(self) -> str:
         """Name the type; what it holds says nothing a reader needs."""
         return f"{type(self).__name__}()"
+
+
+def _is_zero(max_age: str) -> bool:
+    """Tell whether the ``max_age`` a query carries is zero, written however."""
+    return max_age.strip().isdigit() and int(max_age) == 0

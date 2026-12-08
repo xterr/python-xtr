@@ -37,7 +37,7 @@ package adding a second factor does — so the requirements about an end-user
 | Module | Standard | Tests | Gaps |
 |---|---|---|---|
 | `test_oidc_core_id_token.py` | Core 1.0 § 2, § 3.1.3.3, § 3.1.3.6, § 3.1.3.7, § 10.1, § 15.1 — the ID token | 21 | — |
-| `test_oidc_core_authentication_request.py` | Core 1.0 § 3.1, § 3.1.2, § 3.1.3.2, § 15.1 — the authentication request, `prompt`, `max_age` | 19 | — |
+| `test_oidc_core_authentication_request.py` | Core 1.0 § 3.1, § 3.1.2, § 3.1.3.2, § 15.1 — the authentication request, `prompt`, `max_age` | 21 | — |
 | `test_oidc_core_userinfo.py` | Core 1.0 § 5.3, § 5.4 — the userinfo endpoint | 11 | — |
 | `test_oidc_core_refresh.py` | Core 1.0 § 12 — refresh | 2 | — |
 | `test_oidc_discovery.py` | Discovery 1.0 § 3, § 4 — the configuration document | 15 | § 3's `RS256`, met by the deployment that signs with it (see the deviations) |
@@ -71,6 +71,7 @@ a decision recorded for this provider, pinned by the test named.
 | 3.1.2.1 | `prompt=consent`, and `consent_required` when consent cannot be asked for | the application's consent listener, reading the prompt through `OpenIdAuthorizationRequest.get_prompt()` and raising `consent_required(event)`; the fixture deployment's own listener does both, served — `tests/integration/test_served_prompt.py::test_prompt_none_needing_a_consent_never_given_is_refused_at_the_redirect_uri`, where the refusal reaches the client at its redirect URI with the `state` echoed, and `test_prompt_consent_reaches_the_listener_as_the_value_it_named` |
 | 3.1.2.1 | `max_age`: the ID token MUST include `auth_time` | `test_max_age_has_the_id_token_state_when_the_end_user_signed_in` |
 | 3.1.2.1 | `max_age` exceeded: the OP MUST actively re-authenticate | `test_a_sign_in_older_than_max_age_is_made_again`; a sign-in still in progress whose proof is older is started over, not finished — `test_a_sign_in_still_in_progress_older_than_max_age_is_started_over` |
+| 3.1.2.1 (errata set 2) | `max_age=0` is equivalent to `prompt=login` | `test_max_age_zero_has_an_end_user_signed_in_this_very_second_sign_in_again`, `test_max_age_zero_with_prompt_none_is_refused_at_the_redirect_uri` |
 | 3.1.2.2 | The server MUST validate the OAuth 2.0 parameters | the provider's flow extends the authorization server's own; RFC 6749 is covered by `xtr-security-oauth2-server`'s `tests/conformance/test_rfc6749_authorization_framework.py` |
 | 3.1.2.6 | An error goes to the redirect URI with `state`, unless the redirect URI is invalid | `test_prompt_none_with_nobody_signed_in_is_refused_at_the_redirect_uri`, `test_a_refusal_about_the_redirect_uri_is_never_a_redirect` |
 | 3.1.3.2 | Client authentication, the code issued to that client, used once, the identical `redirect_uri` | `xtr-security-oauth2-server`'s RFC 6749 module: `test_a_confidential_client_must_authenticate_to_redeem_a_code`, `test_a_code_cannot_be_redeemed_by_another_client`, `test_a_code_used_a_second_time_is_denied`, `test_a_code_is_redeemed_only_against_the_redirect_uri_it_was_tied_to` |

@@ -214,7 +214,9 @@ the firewall's token is fully authenticated or remembered, and a sign-in still i
 is authenticated short of that — a package adding a second step after the password tells the
 resolver so. A sign-in in progress is no end-user `prompt=none` may go on for, and it is abandoned
 when `prompt=login`, or a `max_age` its newest proof is older than, asks for a fresh sign-in;
-otherwise the steps after this one finish it, and the request comes back to be decided again. A
+otherwise the steps after this one finish it, and the request comes back to be decided again.
+`max_age=0` asks what `prompt=login` asks, as the errata of OpenID Connect Core reads it: no
+sign-in is recent enough for it, and the request kept to return to leaves it out. A
 re-login the client demanded marks the session:
 `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds `RE_AUTHENTICATION_PROMPT_LOGIN` or
 `RE_AUTHENTICATION_MAX_AGE`, from `xtr_security_openid_connect_server.prompt`, until the login
