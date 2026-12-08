@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Annotated, assert_never, cast
 
-from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target
 
+from ._clock_annotation import clock_annotation
+
 if TYPE_CHECKING:
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceConfigurator, ServiceKey
 
     from xtr_security.bundle.oidc_configs import OidcLoginConfig
@@ -100,27 +102,40 @@ def register_discovery(
     return services.set(oidc_discovery, qualifier=f"{firewall_name}#oidc_discovery").key
 
 
-def register_id_token(services: ServiceConfigurator, firewall_name: str) -> ServiceKey:
-    """Register the ID-token reader, over the application's clock."""
+def register_id_token(
+    services: ServiceConfigurator,
+    firewall_name: str,
+    *,
+    clock_active: bool,
+) -> ServiceKey:
+    """Register the ID-token reader, over the application's clock when its bundle is active."""
     from xtr_security_http.oidc import OidcIdToken  # noqa: PLC0415 -- guarded behind the oidc extra
 
     def oidc_id_token(clock: ClockInterface | None = None) -> OidcIdToken:
         return OidcIdToken(clock=clock)
 
-    oidc_id_token.__annotations__ = {"clock": ClockInterface | None, "return": OidcIdToken}
+    oidc_id_token.__annotations__ = {
+        **clock_annotation(clock_active=clock_active),
+        "return": OidcIdToken,
+    }
     oidc_id_token.__name__ = f"oidc_id_token_{firewall_name}"
     oidc_id_token.__qualname__ = oidc_id_token.__name__
     return services.set(oidc_id_token, qualifier=f"{firewall_name}#oidc_id_token").key
 
 
-def register_verifier(
+def register_verifier(  # noqa: PLR0913 -- one verifier from its firewall's parts
     services: ServiceConfigurator,
     firewall_name: str,
     settings: OidcLoginConfig,
     discovery_key: ServiceKey,
     http_client_key: ServiceKey,
+    *,
+    clock_active: bool,
 ) -> ServiceKey | None:
-    """Register the ID-token signature verifier, when algorithms name any."""
+    """Register the ID-token signature verifier, when algorithms name any.
+
+    With the clock bundle active, it reads the time on the application's clock.
+    """
     if settings.signature_verifier_algorithms is None:
         return None
     from xtr_security_http.oidc import (  # noqa: PLC0415 -- guarded behind the oidc extra
@@ -145,7 +160,7 @@ def register_verifier(
     oidc_signature_verifier.__annotations__ = {
         "discovery": _qualified(discovery_key),
         "http_client": _qualified(http_client_key),
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": OidcSignatureVerifier,
     }
     oidc_signature_verifier.__name__ = f"oidc_signature_verifier_{firewall_name}"
@@ -225,14 +240,20 @@ async def _client_authentication(  # noqa: PLR0911 -- one branch per authenticat
             assert_never(settings.token_endpoint_auth_method)
 
 
-def register_client(
+def register_client(  # noqa: PLR0913 -- one client from its firewall's parts
     services: ServiceConfigurator,
     firewall_name: str,
     settings: OidcLoginConfig,
     discovery_key: ServiceKey,
     http_client_key: ServiceKey,
+    *,
+    clock_active: bool,
 ) -> ServiceKey:
-    """Register the OIDC client the login exchanges its code through."""
+    """Register the OIDC client the login exchanges its code through.
+
+    With the clock bundle active, a signed client assertion is issued on the
+    application's clock.
+    """
     from xtr_security_http.oidc import OidcClient  # noqa: PLC0415 -- guarded behind the oidc extra
 
     async def oidc_client(
@@ -258,7 +279,7 @@ def register_client(
     oidc_client.__annotations__ = {
         "discovery": _qualified(discovery_key),
         "http_client": _qualified(http_client_key),
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": OidcClient,
     }
     oidc_client.__name__ = f"oidc_client_{firewall_name}"
@@ -274,8 +295,13 @@ def register_refresher(  # noqa: PLR0913, PLR0917 -- one refresher from its fire
     discovery_key: ServiceKey,
     id_token_key: ServiceKey,
     verifier_key: ServiceKey | None,
+    *,
+    clock_active: bool,
 ) -> ServiceKey:
-    """Register the refresher that renews a stored login's access token."""
+    """Register the refresher that renews a stored login's access token.
+
+    With the clock bundle active, it reads the time on the application's clock.
+    """
     from xtr_security_http.oidc import (  # noqa: PLC0415 -- guarded behind the oidc extra
         OidcTokenRefresher,
     )
@@ -300,7 +326,7 @@ def register_refresher(  # noqa: PLR0913, PLR0917 -- one refresher from its fire
         "client": _qualified(client_key),
         "discovery": _qualified(discovery_key),
         "id_token": _qualified(id_token_key),
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": OidcTokenRefresher,
     }
     if verifier_key is not None:

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, cast
 
-from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target
 from xtr_security_core import (
     TokenStorageInterface,
 )
 from xtr_security_http import HttpUtils
 
+from ._clock_annotation import clock_annotation
+
 if TYPE_CHECKING:
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceConfigurator, ServiceKey
 
     from xtr_security.bundle.oidc_configs import OidcLoginConfig, OidcTokenGeneratorConfig
@@ -143,12 +145,15 @@ def register_generator(
     services: ServiceConfigurator,
     firewall_name: str,
     settings: OidcTokenGeneratorConfig,
+    *,
+    clock_active: bool,
 ) -> None:
     """Register the token generator under the firewall's own name.
 
     The token-generate command collects every generator by that qualifier, so
     its ``--firewall`` option names the firewall whose keys the mint signs
-    with.
+    with. With the clock bundle active, a token is issued on the
+    application's clock.
     """
     from xtr_security_http.access_token.oidc import (  # noqa: PLC0415 -- guarded behind the oidc extra
         OidcTokenGenerator,
@@ -171,7 +176,7 @@ def register_generator(
         )
 
     oidc_token_generator.__annotations__ = {
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": OidcTokenGenerator,
     }
     oidc_token_generator.__name__ = f"oidc_token_generator_{firewall_name}"

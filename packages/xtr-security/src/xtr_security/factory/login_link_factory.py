@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, cast, final, override
 
-from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target, bundle_active
 from xtr_rate_limiter import LimiterConfig, RateLimiterFactory
 from xtr_rate_limiter.storage.storage_interface import StorageInterface
@@ -26,11 +25,13 @@ from xtr_security_http import (
 from xtr_security.bundle.login_link_config import LoginLinkConfig
 from xtr_security.exception import InvalidConfigurationError
 
+from ._clock_annotation import clock_annotation
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceKey
     from xtr_lock import LockFactory
     from xtr_security_http.authentication.authentication_failure_handler_interface import (
@@ -61,7 +62,9 @@ class LoginLinkFactory(AuthenticatorFactoryInterface):
     has nothing to spend, so it is no entry point.
 
     With the lock bundle active, a link's uses are counted under the lock
-    every worker shares.
+    every worker shares. With the clock bundle active, a link is minted,
+    checked and counted on the application's clock; without it, on the
+    system clock.
     """
 
     __slots__ = ()
@@ -117,6 +120,7 @@ class LoginLinkFactory(AuthenticatorFactoryInterface):
             settings,
             user_provider,
             lock_active=bundle_active(builder, "lock"),
+            clock_active=bundle_active(builder, "clock"),
         )
         success_key = _register_success_handler(services, firewall_name, settings)
         failure_key = _register_failure_handler(services, firewall_name, settings)
@@ -154,13 +158,14 @@ class LoginLinkFactory(AuthenticatorFactoryInterface):
         )
 
 
-def _register_handler(
+def _register_handler(  # noqa: PLR0913 -- one handler from its firewall's parts and peers
     services: ServiceConfigurator,
     firewall_name: str,
     settings: LoginLinkConfig,
     user_provider: ServiceKey,
     *,
     lock_active: bool = False,
+    clock_active: bool = False,
 ) -> ServiceKey:
     """Register the handler a firewall's minted links are signed by.
 
@@ -170,6 +175,9 @@ def _register_handler(
     link's lifetime, so the limit holds for as long as the link does.
     With the lock bundle active, the count is taken under its lock, so two
     workers presenting one link at once cannot both spend its last use.
+    With the clock bundle active, the link's expiry is set and checked, and
+    its uses counted, on the application's clock — one clock for all three,
+    so a link minted on it is not judged by another.
     """
 
     def login_link_handler(
@@ -201,7 +209,7 @@ def _register_handler(
             )
         return LoginLinkHandler(
             provider,
-            SignatureHasher(tuple(settings.signature_properties), settings.secret),
+            SignatureHasher(tuple(settings.signature_properties), settings.secret, clock),
             {"path": settings.path, "lifetime": settings.lifetime},
             clock=clock,
             uses_limiter_factory=uses,
@@ -209,7 +217,7 @@ def _register_handler(
 
     annotations: dict[str, object] = {
         "provider": Annotated[UserProviderInterface, Target(user_provider[1])],
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": LoginLinkHandler,
     }
     if settings.max_uses is not None:

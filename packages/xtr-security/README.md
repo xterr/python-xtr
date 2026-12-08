@@ -895,9 +895,10 @@ removing it undoes.
 - **Brings along** — the [event dispatcher](../xtr-event-dispatcher) and
   [http-kernel](../xtr-http-kernel) bundles always, because the firewalls dispatch through the
   one and answer on the other's exception event; the [clock](../xtr-clock) bundle, installed
-  with the security core, whose clock the trust resolver measures recent authentication with;
-  the [logging](../xtr-logging) and [console](../xtr-console) bundles whenever those packages
-  are installed.
+  with the security core, whose clock — the one a test freezes — the trust resolver measures
+  recent authentication with, and login throttling, remember-me cookies, login links and the
+  OIDC login read the time on; the [logging](../xtr-logging) and [console](../xtr-console)
+  bundles whenever those packages are installed.
   The [translation](../xtr-translation) bundle never comes along: listed beside it, it reads the
   translations of the security messages shipped with
   [xtr-security-core](../xtr-security-core) before the application's own, and a JSON login or

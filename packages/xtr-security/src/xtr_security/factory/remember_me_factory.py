@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, cast, final, override
 
-from xtr_clock import ClockInterface
-from xtr_dependency_injection import Target
+from xtr_dependency_injection import Target, bundle_active
 from xtr_security_core import SignatureHasher, TokenStorageInterface
 from xtr_security_core.authentication.remember_me.token_provider_interface import (
     TokenProviderInterface,
@@ -23,11 +22,13 @@ from xtr_security_http import (
 from xtr_security.bundle.remember_me_config import RememberMeConfig
 from xtr_security.exception import InvalidConfigurationError
 
+from ._clock_annotation import clock_annotation
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceKey
 
 __all__ = ["RememberMeFactory", "remember_me_handler_name"]
@@ -50,6 +51,9 @@ class RememberMeFactory(AuthenticatorFactoryInterface):
     boots without it, and the handler fails naming it the first time it is
     asked for. The authenticator itself never challenges: a request that
     presents no cookie has nothing to spend, so it is no entry point.
+
+    With the clock bundle active, a cookie's expiry is set and checked on the
+    application's clock; without it, on the system clock.
     """
 
     __slots__ = ()
@@ -94,7 +98,6 @@ class RememberMeFactory(AuthenticatorFactoryInterface):
         user_provider: ServiceKey | None,
     ) -> Sequence[ServiceKey]:
         """Register the handler and the authenticator over the firewall's provider."""
-        del builder
         settings = cast("RememberMeConfig", config)
         if user_provider is None:
             raise InvalidConfigurationError(
@@ -102,7 +105,13 @@ class RememberMeFactory(AuthenticatorFactoryInterface):
                 f"user provider; name one on the firewall.",
             )
 
-        handler_key = _register_handler(services, firewall_name, settings, user_provider)
+        handler_key = _register_handler(
+            services,
+            firewall_name,
+            settings,
+            user_provider,
+            clock_active=bundle_active(builder, "clock"),
+        )
         handler_annotation = Annotated[handler_key[0], Target(handler_key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
         def remember_me_authenticator(
@@ -133,11 +142,14 @@ def _register_handler(
     firewall_name: str,
     settings: RememberMeConfig,
     user_provider: ServiceKey,
+    *,
+    clock_active: bool,
 ) -> ServiceKey:
     """Register the handler a firewall's remember-me cookies live in.
 
     Built per request: it holds the firewall's user provider, which may be
-    one of the request's services.
+    one of the request's services. With the clock bundle active, it reads
+    the time on the application's clock.
     """
     options = settings.to_options()
     signature_properties = (
@@ -172,7 +184,7 @@ def _register_handler(
 
         signature_handler.__annotations__ = {
             "provider": Annotated[UserProviderInterface, Target(user_provider[1])],
-            "clock": ClockInterface | None,
+            **clock_annotation(clock_active=clock_active),
             "return": SignatureRememberMeHandler,
         }
         signature_handler.__name__ = f"remember_me_handler_{firewall_name}"
@@ -206,7 +218,7 @@ def _register_handler(
     persistent_handler.__annotations__ = {
         "provider": Annotated[UserProviderInterface, Target(user_provider[1])],
         "token_provider": Annotated[TokenProviderInterface, Target(settings.token_provider)],
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": PersistentRememberMeHandler,
     }
     persistent_handler.__name__ = f"remember_me_handler_{firewall_name}"

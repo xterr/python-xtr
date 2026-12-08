@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, cast, final, override
 
-from xtr_clock import ClockInterface
-from xtr_dependency_injection import Target
+from xtr_dependency_injection import Target, bundle_active
 from xtr_event_dispatcher_contracts import (
     EventDispatcherInterface,
 )
@@ -18,6 +17,7 @@ from xtr_security.bundle.firewall_dispatcher_name import firewall_dispatcher_nam
 from xtr_security.bundle.oidc_configs import OidcLoginConfig
 from xtr_security.exception import InvalidConfigurationError
 
+from ._clock_annotation import clock_annotation
 from ._oidc_back_channel_services import (
     register_back_channel_logout,
     register_end_session_listener,
@@ -42,6 +42,7 @@ from .authenticator_factory_interface import AuthenticatorFactoryInterface
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceKey
     from xtr_security_http.authentication.authentication_failure_handler_interface import (
         AuthenticationFailureHandlerInterface,
@@ -76,6 +77,12 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
     xtr-security-http's ``oidc`` extra (joserfc); this factory imports them
     only when it builds a login, so the bundle carries no JOSE dependency
     until an application configures one.
+
+    With the clock bundle active, every service of the login that reads the
+    time — the login itself, the ID-token and logout-token readers, the
+    signature verifier, the refresher, a signed client assertion and the
+    token generator — reads it on the application's clock; without it, on
+    the system clock.
     """
 
     __slots__ = ()
@@ -113,21 +120,31 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
         user_provider: ServiceKey | None,
     ) -> Sequence[ServiceKey]:
         """Register the provider services, the login and its refresh listener."""
-        del builder
         settings = cast("OidcLoginConfig", config)
         if user_provider is None:
             raise InvalidConfigurationError(
                 f'An OIDC login on the firewall "{firewall_name}" needs a user provider; '
                 f"name one on the firewall.",
             )
+        clock_active = bundle_active(builder, "clock")
         http_client_key = register_http_client(services, firewall_name)
         discovery_key = register_discovery(services, firewall_name, settings, http_client_key)
-        id_token_key = register_id_token(services, firewall_name)
+        id_token_key = register_id_token(services, firewall_name, clock_active=clock_active)
         verifier_key = register_verifier(
-            services, firewall_name, settings, discovery_key, http_client_key
+            services,
+            firewall_name,
+            settings,
+            discovery_key,
+            http_client_key,
+            clock_active=clock_active,
         )
         client_key = register_client(
-            services, firewall_name, settings, discovery_key, http_client_key
+            services,
+            firewall_name,
+            settings,
+            discovery_key,
+            http_client_key,
+            clock_active=clock_active,
         )
         refresher_key = register_refresher(
             services,
@@ -137,14 +154,24 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
             discovery_key,
             id_token_key,
             verifier_key,
+            clock_active=clock_active,
         )
         register_refresh_listener(services, firewall_name, refresher_key)
-        register_back_channel_logout(services, firewall_name, settings, discovery_key, verifier_key)
+        register_back_channel_logout(
+            services,
+            firewall_name,
+            settings,
+            discovery_key,
+            verifier_key,
+            clock_active=clock_active,
+        )
         register_end_session_listener(services, firewall_name, settings, discovery_key)
         success_key = register_success_handler(services, firewall_name)
         failure_key = register_failure_handler(services, firewall_name, settings)
         if settings.token_generator is not None:
-            register_generator(services, firewall_name, settings.token_generator)
+            register_generator(
+                services, firewall_name, settings.token_generator, clock_active=clock_active
+            )
         return (
             _register_authenticator(
                 services,
@@ -157,6 +184,7 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
                 verifier_key,
                 success_key,
                 failure_key,
+                clock_active=clock_active,
             ),
         )
 
@@ -182,6 +210,8 @@ def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its fir
     verifier_key: ServiceKey | None,
     success_key: ServiceKey,
     failure_key: ServiceKey,
+    *,
+    clock_active: bool,
 ) -> ServiceKey:
     """Register the login authenticator over the provider services.
 
@@ -240,7 +270,7 @@ def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its fir
         "id_token": _qualified(id_token_key),
         "success": _qualified(success_key),
         "failure": _qualified(failure_key),
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "dispatcher": Annotated[
             EventDispatcherInterface, Target(firewall_dispatcher_name(firewall_name))
         ],

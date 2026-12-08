@@ -14,6 +14,10 @@ the changes below are ones you can observe.
   With the lock bundle active, both counts now lock through its default `LockFactory`, as
   documented, where they locked within one process only: servers sharing the counters' storage
   count one attempt at a time.
+- Remember-me cookies, login links and the OIDC login are handed the clock bundle's clock too,
+  where they read the system clock: a cookie's or a link's expiry is set and checked on it, and
+  the OIDC login reads its ID and logout tokens, verifies their signatures, refreshes its tokens,
+  dates a signed client assertion and mints its tokens on it — a frozen `MockClock` included.
 
 ### xtr-security-core
 

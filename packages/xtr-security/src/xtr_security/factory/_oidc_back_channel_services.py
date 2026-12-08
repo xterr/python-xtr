@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Annotated, cast
 from xtr_cache import (
     CacheItemPoolInterface,
 )
-from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target
 from xtr_event_dispatcher.bundle import LISTENER_TAG, SUBSCRIBER_TAG
 from xtr_security_http import HttpUtils
@@ -24,7 +23,10 @@ from xtr_security.bundle.firewall_dispatcher_name import firewall_dispatcher_nam
 from xtr_security.exception import InvalidConfigurationError
 from xtr_security.oidc_back_channel_logout_handler import OidcBackChannelLogoutHandler
 
+from ._clock_annotation import clock_annotation
+
 if TYPE_CHECKING:
+    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceConfigurator, ServiceKey
     from xtr_security_http.oidc import (
         OidcDiscovery,
@@ -46,12 +48,14 @@ def _qualified(key: ServiceKey) -> object:
     return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
-def register_back_channel_logout(
+def register_back_channel_logout(  # noqa: PLR0913 -- one logout from its firewall's parts
     services: ServiceConfigurator,
     firewall_name: str,
     settings: OidcLoginConfig,
     discovery_key: ServiceKey,
     verifier_key: ServiceKey | None,
+    *,
+    clock_active: bool,
 ) -> None:
     """Register the ended sessions, the pushed-token handler and its listener.
 
@@ -59,6 +63,8 @@ def register_back_channel_logout(
     — a shared backend every server of the application reaches, registered
     as a ``CacheItemPoolInterface`` service — never one the bundle builds
     silently: a pool local to one process loses what another one recorded.
+    With the clock bundle active, a pushed token's times are read on the
+    application's clock.
 
     Raises:
         InvalidConfigurationError: When the login configures no signature
@@ -106,7 +112,7 @@ def register_back_channel_logout(
         return OidcLogoutToken(clock=clock)
 
     oidc_logout_token.__annotations__ = {
-        "clock": ClockInterface | None,
+        **clock_annotation(clock_active=clock_active),
         "return": OidcLogoutToken,
     }
     oidc_logout_token.__name__ = f"oidc_logout_token_{firewall_name}"
