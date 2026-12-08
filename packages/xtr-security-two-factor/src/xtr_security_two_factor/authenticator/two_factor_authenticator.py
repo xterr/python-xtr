@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, final, override
 
 from xtr_clock import SystemClock
@@ -96,13 +97,15 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     still owed, the same pending token, asking for the next. The provider the
     code proved is recorded on the pending token only once the whole login
     succeeded: a refusal after the code check — a forgery token nothing
-    vouched for, an account the post-check refuses — leaves it owed. A
-    finished sign-in is answered by the success handler, a code still owed by
+    vouched for, an account the post-check refuses — leaves it owed. A code
+    proving the step in place of the provider — a backup code — completes it
+    whether or not the provider was prepared: nothing it sends first was ever
+    needed. A finished sign-in is answered by the success handler, a code still owed by
     the required handler, a failure by the failure handler; every moment is
     announced on the dispatcher, naming the firewall.
 
-    Built for one request: what it completed is remembered until the login
-    it completed succeeds.
+    Built for one request: what a code proved is remembered until the login
+    it proved succeeds.
     """
 
     __slots__ = (
@@ -110,7 +113,6 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_authentication_required_handler",
         "_check_path",
         "_clock",
-        "_completed",
         "_csrf_parameter",
         "_csrf_token_id",
         "_enable_csrf",
@@ -121,6 +123,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_multi_factor",
         "_pending_lifetime",
         "_post_only",
+        "_proven",
         "_remember_me_sets_trusted",
         "_success_handler",
         "_token_storage",
@@ -200,7 +203,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         self._trusted_parameter_name = trusted_parameter_name
         self._remember_me_sets_trusted = remember_me_sets_trusted
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
-        self._completed: tuple[TokenInterface, TwoFactorTokenInterface] | None = None
+        self._proven: _ProvenCode | None = None
 
     @override
     def supports(self, request: ServerRequestInterface) -> bool:
@@ -290,9 +293,9 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
 
         The provider the code proved is not recorded yet, the login may still
         fail: a step proving every provider the user enrolled is complete when
-        that provider is the last one pending, and the pending token the
-        first factor's was taken from is remembered, so the success records
-        the provider on it.
+        that provider is the last one pending, and the pending token the code
+        was submitted for is remembered, so the success records the provider
+        on it.
 
         Raises:
             AuthenticationServiceError: When the passport carries no code: it
@@ -306,12 +309,16 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
                 "not build it.",
             )
         pending = credentials.get_two_factor_token()
-        if self._multi_factor and len(pending.get_two_factor_providers()) > 1:
-            return pending
-        completed = pending.get_authenticated_token()
-        completed.set_attribute(TwoFactorTokenAttributes.COMPLETE, value=True)
-        self._completed = (completed, pending)
-        return completed
+        token: TokenInterface = pending
+        if not (self._multi_factor and len(pending.get_two_factor_providers()) > 1):
+            token = pending.get_authenticated_token()
+            token.set_attribute(TwoFactorTokenAttributes.COMPLETE, value=True)
+        self._proven = _ProvenCode(
+            token,
+            pending,
+            in_place_of_the_provider=credentials.is_resolved_in_place_of_the_provider(),
+        )
+        return token
 
     @override
     async def on_authentication_success(
@@ -323,15 +330,20 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         """Record the proven provider, then let the required or the success handler answer.
 
         The login succeeded, so the provider asked for now is the one the code
-        proved: it is taken off the pending token — the one still pending,
-        which then asks for the next provider, or the one the finished
-        sign-in's token was taken from.
+        proved: it is taken off the pending token the code was submitted for
+        — the one still pending, which then asks for the next provider, or
+        the one the finished sign-in's token was taken from.
         """
         _ = await self._event_dispatcher.dispatch(
             TwoFactorAuthenticationSuccessEvent(request, token, firewall_name),
         )
+        proven, self._proven = self._proven, None
+        if proven is not None and proven.token is token:
+            _complete_current_provider(
+                proven.pending,
+                in_place_of_the_provider=proven.in_place_of_the_provider,
+            )
         if isinstance(token, TwoFactorTokenInterface):
-            _complete_current_provider(token)
             _ = await self._event_dispatcher.dispatch(
                 TwoFactorAuthenticationRequiredEvent(request, token, firewall_name),
             )
@@ -339,9 +351,6 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
                 request,
                 token,
             )
-        completed, self._completed = self._completed, None
-        if completed is not None and completed[0] is token:
-            _complete_current_provider(completed[1])
         _ = await self._event_dispatcher.dispatch(
             TwoFactorAuthenticationCompleteEvent(request, token, firewall_name),
         )
@@ -393,8 +402,37 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         )
 
 
-def _complete_current_provider(pending: TwoFactorTokenInterface) -> None:
-    """Take the provider ``pending`` asks for now off it: a login proved it."""
+@final
+@dataclass(frozen=True, slots=True)
+class _ProvenCode:
+    """What a code proved, kept from the token's creation to the login's success.
+
+    Attributes:
+        token: The token the authenticator handed back for it.
+        pending: The pending token the code was submitted for.
+        in_place_of_the_provider: Whether a code of its own kind — a backup
+            code — proved the step, rather than the provider asked for now.
+    """
+
+    token: TokenInterface
+    pending: TwoFactorTokenInterface
+    in_place_of_the_provider: bool
+
+
+def _complete_current_provider(
+    pending: TwoFactorTokenInterface,
+    *,
+    in_place_of_the_provider: bool,
+) -> None:
+    """Take the provider ``pending`` asks for now off it: a login proved it.
+
+    A code proving the step in place of the provider — a backup code — never
+    went through the provider, so whatever the provider sends before its own
+    check was never needed: it is counted prepared, then proven.
+    """
     provider_name = pending.get_current_two_factor_provider()
-    if provider_name is not None:
-        pending.set_two_factor_provider_complete(provider_name)
+    if provider_name is None:
+        return
+    if in_place_of_the_provider:
+        pending.set_two_factor_provider_prepared(provider_name)
+    pending.set_two_factor_provider_complete(provider_name)

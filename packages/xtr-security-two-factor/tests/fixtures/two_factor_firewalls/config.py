@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CODE_LIMIT",
     "CSRF_ENV",
+    "JSON_BACKUP_CODES_ENV",
     "JSON_ENV",
     "MULTI_FACTOR_ENV",
     "PASSWORD",
@@ -63,6 +64,7 @@ __all__ = [
     "TRUSTED_DEVICE_ENV",
     "USERS",
     "carrying_forgery_tokens",
+    "offering_backup_codes",
     "offering_real_factors",
     "preparing_on_access_denied",
     "preparing_on_login",
@@ -102,6 +104,9 @@ CSRF_ENV: Final = "csrf"
 
 #: A firewall of its own signs a client speaking JSON in, its second step in JSON too.
 JSON_ENV: Final = "json"
+
+#: The JSON firewall of :data:`JSON_ENV`, beside the fixture's providers, with backup codes too.
+JSON_BACKUP_CODES_ENV: Final = "json_backup_codes"
 
 #: The package's own factors are offered, kept in this process; no fixture provider is.
 REAL_FACTORS_ENV: Final = "real_factors"
@@ -222,7 +227,7 @@ def carrying_forgery_tokens(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(JSON_ENV)
+@when(JSON_ENV, JSON_BACKUP_CODES_ENV)
 def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
     """Put a firewall of its own in front of ``/api``, signing a client speaking JSON in.
 
@@ -296,6 +301,16 @@ def offering_real_factors() -> TwoFactorConfig:
         totp=TotpConfig(enabled=True, issuer=TOTP_ISSUER),
         backup_codes=BackupCodesConfig(enabled=True),
         encryption_keys=(KEY,),
+    )
+
+
+@configure
+@when(JSON_BACKUP_CODES_ENV)
+def offering_backup_codes() -> TwoFactorConfig:
+    """Offer backup codes beside the fixture's providers, kept in this process."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        backup_codes=BackupCodesConfig(enabled=True),
     )
 
 

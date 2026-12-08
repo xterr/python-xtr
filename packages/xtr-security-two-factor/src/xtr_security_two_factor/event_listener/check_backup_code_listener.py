@@ -46,6 +46,9 @@ class CheckBackupCodeListener(EventSubscriberInterface):
     :class:`~xtr_security_two_factor.event.BackupCodeConsumedEvent` is announced
     with how many codes the user has left, so the application can warn them or
     issue a new set. Any other code is left for the provider's check at 48.
+    The code proves the step in place of the provider, so a provider that
+    sends its code first — never asked to, by a client that went straight to
+    a backup code — is not held against it.
 
     A backup code is spent when it is checked, before the rest of the login
     is: a login refused after it — a forgery token nothing vouched for — has
@@ -96,7 +99,7 @@ class CheckBackupCodeListener(EventSubscriberInterface):
         ):
             return
         _ = passport.add_badge(AuthenticationMethodBadge(AuthenticationMethod.ONE_TIME_PASSWORD))
-        credentials.mark_resolved()
+        credentials.mark_resolved(in_place_of_the_provider=True)
         remaining = await manager.remaining(user, realm=self._realm)
         _ = await self._event_dispatcher.dispatch(
             BackupCodeConsumedEvent(

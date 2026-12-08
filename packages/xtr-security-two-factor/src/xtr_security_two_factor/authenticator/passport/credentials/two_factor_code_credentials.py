@@ -28,10 +28,11 @@ class TwoFactorCodeCredentials(CredentialsInterface):
     what the sign-in completes. The first listener the code proves marks it
     resolved, which drops the code: a one-time code is a secret until it is
     spent, and nothing reads it after the check. Reading it afterwards is
-    refused.
+    refused. A code of its own kind is resolved in place of the provider: the
+    provider never checked it, so nothing it sends first was ever needed.
     """
 
-    __slots__ = ("_code", "_resolved", "_two_factor_token")
+    __slots__ = ("_code", "_in_place_of_the_provider", "_resolved", "_two_factor_token")
 
     def __init__(self, two_factor_token: TwoFactorTokenInterface, code: str) -> None:
         """Record the pending token and the code submitted for it.
@@ -43,6 +44,7 @@ class TwoFactorCodeCredentials(CredentialsInterface):
         self._two_factor_token = two_factor_token
         self._code = code
         self._resolved = False
+        self._in_place_of_the_provider = False
 
     def get_two_factor_token(self) -> TwoFactorTokenInterface:
         """Return the pending sign-in the code was submitted for."""
@@ -60,12 +62,23 @@ class TwoFactorCodeCredentials(CredentialsInterface):
             )
         return self._code
 
-    def mark_resolved(self) -> None:
-        """Mark the code proven, and drop it."""
+    def mark_resolved(self, *, in_place_of_the_provider: bool = False) -> None:
+        """Mark the code proven, and drop it.
+
+        Args:
+            in_place_of_the_provider: Whether the code proved the step in place
+                of the provider asked for now — a backup code — rather than
+                through it.
+        """
         self._resolved = True
+        self._in_place_of_the_provider = in_place_of_the_provider
         self._code = ""
 
     @override
     def is_resolved(self) -> bool:
         """Tell whether the code proved the provider it was submitted for."""
         return self._resolved
+
+    def is_resolved_in_place_of_the_provider(self) -> bool:
+        """Tell whether a code of its own kind proved the step, the provider never asked."""
+        return self._in_place_of_the_provider

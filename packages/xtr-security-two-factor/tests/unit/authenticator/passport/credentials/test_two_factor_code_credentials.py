@@ -52,3 +52,18 @@ def test_a_code_proven_can_no_longer_be_read() -> None:
 
     with pytest.raises(InvalidArgumentError, match="erased"):
         _ = credentials.get_code()
+
+
+def test_a_code_the_provider_proved_is_not_one_in_its_place() -> None:
+    credentials = TwoFactorCodeCredentials(_pending(), "123456")
+    credentials.mark_resolved()
+
+    assert not credentials.is_resolved_in_place_of_the_provider()
+
+
+def test_a_code_of_its_own_kind_proves_the_step_in_place_of_the_provider() -> None:
+    credentials = TwoFactorCodeCredentials(_pending(), "ABCD-EFGH-IJKL-MNOP")
+    credentials.mark_resolved(in_place_of_the_provider=True)
+
+    assert credentials.is_resolved()
+    assert credentials.is_resolved_in_place_of_the_provider()

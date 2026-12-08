@@ -44,6 +44,7 @@ from xtr_security_two_factor.event import (
 from xtr_security_two_factor.exception import (
     ExpiredTwoFactorAuthenticationError,
     InvalidTwoFactorCodeError,
+    TwoFactorProviderLogicError,
 )
 
 if TYPE_CHECKING:
@@ -426,17 +427,48 @@ async def test_a_sign_in_still_owing_a_code_is_answered_by_the_required_handler(
 async def test_a_sign_in_still_owing_a_code_records_the_proven_provider_first() -> None:
     pending = _pending(("totp", "email"))
     announcements = _announcements()
+    authenticator = _authenticator(announcements=announcements, multi_factor=True)
+    token = await authenticator.create_token(_proven(pending), "main")
 
-    _ = await _authenticator(announcements=announcements).on_authentication_success(
-        a_submission(),
-        pending,
-        "main",
-    )
+    _ = await authenticator.on_authentication_success(a_submission(), token, "main")
 
     required = announcements.events[-1]
     assert isinstance(required, TwoFactorAuthenticationRequiredEvent)
     assert required.get_token() is pending
     assert pending.get_current_two_factor_provider() == "email"
+
+
+async def test_a_sign_in_still_owing_a_code_no_code_proved_records_nothing() -> None:
+    pending = _pending(("totp", "email"))
+
+    _ = await _authenticator().on_authentication_success(a_submission(), pending, "main")
+
+    assert pending.get_two_factor_providers() == ("totp", "email")
+
+
+async def test_a_code_in_place_of_an_unprepared_provider_finishes_the_sign_in() -> None:
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["email"], _NOW)
+    passport = a_passport(pending.get_user())
+    credentials = TwoFactorCodeCredentials(pending, "ABCD-EFGH-IJKL-MNOP")
+    _ = passport.add_badge(credentials)
+    credentials.mark_resolved(in_place_of_the_provider=True)
+    authenticator = _authenticator()
+    token = await authenticator.create_token(passport, "main")
+
+    response = await authenticator.on_authentication_success(a_submission(), token, "main")
+
+    assert response is not None
+    assert response.get_status_code() == FINISHED
+    assert pending.all_two_factor_providers_authenticated()
+
+
+async def test_a_providers_own_code_for_an_unprepared_provider_is_still_a_logic_error() -> None:
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["email"], _NOW)
+    authenticator = _authenticator()
+    token = await authenticator.create_token(_proven(pending), "main")
+
+    with pytest.raises(TwoFactorProviderLogicError):
+        _ = await authenticator.on_authentication_success(a_submission(), token, "main")
 
 
 async def test_a_sign_in_still_owing_a_code_is_announced_proven_then_required() -> None:

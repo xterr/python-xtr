@@ -94,6 +94,16 @@ async def test_a_backup_code_is_resolved_and_spent() -> None:
     assert await manager.remaining(_ADA) == 2
 
 
+async def test_a_backup_code_proves_the_step_in_place_of_the_provider() -> None:
+    manager = _manager()
+    codes = await manager.generate(_ADA)
+    passport, event = _submitted(codes[0])
+
+    await _listener(manager).check_passport(event)
+
+    assert _credentials_of(passport).is_resolved_in_place_of_the_provider()
+
+
 async def test_a_backup_code_states_a_one_time_password() -> None:
     manager = _manager()
     codes = await manager.generate(_ADA)

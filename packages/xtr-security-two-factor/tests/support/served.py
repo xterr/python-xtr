@@ -37,6 +37,7 @@ from xtr_security_http.parked_session import parked_session_of
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.fixtures.two_factor_firewalls.config import (
+    JSON_BACKUP_CODES_ENV,
     PASSWORD,
     REAL_FACTORS_ENV,
     SHARED_CONTEXT_ENV,
@@ -111,6 +112,8 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
     _route_the_pages(app)
     if env in _REAL_FACTOR_ENVS:
         _route_the_enrolments(app)
+    if env == JSON_BACKUP_CODES_ENV:
+        _route_the_backup_codes(app)
     if env == TRUSTED_DEVICE_ENV:
         _route_the_trust(app)
     if env == SHARED_CONTEXT_ENV:
@@ -325,6 +328,12 @@ def _route_the_enrolments(app: FastAPI) -> None:
         code: Annotated[str, Body(embed=True)],
     ) -> dict[str, object]:
         return {"confirmed": await enrollment.confirm(user, code)}
+
+    _route_the_backup_codes(app)
+
+
+def _route_the_backup_codes(app: FastAPI) -> None:
+    """Route the page a fully signed-in user is issued backup codes through."""
 
     @app.post("/account/backup-codes")
     async def issue_backup_codes(

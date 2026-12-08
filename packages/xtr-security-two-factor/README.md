@@ -1057,6 +1057,9 @@ async def issue(
   `otp`, and announces `BackupCodeConsumedEvent` with the codes left, so the application can warn
   the user or issue a new set. Any other code is left to the provider. A code is spent when it is
   checked: a login refused after it has used it up.
+- **In place of the provider.** A backup code proves the step without the provider, so one that
+  sends its code first need not have sent it: a client speaking JSON, never shown the form that
+  would, submits a backup code at once.
 - **A step a provider started.** A backup code finishes a second step; it starts none. A user with
   backup codes and no provider enrolled is asked for nothing.
 
