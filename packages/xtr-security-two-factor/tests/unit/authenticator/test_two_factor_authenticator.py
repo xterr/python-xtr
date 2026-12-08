@@ -319,10 +319,33 @@ async def test_a_proven_code_hands_back_the_first_factors_token() -> None:
     assert token is pending.get_authenticated_token()
 
 
-async def test_the_first_factors_token_is_marked_complete() -> None:
-    token = await _authenticator().create_token(_proven(_pending()), "main")
+async def test_the_first_factors_token_is_marked_complete_once_the_login_succeeded() -> None:
+    authenticator = _authenticator()
+    token = await authenticator.create_token(_proven(_pending()), "main")
+
+    _ = await authenticator.on_authentication_success(a_submission(), token, "main")
 
     assert token.get_attribute(TwoFactorTokenAttributes.COMPLETE) is True
+
+
+async def test_a_login_failing_after_the_code_leaves_the_wrapped_token_unmarked() -> None:
+    # The post-check refused the account: the success never came, and the
+    # pending sign-in still wraps the first factor's token.
+    pending = _pending()
+
+    _ = await _authenticator().create_token(_proven(pending), "main")
+
+    assert not pending.get_authenticated_token().has_attribute(TwoFactorTokenAttributes.COMPLETE)
+
+
+async def test_a_finished_sign_in_of_another_token_is_not_marked() -> None:
+    authenticator = _authenticator()
+    _ = await authenticator.create_token(_proven(_pending()), "main")
+    other = a_first_factor_token()
+
+    _ = await authenticator.on_authentication_success(a_submission(), other, "main")
+
+    assert not other.has_attribute(TwoFactorTokenAttributes.COMPLETE)
 
 
 async def test_one_factor_proven_completes_a_sign_in_owing_several() -> None:

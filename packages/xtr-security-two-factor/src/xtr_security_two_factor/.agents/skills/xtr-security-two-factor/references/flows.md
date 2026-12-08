@@ -13,9 +13,9 @@
    `CheckBackupCodeListener` (64) spends a backup code, `CheckTwoFactorCodeListener` (48) proves an
    app's code. The passport states `otp`.
 5. The last provider proven hands back the first factor's token, marked
-   `TwoFactorTokenAttributes.COMPLETE`. The session id rotates, the remember-me cookie is set,
-   a trust cookie is staged when asked, and `TwoFactorAuthenticationCompleteEvent` is announced.
-   Proofs: `{"pwd": ..., "otp": ...}`.
+   `TwoFactorTokenAttributes.COMPLETE` once the whole login succeeded. The session id rotates,
+   the remember-me cookie is set, a trust cookie is staged when asked, and
+   `TwoFactorAuthenticationCompleteEvent` is announced. Proofs: `{"pwd": ..., "otp": ...}`.
 
 ## A pending sign-in and the authorization endpoint
 

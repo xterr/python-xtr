@@ -16,6 +16,9 @@ from xtr_security_two_factor.authentication.token.two_factor_token_attributes im
 from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
     TwoFactorTokenInterface,
 )
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -59,8 +62,9 @@ class AuthenticationTokenListener(EventSubscriberInterface):
 
     Three tokens are left as they are, asking nothing of anyone:
 
-    - one marked :attr:`TwoFactorTokenAttributes.COMPLETE`, which the second
-      step itself hands back finished — asking again would never end;
+    - one the second step itself creates — its passport carries the code —
+      or one marked :attr:`TwoFactorTokenAttributes.COMPLETE`, which it
+      handed back finished: asking again would never end;
     - a pending token, which the second step hands back while the user still
       owes another factor — it is the step already, never wrapped twice;
     - a token announced without the request it was created for — an event
@@ -118,8 +122,10 @@ class AuthenticationTokenListener(EventSubscriberInterface):
     async def on_authentication_token_created(self, event: AuthenticationTokenCreatedEvent) -> None:
         """Put a pending token in place of the created one when a second step is due."""
         token = event.get_authenticated_token()
-        if isinstance(token, TwoFactorTokenInterface) or token.has_attribute(
-            TwoFactorTokenAttributes.COMPLETE,
+        if (
+            isinstance(token, TwoFactorTokenInterface)
+            or token.has_attribute(TwoFactorTokenAttributes.COMPLETE)
+            or event.get_passport().has_badge(TwoFactorCodeCredentials)
         ):
             return
         request = event.get_request()

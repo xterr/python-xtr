@@ -23,6 +23,9 @@ from xtr_security_two_factor.authentication.token.two_factor_token_factory impor
     TwoFactorTokenFactory,
 )
 from xtr_security_two_factor.authentication_context_factory import AuthenticationContextFactory
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
 from xtr_security_two_factor.condition.two_factor_condition_interface import (
     TwoFactorConditionInterface,
 )
@@ -224,6 +227,23 @@ async def test_a_pending_token_is_never_wrapped_again() -> None:
     await _listener(condition).on_authentication_token_created(event)
 
     assert event.get_authenticated_token() is pending
+    assert condition.asked == []
+
+
+async def test_a_token_the_second_steps_own_code_created_is_left_alone() -> None:
+    # The token it completes carries no mark yet: that comes once the login
+    # succeeded, after the token is announced.
+    condition = _Condition()
+    finished = a_first_factor_token()
+    passport = a_passport(finished.get_user())
+    _ = passport.add_badge(
+        TwoFactorCodeCredentials(TwoFactorToken(finished, "main", ["totp"], _NOW), "123456"),
+    )
+    event = AuthenticationTokenCreatedEvent(finished, passport, a_request("/2fa_check"))
+
+    await _listener(condition).on_authentication_token_created(event)
+
+    assert event.get_authenticated_token() is finished
     assert condition.asked == []
 
 
