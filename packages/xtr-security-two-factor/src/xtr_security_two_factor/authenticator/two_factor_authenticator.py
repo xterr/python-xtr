@@ -17,7 +17,7 @@ from xtr_security_http.authenticator.passport.badge.user_badge import UserBadge
 from xtr_security_http.authenticator.passport.passport import Passport
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
-from xtr_security_two_factor._pending_lifetime import has_expired
+from xtr_security_two_factor._pending_sign_in import drop_if_expired, pending_sign_in
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
 )
@@ -38,9 +38,6 @@ from xtr_security_two_factor.event.two_factor_authentication_required_event impo
 )
 from xtr_security_two_factor.event.two_factor_authentication_success_event import (
     TwoFactorAuthenticationSuccessEvent,
-)
-from xtr_security_two_factor.exception.expired_two_factor_authentication_error import (
-    ExpiredTwoFactorAuthenticationError,
 )
 
 from ._submitted_parameters import submitted_flag, submitted_value
@@ -77,11 +74,12 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     """Checks a code submitted for a pending sign-in, and completes the sign-in it proves.
 
     The code form is submitted to the check path — by a POST there, unless
-    told otherwise. The pending sign-in is the one the storage holds for this
-    firewall: a submission with none to prove, or with another firewall's, is
-    refused as the machinery failing rather than the user — a firewall whose
-    rules open the check path to pending sign-ins alone lets no such request
-    through. A pending sign-in that outlived its lifetime is dropped from the
+    told otherwise. The pending sign-in is the one the storage holds: begun
+    on this firewall, or on one sharing its security context and running the
+    same step. A submission with none to prove is refused as the machinery
+    failing rather than the user — a firewall whose rules open the check path
+    to pending sign-ins alone lets no such request through. A pending sign-in
+    that outlived its lifetime is dropped from the
     storage, and the submission refused: the sign-in starts again from its
     first factor. The passport names the pending sign-in's user and loads that very
     user, carries the code, asks again for the remember-me cookie the first
@@ -237,22 +235,23 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
 
         Raises:
             AuthenticationServiceError: When the storage holds no pending
-                sign-in of this firewall to prove.
+                sign-in to prove.
             ExpiredTwoFactorAuthenticationError: When the pending sign-in
                 outlived its lifetime; it is dropped from the storage.
         """
-        pending = self._pending_token()
+        pending = pending_sign_in(self._token_storage)
         if pending is None:
             raise AuthenticationServiceError(
                 "A two-factor code was submitted, but no two-factor authentication is in "
                 f'progress on the firewall "{self._firewall_name}".',
             )
-        if has_expired(pending, self._pending_lifetime, self._clock):
-            self._token_storage.set_token(None)
-            raise ExpiredTwoFactorAuthenticationError(
-                f'The pending two-factor sign-in on the firewall "{self._firewall_name}" '
-                f"outlived its {self._pending_lifetime} seconds.",
-            )
+        drop_if_expired(
+            self._token_storage,
+            pending,
+            pending_lifetime=self._pending_lifetime,
+            clock=self._clock,
+            firewall_name=self._firewall_name,
+        )
         _ = await self._event_dispatcher.dispatch(
             TwoFactorAuthenticationAttemptEvent(request, pending, self._firewall_name),
         )
@@ -360,7 +359,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         changing it; a submission with no pending sign-in has none to announce.
         """
         response = await self._failure_handler.on_authentication_failure(request, error)
-        pending = self._pending_token()
+        pending = pending_sign_in(self._token_storage)
         if pending is not None:
             _ = await self._event_dispatcher.dispatch(
                 TwoFactorAuthenticationFailureEvent(request, pending, self._firewall_name),
@@ -392,16 +391,6 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
             self._trusted_parameter_name,
             post_only=self._post_only,
         )
-
-    def _pending_token(self) -> TwoFactorTokenInterface | None:
-        """Return the pending sign-in of this firewall the storage holds, if it holds one."""
-        token = self._token_storage.get_token()
-        if (
-            isinstance(token, TwoFactorTokenInterface)
-            and token.get_firewall_name() == self._firewall_name
-        ):
-            return token
-        return None
 
 
 def _complete_current_provider(pending: TwoFactorTokenInterface) -> None:

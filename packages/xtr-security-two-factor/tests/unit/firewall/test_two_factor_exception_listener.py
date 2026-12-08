@@ -51,15 +51,18 @@ def _pending(firewall_name: str = "main") -> TwoFactorToken:
     return TwoFactorToken(a_first_factor_token(), firewall_name, ["totp"], 1_700_000_000)
 
 
-def _parked(token: TwoFactorToken) -> dict[str, object]:
-    """Return a request's state bag the second step parked ``token`` on."""
+def _parked(token: TwoFactorToken, parked_by: str | None = None) -> dict[str, object]:
+    """Return a request's state bag the step of ``parked_by`` parked ``token`` on.
+
+    The token's own firewall parks it, unless another is named.
+    """
     bag: dict[str, object] = {}
     park_sign_in(
         bag,
         ParkedSignIn(
             token,
             TwoFactorFormContext(
-                firewall_name=token.get_firewall_name(),
+                firewall_name=parked_by if parked_by is not None else token.get_firewall_name(),
                 provider_name="totp",
                 other_provider_names=(),
                 auth_code_parameter_name="_auth_code",
@@ -160,6 +163,23 @@ async def test_a_request_no_pending_sign_in_made_is_left_to_the_firewall() -> No
 
 async def test_another_firewalls_pending_sign_in_is_left_to_its_own_listener() -> None:
     event = _failed(_parked(_pending("admin")), AccessDeniedError())
+
+    await _listener().on_kernel_exception(event)
+
+    assert event.response is None
+
+
+async def test_a_sign_in_a_firewall_sharing_its_context_began_is_answered_where_parked() -> None:
+    event = _failed(_parked(_pending("admin"), parked_by="main"), AccessDeniedError())
+
+    await _listener().on_kernel_exception(event)
+
+    assert event.response is not None
+    assert event.response.status_code == OWED
+
+
+async def test_a_sign_in_this_firewall_began_parked_by_another_is_left_to_it() -> None:
+    event = _failed(_parked(_pending("main"), parked_by="admin"), AccessDeniedError())
 
     await _listener().on_kernel_exception(event)
 

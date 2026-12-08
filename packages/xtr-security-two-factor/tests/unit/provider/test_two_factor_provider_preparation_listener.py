@@ -93,6 +93,15 @@ def test_another_firewalls_form_asks_for_nothing() -> None:
     assert take_asked_preparation(bag) is None
 
 
+def test_its_form_asks_for_a_sign_in_a_firewall_sharing_its_context_began() -> None:
+    bag: dict[str, object] = {}
+    pending = _pending("admin")
+
+    _listener().on_two_factor_form(TwoFactorAuthenticationFormEvent(_request(bag), pending, "main"))
+
+    assert _asked_token(bag) is pending
+
+
 def test_a_login_leaving_a_sign_in_pending_asks_for_its_provider_when_told_to() -> None:
     bag: dict[str, object] = {}
     pending = _pending()

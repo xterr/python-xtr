@@ -145,10 +145,18 @@ async def test_it_takes_part_while_a_sign_in_of_its_firewall_is_pending() -> Non
     assert await _listener(_storing(_pending())).supports(a_request("/inbox")) is True
 
 
+async def test_it_takes_part_for_a_sign_in_a_firewall_sharing_its_context_began() -> None:
+    # The storage holds the security context's token: a firewall sharing it
+    # runs the same step, or the bundle refuses it.
+    storage = _storing(_pending(firewall_name="admin"))
+
+    assert await _listener(storage).supports(a_request("/inbox")) is True
+
+
 @pytest.mark.parametrize(
     "token",
-    [None, a_first_factor_token(), _pending(firewall_name="admin")],
-    ids=["nobody", "signed-in", "another-firewall"],
+    [None, a_first_factor_token()],
+    ids=["nobody", "signed-in"],
 )
 async def test_it_takes_no_part_otherwise(token: TokenInterface | None) -> None:
     assert await _listener(_storing(token)).supports(a_request("/inbox")) is False
@@ -389,13 +397,20 @@ async def test_a_pending_sign_in_past_its_lifetime_is_dropped() -> None:
 
 @pytest.mark.parametrize(
     "token",
-    [None, a_first_factor_token(), _pending(firewall_name="admin")],
-    ids=["nobody", "signed-in", "another-firewall"],
+    [None, a_first_factor_token()],
+    ids=["nobody", "signed-in"],
 )
-async def test_a_request_with_no_pending_sign_in_of_its_firewall_is_left_alone(
+async def test_a_request_with_no_pending_sign_in_is_left_alone(
     token: TokenInterface | None,
 ) -> None:
     event = await _requested(_listener(_storing(token)), "/account")
 
     assert event.response is None
     assert parked_sign_in(event.state) is None
+
+
+async def test_a_sign_in_another_firewall_of_its_context_began_is_held_back_too() -> None:
+    event = await _requested(_listener(_storing(_pending(firewall_name="admin"))), "/account")
+
+    assert event.response is not None
+    assert event.response.status_code == OWED

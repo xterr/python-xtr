@@ -58,6 +58,7 @@ __all__ = [
     "PREPARE_ON_ACCESS_DENIED_ENV",
     "PREPARE_ON_LOGIN_ENV",
     "REAL_FACTORS_ENV",
+    "SHARED_CONTEXT_ENV",
     "TOTP_ISSUER",
     "TRUSTED_DEVICE_ENV",
     "USERS",
@@ -67,6 +68,7 @@ __all__ = [
     "preparing_on_login",
     "proving_every_factor",
     "security",
+    "sharing_one_context",
     "signing_in_over_json",
     "trusting_browsers",
 ]
@@ -106,6 +108,9 @@ REAL_FACTORS_ENV: Final = "real_factors"
 
 #: The package's own factors are offered, and users may trust a browser to skip the step.
 TRUSTED_DEVICE_ENV: Final = "trusted_device"
+
+#: ``other`` runs the second step too, in the security context of ``main``.
+SHARED_CONTEXT_ENV: Final = "shared_context"
 
 #: The application's name, as an authenticator app shows it.
 TOTP_ISSUER: Final = "Fixture Shop"
@@ -247,6 +252,38 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
             *config.access_control,
         ),
         firewalls={"api": api, **config.firewalls},
+    )
+
+
+@configure
+@when(SHARED_CONTEXT_ENV)
+def sharing_one_context(config: SecurityConfig) -> SecurityConfig:
+    """Have ``other`` read the security context of ``main``, running a second step of its own.
+
+    A sign-in begun on either firewall is the other's too; the pages under
+    ``/other/signed-in`` are open to anyone signed in, as those under
+    ``/signed-in`` are.
+    """
+    other = replace(
+        config.firewalls["other"],
+        context_key="main",
+        authenticators=(
+            FormLoginConfig(login_path="/other/login", check_path="/other/login_check"),
+            TwoFactorAuthenticatorConfig(
+                check_path="/other/2fa_check",
+                auth_form_path="/other/2fa",
+                throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+            ),
+        ),
+    )
+    return replace(
+        config,
+        access_control=(
+            AccessControlConfig(path=r"^/other/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+            AccessControlConfig(path=r"^/other/signed-in", attribute="IS_AUTHENTICATED"),
+            *config.access_control,
+        ),
+        firewalls={**config.firewalls, "other": other},
     )
 
 

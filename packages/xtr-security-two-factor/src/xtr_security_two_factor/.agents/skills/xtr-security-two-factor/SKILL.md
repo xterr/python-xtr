@@ -86,6 +86,8 @@ def security() -> SecurityConfig:
 - Beside a `JsonLoginConfig`, name the firewall's `entry_point`; with `json=True` the step answers
   `401 {"error": "two_factor_required", "providers": [...]}` instead of redirecting.
 - Two firewalls whose user identifiers overlap set different `realm` values.
+- Firewalls sharing a `context_key` each list the step, under one `realm`: the build is refused
+  otherwise, since a firewall without it would take a pending sign-in for a signed-in user.
 - Register the stores the firewall needs: a `SessionStorageInterface` (the pending sign-in) and a
   `StorageInterface` (the code counts) — `MemorySessionStorage()` and `InMemoryStorage()` in one
   process.
@@ -285,7 +287,7 @@ Import from `xtr_security_two_factor.exception`; every one derives from `TwoFact
 | `ReusedTwoFactorCodeError` | An app's code of a time step already accepted |
 | `ExpiredTwoFactorAuthenticationError` | A pending sign-in older than `pending_lifetime`: the password again |
 | `TwoFactorProviderNotFoundError` | A code checked for a provider no longer registered |
-| `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, ORM persistence without the orm bundle; the message names it |
+| `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, a `context_key` shared with a firewall not running the step under the same realm, ORM persistence without the orm bundle; the message names it |
 | `SecretDecryptionError` | A stored app secret that does not decrypt; during a sign-in it surfaces as `AuthenticationServiceError` |
 
 A throttled code raises the family's `TooManyLoginAttemptsAuthenticationError`, as a throttled

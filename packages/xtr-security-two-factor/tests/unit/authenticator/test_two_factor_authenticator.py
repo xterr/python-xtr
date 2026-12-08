@@ -193,11 +193,14 @@ async def test_a_submission_with_no_pending_sign_in_is_refused() -> None:
         _ = await _authenticator(_storing(a_first_factor_token())).authenticate(a_submission())
 
 
-async def test_a_submission_for_another_firewalls_pending_sign_in_is_refused() -> None:
-    authenticator = _authenticator(_storing(_pending(firewall_name="admin")))
+async def test_a_pending_sign_in_a_firewall_sharing_the_context_began_is_proven() -> None:
+    # The storage holds the security context's token: the bundle lets only a
+    # firewall running the same step share it.
+    pending = _pending(firewall_name="admin")
 
-    with pytest.raises(AuthenticationServiceError, match="no two-factor authentication"):
-        _ = await authenticator.authenticate(a_submission())
+    passport = await _authenticator(_storing(pending)).authenticate(a_submission())
+
+    assert _credentials_of(passport).get_two_factor_token() is pending
 
 
 async def test_a_submission_within_the_pending_lifetime_is_read() -> None:

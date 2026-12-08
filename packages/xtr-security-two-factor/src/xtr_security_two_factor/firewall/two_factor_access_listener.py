@@ -12,19 +12,13 @@ from xtr_security_http.firewall.access_listener import AccessListener
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import ParkedSignIn, park_sign_in
-from xtr_security_two_factor._pending_lifetime import has_expired
-from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
-    TwoFactorTokenInterface,
-)
+from xtr_security_two_factor._pending_sign_in import drop_if_expired, pending_sign_in
 from xtr_security_two_factor.decorator.two_factor_form_context import TwoFactorFormContext
 from xtr_security_two_factor.event.two_factor_authentication_form_event import (
     TwoFactorAuthenticationFormEvent,
 )
 from xtr_security_two_factor.event.two_factor_authentication_required_event import (
     TwoFactorAuthenticationRequiredEvent,
-)
-from xtr_security_two_factor.exception.expired_two_factor_authentication_error import (
-    ExpiredTwoFactorAuthenticationError,
 )
 
 if TYPE_CHECKING:
@@ -40,6 +34,9 @@ if TYPE_CHECKING:
 
     from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
         AuthenticationRequiredHandlerInterface,
+    )
+    from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
+        TwoFactorTokenInterface,
     )
     from xtr_security_two_factor.authorization.two_factor_access_decider import (
         TwoFactorAccessDecider,
@@ -63,7 +60,10 @@ class TwoFactorAccessListener(AbstractListener):
     """Holds a pending sign-in to the paths of its second step.
 
     A step of the firewall's chain, taking part only while the storage holds
-    a pending sign-in of this firewall. For such a request:
+    a pending sign-in — one this firewall began, or one a firewall sharing
+    its security context did, which the bundle allows only to a firewall
+    running the same step: everywhere it is restored, a sign-in owing its
+    second factor is held back. For such a request:
 
     - a pending sign-in that outlived its lifetime is dropped, and the sign-in
       starts again: the token is cleared and
@@ -189,9 +189,9 @@ class TwoFactorAccessListener(AbstractListener):
 
     @override
     async def supports(self, request: ServerRequestInterface) -> bool:
-        """Take part only while the storage holds a pending sign-in of this firewall."""
+        """Take part only while the storage holds a pending sign-in."""
         del request
-        return self._pending_token() is not None
+        return pending_sign_in(self._token_storage) is not None
 
     @override
     async def authenticate(self, request_event: RequestEvent) -> None:
@@ -202,15 +202,16 @@ class TwoFactorAccessListener(AbstractListener):
                 its lifetime: the token is cleared, and the firewall's entry
                 point starts the sign-in again.
         """
-        token = self._pending_token()
+        token = pending_sign_in(self._token_storage)
         if token is None:
             return
-        if has_expired(token, self._pending_lifetime, self._clock):
-            self._token_storage.set_token(None)
-            raise ExpiredTwoFactorAuthenticationError(
-                f'The pending two-factor sign-in on the firewall "{self._firewall_name}" '
-                f"outlived its {self._pending_lifetime} seconds.",
-            )
+        drop_if_expired(
+            self._token_storage,
+            token,
+            pending_lifetime=self._pending_lifetime,
+            clock=self._clock,
+            firewall_name=self._firewall_name,
+        )
         request = request_event.request.with_attribute(
             SecurityRequestAttributes.STATE_BAG,
             request_event.state,
@@ -238,16 +239,6 @@ class TwoFactorAccessListener(AbstractListener):
     def get_priority() -> int:
         """Return the step's position: once the token is known, before the access rules."""
         return PRIORITY
-
-    def _pending_token(self) -> TwoFactorTokenInterface | None:
-        """Return the pending sign-in of this firewall the storage holds, if it holds one."""
-        token = self._token_storage.get_token()
-        if (
-            isinstance(token, TwoFactorTokenInterface)
-            and token.get_firewall_name() == self._firewall_name
-        ):
-            return token
-        return None
 
     def _form_of(
         self,

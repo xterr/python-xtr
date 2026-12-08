@@ -39,6 +39,7 @@ from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.fixtures.two_factor_firewalls.config import (
     PASSWORD,
     REAL_FACTORS_ENV,
+    SHARED_CONTEXT_ENV,
     TRUSTED_DEVICE_ENV,
 )
 from tests.support.providers import CODE
@@ -101,7 +102,9 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
     their forms carry. Where the package's own factors are offered, the pages
     a signed-in user enrols in them through are routed too; where users may
     trust a browser, so are the pages telling whether a sign-in skipped its
-    step and asking for a re-authentication.
+    step and asking for a re-authentication; where two firewalls share one
+    security context, so are the second firewall's code form and the page it
+    opens to anyone signed in.
     """
     app = FastAPI()
     _route_the_forms(app, csrf=csrf)
@@ -110,6 +113,8 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
         _route_the_enrolments(app)
     if env == TRUSTED_DEVICE_ENV:
         _route_the_trust(app)
+    if env == SHARED_CONTEXT_ENV:
+        _route_the_other_step(app)
     setup(app, fixture_kernel(env))
     return app
 
@@ -153,6 +158,7 @@ async def submit_code(
     *,
     csrf_token: str | None = None,
     trusted: bool = False,
+    check_path: str = "/2fa_check",
 ) -> httpx.Response:
     """Submit the code form with ``code``, the way a browser posts it, trusting it when told."""
     form = {"_auth_code": code}
@@ -160,7 +166,7 @@ async def submit_code(
         form["_csrf_token"] = csrf_token
     if trusted:
         form["_trusted"] = "1"
-    return await client.post("/2fa_check", data=form)
+    return await client.post(check_path, data=form)
 
 
 def path_of(response: httpx.Response) -> str:
@@ -354,3 +360,19 @@ def _route_the_trust(app: FastAPI) -> None:
             SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE, "oidc_prompt_login"
         )
         return {"asked": True}
+
+
+def _route_the_other_step(app: FastAPI) -> None:
+    """Route the code form of ``other``, and its page open to anyone signed in."""
+
+    @app.get("/other/2fa")
+    async def other_two_factor_form(
+        form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+    ) -> dict[str, object]:
+        return _form_fields(form)
+
+    @app.get("/other/signed-in")
+    async def other_signed_in_page(
+        user: Annotated[UserInterface, CurrentUser()],
+    ) -> dict[str, object]:
+        return {"user": user.get_user_identifier()}

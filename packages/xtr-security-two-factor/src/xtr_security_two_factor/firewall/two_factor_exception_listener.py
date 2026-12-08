@@ -48,9 +48,9 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
     code form, or a ``401`` naming the providers for a client speaking JSON.
 
     The pending sign-in is the one the firewall's second step parked on the
-    request's state bag: a request it never let through — another firewall's,
-    or one no pending sign-in made — is left to the firewall, as is any
-    failure that denies no access.
+    request's state bag, with the form of that firewall: a request it never
+    let through — another firewall's, or one no pending sign-in made — is left
+    to the firewall, as is any failure that denies no access.
 
     A plain class: the wiring registers one per firewall on the main
     dispatcher, where the lifecycle announces a request's failure.
@@ -93,11 +93,11 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
         return {ExceptionEvent: ("on_kernel_exception", PRIORITY)}
 
     async def on_kernel_exception(self, event: ExceptionEvent) -> None:
-        """Answer an access denied to a pending sign-in of this firewall with the code form."""
+        """Answer an access denied to a pending sign-in this firewall let through with its form."""
         if not _denies_access(event.exception):
             return
         parked = parked_sign_in(event.state)
-        if parked is None or parked.token.get_firewall_name() != self._firewall_name:
+        if parked is None or parked.form.firewall_name != self._firewall_name:
             return
         request = event.request.with_attribute(SecurityRequestAttributes.STATE_BAG, event.state)
         _ = await self._event_dispatcher.dispatch(

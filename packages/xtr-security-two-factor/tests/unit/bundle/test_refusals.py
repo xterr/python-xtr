@@ -8,14 +8,24 @@ from xtr_security.bundle import FirewallConfig, FormLoginConfig, JsonLoginConfig
 from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig
 from xtr_security_two_factor.bundle._refusals import (
     refuse_a_second_step_on_a_stateless_firewall,
+    refuse_a_shared_context_without_the_step,
     refuse_an_unchecked_forgery_token,
     refuse_throttling_without_storage,
 )
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
 
-def _firewall(*authenticators: object, stateless: bool = False) -> FirewallConfig:
-    return FirewallConfig(pattern=r"^/", stateless=stateless, authenticators=authenticators)
+def _firewall(
+    *authenticators: object,
+    stateless: bool = False,
+    context_key: str | None = None,
+) -> FirewallConfig:
+    return FirewallConfig(
+        pattern=r"^/",
+        stateless=stateless,
+        context_key=context_key,
+        authenticators=authenticators,
+    )
 
 
 def test_a_step_on_a_stateless_firewall_is_refused_naming_the_firewall() -> None:
@@ -84,3 +94,79 @@ def test_a_code_form_carrying_no_forgery_token_is_let_be() -> None:
     firewall = _firewall(FormLoginConfig(login_path="/login"), step)
 
     refuse_an_unchecked_forgery_token("main", firewall, step)
+
+
+def test_a_context_shared_with_a_firewall_without_the_step_is_refused_naming_it() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step, context_key="shared"),
+        "admin": _firewall(FormLoginConfig(login_path="/admin/login"), context_key="shared"),
+    }
+
+    with pytest.raises(InvalidConfigurationError, match=r'"admin".*context_key') as refused:
+        refuse_a_shared_context_without_the_step("main", step, firewalls)
+
+    assert 'firewall "main"' in str(refused.value)
+
+
+def test_a_context_named_after_a_firewall_without_the_step_is_refused() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step),
+        "admin": _firewall(FormLoginConfig(login_path="/admin/login"), context_key="main"),
+    }
+
+    with pytest.raises(InvalidConfigurationError, match="context_key"):
+        refuse_a_shared_context_without_the_step("main", step, firewalls)
+
+
+def test_a_context_shared_with_a_step_of_another_realm_is_refused_naming_both() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    other_step = TwoFactorAuthenticatorConfig(check_path="/admin/2fa_check", realm="staff")
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step, context_key="shared"),
+        "admin": _firewall(
+            FormLoginConfig(login_path="/admin/login"),
+            other_step,
+            context_key="shared",
+        ),
+    }
+
+    with pytest.raises(InvalidConfigurationError, match=r'realm "staff".*"default"'):
+        refuse_a_shared_context_without_the_step("main", step, firewalls)
+
+
+def test_a_context_shared_with_the_same_step_is_let_be() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    other_step = TwoFactorAuthenticatorConfig(check_path="/admin/2fa_check")
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step, context_key="shared"),
+        "admin": _firewall(
+            FormLoginConfig(login_path="/admin/login"),
+            other_step,
+            context_key="shared",
+        ),
+    }
+
+    refuse_a_shared_context_without_the_step("main", step, firewalls)
+
+
+def test_a_context_of_its_own_is_let_be() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step),
+        "admin": _firewall(FormLoginConfig(login_path="/admin/login")),
+    }
+
+    refuse_a_shared_context_without_the_step("main", step, firewalls)
+
+
+def test_a_firewall_reading_no_context_shares_none() -> None:
+    step = TwoFactorAuthenticatorConfig()
+    firewalls = {
+        "main": _firewall(FormLoginConfig(login_path="/login"), step, context_key="shared"),
+        "api": _firewall(JsonLoginConfig(), stateless=True, context_key="shared"),
+        "assets": FirewallConfig(pattern=r"^/assets", security=False, context_key="shared"),
+    }
+
+    refuse_a_shared_context_without_the_step("main", step, firewalls)

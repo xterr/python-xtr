@@ -14,6 +14,7 @@ from xtr_dependency_injection import Kernel
 from tests.fixtures.refused_firewalls.config import (
     CHECKED_CSRF_ENV,
     LISTED_TWICE_ENV,
+    SHARED_CONTEXT_ENV,
     STATELESS_ENV,
     UNCHECKED_CSRF_ENV,
     UNCOUNTED_ENV,
@@ -64,3 +65,10 @@ def test_a_forgery_token_nothing_on_the_firewall_checks_is_refused() -> None:
 
 def test_a_forgery_token_the_login_forms_check_also_settles_builds() -> None:
     _built_in(CHECKED_CSRF_ENV)
+
+
+def test_a_context_a_firewall_without_the_step_shares_is_refused_naming_it() -> None:
+    with pytest.raises(InvalidConfigurationError, match='"admin"') as refused:
+        _built_in(SHARED_CONTEXT_ENV)
+
+    assert "context_key" in str(refused.value)

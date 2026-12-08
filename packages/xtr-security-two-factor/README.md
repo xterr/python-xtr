@@ -587,7 +587,11 @@ builder.prepend_extension_config("security", add_authenticator_factory(TwoFactor
   `post_only=False` — and reads the code under `auth_code_parameter_name` from a form or a JSON
   body. It proves the user the pending sign-in carries, as the firewall reloaded it: an account
   disabled between the two steps is refused by the account check. A submission with no pending
-  sign-in of the firewall is refused.
+  sign-in is refused.
+- **A security context shared.** Firewalls naming one `context_key` restore one another's
+  sign-ins, a pending one among them. Each such firewall must run the step under the same `realm`
+  — the bundle refuses the build otherwise, naming `context_key` — and each holds back, and
+  finishes, a sign-in pending on any of them.
 - **A pending sign-in kept too long.** One older than `pending_lifetime` seconds — 600 unless told
   otherwise — is dropped, and its code refused with `ExpiredTwoFactorAuthenticationError`: the
   sign-in starts again from its first factor.
@@ -713,7 +717,8 @@ factory builds each firewall's decider over that firewall's rules.
 
 A firewall listing the second step gains a step in its chain, `TwoFactorAccessListener`, at -220:
 once the token is known, just ahead of the access rules at -255. It takes part only while the
-request carries a pending sign-in of that firewall, and leaves every other request alone:
+request carries a pending sign-in — begun on that firewall, or on one sharing its security
+context — and leaves every other request alone:
 
 | The request | What happens |
 |---|---|
@@ -1259,7 +1264,9 @@ no configuration at all; its settings are in [Configure](#configure).
 - **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
   one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
   registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
-  firewall carries — the security bundle checks a passport's forgery token only there; a store
+  firewall carries — the security bundle checks a passport's forgery token only there; one whose
+  security context another firewall reads (`context_key`) without running the step under the same
+  realm — there a pending sign-in would pass for a signed-in user; a store
   named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
   no store for a factor switched on — `totp_credential_repository` with `totp`,
   `backup_code_repository` with `backup_codes`, `trusted_device_repository` with

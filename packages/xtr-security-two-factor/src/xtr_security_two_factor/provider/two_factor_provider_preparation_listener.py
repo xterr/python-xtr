@@ -56,7 +56,8 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
     A plain class: the wiring registers one per firewall on the main
     dispatcher, where the step's own moments are announced and which hands
     its login listeners to every firewall; each hears its own firewall's
-    pending sign-ins alone.
+    moments alone — a pending sign-in a firewall sharing its security context
+    began among them, once it reaches this firewall's form.
     """
 
     __slots__ = ("_firewall_name", "_prepare_on_access_denied", "_prepare_on_login", "_realm")
@@ -99,21 +100,27 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
     def on_login(self, event: LoginSuccessEvent) -> None:
         """Ask for the first provider of a login that left a sign-in pending, when told to."""
         if self._prepare_on_login:
-            self._ask(event.get_request(), event.get_authenticated_token())
+            self._ask(
+                event.get_firewall_name(),
+                event.get_request(),
+                event.get_authenticated_token(),
+            )
 
     def on_two_factor_form(self, event: TwoFactorAuthenticationFormEvent) -> None:
         """Ask for the provider whose code the form shown asks for."""
-        self._ask(event.get_request(), event.get_token())
+        self._ask(event.get_firewall_name(), event.get_request(), event.get_token())
 
     def on_access_denied(self, event: TwoFactorAuthenticationRequiredEvent) -> None:
         """Ask for the provider a sign-in sent to the code form owes, when told to."""
         if self._prepare_on_access_denied:
-            self._ask(event.get_request(), event.get_token())
+            self._ask(event.get_firewall_name(), event.get_request(), event.get_token())
 
-    def _ask(self, request: ServerRequestInterface, token: TokenInterface) -> None:
-        """Ask for the provider of ``token``, when it is a pending sign-in of the firewall."""
-        if (
-            isinstance(token, TwoFactorTokenInterface)
-            and token.get_firewall_name() == self._firewall_name
-        ):
+    def _ask(
+        self,
+        firewall_name: str,
+        request: ServerRequestInterface,
+        token: TokenInterface,
+    ) -> None:
+        """Ask for the provider of ``token``, a pending sign-in at a moment of this firewall."""
+        if firewall_name == self._firewall_name and isinstance(token, TwoFactorTokenInterface):
             ask_for_preparation(request, token, self._realm)
