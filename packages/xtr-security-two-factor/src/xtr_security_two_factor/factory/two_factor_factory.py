@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING, cast, final, override
 from xtr_clock import ClockInterface
 from xtr_dependency_injection import bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
-from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
+from xtr_security.bundle import (
+    AuthenticatorFactoryInterface,
+    FirewallListenerFactoryInterface,
+    SecurityConfig,
+)
 from xtr_security_core.authentication.token.storage.token_storage_interface import (
     TokenStorageInterface,
 )
@@ -16,6 +20,9 @@ from xtr_security_http.http_utils import HttpUtils
 from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFactorAuthenticator
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
+)
+from xtr_security_two_factor.exception.invalid_configuration_error import (
+    InvalidConfigurationError,
 )
 
 from ._access_listener_wiring import register_access_listener
@@ -107,8 +114,13 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
 
         The step loads no user of its own — it proves the user the first
         factor loaded — so the firewall's provider is not asked for.
+
+        Raises:
+            InvalidConfigurationError: When the firewall lists the step more
+                than once.
         """
         del user_provider
+        _refuse_a_second_step_listed_twice(builder, firewall_name)
         settings = cast("TwoFactorAuthenticatorConfig", config)
         handlers = register_handlers(
             services,
@@ -150,6 +162,34 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
         """
         settings = cast("TwoFactorAuthenticatorConfig", config)
         return (register_access_listener(services, builder, firewall_name, settings),)
+
+
+def _refuse_a_second_step_listed_twice(builder: ContainerBuilder, firewall_name: str) -> None:
+    """Refuse a firewall listing the step more than once, before anything of it is registered.
+
+    The step's answers, listeners and chain step are the firewall's own, one of
+    each under names the firewall gives them: a second configuration would
+    register a second set under the same names, which the container refuses
+    without saying why.
+
+    Raises:
+        InvalidConfigurationError: When the firewall lists more than one
+            :class:`TwoFactorAuthenticatorConfig`.
+    """
+    firewall = builder.get_extension_config(SecurityConfig).firewalls.get(firewall_name)
+    listed = (
+        0
+        if firewall is None
+        else sum(
+            isinstance(authenticator, TwoFactorAuthenticatorConfig)
+            for authenticator in firewall.authenticators
+        )
+    )
+    if listed > 1:
+        raise InvalidConfigurationError(
+            f'The firewall "{firewall_name}" lists {listed} TwoFactorAuthenticatorConfig in its '
+            "authenticators; a firewall runs one second step, so list one.",
+        )
 
 
 def _register_authenticator(

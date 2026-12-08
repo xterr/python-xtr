@@ -6434,6 +6434,7 @@ dev = [
     { name = "ty" },
     { name = "xtr-http-message" },
     { name = "xtr-lock" },
+    { name = "xtr-translation", extra = ["xliff"] },
 ]
 
 [package.metadata]
@@ -6463,6 +6464,7 @@ dev = [
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-lock", editable = "packages/xtr-lock" },
+    { name = "xtr-translation", extras = ["xliff"], editable = "packages/xtr-translation" },
 ]
 
 [[package]]

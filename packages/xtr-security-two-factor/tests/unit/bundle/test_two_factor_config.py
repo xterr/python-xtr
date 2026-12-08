@@ -1,0 +1,77 @@
+"""What every firewall's second step shares, and the settings refused as it is written."""
+
+from __future__ import annotations
+
+from dataclasses import FrozenInstanceError, replace
+from typing import cast
+
+import pytest
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
+from xtr_security_core.authentication.token.token_interface import TokenInterface
+from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
+from xtr_security_http.authenticator.token.post_authentication_token import (
+    PostAuthenticationToken,
+)
+
+from tests.fixtures.bundle_settings.services import OfficeNetworks
+from xtr_security_two_factor.bundle import TwoFactorConfig
+from xtr_security_two_factor.exception import InvalidConfigurationError
+
+
+def test_it_builds_with_no_arguments() -> None:
+    config = TwoFactorConfig()
+
+    assert config.security_tokens == (UsernamePasswordToken, PostAuthenticationToken)
+    assert config.ip_whitelist == ()
+    assert config.ip_whitelist_provider is None
+    assert config.two_factor_condition is None
+    assert config.two_factor_provider_decider is None
+    assert config.two_factor_token_factory is None
+    assert config.recency_requires_second_factor is False
+    assert config.second_factor_methods == (AuthenticationMethod.ONE_TIME_PASSWORD,)
+
+
+def test_it_is_frozen() -> None:
+    config = TwoFactorConfig()
+
+    with pytest.raises(FrozenInstanceError):
+        config.recency_requires_second_factor = True  # pyright: ignore[reportAttributeAccessIssue] -- the refusal is the point  # ty: ignore[invalid-assignment] -- the refusal is the point
+
+
+def test_no_token_class_at_all_is_refused() -> None:
+    with pytest.raises(InvalidConfigurationError, match='"security_tokens"'):
+        _ = TwoFactorConfig(security_tokens=())
+
+
+def test_a_token_class_named_by_something_else_is_refused() -> None:
+    named = cast("tuple[type[TokenInterface], ...]", ("UsernamePasswordToken",))
+
+    with pytest.raises(InvalidConfigurationError, match='"security_tokens"'):
+        _ = TwoFactorConfig(security_tokens=named)
+
+
+def test_an_allow_list_and_its_provider_together_are_refused() -> None:
+    with pytest.raises(InvalidConfigurationError, match='"ip_whitelist_provider" are both set'):
+        _ = TwoFactorConfig(ip_whitelist=("10.0.0.0/8",), ip_whitelist_provider=OfficeNetworks)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "ip_whitelist_provider",
+        "two_factor_condition",
+        "two_factor_provider_decider",
+        "two_factor_token_factory",
+    ],
+)
+def test_a_class_setting_naming_something_else_is_refused(setting: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match=f'"{setting}"'):
+        _ = replace(TwoFactorConfig(), **{setting: "OfficeNetworks"})
+
+
+@pytest.mark.parametrize("methods", [(), ("otp", "")])
+def test_second_factor_methods_naming_none_or_an_empty_one_are_refused(
+    methods: tuple[str, ...],
+) -> None:
+    with pytest.raises(InvalidConfigurationError, match='"second_factor_methods"'):
+        _ = TwoFactorConfig(second_factor_methods=methods)

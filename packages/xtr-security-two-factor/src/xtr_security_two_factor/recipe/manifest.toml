@@ -1,0 +1,22 @@
+# The recipe for xtr-security-two-factor: what *Use in an application* in the
+# README takes, as data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+# An add-on: no other bundle requires it, so it only ever arrives by being
+# listed. It brings the security family, the clock, the event dispatcher and
+# the HTTP kernel with it.
+"xtr_security_two_factor.bundle:TwoFactorBundle" = { all = true }
+
+# No [files] and no [env]: the bundle builds and boots with none, and no
+# firewall asks for a second step until the application lists one.
+
+[gitignore]
+# Nothing: the second step writes no file into the project.
+lines = []
+
+[notes]
+check = [
+  "<script> debug:bundles — two_factor is listed and active, security required",
+  "<script> debug:firewall <name> — the firewall's two_factor authenticator, and its step at -220",
+]

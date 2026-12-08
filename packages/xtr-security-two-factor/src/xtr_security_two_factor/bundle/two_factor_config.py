@@ -1,0 +1,133 @@
+"""What every firewall's second step shares, described as inert data."""
+
+from __future__ import annotations
+
+# The kernel reads a bundle configuration's annotations at runtime, so none of
+# these can hide under TYPE_CHECKING.
+from dataclasses import dataclass
+from typing import final
+
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
+from xtr_security_core.authentication.token.token_interface import (
+    TokenInterface,  # noqa: TC002 -- read by the kernel at runtime
+)
+
+from xtr_security_two_factor.authentication.token.two_factor_token_factory_interface import (
+    TwoFactorTokenFactoryInterface,  # noqa: TC001 -- read by the kernel at runtime
+)
+from xtr_security_two_factor.condition.authenticated_token_condition import (
+    AuthenticatedTokenCondition,
+)
+from xtr_security_two_factor.condition.two_factor_condition_interface import (
+    TwoFactorConditionInterface,  # noqa: TC001 -- read by the kernel at runtime
+)
+from xtr_security_two_factor.exception.invalid_configuration_error import (
+    InvalidConfigurationError,
+)
+from xtr_security_two_factor.ip_whitelist.ip_whitelist_provider_interface import (
+    IpWhitelistProviderInterface,  # noqa: TC001 -- read by the kernel at runtime
+)
+from xtr_security_two_factor.provider.two_factor_provider_decider_interface import (
+    TwoFactorProviderDeciderInterface,  # noqa: TC001 -- read by the kernel at runtime
+)
+
+__all__ = ["TwoFactorConfig"]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class TwoFactorConfig:
+    """What every firewall's second step shares: when it starts, and how a pending one is read.
+
+    A firewall asks for its second step by listing a
+    :class:`~xtr_security_two_factor.bundle.TwoFactorAuthenticatorConfig`; this
+    configuration is the bundle's, read once for every firewall that does.
+    Buildable with no arguments: with none, a second step follows a password
+    or any other interactive sign-in, from any address, and a pending
+    sign-in's recency is the resolver's own.
+
+    A setting naming a class of the application's own names a class the bundle
+    registers: the container builds it from its constructor, and the
+    application does not register it itself.
+
+    Attributes:
+        security_tokens: The token classes a first factor creates when a
+            second step should follow it — a password's and every other
+            interactive sign-in's unless told otherwise. The class itself must
+            be listed, not a parent.
+        ip_whitelist: The addresses and networks — ``10.0.0.0/8``, a single
+            address — a sign-in may skip its second step from.
+        ip_whitelist_provider: The application's own class supplying the allow
+            list per sign-in, in place of ``ip_whitelist``.
+        two_factor_condition: The application's own condition, asked after the
+            built-in ones whether a second step starts. A condition registered
+            as a service of the application's own, deriving from
+            :class:`~xtr_security_two_factor.condition.TwoFactorConditionInterface`,
+            is asked too, without being named here.
+        two_factor_provider_decider: The application's own class picking the
+            provider a user with several is asked for first, in place of the
+            one honouring the user's own preference.
+        two_factor_token_factory: The application's own class creating the
+            pending token, in place of the one the package ships.
+        recency_requires_second_factor: Whether a sign-in a second factor stands
+            behind is recent only while a proof of that factor is.
+        second_factor_methods: The methods a proof of the second factor is
+            recorded under — the ones the providers name — weighed when
+            ``recency_requires_second_factor`` is on.
+
+    Raises:
+        InvalidConfigurationError: When ``security_tokens`` names no class, or
+            something that is not a class; when both ``ip_whitelist`` and
+            ``ip_whitelist_provider`` are set; when a setting naming the
+            application's own class names something that is not a class; or
+            when ``second_factor_methods`` names no method, or an empty one.
+    """
+
+    security_tokens: tuple[type[TokenInterface], ...] = (
+        AuthenticatedTokenCondition.DEFAULT_SECURITY_TOKENS
+    )
+    ip_whitelist: tuple[str, ...] = ()
+    ip_whitelist_provider: type[IpWhitelistProviderInterface] | None = None
+    two_factor_condition: type[TwoFactorConditionInterface] | None = None
+    two_factor_provider_decider: type[TwoFactorProviderDeciderInterface] | None = None
+    two_factor_token_factory: type[TwoFactorTokenFactoryInterface] | None = None
+    recency_requires_second_factor: bool = False
+    second_factor_methods: tuple[str, ...] = (AuthenticationMethod.ONE_TIME_PASSWORD,)
+
+    def __post_init__(self) -> None:
+        """Refuse a setting the second step could not be built from."""
+        # The annotations are not checked where the configuration is written, so
+        # a class setting is weighed for what it holds.
+        if not self.security_tokens or not all(
+            isinstance(token, type)  # pyright: ignore[reportUnnecessaryIsInstance] -- see above
+            for token in self.security_tokens
+        ):
+            raise InvalidConfigurationError(
+                'The second step\'s "security_tokens" must name the token classes a first '
+                "factor creates when a second step should follow it; with none, no second step "
+                "would ever start.",
+            )
+        # Compared, never tested for truth: a value read from the environment is a
+        # placeholder until the service needing it is built, and refuses to decide.
+        if self.ip_whitelist != () and self.ip_whitelist_provider is not None:
+            raise InvalidConfigurationError(
+                'The second step\'s "ip_whitelist" and "ip_whitelist_provider" are both set; '
+                "name the addresses in one of them: the provider supplies the allow list in "
+                "place of the configured one.",
+            )
+        for setting, named in (
+            ("ip_whitelist_provider", self.ip_whitelist_provider),
+            ("two_factor_condition", self.two_factor_condition),
+            ("two_factor_provider_decider", self.two_factor_provider_decider),
+            ("two_factor_token_factory", self.two_factor_token_factory),
+        ):
+            if named is not None and not isinstance(named, type):  # pyright: ignore[reportUnnecessaryIsInstance] -- weighed for what it holds, as above
+                raise InvalidConfigurationError(
+                    f"The second step's \"{setting}\" must name a class of the application's "
+                    f"own, which the container builds; it names {named!r}.",
+                )
+        if self.second_factor_methods == () or "" in self.second_factor_methods:
+            raise InvalidConfigurationError(
+                'The second step\'s "second_factor_methods" must name every method a proof of '
+                "the second factor is recorded under, none of them empty.",
+            )

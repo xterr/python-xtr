@@ -38,6 +38,7 @@ from xtr_security_two_factor.event_listener.authentication_token_listener import
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
 )
+from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.factory.two_factor_factory import TwoFactorFactory
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.firewall.two_factor_exception_listener import (
@@ -111,6 +112,25 @@ def test_the_authenticator_is_built_per_request() -> None:
     configurator, _ = _created()
 
     assert configurator.registered(TwoFactorAuthenticator, "main").lifetime == "scoped"
+
+
+def test_a_firewall_listing_the_step_twice_is_refused_before_anything_is_registered() -> None:
+    configurator = RecordingConfigurator()
+    step = TwoFactorAuthenticatorConfig()
+    security = SecurityConfig(
+        firewalls={"main": FirewallConfig(authenticators=(step, TwoFactorAuthenticatorConfig()))},
+    )
+
+    with pytest.raises(InvalidConfigurationError, match='"main" lists 2'):
+        _ = TwoFactorFactory().create_authenticator(
+            configurator.as_configurator(),
+            with_security(security),
+            "main",
+            step,
+            None,
+        )
+
+    assert configurator.definitions == []
 
 
 def test_the_authenticator_is_built_over_the_firewalls_settings() -> None:

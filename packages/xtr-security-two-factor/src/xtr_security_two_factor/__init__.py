@@ -31,7 +31,8 @@ A finished sign-in, a code that failed and a code still owed are answered by
 JSON, by :class:`JsonAuthenticationSuccessHandler`,
 :class:`JsonAuthenticationFailureHandler` and
 :class:`JsonAuthenticationRequiredHandler`. A firewall's configuration lives in
-:mod:`xtr_security_two_factor.bundle`, and the factory wiring it in
+:mod:`xtr_security_two_factor.bundle`, beside the bundle wiring the step into an
+application, and the factory wiring a firewall's step in
 :mod:`xtr_security_two_factor.factory`.
 
 A provider is one way of proving the second factor

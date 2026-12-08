@@ -22,7 +22,7 @@ session between the two steps, and only the second factor turns it back into the
 factor created.
 
 The package is being built in steps; [Layout](#layout) lists what is in place. The shipped
-providers — authenticator apps, backup codes —, trusted devices, storage and the bundle follow.
+providers — authenticator apps, backup codes —, trusted devices and storage follow.
 
 ## Install
 
@@ -42,8 +42,10 @@ with the kernel.
 
 ## Quick start
 
-Follows with the authenticator and the bundle: a firewall gains a `two_factor` authenticator, and a
-user with a second factor enrolled is asked for a code after the first factor.
+Follows with the shipped providers. Until then a firewall gains the step through the
+[bundle](#kernel--bundle) and a provider of the application's own ([Providers](#providers)): a
+firewall lists a `two_factor` authenticator, and a user with a second factor enrolled is asked for
+a code after the first factor.
 
 ## The pending token
 
@@ -85,7 +87,8 @@ assert pending.get_authenticated_token() is first_factor  # what the sign-in end
   reloaded user weighs its roles against the token's, and a pending token has none.
   `PendingTokenRefreshListener` compares against the wrapped token instead, so a pending sign-in
   lasts across the requests between the two steps, while a user whose password or roles changed is
-  still signed out. The bundle registers it, ahead of the check's other listeners, once it follows.
+  still signed out. The bundle registers it on the main dispatcher, where the check is announced,
+  at its `PRIORITY` — 256, ahead of the check's other listeners.
 
 ## Providers
 
@@ -152,9 +155,11 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   records that on the pending token: the form shown again sends nothing twice, and a sign-in that
   starts over prepares afresh.
 - **Declared on the class.** `as_two_factor_provider` only records the name on the class; the
-  bundle reads it back with `two_factor_providers_declared_on` and tags the class's service
-  `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name, once it follows. A subclass
-  declares nothing until it is decorated too, so two classes never answer to one name.
+  bundle reads it back with `two_factor_providers_declared_on`, registers the class, and tags its
+  service `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name. A subclass declares
+  nothing until it is decorated too, so two classes never answer to one name. A provider
+  registered another way — by a factory, by a bundle — is tagged by hand:
+  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")`.
 
 ## Conditions
 
@@ -194,7 +199,8 @@ if await conditions.should_perform_two_factor_authentication(context):
 | `MultiFactorProofCondition()` | the first factor already stated it proved several factors: its `AuthenticationMethodBadge` names `mfa`, as a passkey checking its holder does |
 
 A condition of the application's own implements `TwoFactorConditionInterface`; it is asynchronous,
-so it may read a store.
+so it may read a store. Registered as a service whose class derives from the interface — or named
+in the bundle's `two_factor_condition` — it is asked after the built-in ones.
 
 ## Starting the step on a firewall
 
@@ -261,8 +267,9 @@ FirewallConfig(
 `TwoFactorFactory`, the security bundle's `two_factor` authenticator factory, builds what the step
 needs on that firewall alone: the authenticator, its three answers, the listeners above, and the
 step of its chain with the listeners of the lifecycle around it
-([The firewall step](#the-firewall-step)). The package's bundle registers the factory once it
-follows; until then a bundle of the application's prepends it from its `prepend_extension` hook:
+([The firewall step](#the-firewall-step)). The package's [bundle](#kernel--bundle) prepends it onto
+the security configuration; an application wiring the step without it prepends it from a bundle of
+its own, in its `prepend_extension` hook:
 
 ```python
 from xtr_security.bundle import add_authenticator_factory
@@ -298,6 +305,7 @@ builder.prepend_extension_config("security", add_authenticator_factory(TwoFactor
   name the firewall's `entry_point` when an access rule needs authentication.
 - **A forgery token.** `enable_csrf=True` puts the form's token on the passport; the security
   bundle checks forgery tokens on a firewall whose form login asks for one, so enable it there too.
+  The bundle refuses a firewall whose code form carries a token no form login of it does.
 
 Each outcome has its answer, a redirect by default and a JSON body with `json=True`:
 
@@ -349,7 +357,8 @@ TwoFactorAuthenticatorConfig(
 - **Over the application's storage.** The counts are kept by the [rate limiter](../xtr-rate-limiter)
   over the application's `StorageInterface` service, which an application registers as it does for
   login throttling — locking through the lock bundle's default factory when it is active, within
-  the process otherwise.
+  the process otherwise. The bundle refuses a firewall counting its codes when no such service is
+  registered, naming `throttling`.
 
 ## While the step is pending
 
@@ -389,8 +398,8 @@ The container decorates the class the security bundle registers the resolver und
 `AuthenticationTrustResolver`, not the interface its readers ask for: the interface is an alias, and
 a decoration's target is found before any alias is. A decoration of the class is what the
 interface then resolves to, and the decorator derives from that class, because the container
-holds a decoration of a class to be one. The bundle registers the decoration and the voter once it
-follows; the factory builds each firewall's decider over that firewall's rules.
+holds a decoration of a class to be one. The bundle registers the decoration and the voter; the
+factory builds each firewall's decider over that firewall's rules.
 
 ## The firewall step
 
@@ -478,12 +487,58 @@ not the login events the first factor raised, is the moment a user is really sig
 
 ## Use in an application
 
-Follows with the bundle, as the Install, Recipe, Activate, Brings along, Configure, Environment,
-Ignore, Remove and Check steps.
+Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
+Environment, Ignore, Remove and Check steps.
 
 ## Kernel / bundle
 
-Follows with the bundle.
+`TwoFactorBundle` (`two_factor`) registers what every firewall's second step is built over, and
+prepends the `two_factor` authenticator factory onto the security configuration: a firewall gains
+the step by listing a `TwoFactorAuthenticatorConfig`. It requires the security, clock,
+event-dispatcher and HTTP-kernel bundles, and brings the lock bundle along when its package is
+installed — the counting of a firewall's codes then locks across processes. It builds and boots with
+no configuration at all.
+
+```python
+from xtr_dependency_injection import configure
+
+from xtr_security_two_factor.bundle import TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(ip_whitelist=("10.0.0.0/8",))
+```
+
+| Setting | Default | Does |
+|---|---|---|
+| `security_tokens` | a password's and every other interactive sign-in's token | the token classes a first factor creates when a second step should follow it |
+| `ip_whitelist` | `()` | the addresses and networks a sign-in skips the step from |
+| `ip_whitelist_provider` | `None` | the application's own class supplying the allow list per sign-in |
+| `two_factor_condition` | `None` | the application's own condition, asked after the built-in ones |
+| `two_factor_provider_decider` | `None` | the application's own class picking the provider asked for first |
+| `two_factor_token_factory` | `None` | the application's own class creating the pending token |
+| `recency_requires_second_factor` | `False` | a sign-in is recent only while its second factor's proof is |
+| `second_factor_methods` | `("otp",)` | the methods a proof of the second factor is recorded under |
+
+A class a setting names is the bundle's to register: the container builds it from its
+constructor, and the application does not register it itself.
+
+- **The providers** are every class declared with `as_two_factor_provider` and every service tagged
+  `two_factor.provider`, in the order they were registered.
+- **The conditions** are the built-in ones — the kind of token, the allow list, a first factor that
+  proved several — then every service tagged `two_factor.condition` (`TWO_FACTOR_CONDITION_TAG`),
+  which a service whose class derives from `TwoFactorConditionInterface` carries without being told.
+- **Shared by every firewall:** the initiator, the pending token's factory, the decider, the factory
+  of a first factor's context, `TwoFactorInProgressVoter`, the decoration of the trust resolver, and
+  `PendingTokenRefreshListener` on the main dispatcher.
+- **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
+  one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
+  registered; and one whose code form carries a forgery token (`enable_csrf`) no form login of the
+  firewall carries — the security bundle checks a passport's forgery token only there.
+- **Translated** when the translation bundle is active: the step's messages are read from the
+  package's own catalogue, in the `two_factor` domain, and the application's translations directory
+  overrides them.
 
 ## Errors
 
@@ -516,7 +571,8 @@ xtr_security_two_factor/
 ├── authenticator/                 the authenticator checking a submitted code
 │   └── passport/credentials/      the code its passport carries
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
-├── bundle/                        the configuration of a firewall's second step, and of its throttling
+├── bundle/                        the bundle and its configuration, and the configuration of a
+│                                  firewall's second step and of its throttling
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name, and
 │                                  TwoFactorForm: what a route rendering the code form is handed
@@ -532,6 +588,8 @@ xtr_security_two_factor/
 ├── model/                         what a user class implements: the provider it prefers
 ├── provider/                      the provider contract, the registry, the initiator, the decider
 │                                  and the preparation: what asks for it, what does it, what records it
+├── recipe/                        what an application applying the package is given
+├── translations/                  the step's messages, in the two_factor domain
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```

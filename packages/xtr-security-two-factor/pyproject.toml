@@ -53,6 +53,15 @@ dependencies = [
     "xtr-rate-limiter>=7.7,<8",
 ]
 
+# Advertises the bundle so debug:bundles can name it when installed but not listed.
+# Advertising activates nothing: an application lists the bundles it wants.
+[project.entry-points."xtr_dependency_injection.bundles"]
+two_factor = "xtr_security_two_factor.bundle:TwoFactorBundle"
+
+# Advertises the recipe — what *Use in an application* takes — for recipes:sync.
+[project.entry-points."xtr_recipes"]
+two_factor = "xtr_security_two_factor.recipe"
+
 [dependency-groups]
 dev = [
     "basedpyright>=1.31.7",
@@ -66,6 +75,9 @@ dev = [
     "xtr-http-message>=7.7,<8",
     # The throttling wiring locks through the lock bundle when it is active.
     "xtr-lock>=7.7,<8",
+    # The step's messages are read from the package's own catalogue with the
+    # translation bundle active.
+    "xtr-translation[xliff]>=7.7,<8",
 ]
 
 [build-system]

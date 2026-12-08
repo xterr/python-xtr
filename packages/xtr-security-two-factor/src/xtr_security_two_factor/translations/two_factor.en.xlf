@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file source-language="en" target-language="en" datatype="plaintext" original="file.ext">
+        <body>
+            <trans-unit id="1">
+                <source>The verification code is not valid.</source>
+                <target>The verification code is not valid.</target>
+            </trans-unit>
+            <trans-unit id="2">
+                <source>This verification code has already been used.</source>
+                <target>This verification code has already been used.</target>
+            </trans-unit>
+            <trans-unit id="3">
+                <source>The two-factor authentication has expired, please sign in again.</source>
+                <target>The two-factor authentication has expired, please sign in again.</target>
+            </trans-unit>
+            <trans-unit id="4">
+                <source>Two-factor provider not found.</source>
+                <target>Two-factor provider not found.</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>
