@@ -199,3 +199,24 @@ async def test_a_code_of_the_step_before_still_signs_in(
     finished = await submit_code(client, code_at(clock.now() - _PERIOD, secret))
 
     assert path_of(finished) == "/"
+
+
+async def test_an_app_begun_again_and_abandoned_leaves_the_old_app_asked_for(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    working = await _enrol(client, clock)
+    clock.sleep(_PERIOD.total_seconds())
+    _ = await log_in(client)
+    _ = await submit_code(client, code_at(clock.now(), working))
+    begun = await client.post("/account/totp")
+    assert begun.status_code == 200, begun.text
+    _ = await client.get("/logout")
+    clock.sleep(_PERIOD.total_seconds())
+
+    _ = await log_in(client)
+    asked = await client.get("/")
+    finished = await submit_code(client, code_at(clock.now(), working))
+
+    assert path_of(asked) == TWO_FACTOR_FORM_PATH
+    assert path_of(finished) == "/"

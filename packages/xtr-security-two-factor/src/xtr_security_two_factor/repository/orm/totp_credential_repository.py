@@ -40,7 +40,9 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
     An enrolment is read by its realm and user, and written by its
     identifier, not by the primary key of its table: an application's own
     class may have a key of its own, with the identifier a unique column
-    beside it.
+    beside it. A user's confirmed enrolment and the one begun are told apart
+    by the ``confirmed`` column, which the table's unique key covers beside
+    the realm and the user.
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
@@ -73,7 +75,26 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
 
     @override
     async def find(self, realm: str, user_identifier: str) -> TotpCredentialInterface | None:
-        """Return the enrolment of ``user_identifier`` in ``realm``, or ``None``."""
+        """Return the confirmed enrolment of ``user_identifier`` in ``realm``, or ``None``."""
+        return await self._find(realm, user_identifier, confirmed=True)
+
+    @override
+    async def find_pending(
+        self,
+        realm: str,
+        user_identifier: str,
+    ) -> TotpCredentialInterface | None:
+        """Return the enrolment ``user_identifier`` began in ``realm`` and never confirmed."""
+        return await self._find(realm, user_identifier, confirmed=False)
+
+    async def _find(
+        self,
+        realm: str,
+        user_identifier: str,
+        *,
+        confirmed: bool,
+    ) -> TotpCredentialInterface | None:
+        """Return ``user_identifier``'s enrolment of that standing in ``realm``, or ``None``."""
         credentials = mapped_table(self._credential_class)
         async with self._scope_factory.unit_of_work(join=False):
             session = await self._connection_registry.session(self._connection)
@@ -81,13 +102,14 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
                 select(self._credential_class).where(
                     credentials.c["realm"] == realm,
                     credentials.c["user_identifier"] == user_identifier,
+                    credentials.c["confirmed"] == confirmed,
                 ),
             )
             return read.scalars().one_or_none()
 
     @override
     async def save(self, credential: TotpCredentialInterface) -> None:
-        """Store ``credential`` as its user's enrolment in its realm, replacing others; commit."""
+        """Store ``credential``, replacing the user's enrolment of its standing; commit."""
         credentials = mapped_table(self._credential_class)
         async with self._scope_factory.unit_of_work(join=False):
             session = await self._connection_registry.session(self._connection)
@@ -95,6 +117,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
                 delete(credentials).where(
                     credentials.c["realm"] == credential.get_realm(),
                     credentials.c["user_identifier"] == credential.get_user_identifier(),
+                    credentials.c["confirmed"] == credential.is_confirmed(),
                     credentials.c["identifier"] != credential.get_identifier(),
                 ),
             )

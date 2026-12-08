@@ -25,7 +25,9 @@ class AbstractTotpCredential:
 
     An enrolment starts unconfirmed: the app was handed a secret, and nothing
     yet says it holds it. A sign-in waits for the user to prove it with a
-    code, which :meth:`confirm` records. The codes default to the shape every
+    code, which :meth:`confirm` records. Until then a user keeps the app
+    confirmed before, if any: an enrolment is stored as confirmed or as
+    begun, one of each per user and realm. The codes default to the shape every
     authenticator app reads — six digits, a new one every thirty seconds, SHA-1
     — and the secret is held as the encrypter wrote it, never in the clear.
 
@@ -64,6 +66,7 @@ class AbstractTotpCredential:
         self._digits: int = digits
         self._period: int = period
         self._created_at: datetime = created_at
+        self._confirmed: bool = False
         self._confirmed_at: datetime | None = None
         self._last_used_time_step: int | None = None
         self._last_used_at: datetime | None = None
@@ -106,10 +109,11 @@ class AbstractTotpCredential:
 
     def is_confirmed(self) -> bool:
         """Tell whether the user proved the app works, which a sign-in needs."""
-        return self._confirmed_at is not None
+        return self._confirmed
 
     def confirm(self, confirmed_at: datetime) -> Self:
         """Record that the user proved the app at ``confirmed_at``, and answer the enrolment."""
+        self._confirmed = True
         self._confirmed_at = confirmed_at
 
         return self

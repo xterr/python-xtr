@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
-from sqlalchemy import BigInteger, Column, Index, Integer, String, Table, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, String, Table, UniqueConstraint
 from sqlalchemy.orm import mapped_column
 
 from xtr_security_two_factor.persistence.type.utc_datetime import UtcDateTime
@@ -122,6 +122,9 @@ CONFIRMED_AT_COLUMN: Final = _Described(
 )
 """When the user proved the app with a code; empty until then."""
 
+CONFIRMED_COLUMN: Final = _Described("_confirmed", "confirmed", Boolean(), nullable=False)
+"""Whether the enrolment is the user's confirmed one, or the one begun and not confirmed yet."""
+
 LAST_USED_TIME_STEP_COLUMN: Final = _Described(
     "_last_used_time_step",
     "last_used_time_step",
@@ -172,6 +175,7 @@ TOTP_CREDENTIAL_COLUMNS: Final = (
     DIGITS_COLUMN,
     PERIOD_COLUMN,
     CREATED_AT_COLUMN,
+    CONFIRMED_COLUMN,
     CONFIRMED_AT_COLUMN,
     LAST_USED_TIME_STEP_COLUMN,
     LAST_USED_AT_COLUMN,
@@ -205,8 +209,9 @@ TRUSTED_DEVICE_COLUMNS: Final = (
 def totp_credential_table(metadata: MetaData, prefix: str) -> Table:
     """Return the table the authenticator-app enrolments are kept in.
 
-    One enrolment per user and realm, held by a unique key: two enrolments
-    begun at once cannot both be kept.
+    One confirmed enrolment and one begun per user and realm, held by a
+    unique key: two enrolments begun at once cannot both be kept, and a new
+    app begun leaves the confirmed one in its row.
     """
     name = f"{prefix}totp_credential"
     return Table(
@@ -214,7 +219,7 @@ def totp_credential_table(metadata: MetaData, prefix: str) -> Table:
         metadata,
         _identifier(),
         *(column.for_table() for column in TOTP_CREDENTIAL_COLUMNS),
-        UniqueConstraint("realm", "user_identifier", name=f"uq_{name}_user"),
+        UniqueConstraint("realm", "user_identifier", "confirmed", name=f"uq_{name}_user"),
     )
 
 

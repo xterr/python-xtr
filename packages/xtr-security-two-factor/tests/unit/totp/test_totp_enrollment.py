@@ -66,10 +66,11 @@ async def test_beginning_stores_an_unconfirmed_enrolment_of_the_user() -> None:
 
     _ = await _enrollment(repository).begin(a_user())
 
-    credential = await repository.find("default", "ada")
+    credential = await repository.find_pending("default", "ada")
     assert credential is not None
     assert not credential.is_confirmed()
     assert credential.get_created_at() == _NOW
+    assert await repository.find("default", "ada") is None
 
 
 async def test_beginning_hands_back_a_secret_of_160_bits_once() -> None:
@@ -84,7 +85,7 @@ async def test_the_secret_is_stored_encrypted_never_in_the_clear() -> None:
 
     state = await _enrollment(repository).begin(a_user())
 
-    credential = await repository.find("default", "ada")
+    credential = await repository.find_pending("default", "ada")
     assert credential is not None
     assert state.secret not in credential.get_secret()
     assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == _secret_of(
@@ -109,7 +110,7 @@ async def test_the_enrolment_keeps_the_configured_shape() -> None:
 
     state = await _enrollment(repository, algorithm="sha256", digits=8, period=60).begin(a_user())
 
-    credential = await repository.find("default", "ada")
+    credential = await repository.find_pending("default", "ada")
     assert credential is not None
     shape = (credential.get_algorithm(), credential.get_digits(), credential.get_period())
     assert shape == ("sha256", 8, 60)
@@ -121,8 +122,8 @@ async def test_an_enrolment_is_kept_in_the_realm_named() -> None:
 
     _ = await _enrollment(repository).begin(a_user(), realm="staff")
 
-    assert await repository.find("default", "ada") is None
-    assert await repository.find("staff", "ada") is not None
+    assert await repository.find_pending("default", "ada") is None
+    assert await repository.find_pending("staff", "ada") is not None
 
 
 async def test_an_enrolment_is_of_the_configured_class() -> None:
@@ -130,22 +131,77 @@ async def test_an_enrolment_is_of_the_configured_class() -> None:
 
     _ = await _enrollment(repository, credential_class=AppTotpCredential).begin(a_user())
 
-    assert isinstance(await repository.find("default", "ada"), AppTotpCredential)
+    assert isinstance(await repository.find_pending("default", "ada"), AppTotpCredential)
 
 
-async def test_beginning_again_replaces_the_enrolment() -> None:
+async def test_beginning_again_replaces_the_enrolment_begun() -> None:
     repository = TotpCredentialRepository()
     enrollment = _enrollment(repository)
     first = await enrollment.begin(a_user())
 
     second = await enrollment.begin(a_user())
 
-    credential = await repository.find("default", "ada")
+    credential = await repository.find_pending("default", "ada")
     assert credential is not None
     assert first.secret != second.secret
     assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == _secret_of(
         second.secret,
     )
+
+
+async def _confirmed_app(enrollment: TotpEnrollment, clock: MockClock) -> bytes:
+    """Enrol and confirm an app for ada, then let a time step pass; return its secret."""
+    state = await enrollment.begin(a_user())
+    secret = _secret_of(state.secret)
+    assert await enrollment.confirm(a_user(), code_at(clock.now(), secret))
+    clock.sleep(30)
+    return secret
+
+
+async def test_beginning_again_leaves_the_confirmed_app_the_one_a_sign_in_checks() -> None:
+    clock = MockClock(_NOW)
+    repository = TotpCredentialRepository()
+    enrollment = _enrollment(repository, clock)
+    working = await _confirmed_app(enrollment, clock)
+
+    _ = await enrollment.begin(a_user())
+
+    credential = await repository.find("default", "ada")
+    assert credential is not None
+    assert credential.is_confirmed()
+    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == working
+
+
+async def test_confirming_the_new_app_replaces_the_one_confirmed_before() -> None:
+    clock = MockClock(_NOW)
+    repository = TotpCredentialRepository()
+    enrollment = _enrollment(repository, clock)
+    _ = await _confirmed_app(enrollment, clock)
+    state = await enrollment.begin(a_user())
+    new = _secret_of(state.secret)
+
+    confirmed = await enrollment.confirm(a_user(), code_at(clock.now(), new))
+
+    credential = await repository.find("default", "ada")
+    assert confirmed
+    assert credential is not None
+    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == new
+    assert await repository.find_pending("default", "ada") is None
+
+
+async def test_the_old_apps_code_confirms_no_new_app() -> None:
+    clock = MockClock(_NOW)
+    repository = TotpCredentialRepository()
+    enrollment = _enrollment(repository, clock)
+    working = await _confirmed_app(enrollment, clock)
+    _ = await enrollment.begin(a_user())
+
+    confirmed = await enrollment.confirm(a_user(), code_at(clock.now(), working))
+
+    pending = await repository.find_pending("default", "ada")
+    assert not confirmed
+    assert pending is not None
+    assert not pending.is_confirmed()
 
 
 async def test_the_apps_code_confirms_the_enrolment() -> None:
@@ -182,7 +238,7 @@ async def test_a_wrong_code_confirms_nothing() -> None:
 
     confirmed = await enrollment.confirm(a_user(), "000000")
 
-    credential = await repository.find("default", "ada")
+    credential = await repository.find_pending("default", "ada")
     assert not confirmed
     assert credential is not None
     assert not credential.is_confirmed()

@@ -47,7 +47,7 @@ def test_every_shipped_table_finds_its_rows_by_their_identifier() -> None:
         assert _length(table.c["identifier"].type) == IDENTIFIER
 
 
-def test_an_enrolment_table_keeps_one_enrolment_per_user_and_realm() -> None:
+def test_an_enrolment_table_keeps_one_confirmed_and_one_begun_per_user_and_realm() -> None:
     table = totp_credential_table(MetaData(), "two_factor_")
 
     unique = [
@@ -55,7 +55,7 @@ def test_an_enrolment_table_keeps_one_enrolment_per_user_and_realm() -> None:
     ]
 
     assert [[column.name for column in constraint.columns] for constraint in unique] == [
-        ["realm", "user_identifier"],
+        ["realm", "user_identifier", "confirmed"],
     ]
 
 
@@ -71,6 +71,7 @@ def test_an_enrolment_table_holds_what_an_enrolment_is() -> None:
         "digits",
         "period",
         "created_at",
+        "confirmed",
         "confirmed_at",
         "last_used_time_step",
         "last_used_at",

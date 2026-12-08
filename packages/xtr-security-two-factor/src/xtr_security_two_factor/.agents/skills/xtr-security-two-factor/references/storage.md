@@ -4,7 +4,7 @@
 
 | Model | Repository | One per |
 |---|---|---|
-| `TotpCredential` | `TotpCredentialRepositoryInterface` (`find`, `save`, `remove`, `claim_time_step`) | user and realm |
+| `TotpCredential` | `TotpCredentialRepositoryInterface` (`find` the confirmed app, `find_pending` the one begun, `save`, `remove`, `claim_time_step`) | user and realm: one confirmed, one begun |
 | `BackupCode` | `BackupCodeRepositoryInterface` (`find_unused`, `replace_all`, `spend`, `remove_all`) | code |
 | `TrustedDevice` | `TrustedDeviceRepositoryInterface` (`find`, `list`, `save`, `remove`, `remove_all`, `rotate`, `clear_expired`) | browser |
 
@@ -52,7 +52,7 @@ from app.models import Base
 
 class AppTotpCredential(TotpCredentialMappingMixin, AbstractTotpCredential, Base):
     __tablename__ = "app_totp_credential"
-    __table_args__ = (UniqueConstraint("realm", "user_identifier"),)
+    __table_args__ = (UniqueConstraint("realm", "user_identifier", "confirmed"),)
 
     _identifier: Mapped[str] = mapped_column("identifier", String(64), primary_key=True)
 

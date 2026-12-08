@@ -26,7 +26,10 @@ async def test_every_factor_of_the_user_is_forgotten_and_no_one_elses() -> None:
         codes = await container.get(BackupCodeRepositoryInterface)
         devices = await container.get(TrustedDeviceRepositoryInterface)
         await credentials.save(a_totp_credential().confirm(NOW))
-        await credentials.save(a_totp_credential("eve-app", user_identifier="eve"))
+        await credentials.save(a_totp_credential("ada-new-app"))
+        await credentials.save(
+            a_totp_credential("eve-app", user_identifier="eve", confirmed_at=NOW)
+        )
         await codes.replace_all("default", "ada", [a_backup_code()])
         await devices.save(a_trusted_device())
         tester = CommandTester(application, _COMMAND, width=200)
@@ -38,6 +41,7 @@ async def test_every_factor_of_the_user_is_forgotten_and_no_one_elses() -> None:
             tester.display
         )
         assert await credentials.find("default", "ada") is None
+        assert await credentials.find_pending("default", "ada") is None
         assert await codes.find_unused("default", "ada") == ()
         assert await devices.list("default", "ada") == ()
         assert await credentials.find("default", "eve") is not None
@@ -46,8 +50,8 @@ async def test_every_factor_of_the_user_is_forgotten_and_no_one_elses() -> None:
 async def test_only_the_realm_named_is_forgotten() -> None:
     async with running(console_kernel()) as (application, container):
         credentials = await container.get(TotpCredentialRepositoryInterface)
-        await credentials.save(a_totp_credential())
-        await credentials.save(a_totp_credential("staff-app", realm="staff"))
+        await credentials.save(a_totp_credential(confirmed_at=NOW))
+        await credentials.save(a_totp_credential("staff-app", realm="staff", confirmed_at=NOW))
         tester = CommandTester(application, _COMMAND, width=200)
 
         _ = await tester.execute(["ada", "--realm", "staff"])

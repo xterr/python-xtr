@@ -9,7 +9,7 @@ import pytest
 
 from tests.support.announcements import Announcements
 from tests.support.custom_repositories import ApplicationTrustedDeviceStore
-from tests.support.models import a_totp_credential
+from tests.support.models import NOW, a_totp_credential
 from tests.support.sign_in import a_user
 from tests.support.trusted_devices import SECRET, Browser, TrustedDevices
 from xtr_security_two_factor.event import TrustedDeviceAddedEvent, TrustedDeviceTheftEvent
@@ -262,7 +262,7 @@ async def test_a_browser_of_another_generation_of_factors_is_forgotten() -> None
     trusted = TrustedDevices(FactorGeneration(totp_credential_repository=enrolments))
     browser = Browser()
     cookie = await _trusted(trusted, browser)
-    await enrolments.save(a_totp_credential())
+    await enrolments.save(a_totp_credential(confirmed_at=NOW))
 
     assert not await _honoured(trusted, browser)
     cleared = browser.take()

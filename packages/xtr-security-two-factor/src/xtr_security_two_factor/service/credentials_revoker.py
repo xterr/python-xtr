@@ -71,6 +71,10 @@ class CredentialsRevoker(CredentialsRevokerInterface):
         if self._backup_code_repository is not None:
             await self._backup_code_repository.remove_all(realm, user_identifier)
         if self._totp_credential_repository is not None:
-            credential = await self._totp_credential_repository.find(realm, user_identifier)
-            if credential is not None:
-                await self._totp_credential_repository.remove(credential)
+            totp_credentials = self._totp_credential_repository
+            for credential in (
+                await totp_credentials.find_pending(realm, user_identifier),
+                await totp_credentials.find(realm, user_identifier),
+            ):
+                if credential is not None:
+                    await totp_credentials.remove(credential)

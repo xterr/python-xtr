@@ -19,7 +19,7 @@ pytestmark = pytest.mark.anyio
 
 async def test_it_hands_back_the_very_enrolment_it_was_given() -> None:
     repository = TotpCredentialRepository()
-    credential = a_totp_credential()
+    credential = a_totp_credential(confirmed_at=NOW)
 
     await repository.save(credential)
 

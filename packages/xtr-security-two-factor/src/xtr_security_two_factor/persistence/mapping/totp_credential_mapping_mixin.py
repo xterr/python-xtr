@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped  # noqa: TC002 — read at runtime by the ORM
 from ._tables import (
     ALGORITHM_COLUMN,
     CONFIRMED_AT_COLUMN,
+    CONFIRMED_COLUMN,
     CREATED_AT_COLUMN,
     DIGITS_COLUMN,
     LAST_USED_AT_COLUMN,
@@ -38,15 +39,15 @@ class TotpCredentialMappingMixin:
 
         class AppTotpCredential(TotpCredentialMappingMixin, AbstractTotpCredential, Base):
             __tablename__ = "app_totp_credential"
-            __table_args__ = (UniqueConstraint("realm", "user_identifier"),)
+            __table_args__ = (UniqueConstraint("realm", "user_identifier", "confirmed"),)
 
             _identifier = mapped_column("identifier", String(64), primary_key=True)
             device_name = mapped_column("device_name", String(64), nullable=True)
 
-    A user has one enrolment per realm, and the unique key over ``realm`` and
-    ``user_identifier`` is what holds that against two enrolments begun at
-    once: the table the package ships carries one, and an application's own
-    table declares it, as above.
+    A user has one confirmed enrolment per realm and one begun, and the unique
+    key over ``realm``, ``user_identifier`` and ``confirmed`` is what holds
+    that against two enrolments begun at once: the table the package ships
+    carries one, and an application's own table declares it, as above.
 
     Every column lands on the private attribute the model already keeps the
     value in, so a row read back is the model it was written from and no
@@ -61,6 +62,7 @@ class TotpCredentialMappingMixin:
     _digits: Mapped[int] = DIGITS_COLUMN.for_class()
     _period: Mapped[int] = PERIOD_COLUMN.for_class()
     _created_at: Mapped[datetime] = CREATED_AT_COLUMN.for_class()
+    _confirmed: Mapped[bool] = CONFIRMED_COLUMN.for_class()
     _confirmed_at: Mapped[datetime | None] = CONFIRMED_AT_COLUMN.for_class()
     _last_used_time_step: Mapped[int | None] = LAST_USED_TIME_STEP_COLUMN.for_class()
     _last_used_at: Mapped[datetime | None] = LAST_USED_AT_COLUMN.for_class()

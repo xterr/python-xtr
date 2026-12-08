@@ -81,7 +81,8 @@ async def test_an_enrolment_of_the_applications_class_keeps_its_own_column(
     async with _application_classes(tmp_path) as database:
         repository = await _totp_credentials(database)
         credential = cast(
-            "AppTotpCredential", a_totp_credential(credential_class=AppTotpCredential)
+            "AppTotpCredential",
+            a_totp_credential(credential_class=AppTotpCredential, confirmed_at=NOW),
         )
         credential.device_name = "Ada's phone"
 
@@ -96,7 +97,9 @@ async def test_an_enrolment_of_the_applications_class_keeps_its_own_column(
 async def test_a_time_step_of_the_applications_enrolment_is_claimed_once(tmp_path: Path) -> None:
     async with _application_classes(tmp_path) as database:
         repository = await _totp_credentials(database)
-        await repository.save(a_totp_credential(credential_class=AppTotpCredential))
+        await repository.save(
+            a_totp_credential(credential_class=AppTotpCredential, confirmed_at=NOW)
+        )
         read = await repository.find("default", "ada")
         assert read is not None
 
@@ -109,9 +112,13 @@ async def test_a_second_enrolment_replaces_the_first_on_the_applications_table(
 ) -> None:
     async with _application_classes(tmp_path) as database:
         repository = await _totp_credentials(database)
-        await repository.save(a_totp_credential("first", credential_class=AppTotpCredential))
+        await repository.save(
+            a_totp_credential("first", credential_class=AppTotpCredential, confirmed_at=NOW)
+        )
 
-        await repository.save(a_totp_credential("second", credential_class=AppTotpCredential))
+        await repository.save(
+            a_totp_credential("second", credential_class=AppTotpCredential, confirmed_at=NOW)
+        )
 
         assert await database.count("app_totp_credential") == 1
 

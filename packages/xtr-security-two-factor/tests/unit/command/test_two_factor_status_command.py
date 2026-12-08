@@ -88,6 +88,21 @@ async def test_an_app_never_confirmed_is_shown_as_begun(
     )
 
 
+async def test_another_app_begun_beside_the_confirmed_one_is_shown_too(
+    console: tuple[CommandTester, ContainerInterface],
+) -> None:
+    tester, container = console
+    credentials = await container.get(TotpCredentialRepositoryInterface)
+    await credentials.save(a_totp_credential("working", confirmed_at=NOW))
+    await credentials.save(a_totp_credential("new"))
+
+    _ = await tester.execute(["ada"])
+
+    assert _state_of(tester.display, "Authenticator app") == (
+        f"confirmed {NOW.isoformat()}; another begun {NOW.isoformat()}, not confirmed yet"
+    )
+
+
 async def test_the_realm_is_the_one_named(
     console: tuple[CommandTester, ContainerInterface],
 ) -> None:

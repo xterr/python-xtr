@@ -815,7 +815,7 @@ repository of its own, and each kept per realm (a firewall's `TwoFactorAuthentic
 
 | Model | Repository | One per | Keeps |
 |---|---|---|---|
-| `TotpCredential` | `TotpCredentialRepositoryInterface` | user | the app's secret, encrypted; the shape of its codes; when the user proved it; the time step the last accepted code belonged to |
+| `TotpCredential` | `TotpCredentialRepositoryInterface` | user: the app confirmed, and one begun | the app's secret, encrypted; the shape of its codes; whether and when the user proved it; the time step the last accepted code belonged to |
 | `BackupCode` | `BackupCodeRepositoryInterface` | code | its hash, never the code; when it was spent |
 | `TrustedDevice` | `TrustedDeviceRepositoryInterface` | browser | the keyed hash of its validator and of the one it replaced; the firewall and the generation of the user's factors it was trusted under; until when |
 
@@ -847,8 +847,11 @@ def two_factor() -> TwoFactorConfig:
   each is one conditional statement; the in-process repositories decide each without awaiting
   anything in between — exactly one caller wins within the process, and nothing is shared across
   processes.
-- **A user has one authenticator app per realm.** Saving another enrolment replaces the first;
-  issuing backup codes replaces every code the user had, spent or not.
+- **A user has one authenticator app per realm, and one begun.** `find` reads the app confirmed —
+  the one a sign-in asks a code of — and `find_pending` the one begun and not confirmed yet.
+  Saving an enrolment replaces the user's enrolment of the same standing, so beginning another
+  app leaves the confirmed one working until the new one is confirmed. Issuing backup codes
+  replaces every code the user had, spent or not.
 - **The application's own stores.** A store named in `CustomPersistenceConfig` must be a
   registered service — the build is refused naming any that is not; a store left unnamed refuses
   when it is first asked for, naming its setting.
@@ -857,8 +860,9 @@ def two_factor() -> TwoFactorConfig:
   the kernel's scope factory, reaches its session through the ORM's connection registry, and
   commits — never the unit of the request being served, so a time step claimed is stored before
   the sign-in it lets in goes on, and nothing the application has pending is committed with it.
-- **The tables are the application's to migrate.** `{prefix}totp_credential` (one row per user
-  and realm, held by a unique key), `{prefix}backup_code` and `{prefix}trusted_device` join the
+- **The tables are the application's to migrate.** `{prefix}totp_credential` (a confirmed row and
+  a row begun per user and realm, held by a unique key over `realm`, `user_identifier` and
+  `confirmed`), `{prefix}backup_code` and `{prefix}trusted_device` join the
   named connection's table definitions while the container is compiled, so
   `orm:migrations:diff` writes them into the application's next revision; none points at another
   table, nor at the users'. Without the orm bundle active, the build is refused naming it and the
@@ -893,7 +897,7 @@ def two_factor() -> TwoFactorConfig:
 
   class AppTotpCredential(TotpCredentialMappingMixin, AbstractTotpCredential, Base):
       __tablename__ = "app_totp_credential"
-      __table_args__ = (UniqueConstraint("realm", "user_identifier"),)
+      __table_args__ = (UniqueConstraint("realm", "user_identifier", "confirmed"),)
 
       _identifier: Mapped[str] = mapped_column("identifier", String(64), primary_key=True)
       device_name: Mapped[str | None] = mapped_column("device_name", String(64), nullable=True)
@@ -994,8 +998,9 @@ async def confirm(
 
 - **Confirmed, then asked for.** `TotpAuthenticatorTwoFactorProvider`, the provider `totp`, asks a
   user for a code only once the enrolment is confirmed: one never finished locks nobody out. Its
-  proof is recorded as `otp`. Beginning again replaces the app the user had — until the new one is
-  confirmed, the user signs in without it — so put both pages behind `IS_AUTHENTICATED_FULLY`.
+  proof is recorded as `otp`. Beginning again leaves the app the user had asked for at every
+  sign-in until the new one is confirmed — an enrolment abandoned halfway switches nothing off —
+  and confirming the new one replaces it, so put both pages behind `IS_AUTHENTICATED_FULLY`.
 - **Each code good once.** `TotpAuthenticator` weighs a code against the current time step and
   `leeway_steps` either side — one by default, so a phone whose clock is a little off still signs
   in — comparing in constant time, every step of the window. The step a code was accepted in is
@@ -1337,10 +1342,9 @@ login, with the family's `InvalidCsrfTokenError`.
 - **The pages a pending sign-in uses need a rule.** The login page `PUBLIC_ACCESS`, the code form
   and the check path `IS_AUTHENTICATED_2FA_IN_PROGRESS`. The bundle cannot see the rules while it
   builds, so a path left without one is held back with every other.
-- **Enrolment pages behind `IS_AUTHENTICATED_FULLY`.** Beginning an app's enrolment again replaces
-  the one the user had, and issuing backup codes replaces every code: a page doing either on the
-  word of a remembered or pending sign-in hands the account to whoever holds a password or a
-  cookie.
+- **Enrolment pages behind `IS_AUTHENTICATED_FULLY`.** Confirming a new app replaces the one the
+  user had, and issuing backup codes replaces every code: a page doing either on the word of a
+  remembered or pending sign-in hands the account to whoever holds a password or a cookie.
 - **A forgery token needs the form login's.** The security bundle checks a passport's forgery
   token on a firewall whose form login asks for one, so `enable_csrf=True` on the step is refused
   unless the firewall's `FormLoginConfig` has it too.

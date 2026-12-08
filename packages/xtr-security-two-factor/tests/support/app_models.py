@@ -50,7 +50,7 @@ class AppTotpCredential(  # pyright: ignore[reportUnsafeMultipleInheritance, rep
     """An application's enrolment, naming the device the app runs on."""
 
     __tablename__ = "app_totp_credential"
-    __table_args__ = (UniqueConstraint("realm", "user_identifier"),)  # pyright: ignore[reportAny] -- the declarative base types its table arguments loosely
+    __table_args__ = (UniqueConstraint("realm", "user_identifier", "confirmed"),)  # pyright: ignore[reportAny] -- the declarative base types its table arguments loosely
 
     _identifier: Mapped[str] = mapped_column(  # pyright: ignore[reportIncompatibleVariableOverride]
         "identifier",

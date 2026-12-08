@@ -61,7 +61,7 @@ async def test_enrolling_an_app_turns_the_generation() -> None:
     generation, enrolments, _ = _generation()
     before = await generation.of(_ADA)
 
-    await enrolments.save(a_totp_credential())
+    await enrolments.save(a_totp_credential(confirmed_at=NOW))
 
     assert await generation.of(_ADA) != before
 
@@ -77,19 +77,29 @@ async def test_confirming_an_app_turns_the_generation() -> None:
     assert await generation.of(_ADA) != before
 
 
-async def test_replacing_an_app_turns_the_generation() -> None:
+async def test_beginning_another_app_turns_nothing_until_it_is_confirmed() -> None:
     generation, enrolments, _ = _generation()
-    await enrolments.save(a_totp_credential("first"))
+    await enrolments.save(a_totp_credential("working", confirmed_at=NOW))
     before = await generation.of(_ADA)
 
-    await enrolments.save(a_totp_credential("second"))
+    await enrolments.save(a_totp_credential("begun"))
+
+    assert await generation.of(_ADA) == before
+
+
+async def test_replacing_an_app_turns_the_generation() -> None:
+    generation, enrolments, _ = _generation()
+    await enrolments.save(a_totp_credential("first", confirmed_at=NOW))
+    before = await generation.of(_ADA)
+
+    await enrolments.save(a_totp_credential("second", confirmed_at=NOW))
 
     assert await generation.of(_ADA) != before
 
 
 async def test_removing_an_app_turns_the_generation() -> None:
     generation, enrolments, _ = _generation()
-    credential = a_totp_credential()
+    credential = a_totp_credential(confirmed_at=NOW)
     await enrolments.save(credential)
     before = await generation.of(_ADA)
 

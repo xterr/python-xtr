@@ -45,16 +45,18 @@ def a_totp_credential(
     *,
     secret: str = "encrypted-secret",  # noqa: S107 -- stands for a secret the encrypter wrote
     created_at: datetime = NOW,
+    confirmed_at: datetime | None = None,
     credential_class: type[AbstractTotpCredential] = TotpCredential,
 ) -> AbstractTotpCredential:
-    """Return an unconfirmed enrolment of ``user_identifier`` in ``realm``."""
-    return credential_class(
+    """Return an enrolment of ``user_identifier`` in ``realm``, confirmed when told when."""
+    credential = credential_class(
         identifier,
         realm,
         user_identifier,
         secret=secret,
         created_at=created_at,
     )
+    return credential if confirmed_at is None else credential.confirm(confirmed_at)
 
 
 def a_backup_code(

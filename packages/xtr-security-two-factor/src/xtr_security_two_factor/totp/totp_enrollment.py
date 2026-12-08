@@ -35,18 +35,20 @@ __all__ = ["TotpEnrollment"]
 class TotpEnrollment:
     """Enrols a user's authenticator app: a secret first, then a code proving the app holds it.
 
-    :meth:`begin` draws a new secret, stores it encrypted as an unconfirmed
-    enrolment of the user — replacing any enrolment the user had in the realm,
-    confirmed or not — and hands back the URI and the secret to show, once.
-    :meth:`confirm` takes the first code the app shows: right, the enrolment is
-    confirmed, and from the next sign-in on the user is asked for a code. An
-    unconfirmed enrolment starts no second step, so a user who never finished
-    enrolling is not locked out by an app they never set up.
+    :meth:`begin` draws a new secret, stores it encrypted as the enrolment the
+    user began in the realm — replacing one begun before and never confirmed,
+    never the app confirmed — and hands back the URI and the secret to show,
+    once. :meth:`confirm` takes the first code the new app shows: right, the
+    enrolment is confirmed, it replaces the app confirmed before, and from the
+    next sign-in on the user is asked for its code. An enrolment begun starts
+    no second step, so a user who never finished enrolling is not locked out
+    by an app they never set up.
 
-    Beginning again replaces the app the user had: until the new one is
-    confirmed, the user signs in without it. Put the routes beginning and
-    confirming an enrolment behind a recent sign-in (``IS_AUTHENTICATED_FULLY``
-    at least, a fresh password where it matters).
+    Beginning again leaves the app the user had asked for at every sign-in
+    until the new one is confirmed: an enrolment abandoned halfway never
+    switches the second factor off. Put the routes beginning and confirming an
+    enrolment behind a recent sign-in (``IS_AUTHENTICATED_FULLY`` at least, a
+    fresh password where it matters): confirming one replaces the app.
 
     The code confirming an enrolment is spent like any other: its time step is
     claimed, so it cannot sign anyone in afterwards.
@@ -107,7 +109,10 @@ class TotpEnrollment:
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     async def begin(self, user: UserInterface, *, realm: str = "default") -> TotpEnrollmentState:
-        """Store a new, unconfirmed enrolment of ``user`` in ``realm``, and return what to show.
+        """Store a new enrolment ``user`` begins in ``realm``, and return what to show.
+
+        The app the user confirmed before, if any, stays the one a sign-in
+        asks a code of until this one is confirmed.
 
         Raises:
             InvalidArgumentError: When the codes' shape is not one an app
@@ -144,15 +149,21 @@ class TotpEnrollment:
     async def confirm(self, user: UserInterface, code: str, *, realm: str = "default") -> bool:
         """Confirm the enrolment of ``user`` in ``realm`` with ``code``, and say whether it did.
 
-        A code that is wrong, or of a time step already spent, confirms
-        nothing; neither does a code for a user who began no enrolment. A code
-        for an enrolment already confirmed is weighed the same way and leaves
-        it confirmed.
+        The code is weighed against the enrolment the user began — the app
+        confirmed before has no say in it — and, confirmed, that enrolment
+        replaces the app confirmed before. A code that is wrong, or of a time
+        step already spent, confirms nothing; neither does a code for a user
+        who began no enrolment. With no enrolment begun, a code of the app
+        already confirmed is weighed the same way and leaves it confirmed.
 
         Raises:
             SecretDecryptionError: When the stored secret does not decrypt.
         """
-        credential = await self._totp_credential_repository.find(realm, user.get_user_identifier())
+        repository = self._totp_credential_repository
+        user_identifier = user.get_user_identifier()
+        credential = await repository.find_pending(realm, user_identifier)
+        if credential is None:
+            credential = await repository.find(realm, user_identifier)
         if credential is None:
             return False
         configuration = TotpConfiguration(

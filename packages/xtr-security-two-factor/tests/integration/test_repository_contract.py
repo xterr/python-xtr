@@ -170,7 +170,9 @@ async def test_an_enrolment_is_found_by_its_realm_and_user(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential(secret="sealed", created_at=EARLIER))
+        await repository.save(
+            a_totp_credential(secret="sealed", created_at=EARLIER, confirmed_at=NOW),
+        )
         found = await repository.find("default", "ada")
 
         assert found is not None
@@ -178,7 +180,23 @@ async def test_an_enrolment_is_found_by_its_realm_and_user(
         assert found.get_secret() == "sealed"
         assert (found.get_algorithm(), found.get_digits(), found.get_period()) == ("sha1", 6, 30)
         assert found.get_created_at() == EARLIER
-        assert found.is_confirmed() is False
+        assert found.get_confirmed_at() == NOW
+        assert found.is_confirmed() is True
+
+
+@pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
+async def test_an_enrolment_begun_is_found_pending_and_never_as_the_one_a_sign_in_checks(
+    tmp_path: Path, open_totp_credentials: OpenTotpCredentials
+) -> None:
+    async with open_totp_credentials(tmp_path) as repository:
+        await repository.save(a_totp_credential(secret="sealed"))
+        pending = await repository.find_pending("default", "ada")
+
+        assert await repository.find("default", "ada") is None
+        assert pending is not None
+        assert pending.get_identifier() == "totp-1"
+        assert pending.get_secret() == "sealed"
+        assert pending.is_confirmed() is False
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
@@ -187,6 +205,7 @@ async def test_a_user_who_enrolled_nothing_has_no_enrolment(
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
         assert await repository.find("default", "nobody") is None
+        assert await repository.find_pending("default", "nobody") is None
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
@@ -194,18 +213,20 @@ async def test_an_enrolment_is_found_in_its_own_realm_only(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential(realm="admin"))
+        await repository.save(a_totp_credential(realm="admin", confirmed_at=NOW))
+        await repository.save(a_totp_credential("begun", realm="admin"))
 
         assert await repository.find("default", "ada") is None
+        assert await repository.find_pending("default", "ada") is None
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
-async def test_an_enrolment_saved_again_keeps_what_changed_on_it(
+async def test_an_enrolment_confirmed_and_saved_again_is_the_one_a_sign_in_checks(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
         await repository.save(a_totp_credential())
-        read = await repository.find("default", "ada")
+        read = await repository.find_pending("default", "ada")
         assert read is not None
 
         await repository.save(read.confirm(NOW))
@@ -213,6 +234,7 @@ async def test_an_enrolment_saved_again_keeps_what_changed_on_it(
 
         assert found is not None
         assert found.get_confirmed_at() == NOW
+        assert await repository.find_pending("default", "ada") is None
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
@@ -220,9 +242,9 @@ async def test_a_second_enrolment_of_a_user_replaces_the_first(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential("first"))
+        await repository.save(a_totp_credential("first", confirmed_at=NOW))
 
-        await repository.save(a_totp_credential("second"))
+        await repository.save(a_totp_credential("second", confirmed_at=NOW))
         found = await repository.find("default", "ada")
 
         assert found is not None
@@ -230,11 +252,77 @@ async def test_a_second_enrolment_of_a_user_replaces_the_first(
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
+async def test_a_second_enrolment_begun_replaces_the_first_begun(
+    tmp_path: Path, open_totp_credentials: OpenTotpCredentials
+) -> None:
+    async with open_totp_credentials(tmp_path) as repository:
+        await repository.save(a_totp_credential("first"))
+
+        await repository.save(a_totp_credential("second"))
+        pending = await repository.find_pending("default", "ada")
+
+        assert pending is not None
+        assert pending.get_identifier() == "second"
+
+
+@pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
+async def test_an_enrolment_begun_leaves_the_confirmed_one_in_place(
+    tmp_path: Path, open_totp_credentials: OpenTotpCredentials
+) -> None:
+    async with open_totp_credentials(tmp_path) as repository:
+        await repository.save(a_totp_credential("working", confirmed_at=EARLIER))
+
+        await repository.save(a_totp_credential("new"))
+        found = await repository.find("default", "ada")
+        pending = await repository.find_pending("default", "ada")
+
+        assert found is not None
+        assert found.get_identifier() == "working"
+        assert pending is not None
+        assert pending.get_identifier() == "new"
+
+
+@pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
+async def test_confirming_an_enrolment_begun_replaces_the_confirmed_one(
+    tmp_path: Path, open_totp_credentials: OpenTotpCredentials
+) -> None:
+    async with open_totp_credentials(tmp_path) as repository:
+        await repository.save(a_totp_credential("working", confirmed_at=EARLIER))
+        await repository.save(a_totp_credential("new"))
+        pending = await repository.find_pending("default", "ada")
+        assert pending is not None
+
+        await repository.save(pending.confirm(NOW))
+        found = await repository.find("default", "ada")
+
+        assert found is not None
+        assert found.get_identifier() == "new"
+        assert await repository.find_pending("default", "ada") is None
+
+
+@pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
+async def test_a_time_step_of_an_enrolment_begun_is_claimed_too(
+    tmp_path: Path, open_totp_credentials: OpenTotpCredentials
+) -> None:
+    async with open_totp_credentials(tmp_path) as repository:
+        await repository.save(a_totp_credential("working", confirmed_at=EARLIER))
+        await repository.save(a_totp_credential("new"))
+        pending = await repository.find_pending("default", "ada")
+        assert pending is not None
+
+        assert await repository.claim_time_step(pending, 100, NOW) is True
+        found = await repository.find("default", "ada")
+
+        assert found is not None
+        assert found.get_last_used_time_step() is None
+
+
+@pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
 async def test_a_removed_enrolment_is_gone(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
 
@@ -248,9 +336,9 @@ async def test_removing_an_enrolment_that_was_replaced_leaves_its_replacement(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        first = a_totp_credential("first")
+        first = a_totp_credential("first", confirmed_at=NOW)
         await repository.save(first)
-        await repository.save(a_totp_credential("second"))
+        await repository.save(a_totp_credential("second", confirmed_at=NOW))
 
         await repository.remove(first)
         found = await repository.find("default", "ada")
@@ -264,7 +352,7 @@ async def test_removing_an_enrolment_never_stored_is_no_error(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.remove(a_totp_credential())
+        await repository.remove(a_totp_credential(confirmed_at=NOW))
 
         assert await repository.find("default", "ada") is None
 
@@ -274,7 +362,7 @@ async def test_a_time_step_is_claimed_once(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
 
@@ -287,7 +375,7 @@ async def test_a_claim_records_the_step_and_when(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
 
@@ -304,7 +392,7 @@ async def test_a_claim_that_wins_is_recorded_on_the_enrolment_handed_in(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
 
@@ -319,7 +407,7 @@ async def test_a_step_older_than_the_last_one_claimed_is_refused(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
         _ = await repository.claim_time_step(read, 100, NOW)
@@ -332,7 +420,7 @@ async def test_a_later_step_is_claimed_after_an_earlier_one(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
         _ = await repository.claim_time_step(read, 100, EARLIER)
@@ -345,7 +433,9 @@ async def test_a_step_of_an_enrolment_never_stored_is_not_claimed(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        assert await repository.claim_time_step(a_totp_credential(), 100, NOW) is False
+        never_stored = a_totp_credential(confirmed_at=NOW)
+
+        assert await repository.claim_time_step(never_stored, 100, NOW) is False
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)
@@ -353,9 +443,9 @@ async def test_a_step_of_a_replaced_enrolment_is_not_claimed(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        first = a_totp_credential("first")
+        first = a_totp_credential("first", confirmed_at=NOW)
         await repository.save(first)
-        await repository.save(a_totp_credential("second"))
+        await repository.save(a_totp_credential("second", confirmed_at=NOW))
 
         assert await repository.claim_time_step(first, 100, NOW) is False
 
@@ -365,7 +455,7 @@ async def test_of_two_callers_who_read_the_enrolment_only_one_claims_the_step(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         one = await repository.find("default", "ada")
         other = await repository.find("default", "ada")
         assert one is not None
@@ -384,7 +474,7 @@ async def test_of_callers_let_loose_together_exactly_one_claims_the_step(
     tmp_path: Path, open_totp_credentials: OpenTotpCredentials
 ) -> None:
     async with open_totp_credentials(tmp_path) as repository:
-        await repository.save(a_totp_credential())
+        await repository.save(a_totp_credential(confirmed_at=NOW))
         read = await repository.find("default", "ada")
         assert read is not None
 

@@ -18,7 +18,7 @@ __all__ = ["TotpCredentialRepository"]
 
 @final
 class TotpCredentialRepository(TotpCredentialRepositoryInterface):
-    """Holds one enrolment per user and realm in a mapping, for one process.
+    """Holds each user's confirmed enrolment and the one begun, per realm, for one process.
 
     For tests and single-process demonstrations. :meth:`claim_time_step` decides
     and writes without awaiting anything in between, so within this process
@@ -32,7 +32,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
 
     def __init__(self) -> None:
         """Hold no enrolment yet."""
-        self._credentials: dict[tuple[str, str], TotpCredentialInterface] = {}
+        self._credentials: dict[tuple[str, str, bool], TotpCredentialInterface] = {}
 
     @override
     def __repr__(self) -> str:
@@ -41,19 +41,32 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
 
     @override
     async def find(self, realm: str, user_identifier: str) -> TotpCredentialInterface | None:
-        """Return the enrolment of ``user_identifier`` in ``realm``, or ``None``."""
-        return self._credentials.get((realm, user_identifier))
+        """Return the confirmed enrolment of ``user_identifier`` in ``realm``, or ``None``."""
+        return self._credentials.get((realm, user_identifier, True))
+
+    @override
+    async def find_pending(
+        self,
+        realm: str,
+        user_identifier: str,
+    ) -> TotpCredentialInterface | None:
+        """Return the enrolment ``user_identifier`` began in ``realm`` and never confirmed."""
+        return self._credentials.get((realm, user_identifier, False))
 
     @override
     async def save(self, credential: TotpCredentialInterface) -> None:
-        """Store ``credential`` as the enrolment of its user in its realm, replacing any other."""
+        """Store ``credential`` as its user's enrolment of its standing, replacing that one."""
+        held = self._held_key(credential)
+        if held is not None:
+            del self._credentials[held]
         self._credentials[_key_of(credential)] = credential
 
     @override
     async def remove(self, credential: TotpCredentialInterface) -> None:
         """Forget ``credential``, unless another enrolment replaced it since."""
-        if self._stored(credential) is not None:
-            del self._credentials[_key_of(credential)]
+        held = self._held_key(credential)
+        if held is not None:
+            del self._credentials[held]
 
     @override
     async def claim_time_step(
@@ -63,8 +76,11 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
         used_at: datetime,
     ) -> bool:
         """Record that a code of ``time_step`` was accepted, and say whether this call did."""
-        stored = self._stored(credential)
-        if stored is None or stored.is_time_step_used(time_step):
+        held = self._held_key(credential)
+        if held is None:
+            return False
+        stored = self._credentials[held]
+        if stored.is_time_step_used(time_step):
             return False
         _ = stored.use_time_step(time_step, used_at)
         if credential is not stored:
@@ -72,15 +88,16 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
 
         return True
 
-    def _stored(self, credential: TotpCredentialInterface) -> TotpCredentialInterface | None:
-        """Return the enrolment held for ``credential``'s user, when it is that very enrolment."""
-        stored = self._credentials.get(_key_of(credential))
-        if stored is None or stored.get_identifier() != credential.get_identifier():
-            return None
+    def _held_key(self, credential: TotpCredentialInterface) -> tuple[str, str, bool] | None:
+        """Return the key ``credential`` itself is held under, whichever its standing was."""
+        for confirmed in (True, False):
+            key = (credential.get_realm(), credential.get_user_identifier(), confirmed)
+            held = self._credentials.get(key)
+            if held is not None and held.get_identifier() == credential.get_identifier():
+                return key
+        return None
 
-        return stored
 
-
-def _key_of(credential: TotpCredentialInterface) -> tuple[str, str]:
-    """Return what ``credential`` is held under: its realm and its user."""
-    return credential.get_realm(), credential.get_user_identifier()
+def _key_of(credential: TotpCredentialInterface) -> tuple[str, str, bool]:
+    """Return what ``credential`` is held under: its realm, its user, and its standing."""
+    return credential.get_realm(), credential.get_user_identifier(), credential.is_confirmed()

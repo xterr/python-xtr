@@ -16,7 +16,12 @@ __all__ = ["TotpCredentialRepositoryInterface"]
 class TotpCredentialRepositoryInterface(Protocol):
     """Reads and writes the users' authenticator-app enrolments, and claims a time step once.
 
-    A user has one enrolment per realm: saving another replaces it.
+    A user has at most two enrolments per realm: the one confirmed — the app
+    a sign-in asks a code of — and one begun and not confirmed yet. Beginning
+    another app leaves the confirmed one working until the new one is
+    confirmed, so an enrolment abandoned halfway never switches the second
+    factor off. Saving an enrolment replaces the user's enrolment of the same
+    standing: a confirmed one the confirmed one, a begun one the begun one.
 
     :meth:`claim_time_step` is the reason this is more than a store. A code is
     good for one time step, and two sign-ins submitting the same code at once
@@ -29,14 +34,33 @@ class TotpCredentialRepositoryInterface(Protocol):
     """
 
     async def find(self, realm: str, user_identifier: str) -> TotpCredentialInterface | None:
-        """Return the enrolment of ``user_identifier`` in ``realm``, or ``None``."""
+        """Return the confirmed enrolment of ``user_identifier`` in ``realm``, or ``None``.
+
+        The one a sign-in asks a code of; an enrolment begun and not confirmed
+        yet is never this one.
+        """
+        ...
+
+    async def find_pending(
+        self,
+        realm: str,
+        user_identifier: str,
+    ) -> TotpCredentialInterface | None:
+        """Return the enrolment ``user_identifier`` began in ``realm`` and never confirmed.
+
+        ``None`` when there is none: never begun, confirmed since, or
+        replaced by nothing.
+        """
         ...
 
     async def save(self, credential: TotpCredentialInterface) -> None:
-        """Store ``credential`` as the enrolment of its user in its realm.
+        """Store ``credential`` as its user's enrolment of its standing in its realm.
 
         New or already known: an enrolment saved again keeps what changed on
-        it, and one saved for a user who had another replaces it.
+        it. A confirmed one replaces the user's confirmed enrolment — an
+        enrolment begun and confirmed now stops being the begun one — and a
+        begun one replaces the user's begun enrolment, leaving the confirmed
+        one as it is.
         """
         ...
 

@@ -47,8 +47,9 @@ class TwoFactorStatusCommand:
         stores = self._factor_stores
         rows: list[tuple[str, str]] = []
         if stores.totp_credential_repository is not None:
-            credential = await stores.totp_credential_repository.find(realm, user)
-            rows.append(("Authenticator app", _described(credential)))
+            confirmed = await stores.totp_credential_repository.find(realm, user)
+            pending = await stores.totp_credential_repository.find_pending(realm, user)
+            rows.append(("Authenticator app", _described(confirmed, pending)))
         if stores.backup_code_repository is not None:
             unused = await stores.backup_code_repository.find_unused(realm, user)
             rows.append(("Backup codes left", str(len(unused))))
@@ -64,11 +65,15 @@ class TwoFactorStatusCommand:
         return ExitCode.SUCCESS
 
 
-def _described(credential: TotpCredentialInterface | None) -> str:
-    """Say whether an app is enrolled, and since when."""
-    if credential is None:
-        return "none"
-    confirmed_at = credential.get_confirmed_at()
+def _described(
+    confirmed: TotpCredentialInterface | None,
+    pending: TotpCredentialInterface | None,
+) -> str:
+    """Say whether an app is enrolled and since when, and whether another was begun."""
+    begun = None if pending is None else f"begun {pending.get_created_at().isoformat()}"
+    confirmed_at = None if confirmed is None else confirmed.get_confirmed_at()
     if confirmed_at is None:
-        return f"begun {credential.get_created_at().isoformat()}, never confirmed"
-    return f"confirmed {confirmed_at.isoformat()}"
+        return "none" if begun is None else f"{begun}, never confirmed"
+    if begun is None:
+        return f"confirmed {confirmed_at.isoformat()}"
+    return f"confirmed {confirmed_at.isoformat()}; another {begun}, not confirmed yet"

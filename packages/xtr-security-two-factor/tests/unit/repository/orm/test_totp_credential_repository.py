@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.support.models import a_totp_credential
+from tests.support.models import NOW, a_totp_credential
 from tests.support.orm import CONNECTION, stored
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 from xtr_security_two_factor.repository.orm.totp_credential_repository import (
@@ -42,7 +42,7 @@ async def test_a_save_commits_its_own_unit_and_nothing_of_the_one_under_way(
             under_way = await connection_registry.session(CONNECTION)
             under_way.add(a_totp_credential("pending", user_identifier="bob"))
 
-            await repository.save(a_totp_credential())
+            await repository.save(a_totp_credential(confirmed_at=NOW))
 
         assert await database.count("two_factor_totp_credential") == 1
         assert await repository.find("default", "ada") is not None

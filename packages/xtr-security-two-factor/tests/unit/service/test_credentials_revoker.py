@@ -41,7 +41,7 @@ class _Stores:
 
     async def enrol(self, user_identifier: str, realm: str = "default") -> None:
         await self.totp_credentials.save(
-            a_totp_credential(f"totp-{user_identifier}", realm, user_identifier),
+            a_totp_credential(f"totp-{user_identifier}", realm, user_identifier, confirmed_at=NOW),
         )
         await self.backup_codes.replace_all(
             realm,
@@ -163,6 +163,17 @@ async def test_a_revoker_keeping_nothing_forgets_nothing() -> None:
     await CredentialsRevoker().revoke_credentials_for_user("default", "ada")
 
     assert await stores.held_by("ada") == (True, True, True)
+
+
+async def test_an_app_begun_beside_the_confirmed_one_is_forgotten_too() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+    await stores.totp_credentials.save(a_totp_credential("totp-ada-new"))
+
+    await stores.revoker().revoke_credentials_for_user("default", "ada")
+
+    assert await stores.totp_credentials.find_pending("default", "ada") is None
+    assert await stores.held_by("ada") == (False, False, False)
 
 
 async def test_the_trusted_browsers_go_before_the_factors() -> None:

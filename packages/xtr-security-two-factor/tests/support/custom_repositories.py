@@ -70,6 +70,14 @@ class ApplicationTotpCredentialStore(TotpCredentialRepositoryInterface):
         return await self._held.find(realm, user_identifier)
 
     @override
+    async def find_pending(
+        self,
+        realm: str,
+        user_identifier: str,
+    ) -> TotpCredentialInterface | None:
+        return await self._held.find_pending(realm, user_identifier)
+
+    @override
     async def save(self, credential: TotpCredentialInterface) -> None:
         await self._held.save(credential)
 

@@ -28,7 +28,7 @@ from tests.fixtures.stored_persistence.config import (
     WITHOUT_ORM_BUNDLE_ENV,
 )
 from tests.support.app_models import AppBase, AppTotpCredential
-from tests.support.models import a_backup_code, a_totp_credential, a_trusted_device
+from tests.support.models import NOW, a_backup_code, a_totp_credential, a_trusted_device
 from xtr_security_two_factor import (
     BackupCodeRepositoryInterface,
     CredentialsRevoker,
@@ -132,7 +132,7 @@ async def test_a_store_reads_back_what_it_wrote_through_the_connection(tmp_path:
             await _with_tables(booted)
             repository = await booted.container.get(TotpCredentialRepositoryInterface)
 
-            await repository.save(a_totp_credential())
+            await repository.save(a_totp_credential(confirmed_at=NOW))
             found = await repository.find("default", "ada")
 
     assert found is not None
@@ -147,7 +147,7 @@ async def test_the_revoker_forgets_through_the_stored_repositories(tmp_path: Pat
             totp_credentials = await container.get(TotpCredentialRepositoryInterface)
             backup_codes = await container.get(BackupCodeRepositoryInterface)
             trusted_devices = await container.get(TrustedDeviceRepositoryInterface)
-            await totp_credentials.save(a_totp_credential())
+            await totp_credentials.save(a_totp_credential(confirmed_at=NOW))
             await backup_codes.replace_all("default", "ada", [a_backup_code()])
             await trusted_devices.save(a_trusted_device())
 
@@ -167,7 +167,9 @@ async def test_the_applications_own_class_is_kept_and_the_shipped_table_left_out
             await _with_tables(booted)
             tables = set(metadata_registry.get(BIND_KEY).tables)
             repository = await booted.container.get(TotpCredentialRepositoryInterface)
-            await repository.save(a_totp_credential(credential_class=AppTotpCredential))
+            await repository.save(
+                a_totp_credential(credential_class=AppTotpCredential, confirmed_at=NOW)
+            )
             found = await repository.find("default", "ada")
             engine = await booted.container.get(AsyncEngine)
             async with engine.connect() as connection:
