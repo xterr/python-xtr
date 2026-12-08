@@ -70,7 +70,7 @@ def _listener(
         firewall_name=firewall_name,
         realm=realm,
         limiter_name="main#two_factor_throttling",
-        dispatcher=announcements.dispatcher if announcements is not None else None,
+        event_dispatcher=announcements.dispatcher if announcements is not None else None,
         clock=clock,
     )
 

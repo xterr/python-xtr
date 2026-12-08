@@ -77,7 +77,7 @@ def register_throttling(
             firewall_name=firewall_name,
             realm=settings.realm,
             limiter_name=limiter_name,
-            dispatcher=firewall_dispatcher,
+            event_dispatcher=firewall_dispatcher,
             clock=clock,
         )
 

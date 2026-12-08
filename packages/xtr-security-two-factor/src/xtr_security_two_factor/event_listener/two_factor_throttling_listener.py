@@ -81,7 +81,7 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
 
     __slots__ = (
         "_clock",
-        "_dispatcher",
+        "_event_dispatcher",
         "_firewall_name",
         "_limiter_name",
         "_rate_limiter_factory",
@@ -97,7 +97,7 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         firewall_name: str,
         realm: str,
         limiter_name: str | None = None,
-        dispatcher: EventDispatcherInterface | None = None,
+        event_dispatcher: EventDispatcherInterface | None = None,
         clock: ClockInterface | None = None,
     ) -> None:
         """Record the limit the codes count under, the secret of its keys, and the realm.
@@ -112,8 +112,8 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
             limiter_name: The configured limit's name, for the readers of a
                 refused code's announcement; ``None`` when the limit is not a
                 named configuration.
-            dispatcher: Where a refused code is announced as an exceeded rate
-                limit, when one is given: the firewall's own.
+            event_dispatcher: Where a refused code is announced as an exceeded
+                rate limit, when one is given: the firewall's own.
             clock: The reader of the current instant a refused code's wait is
                 measured against; the system clock when left out.
 
@@ -140,7 +140,7 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         self._firewall_name = firewall_name
         self._realm = realm
         self._limiter_name = limiter_name
-        self._dispatcher = dispatcher
+        self._event_dispatcher = event_dispatcher
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     @classmethod
@@ -168,8 +168,8 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         limit = await self._limiter_of(key).consume()
         if limit.is_accepted():
             return
-        if self._dispatcher is not None:
-            _ = await self._dispatcher.dispatch(
+        if self._event_dispatcher is not None:
+            _ = await self._event_dispatcher.dispatch(
                 RateLimitExceededEvent(limit, limiter_name=self._limiter_name, key=key),
             )
         wait = math.ceil((limit.retry_after.timestamp() - self._clock.now().timestamp()) / 60)
