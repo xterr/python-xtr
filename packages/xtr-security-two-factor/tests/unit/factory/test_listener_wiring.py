@@ -17,7 +17,7 @@ from xtr_security_http.event.authentication_token_created_event import (
 from xtr_security_http.event.check_passport_event import CheckPassportEvent
 
 from tests.support.logins import FirstFactorAuthenticator
-from tests.support.providers import FakeProvider
+from tests.support.providers import FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token, a_passport, a_request, a_user
 from tests.support.trusted_devices import TrustedDevices
 from tests.support.wiring import OneServiceLocator, RecordingConfigurator
@@ -58,9 +58,6 @@ from xtr_security_two_factor.provider.two_factor_provider_decider import (
 )
 from xtr_security_two_factor.provider.two_factor_provider_initiator import (
     TwoFactorProviderInitiator,
-)
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
 )
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository,
@@ -134,7 +131,7 @@ async def test_the_token_listener_starts_the_step_for_its_own_firewall() -> None
         build(
             two_factor_condition_registry=TwoFactorConditionRegistry([], EventDispatcher()),
             two_factor_provider_initiator=TwoFactorProviderInitiator(
-                TwoFactorProviderRegistry({"totp": provider}),
+                a_registry({"totp": provider}),
                 TwoFactorTokenFactory(MockClock(datetime(2026, 1, 1, tzinfo=UTC))),
                 TwoFactorProviderDecider(),
             ),
@@ -164,7 +161,7 @@ def test_the_code_listener_is_built_over_the_providers_and_the_main_dispatcher()
     ).provider
 
     listener = build(
-        provider_registry=TwoFactorProviderRegistry({}),
+        provider_registry=a_registry({}),
         event_dispatcher=EventDispatcher(),
     )
 
@@ -182,7 +179,7 @@ async def test_the_code_listener_checks_codes_in_the_firewalls_realm() -> None:
     listener = cast(
         "CheckTwoFactorCodeListener",
         build(
-            provider_registry=TwoFactorProviderRegistry({"totp": provider}),
+            provider_registry=a_registry({"totp": provider}),
             event_dispatcher=EventDispatcher(),
         ),
     )

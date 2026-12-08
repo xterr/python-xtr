@@ -49,5 +49,12 @@ class FakeProvidersBundle(Bundle[NoConfig]):
         builder: ContainerBuilder,
     ) -> None:
         del config, builder
-        for name, provider in (("totp", _totp), ("sms", _sms)):
-            _ = services.set(provider, qualifier=name).add_tag(TWO_FACTOR_PROVIDER_TAG, alias=name)
+        for name, provider, method in (
+            ("totp", _totp, AuthenticationMethod.ONE_TIME_PASSWORD),
+            ("sms", _sms, AuthenticationMethod.SMS),
+        ):
+            _ = services.set(provider, qualifier=name).add_tag(
+                TWO_FACTOR_PROVIDER_TAG,
+                alias=name,
+                method=method,
+            )

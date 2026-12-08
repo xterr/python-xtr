@@ -65,6 +65,11 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
     It must have been prepared — its code sent, its challenge issued — which
     the pending sign-in itself records, so a code submitted before the form
     ever sent one is refused.
+    And it must record its proof under the method it was declared with: one
+    recording another fails the sign-in with
+    :class:`~xtr_security_two_factor.exception.TwoFactorProviderMethodMismatchError`
+    before its code is checked, rather than record a proof the step does not
+    weigh as the one declared.
 
     The check is announced before it is made, and its outcome after:
     accepted, the code is resolved and the passport states the method its
@@ -125,6 +130,9 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
             InvalidTwoFactorCodeError: When the provider refuses the code.
             ReusedTwoFactorCodeError: When the provider refuses it for having
                 been accepted before.
+            TwoFactorProviderMethodMismatchError: When the provider records
+                its proof under another method than it was declared with:
+                the code is not even checked.
         """
         passport = event.get_passport()
         credentials = passport.get_badge(TwoFactorCodeCredentials)
@@ -140,6 +148,7 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
                 "never sent.",
             )
         provider = self._provider_of(provider_name)
+        method = self._provider_registry.get_authentication_method(provider_name)
         user = await passport.get_user()
         code = credentials.get_code()
         firewall_name = token.get_firewall_name()
@@ -163,7 +172,7 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
         _ = await self._event_dispatcher.dispatch(
             TwoFactorCodeValidEvent(user, code, firewall_name),
         )
-        _ = passport.add_badge(AuthenticationMethodBadge(provider.get_authentication_method()))
+        _ = passport.add_badge(AuthenticationMethodBadge(method))
         credentials.mark_resolved()
 
     def _provider_of(self, provider_name: str) -> TwoFactorProviderInterface:

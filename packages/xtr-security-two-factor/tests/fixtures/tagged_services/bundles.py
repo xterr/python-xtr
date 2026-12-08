@@ -12,7 +12,12 @@ from xtr_security_two_factor.decorator import TWO_FACTOR_PROVIDER_TAG
 if TYPE_CHECKING:
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
-__all__ = ["MethodNamingProviderBundle", "NamelessProviderBundle", "TwiceTaggedProviderBundle"]
+__all__ = [
+    "MethodNamingProviderBundle",
+    "MethodlessProviderBundle",
+    "NamelessProviderBundle",
+    "TwiceTaggedProviderBundle",
+]
 
 
 @final
@@ -46,8 +51,8 @@ class TwiceTaggedProviderBundle(Bundle[NoConfig]):
         del config, builder
         _ = (
             services.set(SilentProvider)
-            .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")
-            .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")
+            .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")
+            .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")
         )
 
 
@@ -65,3 +70,19 @@ class MethodNamingProviderBundle(Bundle[NoConfig]):
     ) -> None:
         del config, builder
         _ = services.set(SilentProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")
+
+
+@final
+@as_bundle("methodless_provider")
+class MethodlessProviderBundle(Bundle[NoConfig]):
+    """Tags a provider with its name and no method its proof is recorded under."""
+
+    @override
+    def load_extension(
+        self,
+        config: NoConfig,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+    ) -> None:
+        del config, builder
+        _ = services.set(SilentProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")

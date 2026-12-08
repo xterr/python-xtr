@@ -9,9 +9,12 @@ from xtr_security_core.authentication.authentication_method import Authenticatio
 from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
 )
+from xtr_security_two_factor.provider.two_factor_provider_registry import (
+    TwoFactorProviderRegistry,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
 
     from xtr_security_core.user.user_interface import UserInterface
 
@@ -19,7 +22,7 @@ if TYPE_CHECKING:
         AuthenticationContextInterface,
     )
 
-__all__ = ["CODE", "FakeProvider"]
+__all__ = ["CODE", "FakeProvider", "a_registry"]
 
 #: The code a fake provider accepts unless a test names another.
 CODE = "123456"
@@ -85,3 +88,13 @@ class FakeProvider(TwoFactorProviderInterface):
     def get_authentication_method(self) -> str:
         """Return the method a proof of this provider is recorded under."""
         return self._method
+
+
+def a_registry(providers: Mapping[str, TwoFactorProviderInterface]) -> TwoFactorProviderRegistry:
+    """Return a registry of ``providers``, each declared under the method it records."""
+    return TwoFactorProviderRegistry(
+        providers,
+        declared_methods={
+            name: provider.get_authentication_method() for name, provider in providers.items()
+        },
+    )

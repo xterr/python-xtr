@@ -1,7 +1,8 @@
 """Offering the providers and the conditions the container holds to the step's registries.
 
 A provider is a service tagged :data:`~xtr_security_two_factor.decorator.TWO_FACTOR_PROVIDER_TAG`
-under the name a pending token waits on it by; a condition is a service tagged
+under the name a pending token waits on it by and the method its proof is
+recorded under; a condition is a service tagged
 :data:`TWO_FACTOR_CONDITION_TAG`. Once every bundle and the application have
 registered theirs, each is aliased under its interface with a qualifier of its
 own, and the registry building them is handed those qualifiers in the order the
@@ -69,15 +70,16 @@ def offer_providers(builder: ContainerBuilder) -> dict[str, str]:
     The providers keep the order their services were registered in: the order
     each is asked whether the user has its factor. A service decorating
     another is offered as the service it decorates, which carries the tag; a
-    service tagged twice under one name is offered once.
+    service tagged twice under one name is offered once. The registry is told
+    the method each provider's tag declares, which every tag must name.
 
     Returns:
         The method each provider offered records its proof under, by its
-        name — for those whose tag names one in ``method``.
+        name, in the order they are offered.
 
     Raises:
-        InvalidConfigurationError: When a tag names no provider, or two
-            providers answer to one name.
+        InvalidConfigurationError: When a tag names no provider, or no method
+            its proof is recorded under, or two providers answer to one name.
     """
     offered: dict[str, ServiceKey] = {}
     recorded: dict[str, str] = {}
@@ -103,12 +105,10 @@ def offer_providers(builder: ContainerBuilder) -> dict[str, str]:
                 target_qualifier=qualifier,
             )
             offered[name] = key
-            method = attributes.get("method")
-            if isinstance(method, str) and method != "":
-                recorded[name] = method
+            recorded[name] = _provider_method(key, name, attributes)
     _ = builder.get_definition(TwoFactorProviderRegistry).set_argument(
-        "provider_names",
-        tuple(offered),
+        "provider_methods",
+        dict(recorded),
     )
     return recorded
 
@@ -149,9 +149,27 @@ def _provider_name(key: ServiceKey, attributes: dict[str, object]) -> str:
         raise InvalidConfigurationError(
             f'{_described(key)} is tagged "{TWO_FACTOR_PROVIDER_TAG}" with no name; tag it with '
             "alias=<name>, the name a pending token waits on it by — or declare its class with "
-            "@as_two_factor_provider(<name>).",
+            "@as_two_factor_provider(<name>, method=<method>).",
         )
     return name
+
+
+def _provider_method(key: ServiceKey, name: str, attributes: dict[str, object]) -> str:
+    """Return the method a provider's tag declares its proof is recorded under.
+
+    Raises:
+        InvalidConfigurationError: When the tag names none, naming the
+            service and the provider's name.
+    """
+    method = attributes.get("method")
+    if not isinstance(method, str) or method == "":
+        raise InvalidConfigurationError(
+            f'{_described(key)} is tagged "{TWO_FACTOR_PROVIDER_TAG}" as "{name}" with no method '
+            "its proof is recorded under; tag it with method=<method>, the one its "
+            "get_authentication_method returns — or declare its class with "
+            f'@as_two_factor_provider("{name}", method=<method>).',
+        )
+    return method
 
 
 def _described(key: ServiceKey) -> str:

@@ -29,6 +29,9 @@ from xtr_security_two_factor.decorator.as_two_factor_provider import (
     TWO_FACTOR_PROVIDER_TAG,
     two_factor_providers_declared_on,
 )
+from xtr_security_two_factor.decorator.two_factor_provider_declaration import (
+    TwoFactorProviderDeclaration,
+)
 
 from ._backup_code_wiring import register_backup_codes
 from ._command_wiring import register_commands
@@ -100,7 +103,8 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         """Register every declared provider, tag every condition, and add the mappings pass.
 
         A class declared with ``@as_two_factor_provider`` is registered once
-        and tagged under each name it was declared under; a service whose
+        and tagged under each name it was declared under, with the method it
+        was declared with; a service whose
         class derives from
         :class:`~xtr_security_two_factor.condition.TwoFactorConditionInterface`
         is tagged a condition. With the orm bundle active, the pass loading the
@@ -109,14 +113,25 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         """
         declared: dict[type, Definition] = {}
 
-        def register_provider(obj: object, alias: object, services: ServiceConfigurator) -> None:
-            if not isinstance(obj, type):
+        def register_provider(
+            obj: object,
+            declaration: object,
+            services: ServiceConfigurator,
+        ) -> None:
+            if not isinstance(obj, type) or not isinstance(
+                declaration,
+                TwoFactorProviderDeclaration,
+            ):
                 return
             definition = declared.get(obj)
             if definition is None:
                 definition = services.set(obj)
                 declared[obj] = definition
-            _ = definition.add_tag(TWO_FACTOR_PROVIDER_TAG, alias=alias)
+            _ = definition.add_tag(
+                TWO_FACTOR_PROVIDER_TAG,
+                alias=declaration.alias,
+                method=declaration.method,
+            )
 
         builder.register_attribute_for_autoconfiguration(
             two_factor_providers_declared_on,

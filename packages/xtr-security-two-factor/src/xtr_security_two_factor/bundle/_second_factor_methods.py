@@ -2,10 +2,11 @@
 
 Each provider records the proof of its factor under a method — ``otp`` for a
 one-time code — and the trust resolver and the enrolment routes tell a sign-in
-that proved its second factor by those methods. Left unset, they are the
-methods the registered providers record: the shipped providers' tags name
-``otp``, and a provider of the application's own names its own in its tag's
-``method``. Set, they must hold every one of those, or a sign-in proving that
+that proved its second factor by those methods. Every provider declares its
+method — in ``@as_two_factor_provider(alias, method=...)``, or the ``method``
+of its tag — so left unset, they are the methods the registered providers
+declare: ``otp`` for both shipped ones, none at all when no provider is
+registered. Set, they must hold every one of those, or a sign-in proving that
 provider would count as having proved no second factor — never recent once
 the step demands one, unable to manage factors at all.
 """
@@ -13,8 +14,6 @@ the step demands one, unable to manage factors at all.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
-
-from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 
 from xtr_security_two_factor.authentication.two_factor_authentication_trust_resolver import (
     TwoFactorAuthenticationTrustResolver,
@@ -45,8 +44,7 @@ def settle_second_factor_methods(builder: ContainerBuilder, recorded: Mapping[st
 
     Args:
         builder: The container being built, every provider offered.
-        recorded: The method each registered provider records, by its name —
-            those whose tag names one.
+        recorded: The method each registered provider declares, by its name.
 
     Raises:
         InvalidConfigurationError: When ``second_factor_methods`` is set and
@@ -55,7 +53,7 @@ def settle_second_factor_methods(builder: ContainerBuilder, recorded: Mapping[st
     """
     configured = builder.get_extension_config(TwoFactorConfig).second_factor_methods
     if configured is None:
-        methods = tuple(sorted(set(recorded.values()))) or (AuthenticationMethod.ONE_TIME_PASSWORD,)
+        methods = tuple(sorted(set(recorded.values())))
     else:
         for name, method in recorded.items():
             if method not in configured:

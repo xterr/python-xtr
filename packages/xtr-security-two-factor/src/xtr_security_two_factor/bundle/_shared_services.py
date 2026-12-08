@@ -18,6 +18,7 @@ to fill each parameter.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Annotated
 
 from xtr_clock import ClockInterface
@@ -107,7 +108,7 @@ __all__ = ["register_shared_services"]
 
 def register_shared_services(services: ServiceConfigurator, config: TwoFactorConfig) -> None:
     """Register what every firewall's second step is built over, as ``config`` describes it."""
-    _ = services.set(_provider_registry).set_argument("provider_names", ())
+    _ = services.set(_provider_registry).set_argument("provider_methods", {})
     _register_conditions(services, config)
     _register_initiator(services, config)
     _ = services.set(AuthenticationContextFactory)
@@ -133,24 +134,26 @@ def register_shared_services(services: ServiceConfigurator, config: TwoFactorCon
 
 async def _provider_registry(
     providers: ServiceLocator[TwoFactorProviderInterface],
-    provider_names: tuple[str, ...],
+    provider_methods: Mapping[str, str],
 ) -> TwoFactorProviderRegistry:
     """Build the registry over every provider offered to it, in the order they were offered.
 
     Args:
         providers: The providers, each under the qualifier its name gives it;
             built only when the registry is.
-        provider_names: The providers' names, in order — written by the
-            bundle once every provider is registered.
+        provider_methods: The method each provider's tag declares, by its
+            name, in order — written by the bundle once every provider is
+            registered.
     """
     return TwoFactorProviderRegistry(
-        {name: await providers.get(provider_qualifier(name)) for name in provider_names},
+        {name: await providers.get(provider_qualifier(name)) for name in provider_methods},
+        declared_methods=provider_methods,
     )
 
 
 _provider_registry.__annotations__ = {
     "providers": ServiceLocator[TwoFactorProviderInterface],
-    "provider_names": tuple[str, ...],
+    "provider_methods": Mapping[str, str],
     "return": TwoFactorProviderRegistry,
 }
 

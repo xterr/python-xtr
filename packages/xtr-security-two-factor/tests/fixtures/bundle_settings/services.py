@@ -85,7 +85,7 @@ class _AnyoneProvider(TwoFactorProviderInterface):
         return "otp"
 
 
-@as_two_factor_provider("sms")
+@as_two_factor_provider("sms", method="otp")
 class SmsProvider(_AnyoneProvider):
     """Declared under one name: registered by the bundle, under that name."""
 
@@ -95,8 +95,8 @@ class SmsProviderVariant(SmsProvider):
 
 
 @final
-@as_two_factor_provider("mail")
-@as_two_factor_provider("email")
+@as_two_factor_provider("mail", method="otp")
+@as_two_factor_provider("email", method="otp")
 class EmailProvider(_AnyoneProvider):
     """Declared under two names: one provider, answering to both."""
 

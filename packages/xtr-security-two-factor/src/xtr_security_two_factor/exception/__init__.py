@@ -13,6 +13,8 @@ answers with the failure handler instead of a server error.
 - :class:`ExpiredTwoFactorAuthenticationError` — a pending sign-in kept too long.
 - :class:`TwoFactorProviderNotFoundError` — a code checked for a provider nobody
   registered.
+- :class:`TwoFactorProviderMethodMismatchError` — a provider recording its proof
+  under another method than it was declared with.
 - :class:`UnknownTwoFactorProviderError` — a provider name nothing knows.
 - :class:`TwoFactorProviderLogicError` — a provider used out of order.
 - :class:`UnexpectedTokenError` — a token that is not pending, where one was
@@ -37,6 +39,7 @@ from .reused_two_factor_code_error import ReusedTwoFactorCodeError
 from .secret_decryption_error import SecretDecryptionError
 from .two_factor_error import TwoFactorError
 from .two_factor_provider_logic_error import TwoFactorProviderLogicError
+from .two_factor_provider_method_mismatch_error import TwoFactorProviderMethodMismatchError
 from .two_factor_provider_not_found_error import TwoFactorProviderNotFoundError
 from .unexpected_token_error import UnexpectedTokenError
 from .unknown_two_factor_provider_error import UnknownTwoFactorProviderError
@@ -52,6 +55,7 @@ __all__ = [
     "SecretDecryptionError",
     "TwoFactorError",
     "TwoFactorProviderLogicError",
+    "TwoFactorProviderMethodMismatchError",
     "TwoFactorProviderNotFoundError",
     "UnexpectedTokenError",
     "UnknownTwoFactorProviderError",

@@ -12,7 +12,7 @@ from xtr_http_kernel import ResponseEvent
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
-from tests.support.providers import FakeProvider
+from tests.support.providers import FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token, a_request
 from tests.support.submissions import in_a_session
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
@@ -32,9 +32,6 @@ from xtr_security_two_factor.provider.prepare_two_factor_provider import (
 )
 from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
-)
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
 )
 
 if TYPE_CHECKING:
@@ -110,7 +107,7 @@ async def test_the_provider_asked_for_now_is_prepared_for_the_sign_ins_user() ->
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"email": email, "totp": totp}),
+        a_registry({"email": email, "totp": totp}),
         _storing(pending),
     )
 
@@ -123,7 +120,7 @@ async def test_the_provider_is_prepared_in_the_realm_the_ask_carries() -> None:
 
     await prepare_two_factor_provider(
         _answered(pending, "staff"),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 
@@ -135,7 +132,7 @@ async def test_the_provider_prepared_is_recorded_on_the_pending_token() -> None:
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"email": FakeProvider(preparation=True)}),
+        a_registry({"email": FakeProvider(preparation=True)}),
         _storing(pending),
     )
 
@@ -149,7 +146,7 @@ async def test_a_provider_already_prepared_is_not_prepared_again() -> None:
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 
@@ -162,7 +159,7 @@ async def test_a_request_that_asked_nothing_prepares_nothing() -> None:
 
     await prepare_two_factor_provider(
         _answered(None),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 
@@ -179,7 +176,7 @@ async def test_a_sign_in_no_longer_pending_prepares_nothing(stored: TokenInterfa
 
     await prepare_two_factor_provider(
         _answered(_pending()),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(stored),
     )
 
@@ -191,7 +188,7 @@ async def test_a_provider_no_longer_registered_prepares_nothing() -> None:
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"totp": FakeProvider(preparation=True)}),
+        a_registry({"totp": FakeProvider(preparation=True)}),
         _storing(pending),
     )
 
@@ -204,7 +201,7 @@ async def test_a_sign_in_owing_no_provider_prepares_nothing() -> None:
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"totp": totp}),
+        a_registry({"totp": totp}),
         _storing(pending),
     )
 
@@ -229,7 +226,7 @@ async def test_a_code_the_mailer_could_not_send_fails_nothing_and_is_told_until_
 
     await prepare_two_factor_provider(
         answered,
-        TwoFactorProviderRegistry({"email": _UnsendableProvider()}),
+        a_registry({"email": _UnsendableProvider()}),
         _storing(pending),
     )
 
@@ -242,7 +239,7 @@ async def test_a_provider_whose_code_could_not_be_sent_is_not_asked_again() -> N
 
     await prepare_two_factor_provider(
         _answered_in_a_session(pending)[0],
-        TwoFactorProviderRegistry({"email": _UnsendableProvider()}),
+        a_registry({"email": _UnsendableProvider()}),
         _storing(pending),
     )
 
@@ -254,7 +251,7 @@ async def test_a_code_not_sent_on_a_request_with_no_session_fails_nothing() -> N
 
     await prepare_two_factor_provider(
         _answered(pending),
-        TwoFactorProviderRegistry({"email": _UnsendableProvider()}),
+        a_registry({"email": _UnsendableProvider()}),
         _storing(pending),
     )
 
@@ -268,7 +265,7 @@ async def test_a_first_preparation_forgets_what_an_earlier_sign_in_was_told() ->
 
     await prepare_two_factor_provider(
         answered,
-        TwoFactorProviderRegistry({"email": FakeProvider(preparation=True)}),
+        a_registry({"email": FakeProvider(preparation=True)}),
         _storing(pending),
     )
 
@@ -302,7 +299,7 @@ async def test_the_code_form_prepares_its_provider_before_the_page_renders() -> 
 
     await prepare_two_factor_provider_for_the_form(
         announced,
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 
@@ -314,7 +311,7 @@ async def test_a_code_form_prepared_as_announced_is_not_prepared_again_by_its_re
     email = FakeProvider(preparation=True)
     pending = _pending()
     announced, answered = _announced(pending)
-    registry = TwoFactorProviderRegistry({"email": email})
+    registry = a_registry({"email": email})
 
     await prepare_two_factor_provider_for_the_form(announced, registry, _storing(pending))
     await prepare_two_factor_provider(answered, registry, _storing(pending))
@@ -330,7 +327,7 @@ async def test_a_code_form_announced_with_no_ask_prepares_nothing() -> None:
 
     await prepare_two_factor_provider_for_the_form(
         TwoFactorAuthenticationFormEvent(request, pending, "main"),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 
@@ -343,7 +340,7 @@ async def test_a_code_form_announced_with_no_state_prepares_nothing() -> None:
 
     await prepare_two_factor_provider_for_the_form(
         TwoFactorAuthenticationFormEvent(a_request("/2fa"), pending, "main"),
-        TwoFactorProviderRegistry({"email": email}),
+        a_registry({"email": email}),
         _storing(pending),
     )
 

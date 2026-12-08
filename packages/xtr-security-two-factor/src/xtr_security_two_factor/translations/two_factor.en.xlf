@@ -70,6 +70,10 @@
                 <source>Sign in again to change your second factors.</source>
                 <target>Sign in again to change your second factors.</target>
             </trans-unit>
+            <trans-unit id="19">
+                <source>Two-factor provider misconfigured.</source>
+                <target>Two-factor provider misconfigured.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

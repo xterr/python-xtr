@@ -11,12 +11,12 @@ __all__ = ["OtherSmsProvider", "SmsProvider"]
 
 
 @final
-@as_two_factor_provider("sms")
+@as_two_factor_provider("sms", method="sms")
 class SmsProvider(SilentProvider):
     """The first provider answering to ``sms``."""
 
 
 @final
-@as_two_factor_provider("sms")
+@as_two_factor_provider("sms", method="sms")
 class OtherSmsProvider(SilentProvider):
     """The second provider answering to ``sms``."""

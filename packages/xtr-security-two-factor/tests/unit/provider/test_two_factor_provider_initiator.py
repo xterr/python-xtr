@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, final, override
 import pytest
 from xtr_clock import MockClock
 
-from tests.support.providers import FakeProvider
+from tests.support.providers import FakeProvider, a_registry
 from tests.support.sign_in import a_context, a_first_factor_token
 from xtr_security_two_factor.authentication.token.two_factor_token_factory import (
     TwoFactorTokenFactory,
@@ -21,9 +21,6 @@ from xtr_security_two_factor.provider.two_factor_provider_decider_interface impo
 )
 from xtr_security_two_factor.provider.two_factor_provider_initiator import (
     TwoFactorProviderInitiator,
-)
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
 )
 
 if TYPE_CHECKING:
@@ -99,7 +96,7 @@ def _initiator(
     decider: TwoFactorProviderDeciderInterface | None = None,
 ) -> TwoFactorProviderInitiator:
     return TwoFactorProviderInitiator(
-        TwoFactorProviderRegistry(providers),
+        a_registry(providers),
         TwoFactorTokenFactory(MockClock(datetime.fromtimestamp(_NOW, tz=UTC))),
         decider if decider is not None else TwoFactorProviderDecider(),
     )

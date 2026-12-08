@@ -13,7 +13,7 @@ from xtr_security_http.event.check_passport_event import CheckPassportEvent
 
 from tests.support.announcements import Announcements
 from tests.support.logins import FirstFactorAuthenticator
-from tests.support.providers import CODE, FakeProvider
+from tests.support.providers import CODE, FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token, a_passport
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
@@ -31,6 +31,7 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
 from xtr_security_two_factor.exception import (
     InvalidTwoFactorCodeError,
     ReusedTwoFactorCodeError,
+    TwoFactorProviderMethodMismatchError,
     TwoFactorProviderNotFoundError,
 )
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
@@ -96,7 +97,7 @@ def _listener(
     realm: str = "default",
 ) -> CheckTwoFactorCodeListener:
     return CheckTwoFactorCodeListener(
-        TwoFactorProviderRegistry(providers if providers is not None else {"totp": FakeProvider()}),
+        a_registry(providers if providers is not None else {"totp": FakeProvider()}),
         (announcements if announcements is not None else _announcements()).dispatcher,
         realm=realm,
     )
@@ -172,6 +173,23 @@ async def test_the_code_is_checked_for_the_pending_sign_ins_user() -> None:
     await _listener({"totp": provider}).check_passport(event)
 
     assert provider.checked == [("ada", CODE)]
+
+
+async def test_a_provider_recording_another_method_fails_the_step_unchecked() -> None:
+    provider = FakeProvider(method="otp")
+    passport, event = _submitted(_pending())
+    listener = CheckTwoFactorCodeListener(
+        TwoFactorProviderRegistry({"totp": provider}, declared_methods={"totp": "hwk"}),
+        _announcements().dispatcher,
+    )
+
+    with pytest.raises(TwoFactorProviderMethodMismatchError) as refused:
+        await listener.check_passport(event)
+
+    assert isinstance(refused.value, AuthenticationError)
+    assert (refused.value.declared_method, refused.value.actual_method) == ("hwk", "otp")
+    assert provider.checked == []
+    assert not _credentials_of(passport).is_resolved()
 
 
 async def test_the_code_is_checked_in_the_firewalls_realm() -> None:

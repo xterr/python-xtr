@@ -14,7 +14,7 @@ from xtr_security_http.event.authentication_token_created_event import (
 )
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
-from tests.support.providers import FakeProvider
+from tests.support.providers import FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token, a_passport, a_request
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
@@ -41,9 +41,6 @@ from xtr_security_two_factor.provider.two_factor_provider_decider import (
 )
 from xtr_security_two_factor.provider.two_factor_provider_initiator import (
     TwoFactorProviderInitiator,
-)
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
 )
 
 if TYPE_CHECKING:
@@ -95,7 +92,7 @@ def _listener(
             EventDispatcher(),
         ),
         TwoFactorProviderInitiator(
-            TwoFactorProviderRegistry(
+            a_registry(
                 providers if providers is not None else {"totp": FakeProvider()},
             ),
             TwoFactorTokenFactory(MockClock(datetime.fromtimestamp(_NOW, tz=UTC))),

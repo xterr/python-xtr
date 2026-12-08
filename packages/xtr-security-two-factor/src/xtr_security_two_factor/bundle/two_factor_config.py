@@ -88,11 +88,11 @@ class TwoFactorConfig:
         second_factor_methods: The methods a proof of the second factor is
             recorded under, weighed when ``recency_requires_second_factor``
             is on and by the enrolment routes. Left out, they are the methods
-            the registered providers record — ``otp`` for the authenticator
+            the registered providers declare — ``otp`` for the authenticator
             app and codes by email, and for a provider of the application's
-            own the ``method`` its tag names — or ``otp`` when none names
-            one. Named, they must hold every method a registered provider
-            names, or the bundle refuses to build.
+            own the ``method`` it is declared or tagged with. Named, they
+            must hold every method a registered provider declares, or the
+            bundle refuses to build.
         persistence: Where the users' second factors live: in a database, in
             this process, or in stores the application answers for. Left
             unset, every store refuses when first asked for, naming this

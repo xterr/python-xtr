@@ -14,7 +14,7 @@ from xtr_security_http.event.check_passport_event import CheckPassportEvent
 
 from tests.support.announcements import Announcements
 from tests.support.logins import FirstFactorAuthenticator
-from tests.support.providers import CODE, FakeProvider
+from tests.support.providers import CODE, FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token, a_passport, a_user
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
@@ -32,9 +32,6 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
     CheckTwoFactorCodeListener,
 )
 from xtr_security_two_factor.exception import InvalidTwoFactorCodeError
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
-)
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository,
 )
@@ -193,9 +190,7 @@ def _dispatcher_checking_both(
     """Return a dispatcher running the backup-code check and the provider's, as a firewall does."""
     dispatcher = EventDispatcher()
     dispatcher.add_subscriber(
-        CheckTwoFactorCodeListener(
-            TwoFactorProviderRegistry({"totp": provider}), EventDispatcher()
-        ),
+        CheckTwoFactorCodeListener(a_registry({"totp": provider}), EventDispatcher()),
     )
     dispatcher.add_subscriber(CheckBackupCodeListener(manager, EventDispatcher()))
     return dispatcher

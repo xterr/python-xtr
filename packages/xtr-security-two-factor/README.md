@@ -450,15 +450,17 @@ factor at all, whether it has something to send before it can check a code, send
 a code, and the method a proof of it is recorded under — `otp` for a one-time code, as RFC 8176
 names it. Every call names the realm the firewall keeps its users' factors under — the context's
 `get_realm()`, or the `realm` argument — so one provider serves every firewall without two of them
-sharing an enrolment. Declare one under the name a pending token waits on it by:
+sharing an enrolment. Declare one under the name a pending token waits on it by, and the method
+its proof is recorded under — the one its `get_authentication_method` returns:
 
 ```python
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.user.user_interface import UserInterface
 
 from xtr_security_two_factor import AuthenticationContextInterface, as_two_factor_provider
 
 
-@as_two_factor_provider("sms")
+@as_two_factor_provider("sms", method=AuthenticationMethod.SMS)
 class SmsTwoFactorProvider:
     async def begin_authentication(self, context: AuthenticationContextInterface) -> bool: ...
 
@@ -472,7 +474,7 @@ class SmsTwoFactorProvider:
     ) -> bool: ...
 
     def get_authentication_method(self) -> str:
-        return "sms"
+        return AuthenticationMethod.SMS
 ```
 
 When a first factor succeeds, `TwoFactorProviderInitiator` asks every provider of a
@@ -491,7 +493,7 @@ from xtr_security_two_factor import (
 )
 
 initiator = TwoFactorProviderInitiator(
-    TwoFactorProviderRegistry({"sms": SmsTwoFactorProvider()}),
+    TwoFactorProviderRegistry({"sms": SmsTwoFactorProvider()}, declared_methods={"sms": "sms"}),
     TwoFactorTokenFactory(),
     TwoFactorProviderDecider(),
 )
@@ -507,16 +509,24 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   client speaking JSON submits its code at once. One that sends something is prepared when its
   firewall asks for it ([The firewall step](#the-firewall-step)), and `TokenPreparationRecorder`
   records that on the pending token: the form shown again sends nothing twice, and a sign-in that
-  starts over prepares afresh.
-- **Declared on the class.** `as_two_factor_provider` only records the name on the class; the
-  bundle reads it back with `two_factor_providers_declared_on`, registers the class, and tags its
-  service `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name. A subclass declares
-  nothing until it is decorated too, so two classes never answer to one name. A provider
-  registered another way — by a factory, by a bundle — is tagged by hand:
-  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")`
-  — the tag's `method`, the one `get_authentication_method` returns, is what
-  `second_factor_methods` is derived from and checked against; a provider whose tag names none,
-  as a declared one, is left to the setting.
+  starts over prepares afresh. A provider whose message could not be sent counts as prepared too:
+  showing the form again does not ask a failing mailer again — the user asks for the code again
+  from the form, or proves another factor.
+- **Declared on the class.** `as_two_factor_provider(alias, method=...)` only records the name and
+  the method on the class — both required; the bundle reads them back with
+  `two_factor_providers_declared_on` (each a `TwoFactorProviderDeclaration`), registers the
+  class, and tags its service `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) with both. A
+  subclass declares nothing until it is decorated too, so two classes never answer to one name.
+  A provider registered another way — by a factory, by a bundle — is tagged by hand, both named:
+  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")`;
+  a tag naming no method is refused as the application is built, naming the service and its
+  name.
+- **The method declared is the method recorded.** `second_factor_methods` is derived from the
+  methods declared, and checked against them when the application names its own. The registry
+  holds each provider's declared method (`TwoFactorProviderRegistry(..., declared_methods=...)`),
+  and the proof of a code is recorded under it: a provider whose `get_authentication_method`
+  returns another fails the step with `TwoFactorProviderMethodMismatchError` — an
+  `AuthenticationError` naming the provider and both methods — before its code is checked.
 - **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
   and `email`, a code sent to the user's confirmed address
   ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each
@@ -1694,6 +1704,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `ReusedTwoFactorCodeError` | `AuthenticationError`, `TwoFactorError` | A code accepted before, submitted again — shown as a wrong code is, "The verification code is not valid.", so the answer tells nobody guessing which codes the user typed; the class and `TwoFactorCodeReusedEvent` keep the difference for the application |
 | `ExpiredTwoFactorAuthenticationError` | `AuthenticationError`, `TwoFactorError` | A pending sign-in kept longer than it may be: the sign-in starts again |
 | `TwoFactorProviderNotFoundError` | `AuthenticationError`, `TwoFactorError` | A code checked for a provider the application does not register; `provider_name`, and `%provider%` in its message data, name it |
+| `TwoFactorProviderMethodMismatchError` | `AuthenticationError`, `TwoFactorError` | A code checked with a provider whose `get_authentication_method` returns another method than it was declared with — the step fails, the code unchecked; `provider_name`, `declared_method` and `actual_method`, and `%provider%`, `%declared_method%`, `%actual_method%` in its message data, name them |
 | `UnknownTwoFactorProviderError` | `TwoFactorError`, `ValueError` | A provider name the pending token or the registry does not know |
 | `TwoFactorProviderLogicError` | `TwoFactorError` | A provider completed before it was prepared: a mistake in the code driving the step |
 | `UnexpectedTokenError` | `TwoFactorError` | A token that is not pending, where a pending one was expected |

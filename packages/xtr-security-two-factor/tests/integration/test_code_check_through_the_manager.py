@@ -24,7 +24,7 @@ from xtr_security_http.authentication.authenticator_manager import Authenticator
 from xtr_security_http.http_utils import HttpUtils
 
 from tests.support.answers import FAILED, FINISHED, OWED, Answers
-from tests.support.providers import FakeProvider
+from tests.support.providers import FakeProvider, a_registry
 from tests.support.sign_in import a_first_factor_token
 from tests.support.submissions import a_submission
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
@@ -34,9 +34,6 @@ from xtr_security_two_factor.authentication.token.two_factor_token_attributes im
 from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFactorAuthenticator
 from xtr_security_two_factor.event_listener.check_two_factor_code_listener import (
     CheckTwoFactorCodeListener,
-)
-from xtr_security_two_factor.provider.two_factor_provider_registry import (
-    TwoFactorProviderRegistry,
 )
 
 if TYPE_CHECKING:
@@ -69,7 +66,7 @@ def _dispatcher() -> EventDispatcher:
     dispatcher = EventDispatcher()
     dispatcher.add_subscriber(
         CheckTwoFactorCodeListener(
-            TwoFactorProviderRegistry(
+            a_registry(
                 {"totp": FakeProvider(_TOTP_CODE), "email": FakeProvider(_EMAIL_CODE)},
             ),
             EventDispatcher(),

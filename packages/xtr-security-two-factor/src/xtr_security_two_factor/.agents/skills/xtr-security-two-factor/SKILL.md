@@ -292,8 +292,8 @@ async def drive(app) -> None:
   `MessageEvent` (`xtr_mailer.event`) with an `@as_event_listener`, and read the code out of the
   email's text; move the clock by `resend_interval` before asking for another.
 - A fake provider implementing `TwoFactorProviderInterface`, tagged with
-  `services.set(FakeProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="totp")`, drives the step with
-  a fixed code.
+  `services.set(FakeProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="totp", method="otp")` — the
+  method the one its `get_authentication_method` returns — drives the step with a fixed code.
 - Every bundle test suite calls `assert_zero_config(TwoFactorBundle)`.
 
 ## Use in an application

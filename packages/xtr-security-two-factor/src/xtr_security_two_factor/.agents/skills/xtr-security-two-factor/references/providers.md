@@ -3,11 +3,12 @@
 ## A provider of your own
 
 ```python
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_two_factor import AuthenticationContextInterface, as_two_factor_provider
 
 
-@as_two_factor_provider("sms")
+@as_two_factor_provider("sms", method=AuthenticationMethod.SMS)  # both required
 class SmsTwoFactorProvider:
     async def begin_authentication(
         self, context: AuthenticationContextInterface
@@ -23,16 +24,22 @@ class SmsTwoFactorProvider:
     ) -> bool: ...
 
     def get_authentication_method(self) -> str:
-        return "sms"  # an RFC 8176 value, recorded as the proof
+        return AuthenticationMethod.SMS  # an RFC 8176 value: the one declared above
 ```
 
-- `as_two_factor_provider` records the name; the bundle registers the class and tags it
-  `two_factor.provider`. A provider registered by a factory is tagged by hand:
+- `as_two_factor_provider(alias, method=...)` records the name and the method; the bundle
+  registers the class and tags it `two_factor.provider` with both. A provider registered by a
+  factory is tagged by hand, both named:
   `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")`
-  (`TWO_FACTOR_PROVIDER_TAG` from `xtr_security_two_factor.decorator`).
-- `TwoFactorConfig.second_factor_methods` left out is derived from the providers' tags (`method`;
-  `otp` for `totp` and `email`). Set it — e.g. `("otp", "sms")` for a declared provider whose
-  tag names no method — and it must hold every method a tag names, or the build is refused.
+  (`TWO_FACTOR_PROVIDER_TAG` from `xtr_security_two_factor.decorator`); a tag with no `method`
+  is refused at build, naming the service and the name.
+- `TwoFactorConfig.second_factor_methods` left out is derived from the declared methods (`otp`
+  for `totp` and `email`; none without a provider). Set it, and it must hold every declared
+  method, or the build is refused naming the provider and its method.
+- A provider whose `get_authentication_method` returns another method than declared fails the
+  step as its code is checked: `TwoFactorProviderMethodMismatchError` (an
+  `AuthenticationError`), the code not checked. By hand, hand the registry the declared methods:
+  `TwoFactorProviderRegistry({"sms": provider}, declared_methods={"sms": "sms"})`.
 - Providers are singletons: keep no per-request state. Read the user's factor through a
   repository, per realm.
 - `needs_preparation` true: `prepare_authentication` runs once per pending sign-in, when the form

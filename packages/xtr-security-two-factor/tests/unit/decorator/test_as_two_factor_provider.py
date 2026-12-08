@@ -1,4 +1,4 @@
-"""Declaring, on a provider class itself, the name it is registered under."""
+"""Declaring, on a provider class itself, the name it is registered under and its method."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from xtr_security_two_factor.decorator.as_two_factor_provider import (
     TWO_FACTOR_PROVIDER_TAG,
     as_two_factor_provider,
     two_factor_providers_declared_on,
+)
+from xtr_security_two_factor.decorator.two_factor_provider_declaration import (
+    TwoFactorProviderDeclaration,
 )
 
 if TYPE_CHECKING:
@@ -57,25 +60,32 @@ def _a_provider_class() -> type[_Provider]:
 
 
 def test_it_records_the_alias_the_provider_is_registered_under() -> None:
-    provider = as_two_factor_provider("sms")(_a_provider_class())
+    provider = as_two_factor_provider("sms", method="sms")(_a_provider_class())
 
-    assert two_factor_providers_declared_on(provider) == ("sms",)
+    assert two_factor_providers_declared_on(provider) == (
+        TwoFactorProviderDeclaration("sms", "sms"),
+    )
 
 
 def test_it_hands_back_the_class_it_declared() -> None:
     provider = _a_provider_class()
 
-    assert as_two_factor_provider("sms")(provider) is provider
+    assert as_two_factor_provider("sms", method="sms")(provider) is provider
 
 
 def test_stacked_declarations_are_recorded_in_the_order_they_run() -> None:
-    provider = as_two_factor_provider("text")(as_two_factor_provider("sms")(_a_provider_class()))
+    provider = as_two_factor_provider("text", method="sms")(
+        as_two_factor_provider("sms", method="sms")(_a_provider_class()),
+    )
 
-    assert two_factor_providers_declared_on(provider) == ("sms", "text")
+    assert [declared.alias for declared in two_factor_providers_declared_on(provider)] == [
+        "sms",
+        "text",
+    ]
 
 
 def test_a_subclass_of_a_declared_provider_declares_nothing() -> None:
-    declared = as_two_factor_provider("sms")(_a_provider_class())
+    declared = as_two_factor_provider("sms", method="sms")(_a_provider_class())
 
     subclass = type("Subclass", (declared,), {})
 
@@ -92,7 +102,12 @@ def test_an_object_with_no_attributes_of_its_own_declares_nothing() -> None:
 
 def test_an_empty_alias_is_refused() -> None:
     with pytest.raises(InvalidArgumentError, match="non-empty alias"):
-        _ = as_two_factor_provider("")
+        _ = as_two_factor_provider("", method="otp")
+
+
+def test_an_empty_method_is_refused() -> None:
+    with pytest.raises(InvalidArgumentError, match="non-empty method"):
+        _ = as_two_factor_provider("sms", method="")
 
 
 def test_the_tag_a_declared_provider_carries_is_the_two_factor_providers() -> None:

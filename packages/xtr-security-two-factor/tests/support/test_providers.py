@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.support.providers import CODE, FakeProvider
+from tests.support.providers import CODE, FakeProvider, a_registry
 from tests.support.sign_in import a_context, a_first_factor_token, a_user
 from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
@@ -80,3 +80,12 @@ def test_its_proof_is_a_one_time_password_unless_told_otherwise() -> None:
 
 def test_its_proof_is_recorded_under_the_method_it_was_given() -> None:
     assert FakeProvider(method="hwk").get_authentication_method() == "hwk"
+
+
+def test_a_registry_of_fakes_declares_each_under_the_method_it_records() -> None:
+    registry = a_registry({"totp": FakeProvider(), "key": FakeProvider(method="hwk")})
+
+    assert (
+        registry.get_authentication_method("totp"),
+        registry.get_authentication_method("key"),
+    ) == ("otp", "hwk")

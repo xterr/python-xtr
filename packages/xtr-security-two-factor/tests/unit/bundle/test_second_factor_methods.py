@@ -62,7 +62,7 @@ async def test_left_out_they_take_the_method_a_providers_tag_names() -> None:
     assert await _methods_of(_with_a_provider_naming_its_method()) == frozenset({"sms"})
 
 
-async def test_with_no_provider_naming_one_they_are_a_one_time_password() -> None:
+async def test_with_no_provider_registered_no_method_proves_a_second_factor() -> None:
     kernel = Kernel(
         _EMAIL_FIXTURE,
         env="test",
@@ -70,7 +70,7 @@ async def test_with_no_provider_naming_one_they_are_a_one_time_password() -> Non
         bundles={TwoFactorBundle: {"all": True}},
     )
 
-    assert await _methods_of(kernel) == frozenset({"otp"})
+    assert await _methods_of(kernel) == frozenset()
 
 
 def test_named_leaving_out_a_registered_providers_method_is_refused_naming_both() -> None:
