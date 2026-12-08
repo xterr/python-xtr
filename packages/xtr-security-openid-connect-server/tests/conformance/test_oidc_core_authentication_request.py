@@ -9,7 +9,9 @@ and a userinfo answer it reads, and returns it to that page.
 The rest drive the authorization endpoint the way a browser would, in the
 deployment each requirement is about: one signing the end-user in with a form,
 whose firewall lists the provider's prompt step, for ``prompt`` and
-``max_age``; the plain deployment otherwise.
+``max_age``; the plain deployment otherwise. In the first, one end-user has a
+second step to take after her password, so a sign-in still in progress is
+there to be decided on as well.
 """
 
 from __future__ import annotations
@@ -22,7 +24,10 @@ from xtr_clock import Clock, MockClock
 from xtr_http_kernel.testing import override_services
 
 from tests.fixtures.openid_app.config import (
+    ONE_TIME_PASSWORD_PARAMETER,
     PROMPT_ENV,
+    SECOND_STEP_USER_IDENTIFIER,
+    SECOND_STEP_USER_PASSWORD,
     USER_IDENTIFIER,
     USER_PASSWORD,
     USERINFO_ENV,
@@ -59,6 +64,10 @@ pytestmark = pytest.mark.anyio
 _LOGIN_PATH: Final = "/login"
 _MINUTE: Final = 60
 
+#: How long after a demanded sign-in the end-user makes it: proofs are whole
+#: seconds, and only one made after the second of the demand counts for it.
+_A_SECOND: Final = 1
+
 
 @pytest.fixture
 def clock() -> MockClock:
@@ -81,13 +90,32 @@ async def _ask(browser: httpx.AsyncClient, **extra: str) -> httpx.Response:
     return await browser.get("/authorize", params=authorization_query(**extra))
 
 
-async def _log_in(browser: httpx.AsyncClient) -> httpx.Response:
-    answered = await browser.post(
-        "/login_check",
-        params={"_username": USER_IDENTIFIER, "_password": USER_PASSWORD},
-    )
+async def _log_in(
+    browser: httpx.AsyncClient,
+    identifier: str = USER_IDENTIFIER,
+    password: str = USER_PASSWORD,
+    *,
+    one_time_password: bool = False,
+) -> httpx.Response:
+    """Sign in with the form — proving a one-time password beside the password, when told to."""
+    params = {"_username": identifier, "_password": password}
+    if one_time_password:
+        params[ONE_TIME_PASSWORD_PARAMETER] = "1"
+    answered = await browser.post("/login_check", params=params)
     assert answered.status_code == 302, answered.text
     return answered
+
+
+async def _begin_a_sign_in_with_a_second_step(browser: httpx.AsyncClient) -> None:
+    """Prove the password of the end-user with a second step, leaving it to take."""
+    _ = await _log_in(browser, SECOND_STEP_USER_IDENTIFIER, SECOND_STEP_USER_PASSWORD)
+
+
+def _sent_to_sign_in(answered: httpx.Response) -> bool:
+    """Tell whether ``answered`` sends the browser to the login page."""
+    return (
+        answered.status_code == 302 and urlsplit(answered.headers["location"]).path == _LOGIN_PATH
+    )
 
 
 async def _id_token_claims(
@@ -217,6 +245,19 @@ async def test_prompt_none_with_the_end_user_signed_in_goes_on_to_the_code(
     assert "code" in redirected_with(answered)
 
 
+async def test_prompt_none_with_a_sign_in_still_in_progress_is_refused_at_the_redirect_uri(
+    browser: httpx.AsyncClient,
+) -> None:
+    # "An error is returned if an End-User is not already authenticated": an
+    # end-user whose sign-in still has a step to take is not, and no page may
+    # be shown to take it.
+    await _begin_a_sign_in_with_a_second_step(browser)
+
+    answered = await _ask(browser, prompt="none")
+
+    assert _refused_with(answered) == ("login_required", STATE)
+
+
 async def test_prompt_none_beside_another_value_is_refused(browser: httpx.AsyncClient) -> None:
     # "If this parameter contains none with any other value, an error is
     # returned." Answered as a document — a deliberate deviation, recorded.
@@ -238,10 +279,125 @@ async def test_prompt_login_has_a_signed_in_end_user_sign_in_again(
 
     sent = await _ask(browser, prompt="login")
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
     assert (await _id_token_claims(browser, answered))["auth_time"] == signed_in_again_at
+
+
+async def test_prompt_login_starts_a_sign_in_still_in_progress_over(
+    browser: httpx.AsyncClient,
+) -> None:
+    # "login: The Authorization Server SHOULD prompt the End-User for
+    # reauthentication." A sign-in begun before the request is no
+    # reauthentication, so it is abandoned rather than finished: the
+    # authorization endpoint finds nobody signed in afterwards.
+    await _begin_a_sign_in_with_a_second_step(browser)
+
+    sent = await _ask(browser, prompt="login")
+
+    assert _sent_to_sign_in(sent)
+    assert _sent_to_sign_in(await _ask(browser))
+
+
+async def test_prompt_login_states_only_the_methods_of_the_sign_in_made_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # amr names the methods "used in the authentication": a one-time password
+    # proven at a sign-in an hour before, carried over to the token, was no
+    # part of the reauthentication prompt=login asked for.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+
+    sent = await _ask(browser, prompt="login")
+    assert _sent_to_sign_in(sent)
+    clock.sleep(_A_SECOND)
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
+
+
+async def test_prompt_login_states_every_method_the_sign_in_made_again_proved(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+
+    _ = await _ask(browser, prompt="login")
+    clock.sleep(_A_SECOND)
+    signed_in_again = await _log_in(browser, one_time_password=True)
+    answered = await browser.get(signed_in_again.headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["mfa", "otp", "pwd"]
+
+
+async def test_max_age_zero_states_only_the_methods_of_the_sign_in_made_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # The request kept for the return trip leaves max_age=0 out, so no age
+    # bounds what is stated there: the demand alone does.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(_MINUTE)
+
+    sent = await _ask(browser, max_age="0")
+    assert _sent_to_sign_in(sent)
+    clock.sleep(_A_SECOND)
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
+
+
+async def test_a_sign_in_made_the_second_it_was_demanded_does_not_answer_it(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # Proofs are whole seconds: one made the second the demand was made may
+    # have come before it, so the request kept still waits for a sign-in.
+    _ = await _log_in(browser)
+    clock.sleep(_MINUTE)
+    _ = await _ask(browser, prompt="login")
+
+    returned = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert _sent_to_sign_in(returned)
+
+
+async def test_the_request_kept_made_again_once_answered_goes_on_as_any_request(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # The demand ends with the request returning from the sign-in made: the
+    # same request made again is a request of its own, and goes on.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+    _ = await _ask(browser, prompt="login")
+    clock.sleep(_A_SECOND)
+    kept = (await _log_in(browser)).headers["location"]
+    _ = await browser.get(kept)
+
+    again = await browser.get(kept)
+
+    assert (await _id_token_claims(browser, again))["amr"] == ["mfa", "otp", "pwd"]
+
+
+async def test_the_request_kept_for_a_demanded_sign_in_waits_for_that_sign_in(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # "login: The Authorization Server SHOULD prompt the End-User for
+    # reauthentication." The request kept for the return trip, reached
+    # without signing in again, sends the end-user to do so.
+    _ = await _log_in(browser)
+    clock.sleep(_MINUTE)
+    _ = await _ask(browser, prompt="login")
+
+    returned = await _ask(browser)
+
+    assert _sent_to_sign_in(returned)
 
 
 async def test_prompt_none_posted_as_a_form_is_decided_as_a_get_is(
@@ -263,6 +419,7 @@ async def test_prompt_login_posted_as_a_form_returns_to_the_request_after_sign_i
 
     sent = await browser.post("/authorize", data=authorization_query(prompt="login"))
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
@@ -307,10 +464,57 @@ async def test_a_sign_in_older_than_max_age_is_made_again(
 
     sent = await _ask(browser, max_age="60")
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
     assert (await _id_token_claims(browser, answered))["auth_time"] == signed_in_again_at
+
+
+async def test_a_sign_in_still_in_progress_older_than_max_age_is_started_over(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # "If the elapsed time is greater than this value, the OP MUST attempt to
+    # actively re-authenticate the End-User." Finishing a sign-in whose
+    # password is older than that would not, so it is abandoned.
+    await _begin_a_sign_in_with_a_second_step(browser)
+    clock.sleep(10 * _MINUTE)
+
+    sent = await _ask(browser, max_age="60")
+
+    assert _sent_to_sign_in(sent)
+    assert _sent_to_sign_in(await _ask(browser))
+
+
+async def test_max_age_zero_has_an_end_user_signed_in_this_very_second_sign_in_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # Errata set 2: "max_age=0 is equivalent to prompt=login." A sign-in no
+    # time at all ago is no fresh one: the end-user signs in again, and the
+    # request they return to goes on to the code.
+    _ = await _log_in(browser)
+
+    sent = await _ask(browser, max_age="0")
+    assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
+    signed_in_again_at = int(clock.now().timestamp())
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert redirected_with(answered)["state"] == STATE
+    assert (await _id_token_claims(browser, answered))["auth_time"] == signed_in_again_at
+
+
+async def test_max_age_zero_with_prompt_none_is_refused_at_the_redirect_uri(
+    browser: httpx.AsyncClient,
+) -> None:
+    # max_age=0 asks for a sign-in afresh, which prompt=none forbids showing.
+    _ = await _log_in(browser)
+
+    answered = await _ask(browser, prompt="none", max_age="0")
+
+    assert _refused_with(answered) == ("login_required", STATE)
 
 
 # Section 3.1.2.6 — Authentication Error Response

@@ -398,6 +398,10 @@ wherever it ends up, leaving out the ones excluded:
   original query back to `/authorize`, and the second pass is the one approved. Binding that form
   to the person it was shown to (a CSRF token) is the listener's. With nobody signed in the client
   is told only `access_denied`, and the cause is written on the `oauth2_server` log channel.
+  A sign-in that has begun and not finished — authenticated, yet neither fully authenticated nor
+  remembered, as the trust resolver reads it: a second factor still owed — is told
+  `access_denied` too, and nobody is asked, whatever the access rule in front of `/authorize` let
+  through.
 - **`GET` or `POST` to `/authorize`**: a request comes as a `GET` with its parameters in the
   query, or as a `POST` with them in an `application/x-www-form-urlencoded` body; any other body
   is refused `invalid_request`. A posted form is read as the query it stands for
@@ -435,11 +439,14 @@ wherever it ends up, leaving out the ones excluded:
   proof-key methods; **the key set** publishes the signing key's public half and every additional
   public key, each under the `kid` a token's header names.
 
-The description finds each route with `paths_by_endpoint(routes)`, from
-`xtr_security_oauth2_server.routing`: it maps the endpoint function every route of an application
-calls to the path that route is served at, prefixes applied. An endpoint mounted twice keeps its
-first path, and a route calling no endpoint — a mount, say — is left out. An add-on serving a
-route of its own looks it up the same way, so it is published wherever a routes file puts it.
+The description finds each route with
+[xtr-http-kernel's](../xtr-http-kernel#finding-where-a-route-is-mounted)
+`paths_by_endpoint(routes)`, from `xtr_http_kernel.routing` and named in
+`xtr_security_oauth2_server.routing` too: it maps the endpoint function every route of an
+application calls to the path that route is served at, prefixes applied. An endpoint mounted twice
+keeps its first path, and a route calling no endpoint — a mount, say — is left out. An add-on
+serving a route of its own looks it up the same way, so it is published wherever a routes file
+puts it.
 
 ## Services
 

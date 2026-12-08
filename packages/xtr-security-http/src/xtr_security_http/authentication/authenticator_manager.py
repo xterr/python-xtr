@@ -244,7 +244,7 @@ class AuthenticatorManager(AuthenticatorManagerInterface, UserAuthenticatorInter
             token = await authenticator.create_token(passport, self._firewall_name)
             token = (
                 await self._event_dispatcher.dispatch(
-                    AuthenticationTokenCreatedEvent(token, passport)
+                    AuthenticationTokenCreatedEvent(token, passport, request)
                 )
             ).get_authenticated_token()
             _ = await self._event_dispatcher.dispatch(AuthenticationSuccessEvent(token))
@@ -318,7 +318,9 @@ class AuthenticatorManager(AuthenticatorManagerInterface, UserAuthenticatorInter
         _ = await passport.get_user()
         token = await authenticator.create_token(passport, self._firewall_name)
         token = (
-            await self._event_dispatcher.dispatch(AuthenticationTokenCreatedEvent(token, passport))
+            await self._event_dispatcher.dispatch(
+                AuthenticationTokenCreatedEvent(token, passport, request)
+            )
         ).get_authenticated_token()
         return await self.handle_authentication_success(
             token, passport, request, authenticator, self._token_storage.get_token()

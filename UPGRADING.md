@@ -1,5 +1,123 @@
 # Upgrading
 
+## To 7.8
+
+7.8 tells a remembered login from a proven one, and a sign-in still in progress from a finished
+one, and its ID tokens say how the end-user signed in. Every package moves to 7.8 together; only
+the changes below are ones you can observe.
+
+### xtr-http-kernel
+
+- `paths_by_endpoint` is new in `xtr_http_kernel.routing`: the path every route of an application
+  is served at, keyed by the endpoint function it calls, prefixes applied. It moved here from
+  xtr-security-oauth2-server, so any package can find a route of its own wherever a routes file
+  moved or renamed it. See
+  [Finding where a route is mounted](packages/xtr-http-kernel/README.md#finding-where-a-route-is-mounted).
+
+### xtr-security
+
+- A firewall's login throttling is handed the clock bundle's clock: a refused attempt is told the
+  minutes to wait as that clock measures them — a frozen `MockClock` included — where the system
+  clock measured them, and the counts are read on it rather than on whatever clock is in force.
+  With the lock bundle active, both counts now lock through its default `LockFactory`, as
+  documented, where they locked within one process only: servers sharing the counters' storage
+  count one attempt at a time.
+- Remember-me cookies, login links and the OIDC login are handed the clock bundle's clock too,
+  where they read the system clock: a cookie's or a link's expiry is set and checked on it, and
+  the OIDC login reads its ID and logout tokens, verifies their signatures, refreshes its tokens,
+  dates a signed client assertion and mints its tokens on it — a frozen `MockClock` included.
+- An application whose OIDC login carries a `token_generator` builds with a console active,
+  where the build failed naming `OidcTokenGenerateCommand.generators`: the
+  `security:oidc:generate-token` command asked for its generators in a shape the container does
+  not fill. It is now built with every firewall's generator and, with the clock bundle active,
+  that bundle's clock, which an offset `--not-before` (`-5 minutes`) is counted from as the
+  token's `iat` and `exp` are.
+
+### xtr-security-core
+
+- `AuthenticationTrustResolver.is_remember_me(token)` answers `True` for a `RememberMeToken`,
+  where it answered `False` for every token. A login a remember-me cookie re-established is
+  therefore no longer fully authenticated: `IS_AUTHENTICATED_FULLY` and the two recency
+  attributes are refused it, while `IS_AUTHENTICATED_REMEMBERED`, `IS_REMEMBERED` and
+  `IS_AUTHENTICATED` are granted, and the firewall's exception listener sends it to the entry
+  point instead of refusing it with a `403`. Guard a page a remembered caller must still reach
+  with `IS_AUTHENTICATED_REMEMBERED` or a role rather than `IS_AUTHENTICATED_FULLY`; a resolver
+  of your own overriding `is_remember_me` keeps deciding as it did.
+
+### xtr-security-http
+
+- `AuthenticationTokenCreatedEvent` carries the request the login arrived with: an optional
+  third argument, read back through `get_request()`. The authenticator manager passes it on both
+  paths that create a token — a request-driven login and `authenticate_user` — so a listener that
+  must decide what comes next for this very request no longer has to find the request elsewhere.
+  Nothing breaks: an event built with the two arguments it took before still builds, and its
+  request reads `None`.
+- `OidcTokenGenerateCommand` takes its generators as a `Mapping[Hashable, OidcTokenGenerator]`,
+  the collection the container fills, where it took a `Mapping[str, OidcTokenGenerator]` the
+  container could not. A mapping written in the call still type-checks; one held in a variable
+  typed `dict[str, OidcTokenGenerator]` is refused by a type checker until it is typed
+  `dict[Hashable, OidcTokenGenerator]`. A refusal lists each firewall as its key reads in
+  `str()`.
+
+### xtr-security-openid-connect-server
+
+- The prompt step and `stamp_auth_time` read the login firewall's token through the application's
+  `AuthenticationTrustResolverInterface`: an end-user is signed in when the token is fully
+  authenticated or remembered, and a sign-in is still in progress when it is authenticated short
+  of that — a second step after the password still to take. Such a sign-in now answers
+  `prompt=none` with `login_required`, where it went on to the code; `prompt=login`, and a
+  `max_age` its newest proof is older than, abandon it — the token is cleared — before sending to
+  the login page; and it states no `auth_time`. The shipped resolver calls no token a sign-in in
+  progress, so only a deployment whose resolver does sees a difference.
+- When `prompt=login` or an exceeded `max_age` sends the end-user to the login page, the session
+  is marked: `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds
+  `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE`, new in
+  `xtr_security_openid_connect_server.prompt`, until the login succeeds. A login page reading
+  `AuthenticationUtils.get_re_authentication_attribute()` now finds one of them there, where it
+  found nothing.
+- `OpenIdPromptListener` takes a required keyword argument, `trust_resolver`. The bundle hands it
+  the application's resolver; a step built by hand passes one.
+- The ID token states `amr`, the methods the signed-in end-user proved: every method on the
+  firewall's token but the unspecified `*`, sorted; when the request carried a `max_age`, only
+  those proven within it; and `mfa` beside them when they prove factors of two kinds, or one of
+  them already says `mfa`. A sign-in proving no named method — one an access token establishes, a
+  remembered one — states none, and the discovery document's `claims_supported` names `amr`.
+  `OpenIdAuthorizationRequest` holds the methods (`get_amr`, `set_amr`), the authorization code
+  seals them, and `IdTokenResponse.set_identity` takes them as a keyword-only `amr`; a code sealed
+  before the upgrade still redeems, its ID token stating no `amr`.
+- `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
+  dispatcher fills them from the container; a call made by hand passes them.
+- `max_age=0` asks what `prompt=login` asks, as OpenID Connect Core's errata reads it: the
+  end-user signs in again whenever they last did, `prompt=none` beside it is answered
+  `login_required`, and the request kept to return to leaves `max_age` out. A sign-in made in the
+  same second as the request read as fresh enough for it, and went on to the code.
+- On the way back from a sign-in the client demanded — `prompt=login`, `max_age=0`, or a
+  `max_age` exceeded — the ID token's `amr` names only the methods proven since the demand, and
+  its `auth_time` is the newest of them. A method proven at an earlier sign-in and carried over to
+  the token — a one-time password an hour before, say — was listed beside the password just typed
+  again, and made the list `mfa`. The session keeps the demand beside the request to return to;
+  reaching that request without signing in again now sends the end-user back to the login page,
+  where it went on to the code with the earlier sign-in.
+- `ReAuthenticationDemand` is new, exported from the package: what a request returning from a
+  demanded sign-in carries. `stamp_auth_time` takes it as a fifth parameter,
+  `re_authentication_demand`, and `OpenIdPromptListener` as a required keyword argument of the
+  same name. The bundle registers one per request and hands it to both; a call made by hand, and a
+  step built by hand, pass one.
+
+### xtr-security-oauth2-server
+
+- `/authorize` asks the application's `AuthenticationTrustResolverInterface` about the token it
+  finds: a sign-in authenticated yet neither fully authenticated nor remembered — one with a
+  second step still to take — is answered `access_denied` and nobody is asked for consent, where
+  it was asked like a signed-in resource owner. The shipped resolver calls no token that, so only
+  a deployment whose resolver does sees a difference.
+- `AuthorizationController` takes a required `trust_resolver` after `security`. The bundle hands
+  it the application's resolver; a controller built by hand passes one.
+- `paths_by_endpoint` lives in `xtr_http_kernel.routing`, and
+  `xtr_security_oauth2_server.routing` still exports it, the same function. The module
+  `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
+  package instead.
+
 ## To 7.7
 
 7.7 measures what building the kernel costs and keeps the costliest step from one start to the

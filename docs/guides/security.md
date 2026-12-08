@@ -219,6 +219,127 @@ and the counting of the logins. The bundle never makes one.
 > files. The service that needs the secret fails at the first use, and it names
 > the setting.
 
+### Add a second factor
+
+A second factor asks for a code after the password. The code comes from an
+authenticator app, from an email or from a backup code. The
+`xtr-security-two-factor` package adds this step to a firewall. The firewall
+must keep a session, because the step keeps the first result there.
+
+1. Add the package:
+
+   ```sh
+   uv run xtr-recipes recipes:add xtr-security-two-factor
+   ```
+
+   The recipe lists `TwoFactorBundle` and writes
+   `src/shop/config/packages/two_factor.py` and
+   `src/shop/config/routes/two_factor.py`. It also adds four variables to
+   `.env`, with no value.
+2. Make a key for each of the four variables:
+
+   ```sh
+   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+3. Put the four values in `.env.local`, under the names
+   `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_THROTTLING_SECRET`,
+   `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and `TWO_FACTOR_EMAIL_SECRET`.
+4. Change the firewall in `src/shop/config/packages/security.py`:
+
+   ```python
+   from xtr_dependency_injection import env
+   from xtr_security.bundle import FirewallConfig, FormLoginConfig
+   from xtr_security_two_factor.bundle import (
+       TwoFactorAuthenticatorConfig,
+       TwoFactorThrottlingConfig,
+   )
+
+   FIREWALL = FirewallConfig(
+       pattern=r"^/",
+       stateless=False,
+       provider="staff",
+       authenticators=(
+           FormLoginConfig(login_path="/login"),
+           TwoFactorAuthenticatorConfig(
+               throttling=TwoFactorThrottlingConfig(secret=env("TWO_FACTOR_THROTTLING_SECRET")),
+           ),
+       ),
+   )
+   ```
+
+   `FormLoginConfig` asks for the password. `TwoFactorAuthenticatorConfig`
+   then asks for the code at `/2fa`.
+5. Add the access rules to the `security` function, before the other rules:
+
+   ```python
+   @configure
+   def security() -> SecurityConfig:
+       return SecurityConfig(
+           password_hashers={InMemoryUser: AutoHasherConfig()},
+           providers={"staff": InMemoryUserProviderConfig(users=USERS)},
+           firewalls={"main": FIREWALL},
+           access_control=(
+               AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
+               AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+               AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),
+           ),
+       )
+   ```
+
+6. Register the storage that counts the codes, in `src/shop/services.py`:
+
+   ```python
+   from xtr_dependency_injection import as_service
+   from xtr_rate_limiter import InMemoryStorage, StorageInterface
+
+
+   @as_service
+   def rate_limiter_storage() -> StorageInterface:
+       """Count the codes of each account in this process."""
+       return InMemoryStorage()
+   ```
+
+7. Write the page of the code form at `/2fa`. The `TwoFactorForm` dependency
+   gives the page the names of the fields:
+
+   ```python
+   from typing import Annotated
+
+   from xtr_security_two_factor import TwoFactorForm, TwoFactorFormContext
+
+
+   @router.get("/2fa", name="two_factor_form")
+   async def two_factor_form(
+       form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+   ) -> dict[str, object]:
+       """Answer with the fields of the code form."""
+       return {"action": form.check_path, "field": form.auth_code_parameter_name}
+   ```
+
+8. Describe the firewall:
+
+   ```sh
+   uv run shop debug:firewall main
+   ```
+
+   The command shows the `two_factor` authenticator.
+
+> [!WARNING]
+> Use `IS_AUTHENTICATED_FULLY` for each page that needs a full sign-in. A user
+> who gave only the password satisfies `IS_AUTHENTICATED`.
+
+> [!NOTE]
+> The `email` provider sends the code by email. NIST SP 800-63B-4 does not
+> accept email as an out-of-band authenticator, and ASVS level 3 forbids it.
+> Thus, use the email provider only for low-assurance step-up and for account
+> recovery. Do not use it when the password reset goes to the same mailbox.
+
+The
+[xtr-security-two-factor README](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-two-factor)
+shows the enrolment of an app and of an email address. It also shows the
+routes of the step, the backup codes and the trusted browsers.
+
 ## Next step
 
 - [Test an application](testing.md) drives a protected route in a test.

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from xtr_clock import ClockInterface
 from xtr_dependency_injection import Kernel
 from xtr_rate_limiter import InMemoryStorage
 from xtr_security_core.exception import InvalidArgumentError
@@ -111,8 +112,25 @@ def test_the_throttling_listener_locks_through_the_lock_bundle_when_it_is_active
         lock_factory=LockFactory(InMemoryStore()),
     )
 
-    assert factory.__annotations__["lock_factory"] == LockFactory | None
+    assert factory.__annotations__["lock_factory"] is LockFactory
     assert isinstance(listener, LoginThrottlingListener)
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_throttling_listener_counts_on_the_applications_clock_when_it_has_one(
+    clock_active: bool,
+) -> None:
+    recorder = _Recorder()
+    register_login_throttling(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        "main",
+        LoginThrottlingConfig(secret="counting"),
+        clock_active=clock_active,
+    )
+
+    annotations = recorder.factories[0].__annotations__
+
+    assert (annotations.get("clock") is ClockInterface) is clock_active
 
 
 def test_a_channel_rule_naming_an_unknown_scheme_is_refused() -> None:

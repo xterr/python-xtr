@@ -1,0 +1,75 @@
+"""The second sign-in step: the factors it offers, and where it keeps what users enrol.
+
+An authenticator app (``totp``) and backup codes are offered. ``issuer`` is
+the name an authenticator app shows beside the account: change it to this
+application's. The users' enrolments are kept in this process, which forgets
+them when it ends — swap ``InMemoryPersistenceConfig()`` for
+``OrmPersistenceConfig()`` (the package's ``orm`` extra, with the orm bundle
+active) and generate the revision with ``orm:migrations:diff`` as soon as they
+have to outlive a restart.
+
+``TWO_FACTOR_ENCRYPTION_KEY`` is the key an app's secret is encrypted under —
+the base64url of 32 random bytes, which the application supplies and nothing
+generates. No variable is read while the application builds: the first sign-in
+through a firewall's step, or the first enrolment, reads it and names it when
+it is missing.
+
+Trusted browsers are off: a trusted browser skips the second factor until the
+trust ends, so letting users trust one is this application's risk decision.
+The lines below switch it on, read ``TWO_FACTOR_TRUSTED_DEVICE_SECRET``, and
+want ``two-factor:clear-expired`` run on a schedule.
+
+Codes by email are off: whoever reads the mailbox holds the factor, so offer
+them for low-assurance step-up and recovery only, and never where the password
+is reset through the same mailbox. The lines below switch them on — with the
+package's ``mailer`` extra and ``MailerBundle`` listed — read
+``TWO_FACTOR_EMAIL_SECRET``, and want ``email.sender`` set to this application's
+address.
+
+The step's enrolment routes are off: config/routes/two_factor.py serves them,
+answering 404 until the lines below switch them on. They ask every change of a
+factor for a recent sign-in that proved a second factor, which
+``recency_requires_second_factor`` turns on.
+
+No firewall asks for a code until it lists ``TwoFactorAuthenticatorConfig()``
+under its ``authenticators`` in ``config/packages/security.py``. The
+README's *Configure* section has the rest of the fields to change.
+"""
+
+from __future__ import annotations
+
+from xtr_dependency_injection import configure, env
+from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
+    InMemoryPersistenceConfig,
+    TotpConfig,
+    TwoFactorConfig,
+)
+
+__all__ = ["two_factor"]
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    """Offer an authenticator app and backup codes, the app's secret encrypted under the key."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        totp=TotpConfig(enabled=True, issuer="Example"),
+        backup_codes=BackupCodesConfig(enabled=True),
+        encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),),
+        # Each block below needs its configuration imported from
+        # xtr_security_two_factor.bundle beside the ones above, once uncommented:
+        # TrustedDeviceConfig for trusted browsers, EmailConfig for codes by
+        # email, EnrollmentConfig for the enrolment routes.
+        # trusted_device=TrustedDeviceConfig(
+        #     enabled=True,
+        #     secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),
+        # ),
+        # email=EmailConfig(
+        #     enabled=True,
+        #     secret=env("TWO_FACTOR_EMAIL_SECRET"),
+        #     sender="no-reply@example.com",
+        # ),
+        # recency_requires_second_factor=True,
+        # enrollment=EnrollmentConfig(enabled=True),
+    )

@@ -87,7 +87,7 @@ a later scope wins a name two sets both hold.
 | `userinfo_endpoint` | `issuer` plus the path this application mounts the endpoint at, read on every call, so a routes file that moved it publishes where it now is. Left out with no issuer, or outside a served request |
 | `subject_types_supported` | `["public"]` |
 | `id_token_signing_alg_values_supported` | `[signature_algorithm]` — one entry, because there is one key |
-| `claims_supported` | Sorted: `sub`, `iss`, `aud`, `exp`, `iat`, `auth_time`, `nonce`, and every claim **name** of every claim set. Never a scope name |
+| `claims_supported` | Sorted: `sub`, `iss`, `aud`, `exp`, `iat`, `auth_time`, `nonce`, `amr`, and every claim **name** of every claim set. Never a scope name |
 | `claims_parameter_supported`, `request_parameter_supported`, `request_uri_parameter_supported` | `False` |
 
 A deployment on the authorization server's `RS256` default publishes `RS256`, which is what

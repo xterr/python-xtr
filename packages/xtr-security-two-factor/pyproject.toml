@@ -1,0 +1,223 @@
+[project]
+name = "xtr-security-two-factor"
+version = "7.7.0"
+description = "A second sign-in step for xtr security: after the first factor, a code from an authenticator app or sent by email, a backup code or a trusted device."
+readme = "README.md"
+requires-python = ">=3.14.4"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Xterr", email = "me@xterr.dev" }
+]
+keywords = ["security", "two-factor", "2fa", "mfa", "totp", "authentication"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = [
+    # The pending token, the errors a second step raises and the users it
+    # carries.
+    "xtr-security-core>=7.7,<8",
+    # The session a pending token is kept in between the two steps, and the
+    # refreshed-user check it is weighed by on every request.
+    "xtr-security-http>=7.7,<8",
+    # The events the second step announces, and the request they carry.
+    "xtr-event-dispatcher-contracts>=7.7,<8",
+    "xtr-http-message-contracts>=7.7,<8",
+    # The listeners the second step adds to a firewall's login, each one a
+    # subscriber declaring the events it hears.
+    "xtr-event-dispatcher>=7.7,<8",
+    # The address a sign-in came from, placed in the networks an allow list
+    # names.
+    "xtr-http-foundation>=7.7,<8",
+    # When a pending step started, read from a clock a test can freeze.
+    "xtr-clock>=7.7,<8",
+    # The factory a firewall's second step is wired through, the container it
+    # registers the step's services in, and the bundle seams it plugs into.
+    "xtr-security>=7.7,<8",
+    "xtr-dependency-injection>=7.7,<8",
+    # The public message a code that failed answers a client speaking JSON
+    # with, written in or translated.
+    "xtr-translation-contracts>=7.7,<8",
+    # The firewall step holding a pending sign-in to its paths, and the
+    # listeners answering a request's failure and its response: the kernel's
+    # lifecycle events, and the bridge a response is sent through.
+    "xtr-http-kernel>=7.7,<8",
+    # The route marker injecting the code form's context is a dependency of
+    # the web framework the kernel serves on; the floor is the kernel's.
+    "fastapi>=0.143.1",
+    # The limit the codes submitted for an account count under, kept over
+    # the application's own storage.
+    "xtr-rate-limiter>=7.7,<8",
+    # An authenticator app's secret, encrypted where it is stored: AES-GCM.
+    "cryptography>=46",
+    # A backup code is kept as a hash only, made by the family's password
+    # hasher: argon2id.
+    "xtr-password-hasher>=7.7,<8",
+    # The forgery token a form posted to the step's routes carries, checked by
+    # the family's manager.
+    "xtr-security-csrf>=7.7,<8",
+    # An email the mailer could not send is reported to the application's
+    # logger, whichever one it configures.
+    "xtr-logging-contracts>=7.7,<8",
+]
+
+[project.optional-dependencies]
+# The users' second factors kept in a database: the stored repositories and
+# the mapping of their tables, on the connections the ORM configures.
+orm = [
+    "xtr-orm>=7.7,<8",
+]
+# Codes sent by email: the mailer the shipped sender sends them through, and
+# the email it writes.
+mailer = [
+    "xtr-mailer>=7.7,<8",
+    "xtr-mime>=7.7,<8",
+]
+
+# Advertises the bundle so debug:bundles can name it when installed but not listed.
+# Advertising activates nothing: an application lists the bundles it wants.
+[project.entry-points."xtr_dependency_injection.bundles"]
+two_factor = "xtr_security_two_factor.bundle:TwoFactorBundle"
+
+# Advertises the recipe — what *Use in an application* takes — for recipes:sync.
+[project.entry-points."xtr_recipes"]
+two_factor = "xtr_security_two_factor.recipe"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.31.7",
+    "ruff>=0.14.7",
+    "pytest>=8.4",
+    "pytest-cov>=7.1",
+    "anyio>=4.10",
+    "ty>=0.0.83",
+    # The library speaks the message contracts; the tests need a request to
+    # hand an event, which is what the implementation is for.
+    "xtr-http-message>=7.7,<8",
+    # The throttling wiring locks through the lock bundle when it is active.
+    "xtr-lock>=7.7,<8",
+    # The step's messages are read from the package's own catalogue with the
+    # translation bundle active.
+    "xtr-translation[xliff]>=7.7,<8",
+    # The served tests drive the application over ASGI, as a browser does.
+    "httpx>=0.27",
+    # debug:firewall lists the step in the chain of the firewall that runs it.
+    "xtr-console>=7.7,<8",
+    # The authorization endpoint, alone and with the OpenID Connect provider,
+    # is checked to answer no sign-in whose second step is pending; its
+    # signing key is minted by the JOSE layer the server signs with.
+    "xtr-security-oauth2-server>=7.7,<8",
+    "xtr-security-openid-connect-server>=7.7,<8",
+    "xtr-security-jwt>=7.7,<8",
+    # The stored repositories are tested against the ORM, as the orm extra
+    # brings it; the authorization server's bundle imports its database stores
+    # as it is imported, and they import SQLAlchemy, which the ORM brings too.
+    "xtr-orm>=7.7,<8",
+    # The stored repositories are tested against a real database: a SQLite
+    # file in the test's own directory, which needs an async driver for it.
+    "aiosqlite>=0.20",
+    # The codes sent by email are sent through the mailer, as the mailer
+    # extra brings it, and read back off its events.
+    "xtr-mailer>=7.7,<8",
+    "xtr-mime>=7.7,<8",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.14"
+pythonPlatform = "All"
+include = ["src", "tests"]
+exclude = ["**/__pycache__", "**/.venv", "**/build", "**/dist", ".tmp"]
+reportUnusedCallResult = "warning"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnusedVariable = "error"
+reportMissingParameterType = "error"
+reportPrivateUsage = "error"
+
+# An error message long enough to be useful has to wrap, and a 100-column
+# limit puts the break inside the string.
+reportImplicitStringConcatenation = "none"
+
+# Tests reach into what a class keeps to itself, for the same reason ruff's
+# SLF001 is off for tests; the extra path lets them import the support package.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportPrivateUsage = "none"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", "ISC001", "D203", "D213", "CPY001", "FBT001", "FBT002", "TD002", "TD003", "FIX002",
+    # Errors compose their message from typed fields; the string at a raise site is a reason.
+    "TRY003", "EM101", "EM102",
+    # The logging contract's LoggerInterface takes a context mapping, not the standard
+    # library's format arguments; PLE1205 reads one as the other.
+    "PLE1205",
+]
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.per-file-ignores]
+# Tests carry codes and secrets as literals (S105/S106), annotate doubles loosely
+# (ANN), and keep the annotations a container reads importable at runtime
+# (TC001/TC002), the way the library does.
+"tests/**/*.py" = [
+    "S101",
+    "S105",
+    "S106",
+    "ARG",
+    "PLR2004",
+    "PLR0913",
+    "SLF001",
+    "D",
+    "TC001",
+    "TC002",
+    "ANN001",
+    "ANN202",
+    "PT018",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+filterwarnings = [
+    "error",
+    # The authorization server the served tests list is built with an audited
+    # base reached through advanced-alchemy, which still carries a decorator
+    # SQLAlchemy 2.1 retired; it is raised when that package is imported, so
+    # no test listing the server can avoid it. Named by its message alone: an
+    # environment without SQLAlchemy has no category to name it by.
+    "ignore:The declarative_mixin decorator",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+# CI runs the tests with --cov; a change taking coverage below this fails there.
+fail_under = 95

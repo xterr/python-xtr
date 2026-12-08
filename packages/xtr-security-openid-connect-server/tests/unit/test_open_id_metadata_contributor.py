@@ -27,6 +27,7 @@ PROTOCOL_CLAIMS: Final = sorted(
         "iat",
         "auth_time",
         "nonce",
+        "amr",
         "name",
         "family_name",
         "given_name",

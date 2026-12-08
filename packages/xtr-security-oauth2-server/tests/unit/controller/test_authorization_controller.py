@@ -10,6 +10,11 @@ import pytest
 from xtr_clock import MockClock
 from xtr_http_kernel.bridge import Response
 from xtr_security import Security
+from xtr_security_core.authentication.authentication_trust_resolver import (
+    AuthenticationTrustResolver,
+)
+from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
+from xtr_security_core.user.in_memory_user import InMemoryUser
 from xtr_security_oauth2_server_core.grant.abstract_grant import AbstractGrant
 from xtr_security_oauth2_server_core.request_types.authorization_request import AuthorizationRequest
 
@@ -26,11 +31,15 @@ from xtr_security_oauth2_server.controller.authorization_controller import (
 )
 from xtr_security_oauth2_server.converter.scope_converter import ScopeConverter
 from xtr_security_oauth2_server.converter.user_converter import UserConverter
+from xtr_security_oauth2_server.event.authorization_request_resolve_event import (
+    AuthorizationRequestResolveEvent,
+)
 from xtr_security_oauth2_server.event.authorization_request_resolve_event_factory import (
     AuthorizationRequestResolveEventFactory,
 )
 from xtr_security_oauth2_server.manager.in_memory.client_manager import ClientManager
 from xtr_security_oauth2_server.model.client import Client
+from xtr_security_oauth2_server.oauth2_events import OAuth2Events
 from xtr_security_oauth2_server.value_object.scope import Scope
 
 if TYPE_CHECKING:
@@ -39,6 +48,7 @@ if TYPE_CHECKING:
     from xtr_clock import ClockInterface
     from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_http_message_contracts import ServerRequestInterface
+    from xtr_security_core.authentication.token.token_interface import TokenInterface
     from xtr_security_oauth2_server_core.request_types.authorization_request_interface import (
         AuthorizationRequestInterface,
     )
@@ -136,9 +146,13 @@ def _controller(
     logger: RecordingLogger | None = None,
     clients: ClientManager | None = None,
     asked_for: tuple[str, ...] = (),
+    *,
+    token: TokenInterface | None = None,
+    trust_resolver: AuthenticationTrustResolver | None = None,
+    dispatcher: RecordingEventDispatcher | None = None,
 ) -> AuthorizationController:
-    """Return the endpoint over a server running the redirect flow and nobody signed in."""
-    dispatcher = RecordingEventDispatcher()
+    """Return the endpoint over a server running the redirect flow, ``token`` signed in."""
+    dispatcher = RecordingEventDispatcher() if dispatcher is None else dispatcher
     clients = ClientManager(dispatcher) if clients is None else clients
     clock = MockClock(_NOW)
     server = make_server(Storage(), dispatcher, clock)
@@ -150,7 +164,8 @@ def _controller(
         AuthorizationRequestResolveEventFactory(ScopeConverter(), clients),
         UserConverter(),
         clients,
-        Security(_NoToken(), _NoDecision()),
+        Security(_NoToken() if token is None else _Holding(token), _NoDecision()),
+        AuthenticationTrustResolver() if trust_resolver is None else trust_resolver,
         logger,
     )
 
@@ -310,9 +325,122 @@ def test_it_names_the_type_and_nothing_it_holds() -> None:
         UserConverter(),
         clients,
         Security(_NoToken(), _NoDecision()),
+        AuthenticationTrustResolver(),
     )
 
     assert repr(controller) == "AuthorizationController()"
+
+
+@final
+class _SignInInProgress(AuthenticationTrustResolver):
+    """Reads every token as a sign-in begun and not finished: authenticated, no more."""
+
+    @override
+    def is_full_fledged(self, token: TokenInterface | None = None) -> bool:
+        del token
+        return False
+
+    @override
+    def is_remember_me(self, token: TokenInterface | None = None) -> bool:
+        del token
+        return False
+
+
+def _signed_in() -> UsernamePasswordToken:
+    user = InMemoryUser("ada", roles=["ROLE_USER"])
+    return UsernamePasswordToken(user, "main", user.get_roles())
+
+
+def _consenting(dispatcher: RecordingEventDispatcher, consent_page: Response) -> None:
+    """Have the deployment answer every authorization request with ``consent_page``."""
+
+    def show(event: object) -> None:
+        assert isinstance(event, AuthorizationRequestResolveEvent)
+        _ = event.set_response(consent_page)
+
+    dispatcher.listen(OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE, show)
+
+
+@final
+class _Remembered(AuthenticationTrustResolver):
+    """Reads every token as a login a cookie remembered: not fully authenticated."""
+
+    @override
+    def is_full_fledged(self, token: TokenInterface | None = None) -> bool:
+        del token
+        return False
+
+    @override
+    def is_remember_me(self, token: TokenInterface | None = None) -> bool:
+        del token
+        return True
+
+
+async def test_a_sign_in_still_in_progress_is_refused_and_nobody_is_asked() -> None:
+    # A page open to anyone lets a sign-in owing a step reach the endpoint; it
+    # must never be asked for consent, let alone handed a code.
+    dispatcher = RecordingEventDispatcher()
+    logger = RecordingLogger()
+    controller = _controller(
+        logger,
+        token=_signed_in(),
+        trust_resolver=_SignInInProgress(),
+        dispatcher=dispatcher,
+    )
+
+    sent = _sent_back_with(await controller.index_action(_asking_for_a_code(), Response(200)))
+
+    assert sent["error"] == ["access_denied"]
+    assert sent["state"] == [_STATE]
+    assert OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE not in dispatcher.names()
+    assert logger.messages("warning") == []
+
+
+async def test_a_finished_sign_in_is_asked_for_consent() -> None:
+    dispatcher = RecordingEventDispatcher()
+    consent_page = Response(200)
+    _consenting(dispatcher, consent_page)
+    controller = _controller(
+        clients=await _registered_for(),
+        token=_signed_in(),
+        dispatcher=dispatcher,
+    )
+
+    answered = await controller.index_action(_asking_for_a_code(), Response(200))
+
+    assert answered is consent_page
+
+
+async def test_a_remembered_sign_in_is_asked_for_consent() -> None:
+    dispatcher = RecordingEventDispatcher()
+    consent_page = Response(200)
+    _consenting(dispatcher, consent_page)
+    controller = _controller(
+        clients=await _registered_for(),
+        token=_signed_in(),
+        trust_resolver=_Remembered(),
+        dispatcher=dispatcher,
+    )
+
+    answered = await controller.index_action(_asking_for_a_code(), Response(200))
+
+    assert answered is consent_page
+
+
+@final
+class _Holding:
+    """Token storage holding one token, as a request a firewall authenticated has."""
+
+    def __init__(self, token: TokenInterface) -> None:
+        self._token = token
+
+    def get_token(self) -> TokenInterface:
+        return self._token
+
+    def set_token(self, token: object | None = None) -> None:
+        del token
+
+        raise AssertionError("nothing authenticates here")  # pragma: no cover
 
 
 class _NoToken:

@@ -54,6 +54,7 @@ xtr-security-jwt         = { workspace = true }
 xtr-security-oauth2-server = { workspace = true }
 xtr-security-oauth2-server-core = { workspace = true }
 xtr-security-openid-connect-server = { workspace = true }
+xtr-security-two-factor  = { workspace = true }
 xtr-serializer           = { workspace = true }
 xtr-service-contracts    = { workspace = true }
 xtr-slack-notifier       = { workspace = true }

@@ -160,7 +160,7 @@ async def test_the_parameters_the_provider_does_not_read_are_published_unsupport
 async def test_the_claims_published_include_every_claim_an_id_token_carries() -> None:
     supported = cast("list[str]", (await _document())["claims_supported"])
 
-    assert {"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce"} <= set(supported)
+    assert {"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr"} <= set(supported)
 
 
 # Section 3 — jwks_uri

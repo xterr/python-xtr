@@ -60,6 +60,7 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-security-oauth2-server-core](packages/xtr-security-oauth2-server-core) | The OAuth 2.0 authorization-server library: grants, servers, entities, response types and the resource server. |
 | [xtr-security-oauth2-server](packages/xtr-security-oauth2-server) | An OAuth 2.0 authorization server and resource-server authenticator. |
 | [xtr-security-openid-connect-server](packages/xtr-security-openid-connect-server) | OpenID Connect on that authorization server: ID tokens, a userinfo endpoint and a configuration document for the authorization code flow. |
+| [xtr-security-two-factor](packages/xtr-security-two-factor) | A second sign-in step after the first factor: a pending token only the second factor finishes, with authenticator-app codes, codes sent by email, backup codes and trusted devices. |
 | [xtr-serializer](packages/xtr-serializer) | Objects turned into JSON and back exactly — dataclasses, models, class hierarchies and dates arrive as they left, or are refused — through a chain of normalizers and encoders. |
 | [xtr-service-contracts](packages/xtr-service-contracts) | What a container drives on a service, not what the service does. No dependencies. |
 | [xtr-lock](packages/xtr-lock) | Exclusive and shared locks around resources, in memory, in files, in Redis, or across several stores. |
@@ -248,6 +249,24 @@ graph LR
     oidcserver --> di
     oidcserver --> httpmsgcon
     oidcserver --> httpkernel
+    twofactor[xtr-security-two-factor] --> securitycore
+    twofactor --> securityhttp
+    twofactor --> eventcon
+    twofactor --> events
+    twofactor --> httpmsgcon
+    twofactor --> httpfoundation
+    twofactor --> clock
+    twofactor --> security
+    twofactor --> di
+    twofactor --> translationcon
+    twofactor --> httpkernel
+    twofactor --> ratelimiter
+    twofactor --> passwordhasher
+    twofactor --> securitycsrf
+    twofactor --> logcon
+    twofactor -. optional .-> orm
+    twofactor -. optional .-> mailer
+    twofactor -. optional .-> mime
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console

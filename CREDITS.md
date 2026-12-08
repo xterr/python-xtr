@@ -19,6 +19,7 @@ contributors.
 | [thephpleague/oauth2-server](https://github.com/thephpleague/oauth2-server) (Alex Bilbie) and its token revocation and introspection [pull request #1473](https://github.com/thephpleague/oauth2-server/pull/1473) (Hafez Divandari) | xtr-security-oauth2-server, xtr-security-oauth2-server-core |
 | [thephpleague/oauth2-server-bundle](https://github.com/thephpleague/oauth2-server-bundle) (Robin Chalas, Trikoder) | xtr-security-oauth2-server |
 | [steverhoades/oauth2-openid-connect-server](https://github.com/steverhoades/oauth2-openid-connect-server) (Steve Rhoades) | xtr-security-openid-connect-server |
+| [scheb/2fa](https://github.com/scheb/2fa) (Christian Scheb) | xtr-security-two-factor |
 | [Lithium](https://github.com/UnionOfRAD/lithium) (Union of RAD) and the gettext PO parser by Clemens Tolboom | xtr-translation |
 
 All of them are released under the MIT license, except Lithium, released under the BSD 3-Clause

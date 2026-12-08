@@ -53,6 +53,7 @@ pytestmark = pytest.mark.anyio
 _REDIRECT_URI = "https://client.test/callback"
 _NONCE = "n-0S6_WzA2Mj"
 _AUTH_TIME = int(FROZEN_NOW.timestamp()) - 30
+_AMR = ("mfa", "otp", "pwd")
 _CODE_TTL = timedelta(minutes=10)
 _VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
@@ -139,11 +140,13 @@ async def _validated(server: AuthorizationServer, **extra: str) -> OpenIdAuthori
 async def _code(
     server: AuthorizationServer,
     auth_time: int | None = _AUTH_TIME,
+    amr: tuple[str, ...] = (),
     **extra: str,
 ) -> str:
-    """Run the authorize step as alice, signed in at ``auth_time``, and return the code."""
+    """Run the authorize step as alice, signed in at ``auth_time`` with ``amr``; return the code."""
     authorization_request = await _validated(server, **extra)
     authorization_request.set_auth_time(auth_time)
+    authorization_request.set_amr(amr)
     alice = User()
     alice.set_identifier("alice")
     authorization_request.set_user(alice)
@@ -295,6 +298,18 @@ async def test_a_code_for_a_request_without_them_carries_neither() -> None:
     assert "auth_time" not in payload
 
 
+async def test_the_code_carries_the_methods_the_sign_in_was_made_with() -> None:
+    payload = unseal(await _code(_sign_in_server(make_clock()), amr=_AMR))
+
+    assert payload["amr"] == list(_AMR)
+
+
+async def test_a_code_for_a_sign_in_of_no_known_method_carries_none() -> None:
+    payload = unseal(await _code(_sign_in_server(make_clock())))
+
+    assert "amr" not in payload
+
+
 async def test_a_sign_in_is_answered_with_an_id_token_carrying_the_nonce() -> None:
     server = _sign_in_server(make_clock())
     code = await _code(server, nonce=_NONCE)
@@ -315,6 +330,43 @@ async def test_a_sign_in_without_nonce_or_auth_time_leaves_both_out() -> None:
 
     assert "nonce" not in claims
     assert "auth_time" not in claims
+
+
+async def test_the_id_token_states_the_methods_the_code_carries() -> None:
+    server = _sign_in_server(make_clock())
+    code = await _code(server, amr=_AMR)
+
+    claims = _claims(await _redeem(server, _token_request(code)))
+
+    assert claims["amr"] == list(_AMR)
+
+
+async def test_a_code_carrying_no_methods_earns_an_id_token_stating_none() -> None:
+    server = _sign_in_server(make_clock())
+    code = await _code(server)
+
+    assert "amr" not in _claims(await _redeem(server, _token_request(code)))
+
+
+async def test_only_the_names_among_the_methods_a_code_carries_are_stated() -> None:
+    # A payload sealed by another version of this server is read for what it
+    # says: an entry that is no method name is no method.
+    server = _sign_in_server(make_clock())
+    code = seal(
+        {
+            "client_id": "my-client",
+            "redirect_uri": _REDIRECT_URI,
+            "auth_code_id": "code-1",
+            "scopes": ["openid"],
+            "user_id": "alice",
+            "expire_time": int(FROZEN_NOW.timestamp()) + 60,
+            "amr": ["pwd", 7, None],
+        }
+    )
+
+    claims = _claims(await _redeem(server, _token_request(code)))
+
+    assert claims["amr"] == ["pwd"]
 
 
 async def test_a_flow_without_the_openid_scope_has_no_id_token() -> None:

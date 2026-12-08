@@ -21,6 +21,7 @@ from xtr_security.exception import InvalidConfigurationError
 from xtr_security.factory import (
     AccessTokenFactory,
     AuthenticatorFactoryInterface,
+    FirewallListenerFactoryInterface,
     FormLoginFactory,
     HttpBasicFactory,
     JsonLoginFactory,
@@ -109,6 +110,7 @@ __all__ = [
     "ChainUserProviderFactory",
     "ExposeSecurityLevel",
     "FirewallConfig",
+    "FirewallListenerFactoryInterface",
     "FormLoginConfig",
     "FormLoginFactory",
     "HasherConfig",

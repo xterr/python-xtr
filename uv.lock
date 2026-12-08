@@ -51,6 +51,7 @@ members = [
     "xtr-security-oauth2-server",
     "xtr-security-oauth2-server-core",
     "xtr-security-openid-connect-server",
+    "xtr-security-two-factor",
     "xtr-serializer",
     "xtr-service-contracts",
     "xtr-slack-notifier",
@@ -6401,6 +6402,108 @@ dev = [
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-orm", editable = "packages/xtr-orm" },
     { name = "xtr-security-http", extras = ["oidc"], editable = "packages/xtr-security-http" },
+]
+
+[[package]]
+name = "xtr-security-two-factor"
+version = "7.7.0"
+source = { editable = "packages/xtr-security-two-factor" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts" },
+    { name = "xtr-password-hasher" },
+    { name = "xtr-rate-limiter" },
+    { name = "xtr-security" },
+    { name = "xtr-security-core" },
+    { name = "xtr-security-csrf" },
+    { name = "xtr-security-http" },
+    { name = "xtr-translation-contracts" },
+]
+
+[package.optional-dependencies]
+mailer = [
+    { name = "xtr-mailer" },
+    { name = "xtr-mime" },
+]
+orm = [
+    { name = "xtr-orm" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "aiosqlite" },
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+    { name = "xtr-console" },
+    { name = "xtr-http-message" },
+    { name = "xtr-lock" },
+    { name = "xtr-mailer" },
+    { name = "xtr-mime" },
+    { name = "xtr-orm" },
+    { name = "xtr-security-jwt" },
+    { name = "xtr-security-oauth2-server" },
+    { name = "xtr-security-openid-connect-server" },
+    { name = "xtr-translation", extra = ["xliff"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=46" },
+    { name = "fastapi", specifier = ">=0.143.1" },
+    { name = "xtr-clock", editable = "packages/xtr-clock" },
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts", editable = "packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
+    { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
+    { name = "xtr-mailer", marker = "extra == 'mailer'", editable = "packages/xtr-mailer" },
+    { name = "xtr-mime", marker = "extra == 'mailer'", editable = "packages/xtr-mime" },
+    { name = "xtr-orm", marker = "extra == 'orm'", editable = "packages/xtr-orm" },
+    { name = "xtr-password-hasher", editable = "packages/xtr-password-hasher" },
+    { name = "xtr-rate-limiter", editable = "packages/xtr-rate-limiter" },
+    { name = "xtr-security", editable = "packages/xtr-security" },
+    { name = "xtr-security-core", editable = "packages/xtr-security-core" },
+    { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
+    { name = "xtr-security-http", editable = "packages/xtr-security-http" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
+]
+provides-extras = ["orm", "mailer"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "aiosqlite", specifier = ">=0.20" },
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-console", editable = "packages/xtr-console" },
+    { name = "xtr-http-message", editable = "packages/xtr-http-message" },
+    { name = "xtr-lock", editable = "packages/xtr-lock" },
+    { name = "xtr-mailer", editable = "packages/xtr-mailer" },
+    { name = "xtr-mime", editable = "packages/xtr-mime" },
+    { name = "xtr-orm", editable = "packages/xtr-orm" },
+    { name = "xtr-security-jwt", editable = "packages/xtr-security-jwt" },
+    { name = "xtr-security-oauth2-server", editable = "packages/xtr-security-oauth2-server" },
+    { name = "xtr-security-openid-connect-server", editable = "packages/xtr-security-openid-connect-server" },
+    { name = "xtr-translation", extras = ["xliff"], editable = "packages/xtr-translation" },
 ]
 
 [[package]]

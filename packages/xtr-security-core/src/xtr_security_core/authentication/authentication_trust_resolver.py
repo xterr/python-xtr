@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, override
 from xtr_clock import SystemClock
 
 from .authentication_trust_resolver_interface import AuthenticationTrustResolverInterface
+from .token.remember_me_token import RememberMeToken
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -20,10 +21,12 @@ class AuthenticationTrustResolver(AuthenticationTrustResolverInterface):
     """Reads authentication strength from a token.
 
     A token is authenticated when it carries a user, and fully authenticated
-    when it is also not a remembered one. The base resolver recognizes no
-    remembered token of its own, so :meth:`is_remember_me` is false here and
-    every authenticated token is fully authenticated; a resolver that knows a
-    remembered token overrides it.
+    when it is also not a remembered one. The remembered one is the token a
+    remember-me cookie settles on: it names a user whose credentials were
+    proven at some earlier login, so it is authenticated but never fully
+    authenticated. A resolver that knows a token of its own that is not full
+    fledged either — a sign-in whose second factor is still pending, say —
+    overrides :meth:`is_full_fledged`.
 
     Recency is answered on time alone, counted from whichever method was proven
     last in the token's authentication proofs.
@@ -58,9 +61,8 @@ class AuthenticationTrustResolver(AuthenticationTrustResolverInterface):
 
     @override
     def is_remember_me(self, token: TokenInterface | None = None) -> bool:
-        """Tell whether ``token`` was remembered; never, as no remembered token exists here."""
-        del token
-        return False
+        """Tell whether ``token`` is the one a remember-me cookie settles on."""
+        return isinstance(token, RememberMeToken)
 
     @override
     def is_full_fledged(self, token: TokenInterface | None = None) -> bool:

@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Hashable, Mapping
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from joserfc.jwk import KeySet, RSAKey
+from xtr_clock import ClockInterface, MockClock
 from xtr_http_kernel.bridge import ResponseFactory
 from xtr_security_core import TokenStorage
 from xtr_security_core.user.user_provider_interface import UserProviderInterface
 
+from tests.support.builders import NO_PEERS, with_peers
 from xtr_security.bundle import (
     OidcBackChannelLogoutConfig,
     OidcEndSessionConfig,
@@ -21,12 +24,15 @@ from xtr_security.bundle import (
 )
 from xtr_security.exception import InvalidConfigurationError
 from xtr_security.factory import AuthenticatorFactoryInterface, OidcLoginFactory
-from xtr_security.factory.oidc_login_factory import oidc_token_refresh_listener_name
+from xtr_security.factory.oidc_login_factory import (
+    oidc_token_generate_command_factory,
+    oidc_token_refresh_listener_name,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Hashable, Mapping
+    from collections.abc import Awaitable, Callable
 
-    from xtr_dependency_injection import ServiceKey
+    from xtr_dependency_injection import ContainerBuilder, ServiceKey
     from xtr_security_http.oidc import OidcDiscovery
 
 pytestmark = pytest.mark.anyio
@@ -152,12 +158,18 @@ def test_a_login_without_a_user_provider_fails_the_build() -> None:
         )
 
 
-def _create(config: OidcLoginConfig) -> _RecordingConfigurator:
-    """Run the factory over ``config`` and return what it registered."""
+def _create(
+    config: OidcLoginConfig,
+    builder: ContainerBuilder = NO_PEERS,
+) -> _RecordingConfigurator:
+    """Run the factory over ``config`` and return what it registered.
+
+    The factory sees the bundles ``builder`` answers as active: none by default.
+    """
     services = _RecordingConfigurator()
     _ = OidcLoginFactory().create_authenticator(
         services,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        builder,
         "api",
         config,
         (UserProviderInterface, "users"),
@@ -218,6 +230,49 @@ def test_a_configured_generator_registers_under_the_firewalls_name() -> None:
     token = built.generate("alice")
     assert isinstance(token, str)
     assert token
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_every_service_reading_the_time_reads_the_applications_clock_when_it_has_one(
+    clock_active: bool,
+) -> None:
+    from xtr_security_http.access_token.oidc import OidcTokenGenerator
+    from xtr_security_http.authenticator.oidc_login_authenticator import OidcLoginAuthenticator
+    from xtr_security_http.oidc import (
+        OidcClient,
+        OidcIdToken,
+        OidcLogoutToken,
+        OidcSignatureVerifier,
+        OidcTokenRefresher,
+    )
+
+    reading_the_time = {
+        OidcClient,
+        OidcIdToken,
+        OidcLoginAuthenticator,
+        OidcLogoutToken,
+        OidcSignatureVerifier,
+        OidcTokenGenerator,
+        OidcTokenRefresher,
+    }
+    services = _create(
+        _login(
+            signature_verifier_algorithms=("RS256",),
+            token_generator=_generator(RSAKey.generate_key(2048)),
+            backchannel_logout=OidcBackChannelLogoutConfig(route="/logout/provider"),
+        ),
+        with_peers("clock") if clock_active else NO_PEERS,
+    )
+
+    clocks = {
+        cast("type", target.__annotations__["return"]): target.__annotations__.get("clock")
+        for _qualifier, target in services.registered
+        if target.__annotations__.get("return") in reading_the_time
+    }
+
+    # Required, not optional: the container leaves an optional parameter at its default.
+    expected = ClockInterface if clock_active else None
+    assert clocks == dict.fromkeys(reading_the_time, expected)
 
 
 async def test_the_registered_factories_build_the_real_services() -> None:
@@ -616,3 +671,38 @@ def test_no_end_session_listener_registers_without_the_block() -> None:
     services = _create(_login())
 
     assert "api#oidc_end_session_listener" not in services.by_qualifier
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_token_command_is_handed_every_generator_and_the_applications_clock_when_it_has_one(
+    clock_active: bool,
+) -> None:
+    from xtr_security_http.access_token.oidc import OidcTokenGenerator
+    from xtr_security_http.command import OidcTokenGenerateCommand
+
+    factory = oidc_token_generate_command_factory(clock_active=clock_active)
+
+    # The generators are named as the container collects them, keyed by
+    # qualifier; the clock is named plainly, and only while its bundle is
+    # active: the container leaves a parameter annotated ``T | None`` alone.
+    assert factory.__annotations__ == {
+        "generators": Mapping[Hashable, OidcTokenGenerator],
+        **({"clock": ClockInterface} if clock_active else {}),
+        "return": OidcTokenGenerateCommand,
+    }
+
+
+def test_the_token_command_is_built_over_what_its_factory_is_handed() -> None:
+    from xtr_security_http.access_token.oidc import OidcTokenGenerator
+
+    key = RSAKey.generate_key(2048)
+    generator = OidcTokenGenerator(
+        ("RS256",), KeySet([key]), "shop-api", ("https://issuer.example",)
+    )
+    generators: dict[Hashable, OidcTokenGenerator] = {"api": generator}
+    clock = MockClock()
+
+    command = oidc_token_generate_command_factory(clock_active=True)(generators, clock)
+
+    assert command._generators is generators
+    assert command._clock is clock

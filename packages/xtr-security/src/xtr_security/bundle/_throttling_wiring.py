@@ -39,6 +39,7 @@ def register_login_throttling(
     settings: LoginThrottlingConfig,
     *,
     lock_active: bool = False,
+    clock_active: bool = False,
 ) -> None:
     """Register the throttling listener on the firewall's own dispatcher.
 
@@ -50,7 +51,10 @@ def register_login_throttling(
     application that registered none is told so, by name, at that moment.
     With the lock bundle active, both limiters lock through its default
     factory, so a count shared across processes is read and written by one
-    of them at a time; without it, they lock within this process only.
+    of them at a time; without it, they lock within this process only. With
+    the clock bundle active, the attempts are counted, and the minutes a
+    refused one waits measured, on the application's clock; without it, on
+    the system clock.
     """
     dispatcher = firewall_dispatcher_name(name)
 
@@ -93,14 +97,17 @@ def register_login_throttling(
 
     annotations: dict[str, object] = {
         "storage": StorageInterface,
-        "clock": ClockInterface | None,
         "firewall_dispatcher": Annotated[EventDispatcherInterface, Target(dispatcher)],
         "return": LoginThrottlingListener,
     }
+    # Named only when its bundle is active, and never as an optional: the
+    # container leaves a parameter annotated ``T | None`` to its default.
+    if clock_active:
+        annotations["clock"] = ClockInterface
     if lock_active:
         from xtr_lock import LockFactory  # noqa: PLC0415 — only with the lock bundle active
 
-        annotations["lock_factory"] = LockFactory | None
+        annotations["lock_factory"] = LockFactory
     login_throttling_listener.__annotations__ = annotations
     login_throttling_listener.__name__ = f"login_throttling_listener_{name}"
     login_throttling_listener.__qualname__ = login_throttling_listener.__name__

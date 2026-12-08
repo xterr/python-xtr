@@ -20,8 +20,8 @@ server" is the other half, and this package is it — an add-on bundle that turn
 an OpenID Connect provider for the authorization code flow, without changing how the server works.
 
 - 🪪 **An ID token** — the token answer to a sign-in carries a signed `id_token` naming the
-  end-user: `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, the `nonce` the client sent, and an
-  `at_hash` binding the access token answered beside it.
+  end-user: `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, the methods they signed in with as
+  `amr`, the `nonce` the client sent, and an `at_hash` binding the access token answered beside it.
 - 👤 **`/userinfo`** — `GET` and `POST`; answers the subject plus the claims the token's scopes
   reveal, from the application's own users, and fails closed.
 - 🔎 **`/.well-known/openid-configuration`** — one document: the authorization server's own
@@ -209,6 +209,31 @@ firewall must keep a session, because the authorization request waits in it whil
 signs in again. A configured `login_firewall` that does not list it fails the build, since
 `max_age` and `prompt=login` would otherwise go unenforced.
 
+The step reads where the end-user stands through the application's trust resolver: signed in when
+the firewall's token is fully authenticated or remembered, and a sign-in still in progress when it
+is authenticated short of that — a package adding a second step after the password tells the
+resolver so. A sign-in in progress is no end-user `prompt=none` may go on for, and it is abandoned
+when `prompt=login`, or a `max_age` its newest proof is older than, asks for a fresh sign-in;
+otherwise the steps after this one finish it, and the request comes back to be decided again.
+`max_age=0` asks what `prompt=login` asks, as the errata of OpenID Connect Core reads it: no
+sign-in is recent enough for it, and the request kept to return to leaves it out. A
+re-login the client demanded marks the session:
+`SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` holds `RE_AUTHENTICATION_PROMPT_LOGIN` or
+`RE_AUTHENTICATION_MAX_AGE`, from `xtr_security_openid_connect_server.prompt`, until the login
+succeeds, so the login page — `AuthenticationUtils.get_re_authentication_attribute()` — and
+whatever runs during the login know a fresh sign-in was asked for.
+
+The session keeps the demand too, beside the request to return to: when the client demanded the
+fresh sign-in. The request coming back — and a consent form posting it back — carries that moment
+on the request's `ReAuthenticationDemand`, and the ID token states only what was proven since:
+its `amr` names only the methods proven since the demand, and its `auth_time` is the newest of
+them, so a second factor proven at an earlier sign-in and carried over to the token never stands
+beside the password just typed again. Coming back to that request without having signed in since,
+the end-user is sent to the login page again: the sign-in demanded is still owed.
+Proofs are whole seconds, so only one made after the second of the demand counts as a sign-in
+since. Once the request coming back has carried the demand, it is kept only for a consent form
+posting that request back, and ends there; the same request made again is a request of its own.
+
 ### 4. Sign in
 
 ```console
@@ -309,7 +334,7 @@ the ID token is signed with the authorization server's key, and there is one of 
 | `ClaimExtractor` | shared | Holds every claim set — the protocol's four, then the application's — and picks the claims a token's scopes reveal out of a user's |
 | `IdTokenSettings` | shared | What an ID token is signed with and how long it lasts, read off the authorization server's settings — and, for `EdDSA`, the curve of its key |
 | `IdentityProviderInterface` | shared | The class `identity_provider` names. Unset, a stand-in raises `InvalidConfigurationError` naming the setting the first time a user is needed |
-| `OpenIdAuthCodeGrant` | shared, tagged `GRANT_TAG` | The code flow carrying the sign-in: it seals the `nonce` and the sign-in time into the code, and hands them to the token answer when it is redeemed |
+| `OpenIdAuthCodeGrant` | shared, tagged `GRANT_TAG` | The code flow carrying the sign-in: it seals the `nonce`, the sign-in time and its methods into the code, and hands them to the token answer when it is redeemed |
 | `UserInfoController` | per request | Answers `/userinfo`, over the request's own token storage |
 | `OpenIdMetadataContributor` | shared, tagged `METADATA_TAG` | The provider's fields of the description |
 | `OpenIdPromptListener` | per request, qualifier `openid_connect_server#prompt_listener` | The firewall chain step deciding `prompt` and `max_age`, also aliased under `FirewallListenerInterface` |
@@ -328,7 +353,7 @@ This package hears and raises nothing of its own: it uses the authorization serv
 
 | Name | Listener | Priority |
 |---|---|---|
-| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when the end-user last signed in, from the newest proof on the firewall's token, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
+| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when and how the end-user last signed in, from the proofs on the firewall's token of a signed-in end-user — for a request returning from a fresh sign-in the client demanded, only those made since its `ReAuthenticationDemand` — and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
 
 A consent listener of the application's runs **below** that priority — the default `0` does —
 because resolving a request stops the listeners after it, and the sign-in time has to be recorded
@@ -361,7 +386,19 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
 
 `consent_required(event)` builds the refusal, delivered to the validated redirect URI with the
 `state` echoed back. A remembered sign-in that proved no credential leaves the sign-in time
-unknown: the ID token then states none, and a `max_age` request treats it as stale.
+unknown: the ID token then states none, and a `max_age` request treats it as stale. A sign-in
+still in progress has proven something without signing anyone in, so it states none either.
+
+How they signed in is the ID token's `amr`: the methods the firewall's token holds a proof of, as
+RFC 8176 names them (`pwd`, `otp`, `hwk`, … — `AuthenticationMethod` in xtr-security-core),
+sorted. The unspecified `*` an authenticator stating no method records is never listed; when the
+request carried a `max_age`, only the methods proven within it are, so a factor proven at an
+earlier sign-in and carried over is not claimed for this one; on the way back from a sign-in the
+client demanded, only the methods proven since the demand are, for the same reason; and `mfa`
+joins them when they prove factors of two kinds — something the end-user knows (`pwd`, `pin`,
+`kba`), holds (`otp`, `hwk`, `swk`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`, `retina`,
+`vbm`) — or when one of them already says `mfa`. A sign-in proving no named method states no
+`amr`. `acr` is not claimed.
 
 ## Use in an application
 
@@ -434,7 +471,8 @@ other bundle requires it, so it only arrives by being listed. It:
   authorization server's own error about it still fires;
 - registers the claim sets, the ID-token settings, the identity provider, the flow tagged
   `GRANT_TAG`, the userinfo controller and its route resources, the metadata contributor tagged
-  `METADATA_TAG`, and the prompt step under `openid_connect_server#prompt_listener`;
+  `METADATA_TAG`, the prompt step under `openid_connect_server#prompt_listener`, and the
+  `ReAuthenticationDemand` it hands the listener below, one per request;
 - loads the listener recording the sign-in time on the authorization server's consent event;
 - fails the build when the resolved authorization server runs the shipped redirect flow, answers
   with something that cannot carry an ID token, does not describe itself, or signs with a shared
@@ -468,10 +506,12 @@ which the endpoints deliver. `parse_prompt` raises it as `invalid_request`, `log
 ```
 xtr_security_openid_connect_server/
 ├── _endpoint_paths.py          where each endpoint lives by default, and its route name
+├── _sign_in_standing.py        nobody, a sign-in in progress, or signed in, read through the resolver
+├── _authentication_method_kinds.py  the kind of factor each method proves, for amr's mfa
 ├── routing/                    the endpoints, and the two route resources routes files register
 ├── controller/                 UserInfoController
 ├── grant/                      OpenIdAuthCodeGrant
-├── request_types/              OpenIdAuthorizationRequest: nonce, prompt, max_age, auth_time
+├── request_types/              OpenIdAuthorizationRequest: nonce, prompt, max_age, auth_time, amr
 ├── response_types/             IdTokenResponse
 ├── firewall/                   OpenIdPromptListener
 ├── event_listener/             the listener recording the sign-in time, and its priority
@@ -480,7 +520,8 @@ xtr_security_openid_connect_server/
 ├── claim_extractor.py          the claim sets, and picking a user's claims through them
 ├── id_token_settings.py        what an ID token is signed with, and how long it lasts
 ├── token_hash.py               at_hash
-├── prompt.py                   parse_prompt, login_required, consent_required
+├── prompt.py                   parse_prompt, login_required, consent_required, the re-login marks
+├── re_authentication_demand.py  ReAuthenticationDemand: when the sign-in a request returns from was demanded
 ├── open_id_metadata_contributor.py  the provider's fields of the description
 ├── exception/                  OpenIdConnectServerError and the three under it
 ├── recipe/                     what recipes:sync applies

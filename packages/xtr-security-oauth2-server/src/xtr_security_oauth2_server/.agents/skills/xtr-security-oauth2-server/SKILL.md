@@ -152,6 +152,8 @@ setup(app, kernel)
 
 - The `login` firewall needs `JwtBundle` listed too; any authenticator that establishes a person
   will do. With none, `/authorize` answers `access_denied` and logs why on `oauth2_server`.
+  A sign-in not finished — authenticated, neither fully authenticated nor remembered — is answered
+  `access_denied` as well, whatever rule let it reach the endpoint.
 - A token from the client-credentials flow names no person: the caller is a
   `ClientCredentialsUser` carrying the client's identifier and no roles of its own.
 - A missing scope is `403 insufficient_scope`; no token is `401` with a bearer challenge.

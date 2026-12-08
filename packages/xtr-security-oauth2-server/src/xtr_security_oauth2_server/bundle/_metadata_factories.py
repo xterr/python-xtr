@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Final, cast
 from xtr_dependency_injection import ServiceLocator, named_factory
 from xtr_dependency_injection.exception import FastapiIntegrationError
 from xtr_dependency_injection.integration.fastapi import current_connection
+from xtr_http_kernel.routing import paths_by_endpoint
 from xtr_security_oauth2_server_core.grant.abstract_authorize_grant import AbstractAuthorizeGrant
 from xtr_security_oauth2_server_core.grant.device_code_grant import DeviceCodeGrant
 from xtr_security_oauth2_server_core.grant.grant_type_interface import GrantTypeInterface
@@ -38,7 +39,6 @@ from xtr_security_oauth2_server.routing import (
     revoke,
     token,
 )
-from xtr_security_oauth2_server.routing.mounted_paths import paths_by_endpoint
 
 from ._required_settings import supplied_issuer, supplied_scopes
 

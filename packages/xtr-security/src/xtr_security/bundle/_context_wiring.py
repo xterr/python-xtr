@@ -107,7 +107,8 @@ def register_context_factory(  # noqa: PLR0913, PLR0915, C901 -- one factory gat
     one, and the two stay one configuration.
 
     ``extra_listeners`` names further chain steps the bundle itself parked —
-    an OIDC login's token-refresh listener — ahead of the listeners the
+    an OIDC login's token-refresh listener, a switch's step, the listeners an
+    authenticator factory contributed — ahead of the listeners the
     application's own configuration names; the sorting pass orders them with
     the rest. ``logout_listener`` names the logout step a configured logout
     registered: the context carries it on its own logout slot, where the

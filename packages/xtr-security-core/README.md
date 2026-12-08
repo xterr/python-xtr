@@ -221,8 +221,8 @@ the token is read or just before one is stored.
 
 The **`AuthenticationTrustResolver(recent_lifetime=7200, very_recent_lifetime=300, clock=None)`**
 reads a token's standing: `is_authenticated(token)` tells whether a user is behind it,
-`is_remember_me(token)` whether it was remembered rather than proven (never, here: no remembered
-token exists), `is_full_fledged(token)` whether it is authenticated and not remembered, and
+`is_remember_me(token)` whether it was remembered rather than proven — a `RememberMeToken` is,
+anything else is not — `is_full_fledged(token)` whether it is authenticated and not remembered, and
 `is_authenticated_recently(token)` / `is_authenticated_very_recently(token)` whether its last
 authentication proof falls within the two windows, read from the clock — the system clock when
 none is given.
@@ -259,7 +259,7 @@ The built-in voters:
 |---|---|---|
 | `RoleVoter(prefix="ROLE_")` | a role the token holds | the token's roles |
 | `RoleHierarchyVoter(hierarchy, prefix="ROLE_")` | a role the token's roles *reach* | the token's roles, expanded |
-| `AuthenticatedVoter(trust_resolver)` | `IS_AUTHENTICATED_VERY_RECENTLY`, `IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_FULLY`, `IS_AUTHENTICATED_REMEMBERED`, `IS_AUTHENTICATED`, `IS_REMEMBERED`, `IS_IMPERSONATOR` (never, as yet), and `PUBLIC_ACCESS` asked alone | the token's standing |
+| `AuthenticatedVoter(trust_resolver)` | `IS_AUTHENTICATED_VERY_RECENTLY`, `IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_FULLY`, `IS_AUTHENTICATED_REMEMBERED`, `IS_AUTHENTICATED`, `IS_REMEMBERED`, `IS_IMPERSONATOR`, and `PUBLIC_ACCESS` asked alone | the token's standing |
 | `ClosureVoter()` | a callable attribute returning `True` | a fresh `IsGrantedContext` |
 
 A denied recency attribute requests a re-authentication on its vote, and only the reason of the

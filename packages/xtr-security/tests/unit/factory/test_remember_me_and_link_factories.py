@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
+from xtr_clock import ClockInterface, MockClock
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_core.user.user_provider_interface import UserProviderInterface
 from xtr_security_http import (
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Hashable
 
     from xtr_dependency_injection import ServiceKey
+    from xtr_rate_limiter import RateLimiterFactory
 
 
 @final
@@ -72,6 +75,12 @@ class _Recorder:
 
 _PROVIDER = cast("ServiceKey", (UserProviderInterface, "users"))
 
+#: The handlers a remembered login is kept by, each configured to build.
+_REMEMBER_ME_HANDLERS = (
+    RememberMeConfig(secret="signed"),
+    RememberMeConfig(handler="persistent", secret="signed", token_provider="tokens"),
+)
+
 
 def test_the_remember_me_factory_answers_its_interface_shape() -> None:
     factory = RememberMeFactory()
@@ -88,7 +97,7 @@ def test_the_remember_me_factory_registers_handler_and_authenticator() -> None:
 
     keys = RememberMeFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
         "main",
         RememberMeConfig(secret="signed"),
         _PROVIDER,
@@ -110,7 +119,7 @@ def test_the_remember_me_handler_fails_naming_the_secret_when_it_is_absent() -> 
 
     _ = RememberMeFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
         "main",
         RememberMeConfig(),
         _PROVIDER,
@@ -124,7 +133,7 @@ def test_the_persistent_handler_fails_naming_its_token_provider_when_absent() ->
     with pytest.raises(InvalidConfigurationError, match='"token_provider"'):
         _ = RememberMeFactory().create_authenticator(
             _Recorder(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-            None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+            NO_PEERS,
             "main",
             RememberMeConfig(handler="persistent"),
             _PROVIDER,
@@ -138,7 +147,7 @@ def test_the_persistent_handler_builds_over_the_application_token_provider() -> 
 
     _ = RememberMeFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
         "main",
         RememberMeConfig(handler="persistent", secret="signed", token_provider="tokens"),
         _PROVIDER,
@@ -153,7 +162,7 @@ def test_the_persistent_handler_fails_naming_the_secret_when_it_is_absent() -> N
 
     _ = RememberMeFactory().create_authenticator(
         recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
         "main",
         RememberMeConfig(handler="persistent", token_provider="tokens"),
         _PROVIDER,
@@ -161,6 +170,26 @@ def test_the_persistent_handler_fails_naming_the_secret_when_it_is_absent() -> N
 
     with pytest.raises(InvalidConfigurationError, match='"secret"'):
         _ = recorder.factories[0](_Provider(), _Tokens(), clock=None)
+
+
+@pytest.mark.parametrize("settings", _REMEMBER_ME_HANDLERS, ids=["signature", "persistent"])
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_remember_me_handler_reads_the_applications_clock_when_it_has_one(
+    settings: RememberMeConfig,
+    clock_active: bool,
+) -> None:
+    recorder = _Recorder()
+
+    _ = RememberMeFactory().create_authenticator(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        with_peers("clock") if clock_active else NO_PEERS,
+        "main",
+        settings,
+        _PROVIDER,
+    )
+
+    # Required, not optional: the container leaves an optional parameter at its default.
+    assert (recorder.factories[0].__annotations__.get("clock") is ClockInterface) is clock_active
 
 
 def test_a_login_link_wraps_the_application_handlers_it_is_given() -> None:
@@ -193,7 +222,7 @@ def test_a_remember_me_without_a_user_provider_fails_the_build() -> None:
     with pytest.raises(InvalidConfigurationError, match="user provider"):
         _ = RememberMeFactory().create_authenticator(
             _Recorder(),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-            None,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+            NO_PEERS,
             "main",
             RememberMeConfig(),
             None,
@@ -243,6 +272,43 @@ def test_the_login_link_handler_fails_naming_the_secret_when_it_is_absent() -> N
 
     with pytest.raises(InvalidConfigurationError, match='"secret"'):
         _ = recorder.factories[0](_Provider(), clock=None)
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_a_login_link_reads_the_applications_clock_when_it_has_one(clock_active: bool) -> None:
+    recorder = _Recorder()
+
+    _ = LoginLinkFactory().create_authenticator(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        with_peers("clock") if clock_active else NO_PEERS,
+        "main",
+        LoginLinkConfig(check_path="/login_link", path="/login", secret="signed", max_uses=1),
+        _PROVIDER,
+    )
+
+    # Required, not optional: the container leaves an optional parameter at its default.
+    assert (recorder.factories[0].__annotations__.get("clock") is ClockInterface) is clock_active
+
+
+def test_a_login_link_is_signed_checked_and_counted_on_the_handlers_clock() -> None:
+    from xtr_rate_limiter import InMemoryStorage
+
+    recorder = _Recorder()
+    _ = LoginLinkFactory().create_authenticator(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        with_peers("clock"),
+        "main",
+        LoginLinkConfig(check_path="/login_link", path="/login", secret="signed", max_uses=1),
+        _PROVIDER,
+    )
+    clock = MockClock(datetime(2026, 12, 8, 9, 0, tzinfo=UTC))
+
+    handler = recorder.factories[0](_Provider(), clock=clock, storage=InMemoryStorage())
+
+    assert isinstance(handler, LoginLinkHandler)
+    assert handler._clock is clock
+    assert handler._signature_hasher._clock is clock
+    assert cast("RateLimiterFactory", handler._uses_limiter_factory)._clock is clock
 
 
 def test_a_login_link_limited_in_uses_counts_them_in_the_applications_storage() -> None:

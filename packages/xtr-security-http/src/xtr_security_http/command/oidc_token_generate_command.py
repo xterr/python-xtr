@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import (
-    Mapping,  # noqa: TC003 -- the container reads the constructor's annotations at runtime
-)
+# The container reads the constructor's annotations at runtime.
+from collections.abc import Hashable, Mapping  # noqa: TC003 -- read at runtime
 from typing import TYPE_CHECKING, Annotated, final
 
 # SystemClock is read at runtime, so the clock's interface rides the same
@@ -37,13 +36,17 @@ class OidcTokenGenerateCommand:
     named, or by the only one configured. Everything the token carries beyond
     the user it names is either named on the command line or declared as the
     only one, so a token never leaves here carrying a value nobody chose.
+
+    The generators are taken in the shape the container collects them in:
+    every registered generator, keyed by the qualifier it is registered
+    under — the firewall's name. A mapping written by hand does as well.
     """
 
     __slots__ = ("_clock", "_generators")
 
     def __init__(
         self,
-        generators: Mapping[str, OidcTokenGenerator],
+        generators: Mapping[Hashable, OidcTokenGenerator],
         clock: ClockInterface | None = None,
     ) -> None:
         """Record the per-firewall generators and the clock a not-before counts from.
@@ -52,7 +55,7 @@ class OidcTokenGenerateCommand:
             generators: The token generator of each firewall configured to
                 mint its own tokens, keyed by the firewall's name.
             clock: What a relative not-before — ``"-5 minutes"`` — is counted
-                from.
+                from; the system clock when none is given.
         """
         self._generators = generators
         self._clock = clock if clock is not None else SystemClock()
@@ -147,6 +150,6 @@ class OidcTokenGenerateCommand:
             ) from error
 
 
-def _joined(generators: Mapping[str, OidcTokenGenerator]) -> str:
+def _joined(generators: Mapping[Hashable, OidcTokenGenerator]) -> str:
     """Join the firewalls the way a refusal lists them: quoted, comma-separated."""
-    return '", "'.join(generators)
+    return '", "'.join(str(firewall) for firewall in generators)

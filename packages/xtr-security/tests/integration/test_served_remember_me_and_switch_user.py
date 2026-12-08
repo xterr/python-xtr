@@ -58,6 +58,18 @@ async def _login(
     return await client.post("/login_check", params=query)
 
 
+def _staged_cookie(login: httpx.Response) -> tuple[str, str]:
+    """Return the name and value of the remember-me cookie ``login`` staged."""
+    staged = [
+        part
+        for part in login.headers["set-cookie"].split(",")
+        if part.strip().startswith("REMEMBERME=") and "deleted" not in part
+    ]
+    cookie = staged[0].strip().split(";", 1)[0]
+    name, _, value = cookie.partition("=")
+    return name, value
+
+
 async def test_a_route_reads_and_writes_the_session_the_firewall_reattached(
     client: httpx.AsyncClient,
 ) -> None:
@@ -105,13 +117,7 @@ async def test_the_cookie_authenticates_a_client_with_no_session_of_its_own(
     only the cookie does — and the remembered login is what authenticates.
     """
     login = await _login(client, remember=True)
-    staged = [
-        part
-        for part in login.headers["set-cookie"].split(",")
-        if part.strip().startswith("REMEMBERME=") and "deleted" not in part
-    ]
-    cookie = staged[0].strip().split(";", 1)[0]
-    name, _, value = cookie.partition("=")
+    name, value = _staged_cookie(login)
 
     async with _fresh_client() as fresh:
         # The staged value rides the ``Set-Cookie`` header percent-encoded,
@@ -121,6 +127,28 @@ async def test_the_cookie_authenticates_a_client_with_no_session_of_its_own(
 
     assert home.status_code == 200
     assert "<p>alice</p>" in home.text
+
+
+async def test_a_remembered_login_is_remembered_but_not_fully_authenticated(
+    client: httpx.AsyncClient,
+) -> None:
+    """The cookie is the weaker proof the two attributes tell apart.
+
+    The page ``IS_AUTHENTICATED_REMEMBERED`` guards opens for it; the page
+    ``IS_AUTHENTICATED_FULLY`` guards does not, and the caller is sent to the
+    login that would prove the credentials again.
+    """
+    name, value = _staged_cookie(await _login(client, remember=True))
+
+    async with _fresh_client() as fresh:
+        fresh.cookies.set(name, value)
+        remembered = await fresh.get("/remembered")
+        refused = await fresh.get("/fully", follow_redirects=False)
+
+    assert remembered.status_code == 200
+    assert "<p>remembered</p>" in remembered.text
+    assert refused.status_code == 302
+    assert "/login" in refused.headers["location"]
 
 
 async def test_a_switch_names_the_target_user_and_the_exit_restores_the_original(

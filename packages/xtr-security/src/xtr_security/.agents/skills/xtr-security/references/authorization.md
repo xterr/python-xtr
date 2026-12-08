@@ -64,7 +64,7 @@ voter's `supports` must be narrow.
 | --- | --- |
 | `RoleHierarchyVoter(hierarchy)` | a role the token's roles *reach* through the hierarchy |
 | `RoleVoter()` | a role the token holds outright |
-| `AuthenticatedVoter(trust_resolver)` | `IS_AUTHENTICATED_VERY_RECENTLY`, `IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_FULLY`, `IS_AUTHENTICATED_REMEMBERED`, `IS_AUTHENTICATED`, `IS_REMEMBERED`, `IS_IMPERSONATOR` (never, as yet), `PUBLIC_ACCESS` asked alone |
+| `AuthenticatedVoter(trust_resolver)` | `IS_AUTHENTICATED_VERY_RECENTLY`, `IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_FULLY`, `IS_AUTHENTICATED_REMEMBERED`, `IS_AUTHENTICATED`, `IS_REMEMBERED`, `IS_IMPERSONATOR`, `PUBLIC_ACCESS` asked alone |
 | `OAuth2ScopeVoter()` | an `OAUTH2_SCOPE(...)` attribute every scope of which the token holds |
 | `ClosureVoter()` | a callable attribute `(IsGrantedContext, subject) -> bool` returning `True` |
 

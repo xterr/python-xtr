@@ -3,7 +3,9 @@
 A stateful ``main`` firewall on ``^/`` with a form login, a remember-me
 cookie signed with the fixture's own secret, a switch-user block, login
 throttling with generous windows, and one channel rule demanding HTTPS of
-the page the channel listener redirects.
+the page the channel listener redirects. Two further rules tell the strength
+of a login apart: one page asks ``IS_AUTHENTICATED_FULLY`` of its caller,
+the other ``IS_AUTHENTICATED_REMEMBERED``.
 """
 
 from __future__ import annotations
@@ -48,6 +50,8 @@ def security() -> SecurityConfig:
         access_control=(
             AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
             AccessControlConfig(path=r"^/secure$", attribute="PUBLIC_ACCESS", channel="https"),
+            AccessControlConfig(path=r"^/fully$", attribute="IS_AUTHENTICATED_FULLY"),
+            AccessControlConfig(path=r"^/remembered$", attribute="IS_AUTHENTICATED_REMEMBERED"),
             AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED"),
         ),
         firewalls={

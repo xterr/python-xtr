@@ -21,6 +21,7 @@ from xtr_security_openid_connect_server.grant.open_id_auth_code_grant import Ope
 from xtr_security_openid_connect_server.open_id_metadata_contributor import (
     OpenIdMetadataContributor,
 )
+from xtr_security_openid_connect_server.re_authentication_demand import ReAuthenticationDemand
 from xtr_security_openid_connect_server.repositories.identity_provider_interface import (
     IdentityProviderInterface,
 )
@@ -116,7 +117,9 @@ class OpenIdConnectServerBundle(Bundle[OpenIdConnectServerConfig]):
         The prompt step is per-request too, over the request's token storage,
         and is only registered: the application lists its qualifier in the
         login firewall's ``listeners``, since only it knows which firewall
-        signs end-users in.
+        signs end-users in. So is the demand it tells a request returning from
+        a fresh sign-in by, which the listener recording the sign-in reads:
+        one per request, shared by the two.
         """
         server = builder.get_extension_config(OAuth2ServerConfig).authorization_server
         _ = services.set(claim_extractor_factory(config.claim_sets))
@@ -143,6 +146,7 @@ class OpenIdConnectServerBundle(Bundle[OpenIdConnectServerConfig]):
             .add_tag(GRANT_TAG)
         )
         services.load("xtr_security_openid_connect_server.event_listener.auth_time_listener")
+        _ = services.set(ReAuthenticationDemand, lifetime="scoped")
         _ = services.set(UserInfoController, lifetime="scoped")
         # Shared by every request, as the description endpoint it contributes
         # to is: it finds the userinfo endpoint's path in the application

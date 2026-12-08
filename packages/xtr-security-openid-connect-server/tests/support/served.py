@@ -11,6 +11,10 @@ registered identically, and only the deployment's consent listener tells them
 apart: its consent was given for one and never for the other.
 The one exception is a confidential client registered beside them, naming no
 grant, which mints whatever token a test of a reader needs.
+
+Beside the endpoint seeding the clients, the application serves the login page
+an end-user is sent to, answering what the re-authentication there was asked
+for, read the way a login page reads it.
 """
 
 from __future__ import annotations
@@ -23,10 +27,12 @@ from typing import TYPE_CHECKING, Annotated, Final, cast
 from urllib.parse import parse_qsl, urlsplit
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from xtr_dependency_injection import Injected, Kernel, Target
 from xtr_http_kernel.setup import setup
+from xtr_http_message_contracts import ServerRequestInterface
 from xtr_password_hasher import PasswordHasherInterface
+from xtr_security_http import AuthenticationUtils, SecurityRequestAttributes
 from xtr_security_oauth2_server.bundle import OAuth2ServerBundle
 from xtr_security_oauth2_server.manager.client_manager_interface import ClientManagerInterface
 from xtr_security_oauth2_server.model.client import Client
@@ -41,6 +47,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CLIENT_ID",
     "CONSENT_CLIENT_ID",
+    "LOGIN_PATH",
     "REDIRECT_URI",
     "SCOPE",
     "SERVICE_CLIENT_ID",
@@ -66,6 +73,9 @@ CONSENT_CLIENT_ID: Final = "my-consent-client"
 
 #: Where both are sent back to.
 REDIRECT_URI: Final = "https://client.test/callback"
+
+#: Where an end-user is sent to sign in, as the provider's default ``login_path``.
+LOGIN_PATH: Final = "/login"
 
 #: What a sign-in asks for: to sign the user in, and the deployment's own scope.
 SCOPE: Final = "openid read"
@@ -116,7 +126,7 @@ def openid_kernel(env: str = "test", routes_module: str | None = None) -> Kernel
 
 
 def served_application(kernel: Kernel) -> FastAPI:
-    """Return an application serving ``kernel``'s endpoints, plus a way to seed the client."""
+    """Return an application serving ``kernel``'s endpoints, a login page and the client seeding."""
     app = FastAPI()
 
     @app.post(_SEED_PATH)
@@ -134,6 +144,20 @@ def served_application(kernel: Kernel) -> FastAPI:
         await clients.save(service)
 
         return {"client_id": CLIENT_ID}
+
+    @app.get(LOGIN_PATH)
+    async def login_page(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+    ) -> dict[str, str | None]:
+        # The chain parks the session it reattached on the request's state
+        # bag, the one the kernel keeps on the connection's scope, so the page
+        # reads through the served message carrying that bag.
+        state = cast("dict[str, object]", request.scope["state"])
+        utils = AuthenticationUtils(
+            served.with_attribute(SecurityRequestAttributes.STATE_BAG, state),
+        )
+        return {"re_authentication": await utils.get_re_authentication_attribute()}
 
     setup(app, kernel)
 

@@ -11,6 +11,9 @@ from xtr_logging_contracts import (  # noqa: TC002 -- container hydrates this co
     LoggerInterface,
 )
 from xtr_security import Security  # noqa: TC002 -- container hydrates this constructor at runtime
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (  # noqa: TC002 -- container hydrates this constructor at runtime
+    AuthenticationTrustResolverInterface,
+)
 from xtr_security_oauth2_server_core.authorization_server import (  # noqa: TC002 -- container hydrates this constructor at runtime
     AuthorizationServer,
 )
@@ -50,6 +53,13 @@ _PLAIN: Final = "plain"
 #: something about the server, which is never its business.
 _NOBODY_TO_ASK: Final = (
     "No resource owner is authenticated on this request, so there is nobody to ask for consent."
+)
+
+#: What a client is told when a sign-in has begun and not finished: the
+#: resource owner has a step still to take, so there is nobody to ask yet.
+_SIGN_IN_UNFINISHED: Final = (
+    "The resource owner has not finished signing in on this request, so there is nobody to ask "
+    "for consent yet."
 )
 
 #: What is written where the deployment can read it. The client is told
@@ -98,6 +108,12 @@ class AuthorizationController:
     section. The client is told only that there was nobody to ask; what the
     deployment has to do about it is written to the log, where a deployment
     reads it and a client never does.
+
+    A sign-in that has begun and not finished — a second step still owed —
+    is another: the trust resolver reads its token as authenticated, yet
+    neither fully authenticated nor remembered, and such a token is never
+    asked for consent, whatever the access rule in front of the endpoint
+    let through. The firewall is there, so nothing is logged.
     """
 
     __slots__ = (
@@ -107,10 +123,11 @@ class AuthorizationController:
         "_logger",
         "_security",
         "_server",
+        "_trust_resolver",
         "_user_converter",
     )
 
-    def __init__(  # noqa: PLR0913, PLR0917 -- these six together are one endpoint
+    def __init__(  # noqa: PLR0913, PLR0917 -- these seven together are one endpoint
         self,
         server: AuthorizationServer,
         dispatcher: EventDispatcherInterface,
@@ -118,6 +135,7 @@ class AuthorizationController:
         user_converter: UserConverterInterface,
         client_manager: ClientManagerInterface,
         security: Security,
+        trust_resolver: AuthenticationTrustResolverInterface,
         logger: LoggerInterface | None = None,
     ) -> None:
         """Answer authorization requests on ``server``, asking through ``dispatcher``.
@@ -131,6 +149,8 @@ class AuthorizationController:
             client_manager: Where the client's registration is read from, to
                 see whether it may send an unhashed code challenge.
             security: Where the resource owner answering is read from.
+            trust_resolver: Tells a finished sign-in — fully authenticated, or
+                remembered — from one with a step still to take.
             logger: Where a request arriving with no resource owner is
                 reported, when this deployment logs at all.
         """
@@ -140,6 +160,7 @@ class AuthorizationController:
         self._user_converter = user_converter
         self._client_manager = client_manager
         self._security = security
+        self._trust_resolver = trust_resolver
         self._logger = logger
 
     async def index_action(
@@ -179,7 +200,8 @@ class AuthorizationController:
 
         Raises:
             OAuthServerError: ``access_denied`` when nobody is authenticated on
-                the request, so there is no resource owner to ask.
+                the request, or a sign-in has begun and not finished, so there
+                is no resource owner to ask.
         """
         user = self._security.get_user()
         if user is None:
@@ -187,6 +209,15 @@ class AuthorizationController:
 
             raise OAuthServerError.access_denied(
                 _NOBODY_TO_ASK,
+                _answered_at(authorization_request),
+            )
+        token = self._security.get_token()
+        if not (
+            self._trust_resolver.is_full_fledged(token)
+            or self._trust_resolver.is_remember_me(token)
+        ):
+            raise OAuthServerError.access_denied(
+                _SIGN_IN_UNFINISHED,
                 _answered_at(authorization_request),
             )
         event = await self._event_factory.from_authorization_request(authorization_request, user)

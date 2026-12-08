@@ -1,6 +1,6 @@
 ---
 name: xtr-security-openid-connect-server
-description: How to turn an xtr-security-oauth2-server deployment into an OpenID Connect provider for the authorization code flow with xtr-security-openid-connect-server - ID tokens with nonce, auth_time and at_hash, a /userinfo endpoint, the /.well-known/openid-configuration document, and prompt and max_age handling. Use when an application must offer "sign in with" to its OAuth clients, issue or debug an id_token, answer claims for a signed-in end user, write an IdentityProviderInterface, add the claims a scope reveals, decide prompt=none, prompt=login, prompt=consent or max_age, send an end user back through the login page and return to the authorization request, publish or read the OpenID configuration document, raise consent_required from a consent listener, or fix an InvalidConfigurationError naming identity_provider, login_firewall or a claim set.
+description: How to turn an xtr-security-oauth2-server deployment into an OpenID Connect provider for the authorization code flow with xtr-security-openid-connect-server - ID tokens with nonce, auth_time, amr and at_hash, a /userinfo endpoint, the /.well-known/openid-configuration document, and prompt and max_age handling. Use when an application must offer "sign in with" to its OAuth clients, issue or debug an id_token or its amr, answer claims for a signed-in end user, write an IdentityProviderInterface, add the claims a scope reveals, decide prompt=none, prompt=login, prompt=consent or max_age, send an end user back through the login page and return to the authorization request, publish or read the OpenID configuration document, raise consent_required from a consent listener, or fix an InvalidConfigurationError naming identity_provider, login_firewall or a claim set.
 ---
 
 # xtr-security-openid-connect-server
@@ -37,8 +37,14 @@ objects, no dynamic client registration, no `id_token` on a refresh.
 - Two route resources: `openid_connect_server` (`/userinfo`, `GET` and `POST`) moves under a
   prefix; `openid_connect_server_well_known` (`/.well-known/openid-configuration`) stays at the
   root.
-- The ID token claims `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, `nonce` and `at_hash` — no
-  scope claims. `profile`, `email`, `address` and `phone` are answered by `/userinfo` only.
+- The ID token claims `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, `amr`, `nonce` and `at_hash`
+  — no scope claims. `profile`, `email`, `address` and `phone` are answered by `/userinfo` only.
+- `amr` lists the methods on the signed-in end-user's token, sorted, as RFC 8176 names them
+  (`AuthenticationMethod` in `xtr_security_core`): never `*`, only those within `max_age` when the
+  request asked one, only those proven since the demand on the way back from a sign-in the client
+  demanded, and `mfa` added for factors of two kinds — `pwd` with `otp`, say. A login
+  records its methods on the token from the `AuthenticationMethodBadge` (`xtr_security_http`) its
+  passport carries.
 - The ID token is signed with the authorization server's key, `kid` and
   `authorization_server.signature_algorithm`, so the published key set verifies it.
 - A consent listener runs below `AUTH_TIME_LISTENER_PRIORITY` (`2048`) and raises
@@ -212,6 +218,18 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
   step, before the endpoint refuses an anonymous request.
 - `prompt=login`, or an exceeded `max_age`, parks the request in the session and redirects to
   `login_path`; the return trip carries the same request with `login` taken out of `prompt`.
+  The session keeps when the fresh sign-in was demanded: the return trip states in `amr` and
+  `auth_time` only what was proven since — `ReAuthenticationDemand` carries it — and reaching that
+  request without signing in again sends to `login_path` again.
+- That redirect marks `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` in the session with
+  `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE`
+  (`xtr_security_openid_connect_server.prompt`) until the login succeeds; a login page reads it with
+  `AuthenticationUtils(request).get_re_authentication_attribute()`.
+- Where the end-user stands is the application's trust resolver's to say: signed in is
+  `is_full_fledged` or `is_remember_me`; a sign-in still in progress — a second step to take — is
+  `is_authenticated` and neither. It is refused `login_required` for `prompt=none`, states no
+  `auth_time`, and is cleared from the token storage before `prompt=login`, or a `max_age` its
+  newest proof is older than, sends to the login page.
 - A remembered sign-in proves no credential, so the sign-in time is unknown: the ID token states no
   `auth_time`, and any `max_age` treats it as stale.
 - `prompt=select_account` and an unknown value are `invalid_request`, never ignored.
@@ -323,6 +341,8 @@ deliver: `invalid_request` from `parse_prompt` and a malformed `max_age` or miss
   by name.
 - Do not expect scope claims in the ID token — `name`, `email`, `address`, `phone_number` are
   `/userinfo`'s — and do not expect an `id_token` from a refresh.
+- Do not expect `acr`: how the end-user signed in is stated as `amr` alone, and `acr_values` is
+  accepted and ignored.
 - Do not put a claim set under `profile`, `email`, `address` or `phone`: an end-user who granted one
   agreed to what the protocol says it reveals.
 - Do not register a consent listener at or above `AUTH_TIME_LISTENER_PRIORITY`: resolving a request

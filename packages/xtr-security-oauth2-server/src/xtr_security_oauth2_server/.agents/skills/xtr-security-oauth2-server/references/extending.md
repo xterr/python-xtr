@@ -195,12 +195,13 @@ application's firewall decides who reaches it: `OAuth2AuthenticatorConfig()` on 
 accepts this server's access tokens.
 
 To name it in the description, a contributor looks its path up by its endpoint function with
-`paths_by_endpoint`, from `xtr_security_oauth2_server.routing` — the lookup the server's own fields
-are built with, so the route is published wherever the routes file put it:
+`paths_by_endpoint`, from `xtr_http_kernel.routing` (also named in
+`xtr_security_oauth2_server.routing`) — the lookup the server's own fields are built with, so the
+route is published wherever the routes file put it:
 
 ```python
 from fastapi import APIRouter, FastAPI
-from xtr_security_oauth2_server.routing import paths_by_endpoint
+from xtr_http_kernel.routing import paths_by_endpoint
 
 
 async def status() -> dict[str, str]:
