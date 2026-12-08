@@ -12,9 +12,6 @@ from xtr_security.bundle import SecurityConfig
 from xtr_security_core.authentication.token.storage.token_storage_interface import (
     TokenStorageInterface,
 )
-from xtr_security_core.authorization.access_decision_manager_interface import (
-    AccessDecisionManagerInterface,
-)
 from xtr_security_http.access_map import AccessMap
 from xtr_security_http.firewall.firewall_listener_interface import FirewallListenerInterface
 from xtr_security_http.http_utils import HttpUtils
@@ -47,14 +44,15 @@ def register_access_listener(
 ) -> str:
     """Register the step holding a pending sign-in to its firewall's paths; return its qualifier.
 
-    The step decides with the firewall's own access rules — the ones its access
-    step decides with, gathered here the same way from the security
-    configuration — and lets the firewall's logout path through whatever they
-    ask. It answers a path that waits for the second factor with the
-    firewall's required handler, the very service the authenticator is handed.
-    Built per request: it reads the pending sign-in off the request's storage.
-    With the clock bundle active, a pending sign-in's age is measured on the
-    application's clock; without it, on the system clock.
+    The step reads the firewall's own access rules — the ones its access step
+    decides with, gathered here the same way from the security configuration —
+    for the paths open to anyone or to the step itself, deciding none of them,
+    and lets the firewall's logout path through whatever they ask. It answers
+    a path that waits for the second factor with the firewall's required
+    handler, the very service the authenticator is handed. Built per request:
+    it reads the pending sign-in off the request's storage. With the clock
+    bundle active, a pending sign-in's age is measured on the application's
+    clock; without it, on the system clock.
     """
     security = builder.get_extension_config(SecurityConfig)
     access_map = AccessMap()
@@ -67,7 +65,6 @@ def register_access_listener(
 
     def two_factor_access_listener(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
         token_storage: TokenStorageInterface,
-        access_decision_manager: AccessDecisionManagerInterface,
         authentication_required_handler: object,
         event_dispatcher: EventDispatcherInterface,
         http_utils: HttpUtils,
@@ -76,12 +73,7 @@ def register_access_listener(
     ) -> TwoFactorAccessListener:
         return TwoFactorAccessListener(
             token_storage,
-            TwoFactorAccessDecider(
-                access_map,
-                access_decision_manager,
-                http_utils,
-                logout_path=logout_path,
-            ),
+            TwoFactorAccessDecider(access_map, http_utils, logout_path=logout_path),
             cast("AuthenticationRequiredHandlerInterface", authentication_required_handler),
             event_dispatcher,
             http_utils=http_utils,
@@ -100,7 +92,6 @@ def register_access_listener(
 
     annotations: dict[str, object] = {
         "token_storage": TokenStorageInterface,
-        "access_decision_manager": AccessDecisionManagerInterface,
         "authentication_required_handler": handler_annotations(firewall_name, settings)[
             "authentication_required_handler"
         ],

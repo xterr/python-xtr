@@ -368,8 +368,9 @@ finished sign-in:
 - **`TwoFactorAuthenticationTrustResolver`** decorates the trust resolver every reader asks — the
   authenticated voter, the firewall's listeners. A pending token is authenticated: it carries the
   user the first factor authenticated. It is never remembered, never fully authenticated and never
-  recent. So a pending sign-in **satisfies `IS_AUTHENTICATED`**, and `CurrentUser()` returns its user
-  on any route the firewall lets it reach; a route that needs a finished sign-in asks for
+  recent. So a pending sign-in **satisfies `IS_AUTHENTICATED`**, and `CurrentUser()` returns its
+  user, on every route the firewall lets it reach — the step's own and the `PUBLIC_ACCESS` ones
+  ([The firewall step](#the-firewall-step)). A route that needs a finished sign-in asks for
   `IS_AUTHENTICATED_FULLY`, or for a role, and a pending token is granted neither.
 - **`recency_requires_second_factor=True`** makes a sign-in a second factor stands behind recent
   (`IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_VERY_RECENTLY`) only while a proof of that factor
@@ -378,9 +379,11 @@ finished sign-in:
 - **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
   nothing else: the attribute of the step's own paths,
   `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.
-- **`TwoFactorAccessDecider`** tells whether the firewall's rules already open a request to a pending
-  sign-in — a `PUBLIC_ACCESS` path, a path whose rule the pending token is granted, the firewall's
-  logout path. Every other path waits for the second factor.
+- **`TwoFactorAccessDecider`** tells whether a pending sign-in may reach a request: a path whose
+  rule asks `PUBLIC_ACCESS` or `IS_AUTHENTICATED_2FA_IN_PROGRESS` alone, or the firewall's logout
+  path. It reads the rule and decides nothing, so a path asking `IS_AUTHENTICATED` — which a pending
+  token satisfies — waits for the second factor with every other path, and so does a path no rule
+  names.
 
 ```python
 from xtr_security_core.authentication.authentication_trust_resolver import (
@@ -412,13 +415,20 @@ request carries a pending sign-in of that firewall, and leaves every other reque
 | a pending sign-in older than `pending_lifetime` | the token is dropped, and `ExpiredTwoFactorAuthenticationError` has the firewall start its entry point: the login page, the page asked for kept to return to |
 | the check path | goes on to the authenticator |
 | the code form's path | goes on, once `TwoFactorAuthenticationFormEvent` is announced |
-| a path the firewall's rules open to a pending sign-in, or its logout path | goes on |
-| any other path | `TwoFactorAuthenticationRequiredEvent` is announced, and the required handler answers |
+| a path whose rule asks `PUBLIC_ACCESS` or `IS_AUTHENTICATED_2FA_IN_PROGRESS` alone, or the firewall's logout path | goes on |
+| any other path — one asking `IS_AUTHENTICATED`, `IS_AUTHENTICATED_FULLY` or a role, or one no rule names | `TwoFactorAuthenticationRequiredEvent` is announced, and the required handler answers |
 
-- **The rules are the firewall's own.** `TwoFactorAccessDecider` decides with the access rules the
-  firewall's access step decides with, gathered from the security configuration the same way. The
-  paths a pending sign-in uses need a rule: the code form and the check path
-  `IS_AUTHENTICATED_2FA_IN_PROGRESS`, the login page `PUBLIC_ACCESS`.
+- **The rules are the firewall's own, read and never decided.** `TwoFactorAccessDecider` reads the
+  access rules the firewall's access step decides with, gathered from the security configuration the
+  same way, for what each asks. Deciding them would let a pending sign-in through every rule it
+  satisfies — `IS_AUTHENTICATED` among them — on its first factor alone. The paths a pending sign-in
+  uses need a rule: the code form and the check path `IS_AUTHENTICATED_2FA_IN_PROGRESS`, the login
+  page `PUBLIC_ACCESS`.
+- **Guard what matters with `IS_AUTHENTICATED_FULLY`.** `IS_AUTHENTICATED` and `CurrentUser()` still
+  see a pending user on the `PUBLIC_ACCESS` routes it reaches: a route open to anyone that serves
+  whoever is signed in serves a sign-in short of its second factor too. Protect `/authorize` — an
+  authorization endpoint issues a code to whoever is signed in — and every other sensitive path with
+  an `IS_AUTHENTICATED_FULLY` rule, which no pending sign-in is ever granted.
 - **A denial sends to the code form.** A route refusing a pending sign-in more than its rule —
   a role, a finished sign-in — would have the firewall start its entry point, the login page, for a
   user who already proved the first factor. `TwoFactorExceptionListener` answers first, on the main

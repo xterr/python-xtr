@@ -29,13 +29,13 @@ class TwoFactorAuthenticationTrustResolver(AuthenticationTrustResolver):
     """Answers for a pending sign-in, and leaves every other token to the resolver it decorates.
 
     A pending token carries the user the first factor authenticated, so it is
-    authenticated: a path open to anyone signed in — ``IS_AUTHENTICATED`` — and
-    a ``CurrentUser()`` parameter see that user while the second step runs. It
-    is never remembered, never fully authenticated and never recent, so
-    nothing asking for a finished sign-in — ``IS_AUTHENTICATED_FULLY``, a recent
-    authentication, or a role, of which a pending token holds none — is
-    granted before the second factor is proven. Every other token is the
-    decorated resolver's to answer for.
+    authenticated: ``IS_AUTHENTICATED`` is granted it, and a ``CurrentUser()``
+    parameter sees its user, on every path a pending sign-in reaches — the
+    second step's own, and those open to anyone. It is never remembered, never
+    fully authenticated and never recent, so nothing asking for a finished
+    sign-in — ``IS_AUTHENTICATED_FULLY``, a recent authentication, or a role,
+    of which a pending token holds none — is granted before the second factor
+    is proven. Every other token is the decorated resolver's to answer for.
 
     With ``recency_requires_second_factor``, a sign-in a second factor stands
     behind is recent only while a proof of that factor is: a password entered

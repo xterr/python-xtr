@@ -18,7 +18,7 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 
 from tests.support.announcements import Announcements
 from tests.support.answers import OWED, Answers
-from tests.support.decisions import a_decision_manager, an_access_map
+from tests.support.decisions import an_access_map
 from tests.support.sign_in import a_first_factor_token, a_request
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
 from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
@@ -95,12 +95,7 @@ def _listener(
     http_utils = HttpUtils(HttpFactory())
     return TwoFactorAccessListener(
         storage,
-        TwoFactorAccessDecider(
-            an_access_map(),
-            a_decision_manager(),
-            http_utils,
-            logout_path="/logout",
-        ),
+        TwoFactorAccessDecider(an_access_map(), http_utils, logout_path="/logout"),
         answer if answer is not None else Answers(),
         (announcements if announcements is not None else _announcements()).dispatcher,
         http_utils=http_utils,
@@ -151,8 +146,8 @@ async def test_it_takes_no_part_otherwise(token: TokenInterface | None) -> None:
 # A pending sign-in's paths
 
 
-async def test_a_path_the_rules_open_to_a_pending_sign_in_goes_on() -> None:
-    event = await _requested(_listener(_storing(_pending())), "/inbox")
+async def test_a_path_open_to_anyone_goes_on() -> None:
+    event = await _requested(_listener(_storing(_pending())), "/login")
 
     assert event.response is None
 
@@ -199,8 +194,13 @@ async def test_the_logout_path_goes_on_whatever_the_rules_ask() -> None:
     assert event.response is None
 
 
-async def test_any_other_path_waits_for_the_second_factor() -> None:
-    event = await _requested(_listener(_storing(_pending())), "/account")
+@pytest.mark.parametrize(
+    "path",
+    ["/inbox", "/account", "/admin"],
+    ids=["someone-signed-in", "a-finished-sign-in", "a-role"],
+)
+async def test_any_other_path_waits_for_the_second_factor(path: str) -> None:
+    event = await _requested(_listener(_storing(_pending())), path)
 
     assert event.response is not None
     assert event.response.status_code == OWED
@@ -231,7 +231,7 @@ async def test_the_kernels_own_response_is_answered_as_it_is() -> None:
 async def test_the_pending_sign_in_is_parked_on_the_request() -> None:
     pending = _pending()
 
-    event = await _requested(_listener(_storing(pending)), "/inbox")
+    event = await _requested(_listener(_storing(pending)), "/login")
 
     parked = parked_sign_in(event.state)
     assert parked is not None
@@ -272,7 +272,7 @@ async def test_the_parked_form_names_its_forgery_token_when_it_carries_one() -> 
 async def test_a_pending_sign_in_within_its_lifetime_goes_on() -> None:
     event = await _requested(
         _listener(_storing(_pending()), seconds_later=_LIFETIME - 1),
-        "/inbox",
+        "/login",
     )
 
     assert event.response is None
@@ -282,7 +282,7 @@ async def test_a_pending_sign_in_past_its_lifetime_starts_the_sign_in_again() ->
     listener = _listener(_storing(_pending()), seconds_later=_LIFETIME)
 
     with pytest.raises(ExpiredTwoFactorAuthenticationError):
-        _ = await _requested(listener, "/inbox")
+        _ = await _requested(listener, "/login")
 
 
 async def test_a_pending_sign_in_past_its_lifetime_is_dropped() -> None:

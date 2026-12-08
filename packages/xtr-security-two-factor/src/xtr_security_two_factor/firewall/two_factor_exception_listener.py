@@ -39,10 +39,10 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
     """Answers an access denied to a pending sign-in with the code form, not the login page.
 
     A pending sign-in reaches a route its firewall's rules open to it — a page
-    open to anyone signed in, say — and the route refuses it something more:
-    a role, a finished sign-in. The firewall's own answer to a denial weighs
-    the token, finds a sign-in not fully authenticated, and starts the entry
-    point: the login page, for a user who already proved the first factor.
+    open to anyone, say — and the route refuses it something more: a role, a
+    finished sign-in. The firewall's own answer to a denial weighs the token,
+    finds a sign-in not fully authenticated, and starts the entry point: the
+    login page, for a user who already proved the first factor.
     This listener answers first, for the pending sign-ins of its firewall: the
     sign-in is announced as required, and the required handler answers — the
     code form, or a ``401`` naming the providers for a client speaking JSON.

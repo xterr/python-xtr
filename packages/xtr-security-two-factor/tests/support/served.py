@@ -253,8 +253,9 @@ def _route_the_pages(app: FastAPI) -> None:
     ) -> dict[str, object]:
         return {"user": user.get_user_identifier()}
 
-    @app.get("/signed-in/admin")
+    @app.get("/public/admin")
     async def administration() -> dict[str, object]:
+        # Open to anyone by its rule, the page refuses all but administrators itself.
         raise AccessDeniedError("Only an administrator may see this page.")
 
     @app.get("/other/home")

@@ -70,11 +70,14 @@ class TwoFactorAccessListener(AbstractListener):
     - the check path goes on to the authenticator checking its code;
     - the code form's path goes on to the page rendering it, once the form is
       announced — the moment a provider sending its code first is prepared;
-    - a path the firewall's rules already open to a pending sign-in, and its
-      logout path, go on as they are;
-    - any other path waits for the second factor: the sign-in is announced as
-      required, and the required handler answers — the code form, or a
-      ``401`` naming the providers for a client speaking JSON.
+    - a path whose rule asks ``PUBLIC_ACCESS`` or
+      ``IS_AUTHENTICATED_2FA_IN_PROGRESS`` alone, and the firewall's logout
+      path, go on as they are;
+    - any other path waits for the second factor — one asking
+      ``IS_AUTHENTICATED`` too, which a pending sign-in satisfies, and one no
+      rule names: the sign-in is announced as required, and the required
+      handler answers — the code form, or a ``401`` naming the providers
+      for a client speaking JSON.
 
     Whatever it lets through, the pending sign-in is parked on the request's
     state bag, with the form it is asked for a code on: the listener turning a
@@ -128,8 +131,8 @@ class TwoFactorAccessListener(AbstractListener):
         Args:
             token_storage: The storage of the request, holding the pending
                 sign-in.
-            access_decider: Tells which paths the firewall's rules already
-                open to a pending sign-in.
+            access_decider: Tells which paths beside the step's check and form
+                paths a pending sign-in may reach.
             authentication_required_handler: Answers a pending sign-in on a
                 path that waits for the second factor.
             event_dispatcher: Where the form and a required sign-in are
@@ -204,7 +207,7 @@ class TwoFactorAccessListener(AbstractListener):
                 TwoFactorAuthenticationFormEvent(request, token, self._firewall_name),
             )
             return
-        if await self._access_decider.is_accessible(request, token):
+        if await self._access_decider.is_accessible(request):
             return
         _ = await self._event_dispatcher.dispatch(
             TwoFactorAuthenticationRequiredEvent(request, token, self._firewall_name),

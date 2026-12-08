@@ -163,9 +163,10 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
     ) -> Sequence[str]:
         """Register the chain's step holding a pending sign-in to the second step's paths.
 
-        It decides with the firewall's own access rules, read from the
-        security configuration, and answers with the firewall's required
-        handler — the one :meth:`create_authenticator` registered.
+        It reads the firewall's own access rules, from the security
+        configuration, for the paths open to anyone or to the step itself,
+        and answers any other with the firewall's required handler — the one
+        :meth:`create_authenticator` registered.
 
         Returns:
             The qualifier the step runs under in the firewall's chain.

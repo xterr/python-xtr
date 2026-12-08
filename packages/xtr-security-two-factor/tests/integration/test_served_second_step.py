@@ -293,7 +293,7 @@ async def test_a_page_refusing_the_pending_sign_in_itself_sends_it_to_the_form(
 ) -> None:
     _ = await log_in(client)
 
-    sent = await client.get("/signed-in/admin")
+    sent = await client.get("/public/admin")
 
     assert path_of(sent) == TWO_FACTOR_FORM_PATH
 
@@ -311,15 +311,19 @@ async def test_a_public_page_is_handed_the_pending_sign_ins_user(
     assert page.json() == {"user": "ada"}
 
 
-async def test_a_page_asking_only_for_someone_signed_in_is_reached_mid_step(
+async def test_a_page_asking_only_for_someone_signed_in_waits_for_the_second_factor(
     client: httpx.AsyncClient,
 ) -> None:
-    # Pinned: a pending sign-in satisfies IS_AUTHENTICATED; a page needing a
-    # finished one asks for IS_AUTHENTICATED_FULLY.
+    # A pending sign-in satisfies IS_AUTHENTICATED, yet the second step holds
+    # it to the paths open to anyone or to the step itself.
     _ = await log_in(client)
 
+    sent = await client.get("/signed-in")
+    finished = await submit_code(client)
     page = await client.get("/signed-in")
 
+    assert path_of(sent) == TWO_FACTOR_FORM_PATH
+    assert path_of(finished) == "/signed-in"
     assert page.status_code == 200
     assert page.json() == {"user": "ada"}
 

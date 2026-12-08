@@ -53,8 +53,8 @@ announced.
 While the step is pending, :class:`TwoFactorAuthenticationTrustResolver` tells
 every reader of the trust resolver that the sign-in is not finished,
 :class:`TwoFactorInProgressVoter` grants the step's own paths, and
-:class:`TwoFactorAccessDecider` tells which other paths the firewall's rules
-already open to it.
+:class:`TwoFactorAccessDecider` tells which paths it may reach at all: the
+step's own, those open to anyone, and the firewall's logout.
 
 In the firewall's chain, :class:`TwoFactorAccessListener` holds a pending
 sign-in to those paths, sending it to its code form from any other, and

@@ -3,7 +3,7 @@
 ``main`` signs users in with a form — remembered when they ask, counted by the
 login throttling — and asks those who enrolled for a code; ``other`` signs them
 in with a form alone. Both keep a session. The access rules open the login
-pages, the logout and one public page to anyone, the second step's own paths
+pages, the logout and the public pages to anyone, the second step's own paths
 to a pending sign-in, and every other path to a finished sign-in alone — but
 for the pages under ``/signed-in``, open to anyone signed in.
 
@@ -96,7 +96,7 @@ def security() -> SecurityConfig:
             AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
             AccessControlConfig(path=r"^/other/login$", attribute="PUBLIC_ACCESS"),
             AccessControlConfig(path=r"^/logout$", attribute="PUBLIC_ACCESS"),
-            AccessControlConfig(path=r"^/public$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/public", attribute="PUBLIC_ACCESS"),
             AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
             AccessControlConfig(path=r"^/signed-in", attribute="IS_AUTHENTICATED"),
             AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),

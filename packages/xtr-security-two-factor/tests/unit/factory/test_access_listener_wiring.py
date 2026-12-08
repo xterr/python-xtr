@@ -18,7 +18,6 @@ from xtr_security_http.firewall.firewall_listener_interface import FirewallListe
 from xtr_security_http.http_utils import HttpUtils
 
 from tests.support.answers import Answers
-from tests.support.decisions import a_decision_manager
 from tests.support.sign_in import a_first_factor_token, a_request
 from tests.support.wiring import RecordingConfigurator, with_security
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
@@ -37,8 +36,8 @@ pytestmark = pytest.mark.anyio
 _NOW = 1_700_000_000
 
 #: Two firewalls a second step runs on: ``main`` opens the inbox to anyone
-#: signed in and logs out on ``/bye``; ``plain`` keeps the inbox to admins
-#: and has no logout.
+#: and logs out on ``/bye``; ``plain`` keeps the inbox to admins and has
+#: no logout.
 _SECURITY = SecurityConfig(
     firewalls={
         "main": FirewallConfig(
@@ -48,7 +47,7 @@ _SECURITY = SecurityConfig(
         "plain": FirewallConfig(authenticators=(TwoFactorAuthenticatorConfig(),)),
     },
     access_control=(
-        AccessControlConfig(path="^/inbox", attribute="IS_AUTHENTICATED", firewall="main"),
+        AccessControlConfig(path="^/inbox", attribute="PUBLIC_ACCESS", firewall="main"),
         AccessControlConfig(path="^/inbox", attribute="ROLE_ADMIN", firewall="plain"),
         AccessControlConfig(path="^/", attribute="IS_AUTHENTICATED_FULLY"),
     ),
@@ -85,7 +84,6 @@ def _built(
         "TwoFactorAccessListener",
         build(
             token_storage=storage,
-            access_decision_manager=a_decision_manager(_NOW),
             authentication_required_handler=Answers(),
             event_dispatcher=EventDispatcher(),
             http_utils=http_utils,

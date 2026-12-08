@@ -3,9 +3,9 @@
 The default environment asks a finished sign-in of the authorization endpoint,
 ``IS_AUTHENTICATED_FULLY``. ``SIGNED_IN_ONLY_ENV`` asks only for someone
 signed in, ``IS_AUTHENTICATED`` — the rule an authorization server alone is
-usually given — which a pending sign-in satisfies. ``PROMPT_ENV`` is the
-deployment with the OpenID Connect provider listed, its prompt step in the
-login firewall's chain.
+usually given — which a pending sign-in satisfies, and which the second step
+holds it back from all the same. ``PROMPT_ENV`` is the deployment with the
+OpenID Connect provider listed, its prompt step in the login firewall's chain.
 """
 
 from __future__ import annotations

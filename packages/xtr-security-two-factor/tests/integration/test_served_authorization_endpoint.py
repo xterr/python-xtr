@@ -8,10 +8,10 @@ With the OpenID Connect provider listed, a request forbidding any page
 (``prompt=none``) is answered ``login_required`` instead, as for nobody signed
 in.
 
-Whether the endpoint waits for the second factor is decided by its access
-rule: a pending sign-in is someone signed in, so a rule asking only for that
-lets it through to the endpoint. The deployment here asks for a finished
-sign-in; the one environment asking less pins what happens then.
+The endpoint's access rule changes none of it. The deployment here asks for a
+finished sign-in; the one environment asking only for someone signed in — which
+a pending sign-in is — holds the browser back all the same: the second step
+lets a pending sign-in reach only the paths open to anyone or to the step itself.
 """
 
 from __future__ import annotations
@@ -56,6 +56,15 @@ _STATE: Final = "af0ifjsldkj"
 
 #: A proof key within the length the standard allows.
 _VERIFIER: Final = "a-code-verifier-long-enough-for-the-standard"
+
+#: The endpoint served under either rule it is given: a finished sign-in, the
+#: one a deployment with a second step asks, or only someone signed in, the one
+#: an authorization server alone is usually given.
+_UNDER_EITHER_RULE: Final = pytest.mark.parametrize(
+    "env",
+    ["test", SIGNED_IN_ONLY_ENV],
+    ids=["finished-sign-in", "someone-signed-in"],
+)
 
 
 def _served(env: str = "test", *, openid: bool = False) -> FastAPI:
@@ -118,8 +127,9 @@ def _sent_back_with(answered: httpx.Response) -> dict[str, str]:
     return dict(parse_qsl(urlsplit(location).query))
 
 
-async def test_a_pending_sign_in_is_sent_to_the_code_form_and_given_no_code() -> None:
-    async with serving(_served()) as client:
+@_UNDER_EITHER_RULE
+async def test_a_pending_sign_in_is_sent_to_the_code_form_and_given_no_code(env: str) -> None:
+    async with serving(_served(env)) as client:
         _ = await log_in(client)
 
         answered = await _authorize(client)
@@ -128,8 +138,9 @@ async def test_a_pending_sign_in_is_sent_to_the_code_form_and_given_no_code() ->
     assert "code=" not in answered.headers["location"]
 
 
-async def test_the_finished_sign_in_returns_to_the_endpoint_and_is_given_a_code() -> None:
-    async with serving(_served()) as client:
+@_UNDER_EITHER_RULE
+async def test_the_finished_sign_in_returns_to_the_endpoint_and_is_given_a_code(env: str) -> None:
+    async with serving(_served(env)) as client:
         _ = await log_in(client)
         _ = await _authorize(client)
 
@@ -173,16 +184,3 @@ async def test_the_finished_sign_in_is_given_its_code_by_the_provider() -> None:
     sent = _sent_back_with(answered)
     assert sent["state"] == _STATE
     assert "code" in sent
-
-
-async def test_an_endpoint_asking_only_for_someone_signed_in_is_reached_mid_step() -> None:
-    # Pinned: a pending sign-in satisfies IS_AUTHENTICATED, so the second step
-    # leaves a path asking no more to the endpoint behind it — here a code is
-    # issued after the password alone. The authorization endpoint of a
-    # deployment with a second step asks for IS_AUTHENTICATED_FULLY.
-    async with serving(_served(SIGNED_IN_ONLY_ENV)) as client:
-        _ = await log_in(client)
-
-        answered = await _authorize(client)
-
-    assert "code" in _sent_back_with(answered)
