@@ -102,7 +102,12 @@ def register_routes(
         _email_code_resend_controller(config, translated=translated),
         lifetime="scoped",
     )
-    _ = services.set(_enrollment_guard(config, translated=translated), lifetime="scoped")
+    # The methods a second factor is proven by are written once every
+    # provider is registered.
+    _ = services.set(
+        _enrollment_guard(config, translated=translated),
+        lifetime="scoped",
+    ).set_argument("second_factor_methods", ())
     if enrollment.enabled:
         _ = services.set(_enrolled_factors(KeptFactors.of(config)))
     _ = services.set(
@@ -178,15 +183,6 @@ def _enrollment_guard(
 ) -> Callable[..., EnrollmentGuard]:
     """Return the factory of the guard every enrolment controller checks a request through."""
     enrollment = config.enrollment
-    settings = EnrollmentSettings(
-        page=enrollment.page,
-        csrf_token_id=enrollment.csrf_token_id,
-        csrf_parameter=enrollment.csrf_parameter,
-        csrf_header=enrollment.csrf_header,
-        second_factor_methods=frozenset(config.second_factor_methods),
-        result_lifetime=enrollment.result_lifetime,
-        secret_display_lifetime=enrollment.secret_display_lifetime,
-    )
 
     def two_factor_enrollment_guard(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
         token_storage: TokenStorageInterface,
@@ -197,6 +193,7 @@ def _enrollment_guard(
         trust_resolver: AuthenticationTrustResolverInterface,
         enrolled_factors: ServiceLocator[EnrolledFactors],
         clock: ClockInterface,
+        second_factor_methods: tuple[str, ...],
         translator: object | None = None,
     ) -> EnrollmentGuard:
         return EnrollmentGuard(
@@ -207,7 +204,15 @@ def _enrollment_guard(
             csrf_token_managers,
             trust_resolver,
             enrolled_factors,
-            settings=settings,
+            settings=EnrollmentSettings(
+                page=enrollment.page,
+                csrf_token_id=enrollment.csrf_token_id,
+                csrf_parameter=enrollment.csrf_parameter,
+                csrf_header=enrollment.csrf_header,
+                second_factor_methods=frozenset(second_factor_methods),
+                result_lifetime=enrollment.result_lifetime,
+                secret_display_lifetime=enrollment.secret_display_lifetime,
+            ),
             clock=clock,
             translator=cast("TranslatorInterface | None", translator),
         )
@@ -221,6 +226,7 @@ def _enrollment_guard(
         "trust_resolver": AuthenticationTrustResolverInterface,
         "enrolled_factors": ServiceLocator[EnrolledFactors],
         "clock": ClockInterface,
+        "second_factor_methods": tuple[str, ...],
         "return": EnrollmentGuard,
     }
     # As above: named only with the translation bundle active.

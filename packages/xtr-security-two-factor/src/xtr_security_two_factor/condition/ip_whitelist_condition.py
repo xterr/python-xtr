@@ -42,9 +42,10 @@ class IpWhitelistCondition(TwoFactorConditionInterface):
     for which a list naming no address holds none, never through an
     :class:`~xtr_http_foundation.IpsRequestMatcher`, which claims every
     request when it names no address: an allow list left empty must skip
-    nobody. An entry that names no address or network — a blank one read
-    from an unset variable, a typing mistake — holds none either, and skips
-    nobody.
+    nobody. An entry of an application's own list that names no address or
+    network — a blank one read from an unset variable, a typing mistake —
+    holds none either, and skips nobody; the configured list refuses such an
+    entry outright.
     """
 
     __slots__ = ("_ip_whitelist_provider",)

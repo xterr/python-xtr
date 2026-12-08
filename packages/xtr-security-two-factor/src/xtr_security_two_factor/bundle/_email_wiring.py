@@ -36,6 +36,7 @@ from xtr_logging_contracts import LoggerInterface
 from xtr_rate_limiter import LimiterConfig, RateLimiterFactory
 from xtr_rate_limiter.storage.storage_interface import StorageInterface
 from xtr_security.bundle import SecurityConfig
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_translation_contracts import TranslatorInterface
 
 from xtr_security_two_factor.decorator.as_two_factor_provider import TWO_FACTOR_PROVIDER_TAG
@@ -130,6 +131,7 @@ def register_email(
     _ = services.set(_email_provider(config)).add_tag(
         TWO_FACTOR_PROVIDER_TAG,
         alias=EmailTwoFactorProvider.ALIAS,
+        method=AuthenticationMethod.ONE_TIME_PASSWORD,
     )
     _ = services.set(_email_code_resender())
     _ = services.set(_email_enrollment(config))

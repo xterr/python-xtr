@@ -36,6 +36,7 @@ from ._email_wiring import refuse_what_email_cannot_serve, register_email
 from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
 from ._route_wiring import register_routes
+from ._second_factor_methods import settle_second_factor_methods
 from ._shared_services import register_shared_services
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, offer_conditions, offer_providers
 from ._totp_wiring import register_totp
@@ -183,10 +184,12 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
                 ``persistence`` is not a registered service; when codes are
                 sent by email with nothing to send them through, no storage to
                 count them in, or beside a step counting no code submitted; or
-                when a provider's tag names none, or two providers share a name.
+                when a provider's tag names none, or two providers share a name;
+                or when ``second_factor_methods`` leaves out the method a
+                registered provider records.
         """
         refuse_unservable_firewalls(builder)
         self._persistence.refuse_what_nothing_can_serve(builder)
         refuse_what_email_cannot_serve(builder)
-        offer_providers(builder)
+        settle_second_factor_methods(builder, offer_providers(builder))
         offer_conditions(builder)

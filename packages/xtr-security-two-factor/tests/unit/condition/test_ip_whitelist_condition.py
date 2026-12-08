@@ -41,7 +41,7 @@ class _Provider(IpWhitelistProviderInterface):
 
 async def _goes_through(address: str | None, ips: Sequence[str]) -> bool:
     context = a_context(request=a_request("/login", address))
-    condition = IpWhitelistCondition(DefaultIpWhitelistProvider(ips))
+    condition = IpWhitelistCondition(_Provider(ips))
     return await condition.should_perform_two_factor_authentication(context)
 
 
@@ -66,7 +66,7 @@ async def test_an_empty_list_skips_nobody() -> None:
 
 
 async def test_a_blank_entry_skips_nobody() -> None:
-    """An entry read from an unset variable must not open the list to every address."""
+    """An application's own list naming a blank entry must not open it to every address."""
     assert await _goes_through("10.1.2.3", [""])
 
 

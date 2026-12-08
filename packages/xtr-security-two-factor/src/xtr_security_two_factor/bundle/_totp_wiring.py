@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from xtr_clock import ClockInterface
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 
 from xtr_security_two_factor.decorator.as_two_factor_provider import TWO_FACTOR_PROVIDER_TAG
 from xtr_security_two_factor.encryption.aes_gcm_secret_encrypter import AesGcmSecretEncrypter
@@ -55,6 +56,7 @@ def register_totp(services: ServiceConfigurator, config: TwoFactorConfig) -> Non
     _ = services.set(_totp_provider).add_tag(
         TWO_FACTOR_PROVIDER_TAG,
         alias=TotpAuthenticatorTwoFactorProvider.ALIAS,
+        method=AuthenticationMethod.ONE_TIME_PASSWORD,
     )
 
 

@@ -28,8 +28,11 @@ class SmsTwoFactorProvider:
 
 - `as_two_factor_provider` records the name; the bundle registers the class and tags it
   `two_factor.provider`. A provider registered by a factory is tagged by hand:
-  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")`
+  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")`
   (`TWO_FACTOR_PROVIDER_TAG` from `xtr_security_two_factor.decorator`).
+- `TwoFactorConfig.second_factor_methods` left out is derived from the providers' tags (`method`;
+  `otp` for `totp` and `email`). Set it — e.g. `("otp", "sms")` for a declared provider whose
+  tag names no method — and it must hold every method a tag names, or the build is refused.
 - Providers are singletons: keep no per-request state. Read the user's factor through a
   repository, per realm.
 - `needs_preparation` true: `prepare_authentication` runs once per pending sign-in, when the form
@@ -108,7 +111,7 @@ skips it and announces `TwoFactorAuthenticationSkippedEvent`, naming that condit
 | Condition | Skips the step when |
 |---|---|
 | `AuthenticatedTokenCondition` | the first factor's token class is not in `security_tokens` — exact classes: a remembered sign-in, or a bearer credential's token deriving from `PostAuthenticationToken`; list your own authenticator's subclass |
-| `IpWhitelistCondition` | the connection's address is in `ip_whitelist` or the `ip_whitelist_provider`'s list |
+| `IpWhitelistCondition` | the connection's address is in `ip_whitelist` (each entry an address or a CIDR network, one per entry — anything else stops the build) or the `ip_whitelist_provider`'s list |
 | `MultiFactorProofCondition` | the first factor's `AuthenticationMethodBadge` states `mfa` (a passkey checking its holder) |
 | `TrustedDeviceCondition` | the browser is trusted for this user, realm and firewall, and no re-authentication is pending — one a pending step put back stays until a code is proven on the session, so an abandoned step leaves the next login there owing the code too |
 

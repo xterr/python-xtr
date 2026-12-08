@@ -8,6 +8,7 @@ __all__ = [
     "DIFFERING_CONTEXT_ENV",
     "EMAIL_ENV",
     "ENROLLMENT_ENV",
+    "LEAVING_OUT_OTP_ENV",
     "OWN_MAILER_ENV",
     "SECRET_VARIABLE",
     "SENDER",
@@ -41,6 +42,9 @@ TRANSLATED_ENV: Final = "translated"
 
 #: The step's own enrolment routes serve, as they ask: a recent second factor.
 ENROLLMENT_ENV: Final = "enrollment"
+
+#: The methods a second factor is proven by are named, the one codes by email record left out.
+LEAVING_OUT_OTP_ENV: Final = "leaving_out_otp"
 
 #: Two firewalls share a security context, their steps holding a sign-in pending for
 #: different times.

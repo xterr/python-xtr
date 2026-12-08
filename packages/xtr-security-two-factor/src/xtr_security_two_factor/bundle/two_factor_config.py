@@ -7,7 +7,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import final
 
-from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.token.token_interface import (
     TokenInterface,  # noqa: TC002 -- read by the kernel at runtime
 )
@@ -87,8 +86,13 @@ class TwoFactorConfig:
         recency_requires_second_factor: Whether a sign-in a second factor stands
             behind is recent only while a proof of that factor is.
         second_factor_methods: The methods a proof of the second factor is
-            recorded under — the ones the providers name — weighed when
-            ``recency_requires_second_factor`` is on.
+            recorded under, weighed when ``recency_requires_second_factor``
+            is on and by the enrolment routes. Left out, they are the methods
+            the registered providers record — ``otp`` for the authenticator
+            app and codes by email, and for a provider of the application's
+            own the ``method`` its tag names — or ``otp`` when none names
+            one. Named, they must hold every method a registered provider
+            names, or the bundle refuses to build.
         persistence: Where the users' second factors live: in a database, in
             this process, or in stores the application answers for. Left
             unset, every store refuses when first asked for, naming this
@@ -141,7 +145,7 @@ class TwoFactorConfig:
     two_factor_provider_decider: type[TwoFactorProviderDeciderInterface] | None = None
     two_factor_token_factory: type[TwoFactorTokenFactoryInterface] | None = None
     recency_requires_second_factor: bool = False
-    second_factor_methods: tuple[str, ...] = (AuthenticationMethod.ONE_TIME_PASSWORD,)
+    second_factor_methods: tuple[str, ...] | None = None
     persistence: (
         OrmPersistenceConfig | InMemoryPersistenceConfig | CustomPersistenceConfig | None
     ) = None
@@ -188,7 +192,8 @@ class TwoFactorConfig:
                     f"The second step's \"{setting}\" must name a class of the application's "
                     f"own, which the container builds; it names {named!r}.",
                 )
-        if self.second_factor_methods == () or "" in self.second_factor_methods:
+        methods = self.second_factor_methods
+        if methods is not None and (methods == () or "" in methods):
             raise InvalidConfigurationError(
                 'The second step\'s "second_factor_methods" must name every method a proof of '
                 "the second factor is recorded under, none of them empty.",

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from xtr_clock import Clock, MockClock
 from xtr_dependency_injection import Kernel, unit_of_work
-from xtr_dependency_injection.exception import ServiceNotFoundError
+from xtr_dependency_injection.exception import ServiceNotFoundError, ServiceResolutionError
 from xtr_dependency_injection.testing import boot_for_test
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.authentication_trust_resolver_interface import (
@@ -28,7 +28,10 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
 
 from tests.fixtures.bundle_settings.config import (
     ALLOW_LIST_ENV,
+    ALLOW_LIST_FROM_THE_ENVIRONMENT_ENV,
+    ALLOW_LIST_VARIABLE,
     OWN_SERVICES_ENV,
+    RUN_TOGETHER_ALLOW_LIST_ENV,
 )
 from tests.fixtures.bundle_settings.services import (
     MARKED,
@@ -55,6 +58,7 @@ from xtr_security_two_factor import (
     TwoFactorTokenFactoryInterface,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
+from xtr_security_two_factor.exception import InvalidConfigurationError
 
 if TYPE_CHECKING:
     from xtr_dependency_injection import BootedKernel
@@ -159,6 +163,36 @@ async def test_the_applications_own_allow_list_is_read() -> None:
     context = _first_factor(address="192.0.2.10")
 
     assert not await _starts_a_second_step(context, OWN_SERVICES_ENV)
+
+
+async def test_networks_run_together_in_one_entry_stop_the_build_naming_it() -> None:
+    with pytest.raises(InvalidConfigurationError, match=r'"10\.0\.0\.0/8, 192\.168\.0\.0/16"'):
+        _ = await _kernel(RUN_TOGETHER_ALLOW_LIST_ENV).boot()
+
+
+def _reading_the_allow_list_from(value: str) -> Kernel:
+    return Kernel(
+        _FIXTURE,
+        env=ALLOW_LIST_FROM_THE_ENVIRONMENT_ENV,
+        debug=True,
+        bundles={TwoFactorBundle: {"all": True}},
+        environ={ALLOW_LIST_VARIABLE: value},
+    )
+
+
+async def test_an_entry_read_from_the_environment_is_checked_once_it_is_read() -> None:
+    async with await _reading_the_allow_list_from("10.0.0.0/33").boot() as booted:
+        with pytest.raises(ServiceResolutionError, match=r'"10\.0\.0\.0/33"') as refused:
+            _ = await booted.container.get(IpWhitelistProviderInterface)
+
+    assert isinstance(refused.value.__cause__, InvalidConfigurationError)
+
+
+async def test_an_entry_read_from_the_environment_that_names_a_network_is_kept() -> None:
+    async with await _reading_the_allow_list_from("10.0.0.0/8").boot() as booted:
+        provider = await booted.container.get(IpWhitelistProviderInterface)
+
+        assert await provider.get_whitelisted_ips(_first_factor()) == ("10.0.0.0/8",)
 
 
 @pytest.mark.parametrize(

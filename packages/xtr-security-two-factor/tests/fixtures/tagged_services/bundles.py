@@ -12,7 +12,7 @@ from xtr_security_two_factor.decorator import TWO_FACTOR_PROVIDER_TAG
 if TYPE_CHECKING:
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
-__all__ = ["NamelessProviderBundle", "TwiceTaggedProviderBundle"]
+__all__ = ["MethodNamingProviderBundle", "NamelessProviderBundle", "TwiceTaggedProviderBundle"]
 
 
 @final
@@ -49,3 +49,19 @@ class TwiceTaggedProviderBundle(Bundle[NoConfig]):
             .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")
             .add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")
         )
+
+
+@final
+@as_bundle("method_naming_provider")
+class MethodNamingProviderBundle(Bundle[NoConfig]):
+    """Tags a provider with the method it records its proof under."""
+
+    @override
+    def load_extension(
+        self,
+        config: NoConfig,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+    ) -> None:
+        del config, builder
+        _ = services.set(SilentProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")

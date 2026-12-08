@@ -331,13 +331,13 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | Setting | Default | What it is |
 |---|---|---|
 | `security_tokens` | a password's and every other interactive sign-in's token | The token classes a first factor creates when a second step follows it |
-| `ip_whitelist` | `()` | The addresses and networks a sign-in skips the step from |
+| `ip_whitelist` | `()` | The addresses and networks a sign-in skips the step from — each an address or a CIDR network, one per entry; any other entry stops the build, named (one read from the environment, once it is read) |
 | `ip_whitelist_provider` | `None` | The application's own class supplying the allow list per sign-in |
 | `two_factor_condition` | `None` | The application's own condition, asked after the built-in ones |
 | `two_factor_provider_decider` | `None` | The application's own class picking the provider asked for first |
 | `two_factor_token_factory` | `None` | The application's own class creating the pending token |
 | `recency_requires_second_factor` | `False` | A sign-in is recent only while its second factor's proof is |
-| `second_factor_methods` | `("otp",)` | The methods a proof of the second factor is recorded under |
+| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers); set, it must hold every one of them or the build is refused, naming the provider and its method |
 | `persistence` | `None` | Where the users' factors live ([Storage](#storage)); unset, every store refuses when first asked for |
 | `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
@@ -513,7 +513,10 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   service `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name. A subclass declares
   nothing until it is decorated too, so two classes never answer to one name. A provider
   registered another way — by a factory, by a bundle — is tagged by hand:
-  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")`.
+  `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="sms")`
+  — the tag's `method`, the one `get_authentication_method` returns, is what
+  `second_factor_methods` is derived from and checked against; a provider whose tag names none,
+  as a declared one, is left to the setting.
 - **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
   and `email`, a code sent to the user's confirmed address
   ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each
@@ -556,7 +559,7 @@ if await conditions.should_perform_two_factor_authentication(context):
 | Condition | A second step starts unless |
 |---|---|
 | `AuthenticatedTokenCondition(security_tokens=...)` | the first factor's token is of a class not listed — by default a password's (`UsernamePasswordToken`) and every other interactive sign-in's (`PostAuthenticationToken`). A remembered sign-in and an identity the server vouched for start no step. The class itself must be listed, not a parent: the tokens a bearer credential proves (an OAuth2 access token's, a self-issued JWT's) derive from `PostAuthenticationToken`, and an API client answers no code form — so an interactive authenticator of the application's own that creates a subclass needs that class listed, or its users sign in on the first factor alone |
-| `IpWhitelistCondition(ip_whitelist_provider)` | the sign-in came from an address or network on the allow list. The address is the one the server accepted the connection from, as login throttling counts it: behind a proxy, have the server resolve the forwarded headers (`--proxy-headers`). `DefaultIpWhitelistProvider` supplies one list; an `IpWhitelistProviderInterface` of the application's own supplies one per sign-in |
+| `IpWhitelistCondition(ip_whitelist_provider)` | the sign-in came from an address or network on the allow list. The address is the one the server accepted the connection from, as login throttling counts it: behind a proxy, have the server resolve the forwarded headers (`--proxy-headers`). `DefaultIpWhitelistProvider` supplies one list, refusing as it is built an entry that is no address or CIDR network, or several run together with commas; an `IpWhitelistProviderInterface` of the application's own supplies one per sign-in, and an entry it names that holds no address allows nobody |
 | `MultiFactorProofCondition()` | the first factor already stated it proved several factors: its `AuthenticationMethodBadge` names `mfa`, as a passkey checking its holder does |
 | `TrustedDeviceCondition(trusted_device_manager)` | the sign-in comes from a browser the user trusted ([Trusted devices](#trusted-devices)) — unless it is a re-authentication |
 
@@ -757,8 +760,10 @@ finished sign-in:
 - **`recency_requires_second_factor=True`** makes a sign-in a second factor stands behind recent
   (`IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_VERY_RECENTLY`) only while a proof of that factor
   is: a password entered again is not enough. The decorated resolver measures it, in its own
-  windows; `second_factor_methods` names the methods that count, `otp` unless told otherwise. A
-  sign-in a trusted browser let past its step proved none, and is recent only once one is.
+  windows; the methods that count are those the registered providers record — `otp` for the
+  shipped ones — unless `second_factor_methods` names them, which must then hold every one a
+  provider's tag names. A sign-in a trusted browser let past its step proved none, and is recent
+  only once one is.
 - **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
   nothing else: the attribute of the step's own paths,
   `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.

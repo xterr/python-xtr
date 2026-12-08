@@ -6,7 +6,6 @@ from dataclasses import FrozenInstanceError, replace
 from typing import cast
 
 import pytest
-from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.token.token_interface import TokenInterface
 from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
 from xtr_security_http.authenticator.token.post_authentication_token import (
@@ -36,7 +35,7 @@ def test_it_builds_with_no_arguments() -> None:
     assert config.two_factor_provider_decider is None
     assert config.two_factor_token_factory is None
     assert config.recency_requires_second_factor is False
-    assert config.second_factor_methods == (AuthenticationMethod.ONE_TIME_PASSWORD,)
+    assert config.second_factor_methods is None
     assert config.persistence is None
     assert config.totp_credential == TotpCredentialConfig()
     assert config.backup_code == BackupCodeConfig()

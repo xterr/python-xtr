@@ -30,12 +30,15 @@ from xtr_security_two_factor.bundle import (
 __all__ = [
     "ALLOW_LIST",
     "ALLOW_LIST_ENV",
+    "ALLOW_LIST_FROM_THE_ENVIRONMENT_ENV",
+    "ALLOW_LIST_VARIABLE",
     "BACKUP_CODES_ENV",
     "BACKUP_CODE_COUNT",
     "ENCRYPTED_ENV",
     "ENCRYPTION_KEY_VARIABLE",
     "ISSUER",
     "OWN_SERVICES_ENV",
+    "RUN_TOGETHER_ALLOW_LIST_ENV",
     "TOTP_ENV",
     "TRANSLATED_ENV",
     "TRUSTED_DEVICE_ENV",
@@ -43,9 +46,11 @@ __all__ = [
     "UNKEYED_TRUSTED_DEVICE_ENV",
     "translated_in_memory",
     "with_an_allow_list",
+    "with_an_allow_list_from_the_environment",
     "with_an_authenticator_app",
     "with_backup_codes",
     "with_encryption_keys",
+    "with_networks_run_together",
     "with_the_applications_own_services",
     "with_trusted_browsers",
     "with_trusted_browsers_and_no_secret",
@@ -59,6 +64,15 @@ ALLOW_LIST_ENV: Final = "allow_list"
 
 #: The networks the allow list names.
 ALLOW_LIST: Final = ("10.0.0.0/8",)
+
+#: The environment naming two networks in one entry of the allow list.
+RUN_TOGETHER_ALLOW_LIST_ENV: Final = "run_together_allow_list"
+
+#: The environment reading the allow list's one entry from :data:`ALLOW_LIST_VARIABLE`.
+ALLOW_LIST_FROM_THE_ENVIRONMENT_ENV: Final = "allow_list_from_the_environment"
+
+#: The variable the allow list's entry is read from.
+ALLOW_LIST_VARIABLE: Final = "TWO_FACTOR_ALLOWED_NETWORK"
 
 #: The environment the translation bundle is listed in.
 TRANSLATED_ENV: Final = "translated"
@@ -110,6 +124,20 @@ def with_the_applications_own_services() -> TwoFactorConfig:
 def with_an_allow_list() -> TwoFactorConfig:
     """Name an allow list, and follow a password alone with a second step."""
     return TwoFactorConfig(ip_whitelist=ALLOW_LIST, security_tokens=(UsernamePasswordToken,))
+
+
+@configure
+@when(RUN_TOGETHER_ALLOW_LIST_ENV)
+def with_networks_run_together() -> TwoFactorConfig:
+    """Name two networks in one entry, as an environment variable tends to hold them."""
+    return TwoFactorConfig(ip_whitelist=("10.0.0.0/8, 192.168.0.0/16",))
+
+
+@configure
+@when(ALLOW_LIST_FROM_THE_ENVIRONMENT_ENV)
+def with_an_allow_list_from_the_environment() -> TwoFactorConfig:
+    """Read the allow list's one entry from the environment."""
+    return TwoFactorConfig(ip_whitelist=(env(ALLOW_LIST_VARIABLE),))
 
 
 @configure

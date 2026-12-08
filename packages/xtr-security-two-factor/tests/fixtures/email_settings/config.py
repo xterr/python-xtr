@@ -28,6 +28,7 @@ from xtr_security_two_factor.bundle import (
 from .environments import (
     DIFFERING_CONTEXT_ENV,
     ENROLLMENT_ENV,
+    LEAVING_OUT_OTP_ENV,
     OWN_MAILER_ENV,
     SECRET_VARIABLE,
     SENDER,
@@ -40,6 +41,7 @@ from .services import OwnAuthCodeMailer
 __all__ = [
     "a_firewall_counting_no_code",
     "firewalls_sharing_a_context_deciding_otherwise",
+    "naming_methods_that_leave_out_otp",
     "sending_codes_by_email",
     "sending_codes_through_the_applications_mailer",
     "serving_the_enrolment_routes",
@@ -146,3 +148,10 @@ def serving_the_enrolment_routes(config: TwoFactorConfig) -> TwoFactorConfig:
         recency_requires_second_factor=True,
         enrollment=EnrollmentConfig(enabled=True),
     )
+
+
+@configure
+@when(LEAVING_OUT_OTP_ENV)
+def naming_methods_that_leave_out_otp(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Name the methods a second factor is proven by, leaving out the one codes by email record."""
+    return replace(config, second_factor_methods=("hwk",))

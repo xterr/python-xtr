@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Annotated
 
 from xtr_clock import ClockInterface
 from xtr_dependency_injection import AutowireDecorated, ServiceLocator
+from xtr_dependency_injection.config.env_placeholder import env_placeholders_in
 from xtr_event_dispatcher.bundle import LISTENER_TAG
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security_core.authentication.authentication_trust_resolver import (
@@ -65,6 +66,7 @@ from xtr_security_two_factor.event_listener.pending_token_refresh_listener impor
 from xtr_security_two_factor.event_listener.pending_token_refresh_listener import (
     PendingTokenRefreshListener,
 )
+from xtr_security_two_factor.ip_whitelist._entries import refuse_unreadable_entries
 from xtr_security_two_factor.ip_whitelist.default_ip_whitelist_provider import (
     DefaultIpWhitelistProvider,
 )
@@ -115,8 +117,11 @@ def register_shared_services(services: ServiceConfigurator, config: TwoFactorCon
     # Aimed at the class the security bundle registers the resolver under: the
     # interface its readers ask for is an alias, which a decoration's target is
     # looked up without following — the decoration of the class is what the
-    # interface resolves to.
-    _ = services.set(_trust_resolver(config)).set_decorated_service(AuthenticationTrustResolver)
+    # interface resolves to. The methods a second factor is proven by are
+    # written once every provider is registered.
+    trust_resolver = services.set(_trust_resolver(config))
+    _ = trust_resolver.set_decorated_service(AuthenticationTrustResolver)
+    _ = trust_resolver.set_argument("second_factor_methods", ())
     # On the main dispatcher: the context listener announces the check there,
     # and it does not reach a firewall's own.
     _ = services.set(PendingTokenRefreshListener).add_tag(
@@ -151,9 +156,22 @@ _provider_registry.__annotations__ = {
 
 
 def _register_conditions(services: ServiceConfigurator, config: TwoFactorConfig) -> None:
-    """Register the condition registry, its allow list, and the application's own condition."""
+    """Register the condition registry, its allow list, and the application's own condition.
+
+    The allow list's entries are read as the build has them, every parameter
+    reference resolved: one that names no network stops the build. An entry
+    read from the environment is checked as the provider is built, once the
+    container has read the variable.
+
+    Raises:
+        InvalidConfigurationError: When an entry of ``ip_whitelist`` names no
+            address and no network, or several of them.
+    """
     own_provider = config.ip_whitelist_provider
     if own_provider is None:
+        refuse_unreadable_entries(
+            entry for entry in config.ip_whitelist if not env_placeholders_in(entry)
+        )
         _ = services.set(_default_ip_whitelist_provider(config.ip_whitelist))
         services.alias(IpWhitelistProviderInterface, DefaultIpWhitelistProvider)
     else:
@@ -291,10 +309,10 @@ def _trust_resolver(
 ) -> Callable[..., TwoFactorAuthenticationTrustResolver]:
     """Return the factory of the decoration of the security bundle's trust resolver."""
     recency_requires_second_factor = config.recency_requires_second_factor
-    second_factor_methods = config.second_factor_methods
 
     def two_factor_authentication_trust_resolver(
         authentication_trust_resolver: AuthenticationTrustResolver,
+        second_factor_methods: tuple[str, ...],
     ) -> TwoFactorAuthenticationTrustResolver:
         return TwoFactorAuthenticationTrustResolver(
             authentication_trust_resolver,
@@ -307,6 +325,7 @@ def _trust_resolver(
             AuthenticationTrustResolver,
             AutowireDecorated(),
         ],
+        "second_factor_methods": tuple[str, ...],
         "return": TwoFactorAuthenticationTrustResolver,
     }
     return two_factor_authentication_trust_resolver

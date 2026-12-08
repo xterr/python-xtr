@@ -63,7 +63,7 @@ def provider_qualifier(provider_name: str) -> str:
     return f"{_PROVIDER_PREFIX}{provider_name}"
 
 
-def offer_providers(builder: ContainerBuilder) -> None:
+def offer_providers(builder: ContainerBuilder) -> dict[str, str]:
     """Offer every tagged provider to the registry, under the name its tag gives it.
 
     The providers keep the order their services were registered in: the order
@@ -71,11 +71,16 @@ def offer_providers(builder: ContainerBuilder) -> None:
     another is offered as the service it decorates, which carries the tag; a
     service tagged twice under one name is offered once.
 
+    Returns:
+        The method each provider offered records its proof under, by its
+        name — for those whose tag names one in ``method``.
+
     Raises:
         InvalidConfigurationError: When a tag names no provider, or two
             providers answer to one name.
     """
     offered: dict[str, ServiceKey] = {}
+    recorded: dict[str, str] = {}
     for key, attribute_list in builder.find_tagged_service_ids(TWO_FACTOR_PROVIDER_TAG).items():
         service, qualifier = key
         if builder.get_definition(service, qualifier).decorates is not None:
@@ -98,10 +103,14 @@ def offer_providers(builder: ContainerBuilder) -> None:
                 target_qualifier=qualifier,
             )
             offered[name] = key
+            method = attributes.get("method")
+            if isinstance(method, str) and method != "":
+                recorded[name] = method
     _ = builder.get_definition(TwoFactorProviderRegistry).set_argument(
         "provider_names",
         tuple(offered),
     )
+    return recorded
 
 
 def offer_conditions(builder: ContainerBuilder) -> None:
