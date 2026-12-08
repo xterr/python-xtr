@@ -279,10 +279,14 @@ builder.prepend_extension_config("security", add_authenticator_factory(TwoFactor
   registered, and prepared; a wrong code fails with `InvalidTwoFactorCodeError`. A proven provider
   states the method of its proof on the passport, so the sign-in records `otp` beside the first
   factor's `pwd`.
+- **Recorded once the login succeeded.** The pending sign-in learns the provider was proven only
+  when the whole login went through: a refusal after the code check — a forgery token nothing
+  vouched for, an account the post-check turns away — leaves the provider owed, and the user types
+  a code again rather than finding the step skipped.
 - **Completion.** One provider proven completes the sign-in — every one the user enrolled, with
-  `multi_factor=True`. The sign-in ends with the first factor's token, marked
-  `TwoFactorTokenAttributes.COMPLETE`, and a remember-me cookie held back after the first factor is
-  asked for again.
+  `multi_factor=True`, each asked for in turn. The sign-in ends with the first factor's token,
+  marked `TwoFactorTokenAttributes.COMPLETE`, and a remember-me cookie held back after the first
+  factor is asked for again.
 - **No entry point.** The authenticator never answers a request nothing authenticated, so the
   firewall's entry point stays the first factor's. Beside a JSON login — no entry point either —
   name the firewall's `entry_point` when an access rule needs authentication.

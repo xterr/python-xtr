@@ -92,13 +92,22 @@ def test_it_checks_a_code_after_every_check_of_the_family() -> None:
     }
 
 
-async def test_a_right_code_proves_the_provider_asked_for_now() -> None:
+async def test_a_right_code_is_checked_with_the_provider_asked_for_now() -> None:
+    asked, other = FakeProvider(), FakeProvider()
+    _, event = _submitted(_pending(("totp", "email")))
+
+    await _listener({"totp": asked, "email": other}).check_passport(event)
+
+    assert (asked.checked, other.checked) == ([("ada", CODE)], [])
+
+
+async def test_a_right_code_leaves_the_provider_for_the_login_to_record() -> None:
     pending = _pending(("totp", "email"))
     _, event = _submitted(pending)
 
     await _listener({"totp": FakeProvider(), "email": FakeProvider()}).check_passport(event)
 
-    assert pending.get_two_factor_providers() == ("email",)
+    assert pending.get_two_factor_providers() == ("totp", "email")
 
 
 async def test_a_right_code_is_resolved() -> None:

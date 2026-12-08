@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING
 
 import pytest
 from xtr_http_message.factory import HttpFactory
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
 from xtr_security_core.exception import AuthenticationServiceError
-from xtr_security_http.authentication.authentication_failure_handler_interface import (
-    AuthenticationFailureHandlerInterface,
-)
-from xtr_security_http.authentication.authentication_success_handler_interface import (
-    AuthenticationSuccessHandlerInterface,
-)
 from xtr_security_http.authenticator.debug.unsupported_reasons import UnsupportedReasons
 from xtr_security_http.authenticator.interactive_authenticator_interface import (
     InteractiveAuthenticatorInterface,
@@ -24,11 +18,9 @@ from xtr_security_http.http_utils import HttpUtils
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from tests.support.announcements import Announcements
+from tests.support.answers import FAILED, FINISHED, OWED, Answers
 from tests.support.sign_in import a_first_factor_token, a_passport, a_user
 from tests.support.submissions import JSON, a_submission
-from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
-    AuthenticationRequiredHandlerInterface,
-)
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
@@ -49,57 +41,14 @@ from xtr_security_two_factor.exception import InvalidTwoFactorCodeError
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
+    from xtr_http_message_contracts import ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
-    from xtr_security_core.exception import AuthenticationError
     from xtr_security_http.authenticator.passport.passport import Passport
 
 pytestmark = pytest.mark.anyio
 
 #: When the pending steps of these tests started.
 _NOW = 1_700_000_000
-
-#: The status each answer of these tests carries, so a test tells them apart.
-_FINISHED, _OWED, _FAILED = 200, 401, 403
-
-
-@final
-class _Answers(
-    AuthenticationSuccessHandlerInterface,
-    AuthenticationFailureHandlerInterface,
-    AuthenticationRequiredHandlerInterface,
-):
-    """Answers each outcome with a status of its own, noting each answer where it is told to."""
-
-    def __init__(self, noted: list[object] | None = None) -> None:
-        self._noted = noted if noted is not None else []
-
-    @override
-    async def on_authentication_success(
-        self,
-        request: ServerRequestInterface,
-        token: TokenInterface,
-    ) -> ResponseInterface:
-        self._noted.append("success handler")
-        return HttpFactory().create_response(_FINISHED)
-
-    @override
-    async def on_authentication_failure(
-        self,
-        request: ServerRequestInterface,
-        error: AuthenticationError,
-    ) -> ResponseInterface:
-        self._noted.append("failure handler")
-        return HttpFactory().create_response(_FAILED)
-
-    @override
-    async def on_authentication_required(
-        self,
-        request: ServerRequestInterface,
-        token: TokenInterface,
-    ) -> ResponseInterface:
-        self._noted.append("required handler")
-        return HttpFactory().create_response(_OWED)
 
 
 def _announcements() -> Announcements:
@@ -116,7 +65,11 @@ def _pending(
     provider_names: Sequence[str] = ("totp",),
     firewall_name: str = "main",
 ) -> TwoFactorToken:
-    return TwoFactorToken(a_first_factor_token(), firewall_name, provider_names, _NOW)
+    """Return a pending sign-in whose providers were all prepared: their codes were sent."""
+    pending = TwoFactorToken(a_first_factor_token(), firewall_name, provider_names, _NOW)
+    for provider_name in provider_names:
+        pending.set_two_factor_provider_prepared(provider_name)
+    return pending
 
 
 def _storing(token: TokenInterface | None) -> TokenStorage:
@@ -129,12 +82,12 @@ def _authenticator(
     storage: TokenStorage | None = None,
     *,
     announcements: Announcements | None = None,
-    answers: _Answers | None = None,
+    answers: Answers | None = None,
     post_only: bool = True,
     multi_factor: bool = False,
     enable_csrf: bool = False,
 ) -> TwoFactorAuthenticator:
-    answering = answers if answers is not None else _Answers()
+    answering = answers if answers is not None else Answers()
     return TwoFactorAuthenticator(
         storage if storage is not None else _storing(_pending()),
         (announcements if announcements is not None else _announcements()).dispatcher,
@@ -328,8 +281,6 @@ async def test_the_first_factors_token_is_marked_complete() -> None:
 
 async def test_one_factor_proven_completes_a_sign_in_owing_several() -> None:
     pending = _pending(("totp", "email"))
-    pending.set_two_factor_provider_prepared("totp")
-    pending.set_two_factor_provider_complete("totp")
 
     token = await _authenticator().create_token(_proven(pending), "main")
 
@@ -338,8 +289,6 @@ async def test_one_factor_proven_completes_a_sign_in_owing_several() -> None:
 
 async def test_a_factor_still_owed_keeps_the_pending_token_when_all_are_asked_for() -> None:
     pending = _pending(("totp", "email"))
-    pending.set_two_factor_provider_prepared("totp")
-    pending.set_two_factor_provider_complete("totp")
 
     token = await _authenticator(multi_factor=True).create_token(_proven(pending), "main")
 
@@ -347,13 +296,19 @@ async def test_a_factor_still_owed_keeps_the_pending_token_when_all_are_asked_fo
 
 
 async def test_the_last_factor_proven_completes_the_sign_in_when_all_are_asked_for() -> None:
-    pending = _pending(("totp",))
-    pending.set_two_factor_provider_prepared("totp")
-    pending.set_two_factor_provider_complete("totp")
+    pending = _pending(("email",))
 
     token = await _authenticator(multi_factor=True).create_token(_proven(pending), "main")
 
     assert token is pending.get_authenticated_token()
+
+
+async def test_the_proven_provider_is_not_recorded_while_the_login_may_still_fail() -> None:
+    pending = _pending(("totp", "email"))
+
+    _ = await _authenticator(multi_factor=True).create_token(_proven(pending), "main")
+
+    assert pending.get_two_factor_providers() == ("totp", "email")
 
 
 async def test_a_passport_it_did_not_build_is_refused() -> None:
@@ -372,7 +327,29 @@ async def test_a_finished_sign_in_is_answered_by_the_success_handler() -> None:
     )
 
     assert response is not None
-    assert response.get_status_code() == _FINISHED
+    assert response.get_status_code() == FINISHED
+
+
+async def test_a_finished_sign_in_records_the_proven_provider_on_the_pending_token() -> None:
+    pending = _pending(("totp", "email"))
+    authenticator = _authenticator()
+    token = await authenticator.create_token(_proven(pending), "main")
+
+    _ = await authenticator.on_authentication_success(a_submission(), token, "main")
+
+    assert pending.get_two_factor_providers() == ("email",)
+
+
+async def test_a_finished_sign_in_of_another_token_records_nothing() -> None:
+    pending = _pending(("totp",))
+    authenticator = _authenticator()
+    _ = await authenticator.create_token(_proven(pending), "main")
+
+    other = a_first_factor_token()
+
+    _ = await authenticator.on_authentication_success(a_submission(), other, "main")
+
+    assert pending.get_two_factor_providers() == ("totp",)
 
 
 async def test_a_finished_sign_in_is_announced_proven_then_complete() -> None:
@@ -398,7 +375,23 @@ async def test_a_sign_in_still_owing_a_code_is_answered_by_the_required_handler(
     )
 
     assert response is not None
-    assert response.get_status_code() == _OWED
+    assert response.get_status_code() == OWED
+
+
+async def test_a_sign_in_still_owing_a_code_records_the_proven_provider_first() -> None:
+    pending = _pending(("totp", "email"))
+    announcements = _announcements()
+
+    _ = await _authenticator(announcements=announcements).on_authentication_success(
+        a_submission(),
+        pending,
+        "main",
+    )
+
+    required = announcements.events[-1]
+    assert isinstance(required, TwoFactorAuthenticationRequiredEvent)
+    assert required.get_token() is pending
+    assert pending.get_current_two_factor_provider() == "email"
 
 
 async def test_a_sign_in_still_owing_a_code_is_announced_proven_then_required() -> None:
@@ -422,7 +415,7 @@ async def test_a_failure_is_answered_by_the_failure_handler() -> None:
         InvalidTwoFactorCodeError(),
     )
 
-    assert response.get_status_code() == _FAILED
+    assert response.get_status_code() == FAILED
 
 
 async def test_a_failure_is_announced_once_the_failure_handler_answered() -> None:
@@ -433,7 +426,7 @@ async def test_a_failure_is_announced_once_the_failure_handler_answered() -> Non
     _ = await _authenticator(
         _storing(pending),
         announcements=announcements,
-        answers=_Answers(announcements.events),
+        answers=Answers(announcements.events),
     ).on_authentication_failure(request, InvalidTwoFactorCodeError())
 
     assert announcements.events == [

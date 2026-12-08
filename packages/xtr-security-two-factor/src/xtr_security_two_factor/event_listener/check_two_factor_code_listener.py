@@ -63,11 +63,17 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
     ever sent one is refused.
 
     The check is announced before it is made, and its outcome after:
-    accepted, the provider is proven — the passport states the method its
-    proof is recorded under, the pending sign-in no longer waits on it, and
-    the code is resolved; refused, the sign-in fails with
+    accepted, the code is resolved and the passport states the method its
+    proof is recorded under; refused, the sign-in fails with
     :class:`~xtr_security_two_factor.exception.invalid_two_factor_code_error.InvalidTwoFactorCodeError`.
     A code another listener already proved is left alone.
+
+    The pending sign-in is left as it is, even for a right code: the login
+    may still fail after the check — a forgery token nothing vouched for, an
+    account the post-check refuses — and a provider counted proven by a login
+    that failed would leave the user owing nothing, or the next provider,
+    without having proven this one. The authenticator records the provider
+    proven once the whole login succeeded.
 
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, where its passports are checked.
@@ -137,7 +143,6 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
             TwoFactorCodeValidEvent(user, code, firewall_name),
         )
         _ = passport.add_badge(AuthenticationMethodBadge(provider.get_authentication_method()))
-        token.set_two_factor_provider_complete(provider_name)
         credentials.mark_resolved()
 
     def _provider_of(self, provider_name: str) -> TwoFactorProviderInterface:
