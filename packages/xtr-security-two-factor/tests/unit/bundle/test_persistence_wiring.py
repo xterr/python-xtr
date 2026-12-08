@@ -6,9 +6,6 @@ The application-level outcome of each persistence is the integration suite's
 
 from __future__ import annotations
 
-import inspect
-from typing import cast
-
 import pytest
 from xtr_orm.bundle import OrmMappingsPass
 
@@ -22,7 +19,6 @@ from xtr_security_two_factor.bundle._persistence_wiring import (
     PERSISTENCE_ORM_CONNECTION,
     PERSISTENCE_ORM_ENABLED,
     PersistenceWiring,
-    credentials_revoker_factory,
 )
 from xtr_security_two_factor.bundle.backup_codes_config import BackupCodesConfig
 from xtr_security_two_factor.bundle.email_config import EmailConfig
@@ -284,51 +280,6 @@ def test_in_the_applications_stores_an_app_switched_off_needs_no_store() -> None
     )
 
     wiring.refuse_what_nothing_can_serve(builder)
-
-
-def test_the_revoker_factory_names_every_repository_kept() -> None:
-    factory = credentials_revoker_factory(
-        totp_credentials=True,
-        backup_codes=True,
-        trusted_devices=True,
-        email=True,
-    )
-
-    assert factory.__annotations__ == {
-        "return": CredentialsRevoker,
-        "totp_credential_repository": TotpCredentialRepositoryInterface,
-        "backup_code_repository": BackupCodeRepositoryInterface,
-        "trusted_device_repository": TrustedDeviceRepositoryInterface,
-        "email_credential_repository": EmailCredentialRepositoryInterface,
-        "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
-    }
-
-
-def test_the_revoker_factory_leaves_a_repository_not_kept_at_its_default() -> None:
-    factory = credentials_revoker_factory(
-        totp_credentials=False,
-        backup_codes=True,
-        trusted_devices=False,
-        email=False,
-    )
-
-    parameters = inspect.signature(factory).parameters
-
-    assert "totp_credential_repository" not in factory.__annotations__
-    assert cast("object", parameters["totp_credential_repository"].default) is None
-    assert "email_auth_code_repository" not in factory.__annotations__
-    assert cast("object", parameters["email_auth_code_repository"].default) is None
-
-
-def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
-    factory = credentials_revoker_factory(
-        totp_credentials=False,
-        backup_codes=False,
-        trusted_devices=False,
-        email=False,
-    )
-
-    assert isinstance(cast("object", factory()), CredentialsRevoker)
 
 
 def test_with_the_orm_bundle_active_the_mappings_pass_is_built() -> None:

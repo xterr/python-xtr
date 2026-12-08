@@ -15,7 +15,8 @@ The factors are features of their own — an authenticator app, backup codes,
 trusted browsers, codes by email — each switched on by its own setting
 (:class:`KeptFactors`), and a factor switched off has no repository, no table,
 and no part in the revoker. The two stores of codes by email are registered
-apart, in ``_email_persistence_wiring``, called from here.
+apart, in ``_email_persistence_wiring``, and the revoker over every store kept
+in ``_credentials_revoker_wiring`` — both called from here.
 """
 
 from __future__ import annotations
@@ -30,12 +31,6 @@ from xtr_security_two_factor.exception.invalid_configuration_error import (
 )
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
-)
-from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
-    EmailAuthCodeRepositoryInterface,
-)
-from xtr_security_two_factor.repository.email_credential_repository_interface import (
-    EmailCredentialRepositoryInterface,
 )
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository as InMemoryBackupCodeRepository,
@@ -52,16 +47,13 @@ from xtr_security_two_factor.repository.totp_credential_repository_interface imp
 from xtr_security_two_factor.repository.trusted_device_repository_interface import (
     TrustedDeviceRepositoryInterface,
 )
-from xtr_security_two_factor.service.credentials_revoker import CredentialsRevoker
-from xtr_security_two_factor.service.credentials_revoker_interface import (
-    CredentialsRevokerInterface,
-)
 
 from ._application_stores import (
     refuse_unnamed_stores,
     refuse_unregistered_stores,
     register_custom,
 )
+from ._credentials_revoker_wiring import register_credentials_revoker
 from ._email_persistence_wiring import (
     register_email_stores_in_database,
     register_email_stores_in_memory,
@@ -75,8 +67,6 @@ from .persistence_configs import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
     from xtr_orm.bundle import OrmMappingsPass
 
@@ -86,7 +76,6 @@ __all__ = [
     "PERSISTENCE_ORM_CONNECTION",
     "PERSISTENCE_ORM_ENABLED",
     "PersistenceWiring",
-    "credentials_revoker_factory",
 ]
 
 PERSISTENCE_ORM_ENABLED: Final = "two_factor.persistence.orm.enabled"
@@ -241,7 +230,7 @@ class PersistenceWiring:
             if kept.email
             else (None, None)
         )
-        _register_revoker(
+        register_credentials_revoker(
             services,
             totp_credentials=kept.totp_credentials,
             backup_codes=kept.backup_codes,
@@ -264,51 +253,6 @@ class PersistenceWiring:
             )
 
 
-def credentials_revoker_factory(
-    *,
-    totp_credentials: bool,
-    backup_codes: bool,
-    trusted_devices: bool,
-    email: bool,
-) -> Callable[..., CredentialsRevoker]:
-    """Return the factory of the revoker over the repositories a deployment keeps.
-
-    A repository the deployment does not keep is never asked for: its
-    parameter is left unnamed, and the container leaves it at its default.
-    """
-
-    def two_factor_credentials_revoker(
-        totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
-        backup_code_repository: BackupCodeRepositoryInterface | None = None,
-        trusted_device_repository: TrustedDeviceRepositoryInterface | None = None,
-        email_credential_repository: EmailCredentialRepositoryInterface | None = None,
-        email_auth_code_repository: EmailAuthCodeRepositoryInterface | None = None,
-    ) -> CredentialsRevoker:
-        return CredentialsRevoker(
-            totp_credential_repository=totp_credential_repository,
-            backup_code_repository=backup_code_repository,
-            trusted_device_repository=trusted_device_repository,
-            email_credential_repository=email_credential_repository,
-            email_auth_code_repository=email_auth_code_repository,
-        )
-
-    annotations: dict[str, object] = {"return": CredentialsRevoker}
-    # Named only when kept, and never as an optional: the container leaves a
-    # parameter annotated ``T | None`` to its default.
-    if totp_credentials:
-        annotations["totp_credential_repository"] = TotpCredentialRepositoryInterface
-    if backup_codes:
-        annotations["backup_code_repository"] = BackupCodeRepositoryInterface
-    if trusted_devices:
-        annotations["trusted_device_repository"] = TrustedDeviceRepositoryInterface
-    if email:
-        annotations["email_credential_repository"] = EmailCredentialRepositoryInterface
-        annotations["email_auth_code_repository"] = EmailAuthCodeRepositoryInterface
-    two_factor_credentials_revoker.__annotations__ = annotations
-
-    return two_factor_credentials_revoker
-
-
 def _register_in_memory(services: ServiceConfigurator, kept: KeptFactors) -> None:
     """Keep every factor the deployment keeps in this process, forgotten when it ends."""
     if kept.totp_credentials:
@@ -322,7 +266,7 @@ def _register_in_memory(services: ServiceConfigurator, kept: KeptFactors) -> Non
         services.alias(TrustedDeviceRepositoryInterface, InMemoryTrustedDeviceRepository)
     if kept.email:
         register_email_stores_in_memory(services)
-    _register_revoker(
+    register_credentials_revoker(
         services,
         totp_credentials=kept.totp_credentials,
         backup_codes=kept.backup_codes,
@@ -340,7 +284,7 @@ def _register_custom(
     register_custom(persistence, services, kept)
     if persistence.credentials_revoker is not None:
         return
-    _register_revoker(
+    register_credentials_revoker(
         services,
         totp_credentials=kept.totp_credentials
         and persistence.totp_credential_repository is not None,
@@ -350,26 +294,6 @@ def _register_custom(
         and persistence.email_credential_repository is not None
         and persistence.email_auth_code_repository is not None,
     )
-
-
-def _register_revoker(
-    services: ServiceConfigurator,
-    *,
-    totp_credentials: bool,
-    backup_codes: bool,
-    trusted_devices: bool,
-    email: bool,
-) -> None:
-    """Register the bundle's own revoker over the repositories the deployment keeps."""
-    _ = services.set(
-        credentials_revoker_factory(
-            totp_credentials=totp_credentials,
-            backup_codes=backup_codes,
-            trusted_devices=trusted_devices,
-            email=email,
-        ),
-    )
-    services.alias(CredentialsRevokerInterface, CredentialsRevoker)
 
 
 def _in_memory_trusted_device_repository(clock: ClockInterface) -> InMemoryTrustedDeviceRepository:
