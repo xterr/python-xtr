@@ -21,10 +21,13 @@ comes out of the first step holding a *pending* token: it grants no role, it is 
 session between the two steps, and only the second factor turns it back into the token the first
 factor created.
 
-The package is being built in steps; [Layout](#layout) lists what is in place. Where a user's
-factors are kept is settled ([Storage](#storage)); authenticator apps
-([Authenticator apps](#authenticator-apps)), backup codes ([Backup codes](#backup-codes)) and
-trusted browsers ([Trusted devices](#trusted-devices)) are offered.
+Three factors ship: codes from an authenticator app ([Authenticator apps](#authenticator-apps)),
+backup codes ([Backup codes](#backup-codes)), and browsers a user trusts to skip the step for a
+while ([Trusted devices](#trusted-devices)). A provider of the application's own adds any other
+([Providers](#providers)). What a user enrols is kept in a database, in this process, or in stores
+the application answers for ([Storage](#storage)). The step answers an authorization server's
+`prompt` and `max_age` too: a sign-in asked for afresh proves both factors again
+([OpenID Connect](#openid-connect)).
 
 ## Install
 
@@ -52,10 +55,297 @@ uv add "xtr-security-two-factor[orm]"
 
 ## Quick start
 
-Follows with the shipped providers. Until then a firewall gains the step through the
-[bundle](#kernel--bundle) and a provider of the application's own ([Providers](#providers)): a
-firewall lists a `two_factor` authenticator, and a user with a second factor enrolled is asked for
-a code after the first factor.
+A firewall signing users in with a form and then a code — from an authenticator app, a backup
+code, or nothing at all from a browser the user trusts. The package's tests serve this very
+application.
+
+### 1. List the bundle
+
+```python
+# app/config/bundles.py
+from xtr_security_two_factor.bundle import TwoFactorBundle
+
+BUNDLES = {TwoFactorBundle: {"all": True}}
+```
+
+It brings the security family along. The [recipe](#use-in-an-application) lists it, writes a
+starting `config/packages/two_factor.py`, and adds the three secrets below to `.env`, empty.
+
+### 2. Give a firewall the step, and the rules it needs
+
+```python
+# app/config/packages/security.py
+from xtr_dependency_injection import configure, env
+from xtr_security.bundle import (
+    AccessControlConfig,
+    AutoHasherConfig,
+    FirewallConfig,
+    FormLoginConfig,
+    InMemoryUserProviderConfig,
+    LogoutConfig,
+    SecurityConfig,
+)
+from xtr_security_core import InMemoryUser
+from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig, TwoFactorThrottlingConfig
+
+USERS = {"ada": {"password": "$argon2id$v=19$m=65536,...", "roles": ["ROLE_USER"]}}
+
+
+@configure
+def security() -> SecurityConfig:
+    return SecurityConfig(
+        password_hashers={InMemoryUser: AutoHasherConfig()},
+        providers={"users": InMemoryUserProviderConfig(users=USERS)},
+        access_control=(
+            AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/logout$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+            AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),
+        ),
+        firewalls={
+            "main": FirewallConfig(
+                pattern=r"^/",
+                stateless=False,  # the pending sign-in waits in the session
+                provider="users",
+                logout=LogoutConfig(),
+                authenticators=(
+                    FormLoginConfig(login_path="/login", enable_csrf=True),
+                    TwoFactorAuthenticatorConfig(  # the code form at /2fa, checked at /2fa_check
+                        enable_csrf=True,
+                        throttling=TwoFactorThrottlingConfig(
+                            secret=env("TWO_FACTOR_THROTTLING_SECRET"),
+                        ),
+                    ),
+                ),
+            ),
+        },
+    )
+```
+
+- **The rules a pending sign-in needs.** The login page and the logout open to anyone, the code
+  form and its check path to a sign-in halfway through (`IS_AUTHENTICATED_2FA_IN_PROGRESS`), and
+  everything else to a finished sign-in (`IS_AUTHENTICATED_FULLY`) — an authorization server's
+  `/authorize` and the enrolment pages among them. While the step is pending, every other path
+  sends the browser to the code form.
+- **A forgery token on both forms.** The code form carries one only beside a form login that does
+  ([Security notes](#security-notes)).
+
+### 3. Offer the factors
+
+```python
+# app/config/packages/two_factor.py
+from xtr_dependency_injection import configure, env
+from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
+    InMemoryPersistenceConfig,
+    TotpConfig,
+    TrustedDeviceConfig,
+    TwoFactorConfig,
+)
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),  # OrmPersistenceConfig() in production
+        totp=TotpConfig(enabled=True, issuer="Shop"),
+        backup_codes=BackupCodesConfig(enabled=True),
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),
+        ),
+        encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),),
+    )
+```
+
+The three secrets are the application's: set them in `.env.local` or the deployment's
+environment. Nothing generates them, and the application builds and boots without them — the
+first sign-in or enrolment needing one names it.
+
+### 4. Register the two stores
+
+```python
+# app/services.py
+from xtr_dependency_injection import as_service
+from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
+from xtr_rate_limiter import InMemoryStorage, StorageInterface
+
+
+@as_service
+def session_storage() -> SessionStorageInterface:
+    return MemorySessionStorage()  # where the pending sign-in waits
+
+
+@as_service
+def rate_limiter_storage() -> StorageInterface:
+    return InMemoryStorage()  # where the codes submitted are counted
+```
+
+### 5. Write the pages
+
+```python
+# app/web.py
+from typing import Annotated
+
+from fastapi import Body, FastAPI
+from xtr_dependency_injection import Injected, Kernel
+from xtr_http_kernel import setup
+from xtr_security_core.user.user_interface import UserInterface
+from xtr_security_csrf import CsrfTokenManagerInterface
+from xtr_security_http import CurrentUser
+from xtr_security_two_factor import (
+    BackupCodeManagerInterface,
+    TotpEnrollment,
+    TwoFactorForm,
+    TwoFactorFormContext,
+)
+
+app = FastAPI()
+
+
+@app.get("/2fa")
+async def two_factor_form(
+    form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+    csrf_token_manager: Injected[CsrfTokenManagerInterface],
+) -> dict[str, object]:
+    csrf_token = None
+    if form.csrf_token_id is not None:
+        csrf_token = (await csrf_token_manager.get_token(form.csrf_token_id)).get_value()
+    return {  # render these as an HTML form posting to form.check_path
+        "provider": form.provider_name,
+        "error": None if form.error is None else form.error.get_message_key(),
+        "action": form.check_path,
+        "code_field": form.auth_code_parameter_name,
+        "trusted_field": form.trusted_parameter_name if form.display_trusted_option else None,
+        "csrf_field": form.csrf_parameter_name,
+        "csrf_token": csrf_token,
+    }
+
+
+@app.post("/account/totp")
+async def begin_totp(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[TotpEnrollment],
+) -> dict[str, str]:
+    state = await enrollment.begin(user)
+    return {"uri": state.provisioning_uri, "secret": state.secret}  # draw the URI as a QR code
+
+
+@app.post("/account/totp/confirm")
+async def confirm_totp(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[TotpEnrollment],
+    code: Annotated[str, Body(embed=True)],
+) -> dict[str, bool]:
+    return {"confirmed": await enrollment.confirm(user, code)}
+
+
+@app.post("/account/backup-codes")
+async def issue_backup_codes(
+    user: Annotated[UserInterface, CurrentUser()],
+    backup_code_manager: Injected[BackupCodeManagerInterface],
+) -> dict[str, list[str]]:
+    return {"codes": list(await backup_code_manager.generate(user))}  # shown this once
+
+
+setup(app, Kernel("app"))
+```
+
+The login page at `/login` is the form login's, rendered as the [security bundle](../xtr-security)
+shows. Ada signs in with her password alone until she enrols an app; from then on a browser is
+asked for the app's code — or one of her backup codes — and a browser she trusted signs in with
+the password alone until the trust ends. The [example application](../../examples/bookshop) does
+not use the step: its firewall is a stateless one reading tokens, with no session for a pending
+sign-in to wait in.
+
+## Configure
+
+A firewall gains the step by listing a `TwoFactorAuthenticatorConfig`; what every firewall shares
+is the bundle's `TwoFactorConfig`. Every class below is importable from
+`xtr_security_two_factor.bundle`, and every one builds with no argument.
+
+### One firewall's step: `TwoFactorAuthenticatorConfig`
+
+| Field | Default | What it is |
+|---|---|---|
+| `check_path` | `"/2fa_check"` | The path the code form is submitted to |
+| `auth_form_path` | `"/2fa"` | The path of the application's code form; a pending sign-in is sent there |
+| `post_only` | `True` | Only a POST to `check_path` is a submitted code |
+| `default_target_path` | `"/"` | Where a finished sign-in goes when no page it was heading for was kept |
+| `always_use_default_target_path` | `False` | A finished sign-in always goes to `default_target_path` |
+| `auth_code_parameter_name` | `"_auth_code"` | The field the code is submitted under |
+| `trusted_parameter_name` | `"_trusted"` | The field asking to trust the browser |
+| `remember_me_sets_trusted` | `False` | Asking to be remembered trusts the browser too |
+| `multi_factor` | `False` | A user proves every factor enrolled, one after another, rather than any one |
+| `prepare_on_login` | `False` | A provider sending something first sends it as the first factor succeeds |
+| `prepare_on_access_denied` | `False` | A provider sending something first sends it as a pending sign-in is sent to the form — a client speaking JSON is never shown one |
+| `enable_csrf` | `False` | The code form carries a forgery token — only beside a form login carrying one |
+| `csrf_parameter` | `"_csrf_token"` | The field the forgery token is submitted under |
+| `csrf_token_id` | `"two_factor"` | The id the forgery token is minted under |
+| `json` | `False` | The step answers in JSON — a `401` naming the providers owed — rather than with redirects |
+| `pending_lifetime` | `600` | Seconds a pending sign-in lasts before the first factor is asked again |
+| `realm` | `"default"` | The realm the users' factors are kept under: two firewalls whose user identifiers overlap name two realms |
+| `throttling` | `TwoFactorThrottlingConfig()` | How many codes an account may submit ([Throttling](#throttling)); `None` counts nothing |
+| `success_handler` | `None` | The application's own service answering a finished sign-in |
+| `failure_handler` | `None` | The application's own service answering a code that failed |
+| `authentication_required_handler` | `None` | The application's own `AuthenticationRequiredHandlerInterface` answering a sign-in still owing a code |
+
+### The codes an account may submit: `TwoFactorThrottlingConfig`
+
+| Field | Default | What it is |
+|---|---|---|
+| `secret` | `None` | What the counting keys are derived with — the application's, checked at the first login through the step |
+| `limit` | `5` | Codes per window |
+| `interval` | `"15 minutes"` | The window, in any span the rate limiter reads |
+
+### The bundle: `TwoFactorConfig`
+
+| Setting | Default | What it is |
+|---|---|---|
+| `security_tokens` | a password's and every other interactive sign-in's token | The token classes a first factor creates when a second step follows it |
+| `ip_whitelist` | `()` | The addresses and networks a sign-in skips the step from |
+| `ip_whitelist_provider` | `None` | The application's own class supplying the allow list per sign-in |
+| `two_factor_condition` | `None` | The application's own condition, asked after the built-in ones |
+| `two_factor_provider_decider` | `None` | The application's own class picking the provider asked for first |
+| `two_factor_token_factory` | `None` | The application's own class creating the pending token |
+| `recency_requires_second_factor` | `False` | A sign-in is recent only while its second factor's proof is |
+| `second_factor_methods` | `("otp",)` | The methods a proof of the second factor is recorded under |
+| `persistence` | `None` | Where the users' factors live ([Storage](#storage)); unset, every store refuses when first asked for |
+| `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
+| `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
+| `trusted_device` | `TrustedDeviceConfig()` | Whether users may trust a browser, its cookie, and the class the trusted browsers are |
+| `totp` | `TotpConfig()` | Whether authenticator apps are offered, and the shape of their codes |
+| `backup_codes` | `BackupCodesConfig()` | Whether backup codes are offered, and how many a set has |
+| `encryption_keys` | `()` | The keys an app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
+
+A class a setting names is the bundle's to register: the container builds it from its constructor,
+and the application does not register it itself — the stores a `CustomPersistenceConfig` names
+excepted, which are the application's own services.
+
+### The factors
+
+| Class | Field | Default | What it is |
+|---|---|---|---|
+| `TotpConfig` | `enabled` | `False` | Authenticator apps are offered |
+| | `issuer` | `None` | The application's name, as the app shows it |
+| | `server_name` | `None` | Written after the account in the app's label, behind an `@` |
+| | `algorithm` | `"sha1"` | `sha1`, `sha256` or `sha512` — several apps read SHA-1 alone |
+| | `digits` | `6` | Six to eight |
+| | `period` | `30` | Seconds a code lasts |
+| | `leeway_steps` | `1` | Periods either side a code may belong to |
+| `BackupCodesConfig` | `enabled` | `False` | Backup codes are offered |
+| | `count` | `10` | Codes in a set |
+| `TrustedDeviceConfig` | `enabled` | `False` | Users may trust a browser |
+| | `secret` | `None` | What the cookie's validator is hashed with — a tuple rotates it |
+| | `lifetime` | `14 * 86400` | Seconds a browser stays trusted, never extended by use |
+| | `cookie_name` | `"__Host-two_factor_trusted"` | A prefixed name is held to what its prefix asks for |
+| | `cookie_secure`, `cookie_same_site`, `cookie_path`, `cookie_domain` | `True`, `"lax"`, `"/"`, `None` | The cookie's attributes |
+| | `signature_properties` | `()` | The user's properties a trust is bound to — `("password",)` ends it on a new password |
+| | `honored_on_re_authentication` | `False` | A trusted browser skips the step of a sign-in asked for afresh too |
+| | `classname` | `TrustedDevice` | The class the trusted browsers are |
+
+The places the factors live are `OrmPersistenceConfig(connection="default", table_prefix="two_factor_")`,
+`InMemoryPersistenceConfig()` and `CustomPersistenceConfig(...)` ([Storage](#storage)).
 
 ## The pending token
 
@@ -828,6 +1118,40 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
   compatible with reauthenticating at an assurance level of two factors; anything longer is the
   application's call.
 
+## OpenID Connect
+
+With the [OpenID Connect provider](../xtr-security-openid-connect-server) hosted on the same
+login firewall — its prompt step, `openid_connect_server#prompt_listener`, in the firewall's
+`listeners` — a client's `prompt` and `max_age` reach the second step. The rule: **a sign-in
+asked for afresh proves every factor again**, and finishing an older step never stands in for it.
+
+| The end-user | The client asks | What happens |
+|---|---|---|
+| nobody signed in | anything | the login page, then the code form, then back to `/authorize` |
+| halfway through, the code owed | `prompt=none` | `login_required` — a pending sign-in is not signed in |
+| halfway through | no `prompt`; `max_age` the password is within | the code form, then back to `/authorize`, where the age is weighed again |
+| halfway through | `max_age` the password is older than | the pending sign-in is dropped: the password, then the code |
+| halfway through | `prompt=login` | the pending sign-in is dropped: the password, then the code |
+| signed in | `prompt=login`, or `max_age` exceeded | the password, then the code — a trusted browser skips nothing |
+| remembered by a cookie | `max_age` | the password, then the code: a remembered sign-in proved nothing |
+| signed in through a trusted browser | nothing more | the password alone, as the trust allows |
+| a first factor that proved several (a passkey checking its holder) | anything | no step: `MultiFactorProofCondition` |
+
+- **Dropped, not finished.** The prompt step clears a pending token before it sends the browser to
+  the login page, so a code submitted for the old step afterwards is refused, and `/authorize`
+  still finds nobody signed in.
+- **Marked for the login.** The prompt step marks the session with
+  `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE` (from
+  `xtr_security_openid_connect_server.prompt`); `TrustedDeviceCondition` reads the mark and
+  weighs no trusted browser, unless `honored_on_re_authentication=True`.
+- **`auth_time`** is the newest proof: after two steps, the moment the code was proven — when the
+  end-user finished signing in.
+- **`amr`** lists the methods proven — `["mfa", "otp", "pwd"]` after a password and a code, `["pwd"]`
+  through a trusted browser — only those within `max_age` when the client asked one, and `mfa`
+  beside two kinds of factor or a first factor that says it proved several.
+- **Guard `/authorize` with `IS_AUTHENTICATED_FULLY`.** The step holds a pending sign-in back from
+  it whatever its rule, but the rule a reader trusts is the one that names a finished sign-in.
+
 ## Commands
 
 With the [console](../xtr-console) bundle active, the bundle registers the commands of the
@@ -844,50 +1168,24 @@ factors offered — the console is probed, never brought along:
 
 ## Use in an application
 
-Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
-Environment, Ignore, Remove and Check steps.
+Follows with the recipe, as the Install, Recipe, Activate, Brings along, Configure, Environment,
+Ignore, Remove and Check steps.
 
 ## Kernel / bundle
+
+```python
+# app/config/bundles.py
+from xtr_security_two_factor.bundle import TwoFactorBundle
+
+BUNDLES = {TwoFactorBundle: {"all": True}}
+```
 
 `TwoFactorBundle` (`two_factor`) registers what every firewall's second step is built over, and
 prepends the `two_factor` authenticator factory onto the security configuration: a firewall gains
 the step by listing a `TwoFactorAuthenticatorConfig`. It requires the security, clock,
 event-dispatcher and HTTP-kernel bundles, and brings the lock bundle along when its package is
 installed — the counting of a firewall's codes then locks across processes. It builds and boots with
-no configuration at all.
-
-```python
-from xtr_dependency_injection import configure
-
-from xtr_security_two_factor.bundle import TwoFactorConfig
-
-
-@configure
-def two_factor() -> TwoFactorConfig:
-    return TwoFactorConfig(ip_whitelist=("10.0.0.0/8",))
-```
-
-| Setting | Default | Does |
-|---|---|---|
-| `security_tokens` | a password's and every other interactive sign-in's token | the token classes a first factor creates when a second step should follow it |
-| `ip_whitelist` | `()` | the addresses and networks a sign-in skips the step from |
-| `ip_whitelist_provider` | `None` | the application's own class supplying the allow list per sign-in |
-| `two_factor_condition` | `None` | the application's own condition, asked after the built-in ones |
-| `two_factor_provider_decider` | `None` | the application's own class picking the provider asked for first |
-| `two_factor_token_factory` | `None` | the application's own class creating the pending token |
-| `recency_requires_second_factor` | `False` | a sign-in is recent only while its second factor's proof is |
-| `second_factor_methods` | `("otp",)` | the methods a proof of the second factor is recorded under |
-| `persistence` | `None` | where the users' second factors live ([Storage](#storage)) |
-| `totp_credential` | `TotpCredentialConfig()` | the class the authenticator-app enrolments are |
-| `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
-| `trusted_device` | `TrustedDeviceConfig()` | whether users may trust a browser, the cookie it is given, and the class the trusted browsers are ([Trusted devices](#trusted-devices)) |
-| `totp` | `TotpConfig()` | whether authenticator apps are offered, and the shape of their codes ([Authenticator apps](#authenticator-apps)) |
-| `backup_codes` | `BackupCodesConfig()` | whether backup codes are offered, and how many a set has ([Backup codes](#backup-codes)) |
-| `encryption_keys` | `()` | the keys an authenticator app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
-
-A class a setting names is the bundle's to register: the container builds it from its
-constructor, and the application does not register it itself — the stores a
-`CustomPersistenceConfig` names excepted, which are the application's own services.
+no configuration at all; its settings are in [Configure](#configure).
 
 - **The providers** are every class declared with `as_two_factor_provider` and every service tagged
   `two_factor.provider`, in the order they were registered.
@@ -946,6 +1244,53 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's, an instant with no time zone, a shipped model mapped by a second deployment of the process |
 | `SecretDecryptionError` | `TwoFactorError` | A stored secret that does not decrypt: altered, cut short, or written under a key `encryption_keys` no longer holds — the message says which. While a code is checked it surfaces as the family's `AuthenticationServiceError` instead |
 
+A code over the account's limit raises no error of this package: it is refused with the security
+family's `TooManyLoginAttemptsAuthenticationError` (from `xtr_security_core.exception`), the very
+error a throttled password raises, carrying the minutes to wait. Tell the two apart by the
+authenticator the failure names: `LoginFailureEvent.get_authenticator()` is a
+`TwoFactorAuthenticator` for a code. A forgery token nothing vouched for is refused as on any
+login, with the family's `InvalidCsrfTokenError`.
+
+## Security notes
+
+- **A trusted browser is a risk decision.** NIST SP 800-63B-4 forbids a "remember my browser"
+  cookie in place of an authenticator, except to reauthenticate at AAL2 within its 24-hour limit;
+  a cookie is not an authenticator, and whoever copies it skips the second factor. So trusted
+  browsers are off by default, last fourteen days when on — a lifetime of a day or less is the one
+  compatible with AAL2 — and every trust is stored server-side, rotated on each use, ended by any
+  change to the user's factors, and ignored while a sign-in is asked for afresh.
+- **Email is not a factor.** NIST 800-63B-4 does not accept email as an out-of-band authenticator,
+  nor ASVS level 3 as a factor. The package ships no email provider; one of the application's own
+  serves low-assurance recovery at best.
+- **`IS_AUTHENTICATED` is not a finished sign-in.** A pending sign-in satisfies `IS_AUTHENTICATED`,
+  and `CurrentUser()` returns its user, on every route the firewall lets it reach — the
+  `PUBLIC_ACCESS` ones and the step's own. Guard what matters with `IS_AUTHENTICATED_FULLY` or a
+  role: a pending sign-in is granted neither. The step holds a pending sign-in to the
+  `PUBLIC_ACCESS` paths, the paths whose rule asks `IS_AUTHENTICATED_2FA_IN_PROGRESS`, the check
+  path and the logout; any other path — one asking `IS_AUTHENTICATED` included — sends it to the
+  code form.
+- **The pages a pending sign-in uses need a rule.** The login page `PUBLIC_ACCESS`, the code form
+  and the check path `IS_AUTHENTICATED_2FA_IN_PROGRESS`. The bundle cannot see the rules while it
+  builds, so a path left without one is held back with every other.
+- **Enrolment pages behind `IS_AUTHENTICATED_FULLY`.** Beginning an app's enrolment again replaces
+  the one the user had, and issuing backup codes replaces every code: a page doing either on the
+  word of a remembered or pending sign-in hands the account to whoever holds a password or a
+  cookie.
+- **A forgery token needs the form login's.** The security bundle checks a passport's forgery
+  token on a firewall whose form login asks for one, so `enable_csrf=True` on the step is refused
+  unless the firewall's `FormLoginConfig` has it too.
+- **A JSON login names its entry point.** Neither the JSON login nor the step answers a request
+  nothing authenticated: beside each other they leave the firewall no entry point, and the build
+  is refused when an access rule needs authentication. Set the firewall's `entry_point`.
+- **Codes are counted, passwords too.** The step's throttling counts the codes per account; keep
+  the firewall's `login_throttling` on as well, which counts the passwords — a first factor's
+  success resets its per-account count, never the step's.
+- **A backup code is spent when it is checked.** A login refused after the check — an account the
+  post-check turns away — has used it up. An app's code is spent the same way: its time step is
+  claimed when it is accepted.
+- **Behind a proxy**, the address `ip_whitelist` and the throttling read is the connection's: have
+  the server resolve the forwarded headers.
+
 ## Layout
 
 ```
@@ -999,6 +1344,13 @@ xtr_security_two_factor/
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```
+
+## Upgrading
+
+The package is new in 7.8: there is nothing to upgrade from. What changed in the security family
+for it — a remembered login no longer fully authenticated, a sign-in still in progress answered
+`login_required` by the OpenID Connect provider, `amr` in the ID token — is in
+[Upgrading to 7.8](../../UPGRADING.md#to-78).
 
 ## Development
 
