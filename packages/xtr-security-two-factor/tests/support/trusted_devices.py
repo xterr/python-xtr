@@ -40,7 +40,7 @@ __all__ = [
 ]
 
 #: The secret the validators are hashed with.
-SECRET: Final = "a-trusted-device-secret"
+SECRET: Final = "a-trusted-device-secret-of-32-bytes-at-least"
 
 #: The name the browser keeps the cookie under.
 COOKIE_NAME: Final = "__Host-two_factor_trusted"

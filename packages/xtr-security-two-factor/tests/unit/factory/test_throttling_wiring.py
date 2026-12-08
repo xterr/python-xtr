@@ -30,6 +30,9 @@ from xtr_security_two_factor.factory._throttling_wiring import register_throttli
 
 pytestmark = pytest.mark.anyio
 
+#: What the counting keys of these tests are derived with: 32 bytes and more.
+_SECRET = "a-throttling-secret-of-32-bytes-at-least"
+
 #: The dispatcher of the firewall of these tests, and the key its listener is registered under.
 _DISPATCHER = "security.event_dispatcher.main"
 
@@ -48,7 +51,7 @@ def _registered(
         "main",
         settings
         if settings is not None
-        else TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret="s3cret")),
+        else TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=_SECRET)),
         lock_active=lock_active,
         clock_active=clock_active,
     )
@@ -94,7 +97,7 @@ def test_no_code_is_counted_when_the_throttling_is_off() -> None:
 
 
 async def test_the_codes_count_under_the_configured_limit() -> None:
-    throttling = TwoFactorThrottlingConfig(secret="s3cret", limit=1)
+    throttling = TwoFactorThrottlingConfig(secret=_SECRET, limit=1)
     listener = _built(TwoFactorAuthenticatorConfig(throttling=throttling))
     await listener.check_passport(_code())
 

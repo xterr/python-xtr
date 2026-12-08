@@ -45,6 +45,9 @@ PRIORITY: Final = 2072
 #: The base64 alphabet's wire-unsafe pair, replaced with characters a key can carry.
 _KEY_ALPHABET: Final = str.maketrans("/+", "._")
 
+#: How many bytes a secret the counting keys are derived with must have at least.
+_SECRET_BYTES: Final = 32
+
 
 @final
 class TwoFactorThrottlingListener(EventSubscriberInterface):
@@ -66,9 +69,11 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     every sign-in.
 
     The counting key is a keyed digest of the firewall, the realm and the
-    account, derived with a secret the application supplies, so a store
-    shared across servers keeps no readable account. Without the secret the
-    listener refuses to be built, naming the setting.
+    account, derived with a secret the application supplies — 32 bytes at
+    least, a key of an HMAC's own length — so a store shared across servers
+    keeps no readable account, and the whole digest is the key, so two
+    accounts never share a count. Without the secret, or with a shorter one,
+    the listener refuses to be built, naming the setting.
 
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, where its passports are checked and its logins announced.
@@ -113,14 +118,22 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
                 measured against; the system clock when left out.
 
         Raises:
-            InvalidConfigurationError: When ``secret`` is missing or empty — a
-                key derived with no secret names the account it counts.
+            InvalidConfigurationError: When ``secret`` is missing, empty, or
+                shorter than 32 bytes — a key derived with no secret names the
+                account it counts, and one derived with a short secret is a
+                guess away from doing so.
         """
         if not secret:
             raise InvalidConfigurationError(
                 f'The two-factor throttling of the firewall "{firewall_name}" derives its '
                 'counting keys with a secret the application must supply; set "throttling.secret" '
                 "on the firewall's TwoFactorAuthenticatorConfig.",
+            )
+        if len(secret.encode()) < _SECRET_BYTES:
+            raise InvalidConfigurationError(
+                f'The two-factor throttling of the firewall "{firewall_name}" derives its '
+                f'counting keys with "throttling.secret", which holds {len(secret.encode())} '
+                f"bytes; use a random secret of at least {_SECRET_BYTES} bytes.",
             )
         self._rate_limiter_factory = rate_limiter_factory
         self._secret = secret
@@ -178,13 +191,13 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         return self._rate_limiter_factory.create(key)
 
     def _key_of(self, user_identifier: str) -> str:
-        """Return the key the codes of ``user_identifier`` count under: an 8-character HMAC.
+        """Return the key the codes of ``user_identifier`` count under: the whole HMAC.
 
         A keyed digest of the firewall, the realm and the account, so the
         store a count lives in learns nothing about what it counts and two
-        firewalls or realms never share a count; short, so the key stays
-        cheap to keep and to compare.
+        firewalls or realms never share a count; whole, so two accounts never
+        do either.
         """
         counted = json.dumps([self._firewall_name, self._realm, user_identifier])
         digest = hmac.new(self._secret.encode(), counted.encode(), sha256).digest()
-        return base64.b64encode(digest).decode("ascii")[:8].translate(_KEY_ALPHABET)
+        return base64.b64encode(digest).decode("ascii").rstrip("=").translate(_KEY_ALPHABET)

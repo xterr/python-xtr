@@ -26,10 +26,11 @@
 # the base64url of 32 random bytes. The written configuration reads it.
 TWO_FACTOR_ENCRYPTION_KEY = ""
 # What a trusted browser's cookie is hashed with where it is stored; read once
-# the written configuration switches trusted browsers on.
+# the written configuration switches trusted browsers on. At least 32 bytes.
 TWO_FACTOR_TRUSTED_DEVICE_SECRET = ""
 # What the counting keys of the codes submitted are derived with; read by the
-# firewall's TwoFactorThrottlingConfig, which the application writes.
+# firewall's TwoFactorThrottlingConfig, which the application writes. At least
+# 32 bytes.
 TWO_FACTOR_THROTTLING_SECRET = ""
 
 [gitignore]
@@ -38,7 +39,7 @@ lines = []
 
 [notes]
 steps = [
-  "Set TWO_FACTOR_ENCRYPTION_KEY, TWO_FACTOR_THROTTLING_SECRET and, once trusted browsers are switched on, TWO_FACTOR_TRUSTED_DEVICE_SECRET in .env.local or the deployment's environment — never in .env. None is generated for you. The encryption key is the base64url of 32 random bytes: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one.",
+  "Set TWO_FACTOR_ENCRYPTION_KEY, TWO_FACTOR_THROTTLING_SECRET and, once trusted browsers are switched on, TWO_FACTOR_TRUSTED_DEVICE_SECRET in .env.local or the deployment's environment — never in .env. None is generated for you. The encryption key is the base64url of 32 random bytes, and each secret is at least 32 bytes — a shorter one is refused, naming its setting: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one of each.",
   "Give a stateful firewall (stateless=False) the step in config/packages/security.py: list TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=env(\"TWO_FACTOR_THROTTLING_SECRET\"))) in its authenticators, beside its first factor. A pending sign-in waits in the firewall's session between the two steps; a stateless firewall is refused. Keep the firewall's login_throttling on too: it counts the passwords, the step counts the codes.",
   "Add the access rules in config/packages/security.py, narrow rules first: the login page PUBLIC_ACCESS, the code form and its check path (r\"^/2fa\") IS_AUTHENTICATED_2FA_IN_PROGRESS, and every page that needs a finished sign-in — an authorization server's /authorize, the enrolment pages — IS_AUTHENTICATED_FULLY. While a second step is pending only PUBLIC_ACCESS paths, the step's own paths and the logout are reachable.",
   "Register the StorageInterface service (xtr-rate-limiter) the codes are counted in, as login throttling does: a firewall counting its codes with none registered is refused as the application is built.",

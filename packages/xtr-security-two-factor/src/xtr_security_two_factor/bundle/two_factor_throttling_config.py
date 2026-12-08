@@ -22,7 +22,8 @@ class TwoFactorThrottlingConfig:
 
     Attributes:
         secret: The secret the counting keys are derived with — the
-            application's to supply, never generated. Checked where it is
+            application's to supply, never generated, 32 bytes at least.
+            Checked where it is
             used: the step builds and boots without it, and the listener
             counting the codes fails naming ``throttling.secret`` the first
             time it is asked for.

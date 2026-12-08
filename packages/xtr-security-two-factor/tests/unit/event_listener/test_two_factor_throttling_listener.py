@@ -43,7 +43,7 @@ _NOW = 1_700_000_000
 _LIMIT = 2
 
 #: The secret the counting keys of these tests are derived with.
-_SECRET = "throttling-secret"
+_SECRET = "throttling-secret-of-32-bytes-at-least"
 
 
 def _clock() -> MockClock:
@@ -124,6 +124,15 @@ def test_it_refuses_to_count_without_a_secret_naming_the_setting(secret: str | N
         )
 
 
+def test_it_refuses_a_secret_shorter_than_32_bytes_naming_the_setting() -> None:
+    with pytest.raises(InvalidConfigurationError, match=r"throttling\.secret.*32 bytes"):
+        _ = _listener(secret="s" * 31)
+
+
+async def test_a_secret_of_32_bytes_counts() -> None:
+    await _submit(_listener(secret="s" * 32), _LIMIT)
+
+
 async def test_the_codes_within_the_limit_are_let_through() -> None:
     await _submit(_listener(), _LIMIT)
 
@@ -150,7 +159,7 @@ async def test_a_refused_code_is_announced_naming_no_account() -> None:
     assert isinstance(announced, RateLimitExceededEvent)
     assert announced.limiter_name == "main#two_factor_throttling"
     assert announced.key is not None
-    assert len(announced.key) == 8
+    assert len(announced.key) >= 16
     assert "ada" not in announced.key
 
 
@@ -174,7 +183,7 @@ async def test_each_account_counts_its_own_codes() -> None:
     [
         ("admins", "main", _SECRET),
         ("default", "admin", _SECRET),
-        ("default", "main", "another-secret"),
+        ("default", "main", "another-secret-of-32-bytes-at-least"),
     ],
     ids=["realm", "firewall", "secret"],
 )

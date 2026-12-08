@@ -294,7 +294,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 
 | Field | Default | What it is |
 |---|---|---|
-| `secret` | `None` | What the counting keys are derived with — the application's, checked at the first login through the step |
+| `secret` | `None` | What the counting keys are derived with — the application's, 32 bytes at least, checked at the first login through the step |
 | `limit` | `5` | Codes per window |
 | `interval` | `"15 minutes"` | The window, in any span the rate limiter reads |
 
@@ -336,7 +336,7 @@ excepted, which are the application's own services.
 | `BackupCodesConfig` | `enabled` | `False` | Backup codes are offered |
 | | `count` | `10` | Codes in a set |
 | `TrustedDeviceConfig` | `enabled` | `False` | Users may trust a browser |
-| | `secret` | `None` | What the cookie's validator is hashed with — a tuple rotates it |
+| | `secret` | `None` | What the cookie's validator is hashed with, 32 bytes at least — a tuple rotates it |
 | | `lifetime` | `14 * 86400` | Seconds a browser stays trusted, never extended by use |
 | | `cookie_name` | `"__Host-two_factor_trusted"` | A prefixed name is held to what its prefix asks for |
 | | `cookie_secure`, `cookie_same_site`, `cookie_path`, `cookie_domain` | `True`, `"lax"`, `"/"`, `None` | The cookie's attributes |
@@ -664,10 +664,12 @@ TwoFactorAuthenticatorConfig(
   pending sign-in it was made by.
 - **On unless told otherwise.** Five codes a quarter of an hour; `throttling=None` counts nothing,
   and leaves the step to the guesses of whoever holds a password.
-- **A secret only the application supplies.** The counting key is a keyed digest of the firewall,
-  the realm and the account, so a store shared across servers keeps no readable account. The
-  secret is never generated: the step builds and boots without it, and the listener refuses to be
-  built — at the first login of the firewall — naming `throttling.secret`.
+- **A secret only the application supplies.** The counting key is the whole keyed digest of the
+  firewall, the realm and the account, so a store shared across servers keeps no readable
+  account. The secret is never generated: the step builds and boots without it, and the listener
+  refuses to be built — at the first login of the firewall — naming `throttling.secret`, as it
+  refuses a secret shorter than 32 bytes. `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+  writes one.
 - **Over the application's storage.** The counts are kept by the [rate limiter](../xtr-rate-limiter)
   over the application's `StorageInterface` service, which an application registers as it does for
   login throttling — locking through the lock bundle's default factory when it is active, within
@@ -1136,8 +1138,8 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
   `trusted_device.secret`. Nothing else waits on it: the condition, the listener trusting a
   browser and the firewall's step reach the manager the first time they need it — or take an
   async function building it, by hand — so the login page and every other page are served
-  meanwhile. A tuple replaces it without forgetting a browser: the first hashes, every one
-  verifies.
+  meanwhile. Each secret is 32 bytes at least; a shorter one is refused by its place in the
+  setting. A tuple replaces it without forgetting a browser: the first hashes, every one verifies.
 - **A risk decision.** A trusted browser is a cookie, not an authenticator: whoever copies it skips
   the second factor until it is used again by its owner. A lifetime of a day or less is the only one
   compatible with reauthenticating at an assurance level of two factors; anything longer is the
@@ -1236,8 +1238,9 @@ it undoes.
 - **Environment** — `TWO_FACTOR_ENCRYPTION_KEY`, the base64url of 32 random bytes an app's secret
   is encrypted under; `TWO_FACTOR_THROTTLING_SECRET`, what the code counts are keyed with;
   `TWO_FACTOR_TRUSTED_DEVICE_SECRET`, what a trusted browser's cookie is hashed with, once trusted
-  browsers are on. Set them in `.env.local` or the deployment's environment, never in `.env`;
-  each is read the first time the step needs it, and a missing one is named then.
+  browsers are on — each secret 32 bytes at least. Set them in `.env.local` or the deployment's
+  environment, never in `.env`; each is read the first time the step needs it, and a missing or
+  short one is named then.
 - **Ignore** — nothing: this package writes no file into the project.
 - **Remove** — `uv run xtr-recipes recipes:remove xtr-security-two-factor`, then undo the steps it
   printed: drop the `TwoFactorAuthenticatorConfig` and the `IS_AUTHENTICATED_2FA_IN_PROGRESS`

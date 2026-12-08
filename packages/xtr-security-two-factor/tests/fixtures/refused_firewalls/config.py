@@ -58,7 +58,7 @@ CHECKED_CSRF_ENV: Final = "checked_csrf"
 SHARED_CONTEXT_ENV: Final = "shared_context"
 
 #: What every environment's throttling counts with.
-_THROTTLING: Final = TwoFactorThrottlingConfig(secret="fixture-throttling-secret")
+_THROTTLING: Final = TwoFactorThrottlingConfig(secret="fixture-throttling-secret-of-32-bytes")
 
 
 def _security(*authenticators: object, stateless: bool = False) -> SecurityConfig:

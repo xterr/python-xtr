@@ -167,7 +167,7 @@ def security() -> SecurityConfig:
                     TwoFactorAuthenticatorConfig(
                         pending_lifetime=PENDING_LIFETIME,
                         throttling=TwoFactorThrottlingConfig(
-                            secret="fixture-throttling-secret",
+                            secret="fixture-throttling-secret-of-32-bytes",
                             limit=CODE_LIMIT,
                         ),
                     ),
@@ -250,7 +250,9 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
                 json=True,
                 check_path="/api/2fa_check",
                 auth_form_path="/api/2fa",
-                throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+                throttling=TwoFactorThrottlingConfig(
+                    secret="fixture-throttling-secret-of-32-bytes",
+                ),
             ),
         ),
     )
@@ -282,7 +284,9 @@ def sharing_one_context(config: SecurityConfig) -> SecurityConfig:
             TwoFactorAuthenticatorConfig(
                 check_path="/other/2fa_check",
                 auth_form_path="/other/2fa",
-                throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+                throttling=TwoFactorThrottlingConfig(
+                    secret="fixture-throttling-secret-of-32-bytes",
+                ),
             ),
         ),
     )
@@ -327,7 +331,7 @@ def trusting_browsers(config: TwoFactorConfig) -> TwoFactorConfig:
         config,
         trusted_device=TrustedDeviceConfig(
             enabled=True,
-            secret="fixture-trusted-device-secret",
+            secret="fixture-trusted-device-secret-of-32-bytes",
             signature_properties=("password",),
         ),
     )

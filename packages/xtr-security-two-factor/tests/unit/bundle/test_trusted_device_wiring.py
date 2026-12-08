@@ -47,7 +47,7 @@ pytestmark = pytest.mark.anyio
 _FIXTURE: Final = "tests.fixtures.bundle_settings"
 
 #: The secret the environment holds.
-_ENVIRON: Final = {TRUSTED_DEVICE_SECRET_VARIABLE: "a-secret-from-the-environment"}
+_ENVIRON: Final = {TRUSTED_DEVICE_SECRET_VARIABLE: "a-secret-from-the-environment-of-32-bytes"}
 
 #: Where the frozen clock stands.
 _NOW: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)

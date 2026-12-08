@@ -54,6 +54,9 @@ Two tabs signing in at once present the same cookie; the one losing the
 change of its validator is the same browser, not a thief.
 """
 
+_SECRET_BYTES: Final = 32
+"""How many bytes each secret the validators are hashed with must have at least."""
+
 
 @final
 class TrustedDeviceManager(TrustedDeviceManagerInterface):
@@ -124,8 +127,8 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
                 left out.
 
         Raises:
-            InvalidConfigurationError: When no secret is handed in, or an
-                empty one.
+            InvalidConfigurationError: When no secret is handed in, an empty
+                one, or one shorter than 32 bytes.
         """
         self._secrets = _secrets_of(secret)
         self._trusted_device_repository = trusted_device_repository
@@ -367,7 +370,8 @@ def _secrets_of(secret: str | Sequence[str] | None) -> tuple[str, ...]:
     """Return the secrets ``secret`` names, the one hashing first.
 
     Raises:
-        InvalidConfigurationError: When it names none, or an empty one.
+        InvalidConfigurationError: When it names none, an empty one, or one
+            shorter than 32 bytes — a key of an HMAC's own length at least.
     """
     secrets = (secret,) if isinstance(secret, str) else tuple(secret or ())
     if not secrets or "" in secrets:
@@ -376,4 +380,11 @@ def _secrets_of(secret: str | Sequence[str] | None) -> tuple[str, ...]:
             'supply, and none is set: set "trusted_device.secret" in TwoFactorConfig — never '
             "generated, the same on every server.",
         )
+    for position, held in enumerate(secrets):
+        if len(held.encode()) < _SECRET_BYTES:
+            raise InvalidConfigurationError(
+                f'The secret at position {position} of "trusted_device.secret" holds '
+                f"{len(held.encode())} bytes; use a random secret of at least {_SECRET_BYTES} "
+                "bytes.",
+            )
     return secrets

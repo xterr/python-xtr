@@ -223,7 +223,10 @@ def trusting_browsers() -> TwoFactorConfig:
     """Let users trust a browser, kept in this process."""
     return TwoFactorConfig(
         persistence=TwoFactorInMemoryPersistenceConfig(),
-        trusted_device=TrustedDeviceConfig(enabled=True, secret="fixture-trusted-device-secret"),
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret="fixture-trusted-device-secret-of-32-bytes",
+        ),
     )
 
 

@@ -53,7 +53,8 @@ class TrustedDeviceConfig:
             keeps no trusted browser — no repository, no table — and no
             sign-in skips its step for one.
         secret: The secret the cookie's validator is hashed with where it is
-            stored — the application's to supply, never generated. A tuple
+            stored — the application's to supply, never generated, 32 bytes
+            at least. A tuple
             replaces it without forgetting a browser: the first hashes, every
             one verifies. Checked where it is used: the step builds and boots
             without it, and the manager of the trusted browsers refuses to be

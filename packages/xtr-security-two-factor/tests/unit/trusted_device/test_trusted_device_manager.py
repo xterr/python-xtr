@@ -80,6 +80,22 @@ def test_a_manager_with_no_secret_is_refused_naming_the_setting(secret: object) 
         _ = TrustedDevices(secret=secret)  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type] -- the refusal is what is tested
 
 
+@pytest.mark.parametrize(
+    "secret",
+    ["s" * 31, ("s" * 32, "s" * 31)],
+    ids=["one", "one-of-several"],
+)
+def test_a_secret_shorter_than_32_bytes_is_refused_naming_the_setting(
+    secret: str | tuple[str, ...],
+) -> None:
+    with pytest.raises(InvalidConfigurationError, match=r'"trusted_device\.secret".*32 bytes'):
+        _ = TrustedDevices(secret=secret)
+
+
+def test_a_secret_of_32_bytes_is_taken() -> None:
+    assert TrustedDevices(secret="s" * 32).manager is not None
+
+
 def test_the_text_form_names_no_secret() -> None:
     assert SECRET not in repr(TrustedDevices().manager)
 
@@ -329,11 +345,12 @@ async def test_a_validator_never_handed_out_is_a_copied_cookie() -> None:
 
 
 async def test_a_browser_trusted_under_a_replaced_secret_is_honoured_and_moved_to_the_new() -> None:
-    before = TrustedDevices(secret="the-old-secret")
+    before = TrustedDevices(secret="the-old-secret-of-32-bytes-at-least")
     browser = Browser()
     _ = await _trusted(before, browser)
     after = TrustedDevices(
-        secret=("the-new-secret", "the-old-secret"), repository=before.repository
+        secret=("the-new-secret-of-32-bytes-at-least", "the-old-secret-of-32-bytes-at-least"),
+        repository=before.repository,
     )
 
     assert await _honoured(after, browser)
@@ -342,7 +359,7 @@ async def test_a_browser_trusted_under_a_replaced_secret_is_honoured_and_moved_t
     assert rotated.value is not None
     selector, validator = rotated.value.split(".")
     assert (await _stored(after, rotated.value)).get_token_hash() == keyed_hash(
-        "the-new-secret",
+        "the-new-secret-of-32-bytes-at-least",
         selector,
         "default",
         "ada",

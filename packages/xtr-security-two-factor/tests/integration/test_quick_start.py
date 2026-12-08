@@ -35,7 +35,7 @@ pytestmark = pytest.mark.anyio
 _ENVIRON: Final = {
     "TWO_FACTOR_ENCRYPTION_KEY": KEY,
     "TWO_FACTOR_TRUSTED_DEVICE_SECRET": "quick-start-trusted-device-secret",
-    "TWO_FACTOR_THROTTLING_SECRET": "quick-start-throttling-secret",
+    "TWO_FACTOR_THROTTLING_SECRET": "quick-start-throttling-secret-of-32-bytes",
 }
 
 #: The length of one time step of the app's codes.

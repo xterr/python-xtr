@@ -24,7 +24,8 @@ Firewalls, access rules, form login and user providers belong to the family: loa
   `IS_AUTHENTICATED_FULLY`. A pending sign-in satisfies `IS_AUTHENTICATED` — never guard with it.
 - Three secrets, all the application's, none generated, each checked at first use:
   `TWO_FACTOR_ENCRYPTION_KEY` (`encryption_keys`), `TWO_FACTOR_THROTTLING_SECRET`
-  (`throttling.secret`), `TWO_FACTOR_TRUSTED_DEVICE_SECRET` (`trusted_device.secret`).
+  (`throttling.secret`), `TWO_FACTOR_TRUSTED_DEVICE_SECRET` (`trusted_device.secret`). The two
+  secrets are 32 bytes at least: `secrets.token_urlsafe(32)` writes one.
 - Throttling is on by default and needs a registered `StorageInterface` (xtr-rate-limiter).
 - The code form page takes `Annotated[TwoFactorFormContext, TwoFactorForm()]`.
 - Enrolment: `TotpEnrollment.begin(user)` / `.confirm(user, code)`;
