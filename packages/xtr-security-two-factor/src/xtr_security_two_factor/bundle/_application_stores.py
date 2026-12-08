@@ -112,6 +112,7 @@ def stores_of(persistence: CustomPersistenceConfig, kept: KeptFactors) -> tuple[
             BackupCodeRepositoryInterface,
             persistence.backup_code_repository,
             kept=kept.backup_codes,
+            switched_on_by="backup_codes.enabled",
         ),
         NamedStore(
             "persistence.trusted_device_repository",

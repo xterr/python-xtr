@@ -22,8 +22,9 @@ session between the two steps, and only the second factor turns it back into the
 factor created.
 
 The package is being built in steps; [Layout](#layout) lists what is in place. Where a user's
-factors are kept is settled ([Storage](#storage)), and authenticator apps are offered
-([Authenticator apps](#authenticator-apps)); backup codes and trusted devices follow.
+factors are kept is settled ([Storage](#storage)); authenticator apps
+([Authenticator apps](#authenticator-apps)) and backup codes ([Backup codes](#backup-codes)) are
+offered; trusted devices follow.
 
 ## Install
 
@@ -38,8 +39,9 @@ Requires Python 3.14.4+. It depends on the security family's [core](../xtr-secur
 the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
 [HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel), the
-[rate limiter](../xtr-rate-limiter) and the [clock](../xtr-clock) — all come with it, FastAPI
-with the kernel — and on [cryptography](https://cryptography.io) for the secrets it stores.
+[rate limiter](../xtr-rate-limiter), the [password hasher](../xtr-password-hasher) and the
+[clock](../xtr-clock) — all come with it, FastAPI with the kernel — and on
+[cryptography](https://cryptography.io) for the secrets it stores.
 
 Keeping the users' second factors in a database takes the `orm` extra, which brings the
 [ORM](../xtr-orm):
@@ -713,6 +715,51 @@ async def confirm(
   providers refuse to be built — at the first sign-in through a firewall's step, or the first
   enrolment — naming the setting.
 
+## Backup codes
+
+A backup code is a code from a list the user keeps on paper, for the day the phone is lost: good
+once, accepted wherever a provider's code is asked for. The bundle offers them once switched on —
+`TwoFactorConfig(backup_codes=BackupCodesConfig(enabled=True))` — and the application issues a set
+through a page of its own, with `BackupCodeManagerInterface`:
+
+```python
+from typing import Annotated
+
+from xtr_dependency_injection import Injected
+from xtr_security_core.user.user_interface import UserInterface
+from xtr_security_http import CurrentUser
+
+from xtr_security_two_factor import BackupCodeManagerInterface
+
+
+@app.post("/account/backup-codes")
+async def issue(
+    user: Annotated[UserInterface, CurrentUser()],
+    backup_code_manager: Injected[BackupCodeManagerInterface],
+) -> dict[str, list[str]]:
+    return {"codes": list(await backup_code_manager.generate(user))}  # shown this once
+```
+
+- **Ten codes of 80 bits.** Each is sixteen base32 characters shown in four groups —
+  `ABCD-EFGH-IJKL-MNOP` — and read back however it is typed: dashes and spaces dropped,
+  upper-cased. `BackupCodesConfig.count` sets how many a set has; issuing a set replaces every code
+  the user had, spent or not.
+- **Kept as hashes.** `BackupCodeManager` hashes each code with argon2id — a hasher of the step's
+  own, registered under the qualifier `two_factor`, apart from whatever hashes the users'
+  passwords — so a copy of the store hands nobody a code. A code is checked against the hash of each
+  code the user has left, stopping at the first that matches, in a worker thread; text that is no
+  code at all — a six-digit code from an app — is turned away before any hash is checked.
+- **Good once.** `invalidate_backup_code` spends a code in the repository's one step, `spend`: of
+  two sign-ins submitting one code at once, exactly one gets in. `is_backup_code` tells a code apart
+  without spending it; `remaining` counts the codes left.
+- **Accepted in place of a code.** `CheckBackupCodeListener`, on the passport check at 64 — ahead of
+  the provider's check at 48 — spends a backup code the code form carries, records the proof as
+  `otp`, and announces `BackupCodeConsumedEvent` with the codes left, so the application can warn
+  the user or issue a new set. Any other code is left to the provider. A code is spent when it is
+  checked: a login refused after it has used it up.
+- **A step a provider started.** A backup code finishes a second step; it starts none. A user with
+  backup codes and no provider enrolled is asked for nothing.
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -753,6 +800,7 @@ def two_factor() -> TwoFactorConfig:
 | `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
 | `trusted_device` | `TrustedDeviceConfig()` | the class the trusted browsers are |
 | `totp` | `TotpConfig()` | whether authenticator apps are offered, and the shape of their codes ([Authenticator apps](#authenticator-apps)) |
+| `backup_codes` | `BackupCodesConfig()` | whether backup codes are offered, and how many a set has ([Backup codes](#backup-codes)) |
 | `encryption_keys` | `()` | the keys an authenticator app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
 
 A class a setting names is the bundle's to register: the container builds it from its
@@ -769,7 +817,9 @@ constructor, and the application does not register it itself — the stores a
   `PendingTokenRefreshListener` on the main dispatcher.
 - **Each factor switched on, and only then:** with `totp`, the provider `totp`, `TotpEnrollment`,
   `TotpAuthenticatorInterface` and the encrypter of the secrets stored, `SecretEncrypterInterface`,
-  refusing when first asked for without `encryption_keys`.
+  refusing when first asked for without `encryption_keys`; with `backup_codes`,
+  `BackupCodeManagerInterface`, the `PasswordHasherInterface` qualified `two_factor` it hashes
+  with, and `CheckBackupCodeListener` on every firewall running the step.
 - **The stores** the `persistence` names for the factors switched on, under their interfaces, and
   `CredentialsRevokerInterface` over them; with no `persistence`, stand-ins refusing when first
   asked for. A factor switched off has no store, no table, and no part in the revoker.
@@ -778,8 +828,9 @@ constructor, and the application does not register it itself — the stores a
   registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
   firewall carries — the security bundle checks a passport's forgery token only there; a store
   named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
-  no store for a factor switched on — `totp_credential_repository` with `totp`; and a database
-  `persistence` with the orm bundle inactive.
+  no store for a factor switched on — `totp_credential_repository` with `totp`,
+  `backup_code_repository` with `backup_codes`; and a database `persistence` with the orm bundle
+  inactive.
 - **The orm bundle is never brought along**, only probed: keeping the factors in a database is the
   application's choice, and listing the bundle would register connections for an application
   keeping them in memory. With it active, the tables of a database `persistence` join its
@@ -821,6 +872,7 @@ xtr_security_two_factor/
 ├── authenticator/                 the authenticator checking a submitted code
 │   └── passport/credentials/      the code its passport carries
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
+├── backup_code/                   backup codes: issued as hashes, told apart, spent once
 ├── bundle/                        the bundle and its configuration, and the configuration of a
 │                                  firewall's second step and of its throttling
 ├── condition/                     what keeps a second step from starting, and the registry asking
@@ -830,8 +882,8 @@ xtr_security_two_factor/
 │                                  is stored
 ├── event/                         the events the second step announces
 ├── event_listener/                the listeners starting the step on a firewall's login, checking
-│                                  and counting its codes, and keeping a pending sign-in across its
-│                                  user's reloads
+│                                  and counting its codes — a backup code among them — and keeping
+│                                  a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
 ├── factory/                       the factory wiring a firewall's second step into the security bundle
 ├── firewall/                      the chain's step holding a pending sign-in to its paths, and the

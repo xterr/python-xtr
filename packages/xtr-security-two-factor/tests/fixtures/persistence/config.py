@@ -17,6 +17,7 @@ from tests.support.custom_repositories import (
     ApplicationTotpCredentialStore,
 )
 from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
@@ -51,22 +52,29 @@ PARTLY_CUSTOM_ENV: Final = "partly_custom"
 #: Stores named that nothing registers.
 UNREGISTERED_ENV: Final = "unregistered"
 
-#: Every factor a setting switches on, switched on.
-_EVERY_FACTOR: Final = TotpConfig(enabled=True)
+#: An authenticator app, switched on.
+_TOTP: Final = TotpConfig(enabled=True)
+
+#: Backup codes, switched on.
+_BACKUP_CODES: Final = BackupCodesConfig(enabled=True)
 
 
 @configure
 @when(NOWHERE_ENV)
 def nowhere() -> TwoFactorConfig:
     """Offer every factor, and name nowhere to keep them."""
-    return TwoFactorConfig(totp=_EVERY_FACTOR)
+    return TwoFactorConfig(totp=_TOTP, backup_codes=_BACKUP_CODES)
 
 
 @configure
 @when(IN_MEMORY_ENV)
 def in_this_process() -> TwoFactorConfig:
     """Keep everything in this process."""
-    return TwoFactorConfig(persistence=InMemoryPersistenceConfig(), totp=_EVERY_FACTOR)
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        totp=_TOTP,
+        backup_codes=_BACKUP_CODES,
+    )
 
 
 @configure
@@ -80,19 +88,20 @@ def in_the_applications_own_stores() -> TwoFactorConfig:
             trusted_device_repository=RegisteredTrustedDeviceStore,
             credentials_revoker=RegisteredCredentialsRevoker,
         ),
-        totp=_EVERY_FACTOR,
+        totp=_TOTP,
+        backup_codes=_BACKUP_CODES,
     )
 
 
 @configure
 @when(PARTLY_CUSTOM_ENV)
 def partly_in_the_applications_own_stores() -> TwoFactorConfig:
-    """Keep only the enrolments, in a store the application registers."""
+    """Keep only the enrolments, in a store the application registers; no backup code."""
     return TwoFactorConfig(
         persistence=CustomPersistenceConfig(
             totp_credential_repository=RegisteredTotpCredentialStore,
         ),
-        totp=_EVERY_FACTOR,
+        totp=_TOTP,
     )
 
 

@@ -26,7 +26,8 @@ class KeptFactors:
     Attributes:
         totp_credentials: The authenticator-app enrolments, kept while
             ``totp`` is enabled.
-        backup_codes: The backup codes.
+        backup_codes: The backup codes, kept while ``backup_codes`` is
+            enabled.
         trusted_devices: The trusted browsers.
     """
 
@@ -37,4 +38,7 @@ class KeptFactors:
     @classmethod
     def of(cls, config: TwoFactorConfig) -> KeptFactors:
         """Return the factors ``config`` switches on."""
-        return cls(totp_credentials=config.totp.enabled)
+        return cls(
+            totp_credentials=config.totp.enabled,
+            backup_codes=config.backup_codes.enabled,
+        )

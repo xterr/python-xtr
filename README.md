@@ -261,6 +261,7 @@ graph LR
     twofactor --> translationcon
     twofactor --> httpkernel
     twofactor --> ratelimiter
+    twofactor --> passwordhasher
     twofactor -. optional .-> orm
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di

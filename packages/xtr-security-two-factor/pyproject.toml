@@ -53,6 +53,9 @@ dependencies = [
     "xtr-rate-limiter>=7.7,<8",
     # An authenticator app's secret, encrypted where it is stored: AES-GCM.
     "cryptography>=46",
+    # A backup code is kept as a hash only, made by the family's password
+    # hasher: argon2id.
+    "xtr-password-hasher>=7.7,<8",
 ]
 
 [project.optional-dependencies]

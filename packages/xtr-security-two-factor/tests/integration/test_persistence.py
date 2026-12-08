@@ -165,10 +165,8 @@ async def test_in_the_applications_stores_every_store_is_the_one_it_named(
 
 async def test_a_store_the_application_left_unnamed_names_its_own_setting() -> None:
     async with await _kernel(PARTLY_CUSTOM_ENV).boot() as booted:
-        backup_codes = await _refused(booted.container, BackupCodeRepositoryInterface)
         trusted_devices = await _refused(booted.container, TrustedDeviceRepositoryInterface)
 
-    assert '"persistence.backup_code_repository" is not configured' in str(backup_codes)
     assert '"persistence.trusted_device_repository" is not configured' in str(trusted_devices)
 
 

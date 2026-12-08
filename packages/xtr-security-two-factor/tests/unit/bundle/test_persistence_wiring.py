@@ -24,6 +24,7 @@ from xtr_security_two_factor.bundle._persistence_wiring import (
     PersistenceWiring,
     credentials_revoker_factory,
 )
+from xtr_security_two_factor.bundle.backup_codes_config import BackupCodesConfig
 from xtr_security_two_factor.bundle.persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -66,14 +67,21 @@ def _registered(config: TwoFactorConfig) -> RecordingConfigurator:
     return services
 
 
-#: Every factor switched on.
+#: An authenticator app, switched on.
 _OFFERED = TotpConfig(enabled=True)
 
-_STORED = TwoFactorConfig(persistence=OrmPersistenceConfig(connection="reports"), totp=_OFFERED)
+#: Backup codes, switched on.
+_BACKUP_CODES = BackupCodesConfig(enabled=True)
+
+_STORED = TwoFactorConfig(
+    persistence=OrmPersistenceConfig(connection="reports"),
+    totp=_OFFERED,
+    backup_codes=_BACKUP_CODES,
+)
 
 
 def test_with_no_persistence_every_store_stands_in() -> None:
-    services = _registered(TwoFactorConfig(totp=_OFFERED))
+    services = _registered(TwoFactorConfig(totp=_OFFERED, backup_codes=_BACKUP_CODES))
 
     assert [definition.service_type for definition in services.definitions] == list(
         UNCONFIGURED_STORES,
@@ -87,10 +95,19 @@ def test_with_no_persistence_a_factor_switched_off_has_no_stand_in() -> None:
     assert TotpCredentialRepositoryInterface not in [
         definition.service_type for definition in services.definitions
     ]
+    assert BackupCodeRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
 
 
 def test_in_this_process_every_interface_reaches_a_store() -> None:
-    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig(), totp=_OFFERED))
+    services = _registered(
+        TwoFactorConfig(
+            persistence=InMemoryPersistenceConfig(),
+            totp=_OFFERED,
+            backup_codes=_BACKUP_CODES,
+        ),
+    )
 
     assert set(services.aliases) == {
         (TotpCredentialRepositoryInterface, None),
@@ -106,7 +123,9 @@ def test_in_this_process_a_factor_switched_off_has_no_repository_and_no_revoking
     factory = services.registered(CredentialsRevoker, None).provider
 
     assert (TotpCredentialRepositoryInterface, None) not in services.aliases
+    assert (BackupCodeRepositoryInterface, None) not in services.aliases
     assert "totp_credential_repository" not in factory.__annotations__
+    assert "backup_code_repository" not in factory.__annotations__
 
 
 def test_in_this_process_the_trusted_browsers_are_built_on_the_applications_clock() -> None:
@@ -161,6 +180,19 @@ def test_in_the_applications_stores_an_app_switched_on_with_no_store_is_refused(
     )
 
     with pytest.raises(InvalidConfigurationError, match=r"totp_credential_repository \(needed by"):
+        wiring.refuse_what_nothing_can_serve(builder)
+
+
+def test_in_the_applications_stores_backup_codes_switched_on_with_no_store_are_refused() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(
+        TwoFactorConfig(persistence=CustomPersistenceConfig(), backup_codes=_BACKUP_CODES),
+        RecordingConfigurator().as_configurator(),
+        builder,
+    )
+
+    with pytest.raises(InvalidConfigurationError, match=r"backup_code_repository \(needed by"):
         wiring.refuse_what_nothing_can_serve(builder)
 
 

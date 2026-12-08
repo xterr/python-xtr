@@ -12,6 +12,9 @@ from xtr_security.bundle import firewall_dispatcher_name
 from xtr_security_two_factor.authentication_context_factory_interface import (
     AuthenticationContextFactoryInterface,
 )
+from xtr_security_two_factor.backup_code.backup_code_manager_interface import (
+    BackupCodeManagerInterface,
+)
 from xtr_security_two_factor.condition.two_factor_condition_registry import (
     TwoFactorConditionRegistry,
 )
@@ -20,6 +23,9 @@ from xtr_security_two_factor.event_listener.authentication_success_event_suppres
 )
 from xtr_security_two_factor.event_listener.authentication_token_listener import (
     AuthenticationTokenListener,
+)
+from xtr_security_two_factor.event_listener.check_backup_code_listener import (
+    CheckBackupCodeListener,
 )
 from xtr_security_two_factor.event_listener.check_two_factor_code_listener import (
     CheckTwoFactorCodeListener,
@@ -42,7 +48,13 @@ if TYPE_CHECKING:
 __all__ = ["register_listeners"]
 
 
-def register_listeners(services: ServiceConfigurator, firewall_name: str, realm: str) -> None:
+def register_listeners(
+    services: ServiceConfigurator,
+    firewall_name: str,
+    realm: str,
+    *,
+    backup_codes: bool = False,
+) -> None:
     """Register the step's listeners on the firewall's own dispatcher.
 
     Each is a subscriber registered once per firewall, under the firewall's
@@ -52,14 +64,17 @@ def register_listeners(services: ServiceConfigurator, firewall_name: str, realm:
     are built over — the conditions, the initiator, the context factory, the
     providers — are the bundle's; the realm the firewall keeps its users'
     second factors under is the firewall's own, handed to every provider.
+    With ``backup_codes``, the listener accepting a backup code joins them.
     """
     dispatcher = firewall_dispatcher_name(firewall_name)
-    subscribers: tuple[Callable[..., object], ...] = (
+    subscribers: list[Callable[..., object]] = [
         _authentication_token_listener(firewall_name, realm),
         AuthenticationSuccessEventSuppressor,
         SuppressRememberMeListener,
         _check_two_factor_code_listener(firewall_name, realm),
-    )
+    ]
+    if backup_codes:
+        subscribers.append(_check_backup_code_listener(firewall_name, realm))
     for subscriber in subscribers:
         _ = services.set(subscriber, qualifier=dispatcher).add_tag(
             SUBSCRIBER_TAG,
@@ -122,4 +137,31 @@ def _check_two_factor_code_listener(
     return named_factory(
         check_two_factor_code_listener,
         f"two_factor_check_code_listener_{firewall_name}",
+    )
+
+
+def _check_backup_code_listener(
+    firewall_name: str,
+    realm: str,
+) -> Callable[..., CheckBackupCodeListener]:
+    """Return the factory of the listener accepting the firewall's backup codes.
+
+    A spent code is announced on the main dispatcher, the application's,
+    naming the firewall it was spent on.
+    """
+
+    def check_backup_code_listener(
+        backup_code_manager: BackupCodeManagerInterface,
+        event_dispatcher: EventDispatcherInterface,
+    ) -> CheckBackupCodeListener:
+        return CheckBackupCodeListener(backup_code_manager, event_dispatcher, realm=realm)
+
+    check_backup_code_listener.__annotations__ = {
+        "backup_code_manager": BackupCodeManagerInterface,
+        "event_dispatcher": EventDispatcherInterface,
+        "return": CheckBackupCodeListener,
+    }
+    return named_factory(
+        check_backup_code_listener,
+        f"two_factor_check_backup_code_listener_{firewall_name}",
     )

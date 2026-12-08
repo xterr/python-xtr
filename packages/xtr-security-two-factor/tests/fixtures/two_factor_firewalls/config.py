@@ -35,6 +35,7 @@ from xtr_security_core import InMemoryUser
 
 from tests.support.encryption import KEY
 from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
     TwoFactorAuthenticatorConfig,
@@ -245,9 +246,10 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
 @configure
 @when(REAL_FACTORS_ENV)
 def offering_real_factors() -> TwoFactorConfig:
-    """Offer an authenticator app, kept in this process, its secrets under the test key."""
+    """Offer an authenticator app and backup codes, kept in this process, under the test key."""
     return TwoFactorConfig(
         persistence=InMemoryPersistenceConfig(),
         totp=TotpConfig(enabled=True, issuer=TOTP_ISSUER),
+        backup_codes=BackupCodesConfig(enabled=True),
         encryption_keys=(KEY,),
     )

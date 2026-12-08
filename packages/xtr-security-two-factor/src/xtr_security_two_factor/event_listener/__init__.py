@@ -8,6 +8,8 @@
   until its second step is done.
 - :class:`CheckTwoFactorCodeListener` proves a submitted code with the provider
   a pending sign-in asks for now.
+- :class:`CheckBackupCodeListener` accepts one of the user's backup codes in
+  place of that code, spending it.
 - :class:`PendingTokenRefreshListener` keeps a pending sign-in from reading as a
   changed user each time the firewall reloads it between the two steps.
 - :class:`TwoFactorThrottlingListener` counts the codes submitted for an
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 from .authentication_success_event_suppressor import AuthenticationSuccessEventSuppressor
 from .authentication_token_listener import AuthenticationTokenListener
+from .check_backup_code_listener import CheckBackupCodeListener
 from .check_two_factor_code_listener import CheckTwoFactorCodeListener
 from .pending_token_refresh_listener import PendingTokenRefreshListener
 from .suppress_remember_me_listener import SuppressRememberMeListener
@@ -26,6 +29,7 @@ from .two_factor_throttling_listener import TwoFactorThrottlingListener
 __all__ = [
     "AuthenticationSuccessEventSuppressor",
     "AuthenticationTokenListener",
+    "CheckBackupCodeListener",
     "CheckTwoFactorCodeListener",
     "PendingTokenRefreshListener",
     "SuppressRememberMeListener",

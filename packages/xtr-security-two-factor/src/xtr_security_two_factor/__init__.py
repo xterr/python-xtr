@@ -83,6 +83,10 @@ enrolment, which :class:`TotpEnrollment` begins — handing the
 :class:`TotpEnrollmentState` to show back once — and confirms;
 :class:`TotpAuthenticatorTwoFactorProvider` is their provider, ``totp``, and
 :mod:`xtr_security_two_factor.totp` writes the ``otpauth://`` URI.
+
+Backup codes are issued, checked and spent by a :class:`BackupCodeManager`
+(:class:`BackupCodeManagerInterface`), and accepted in place of a provider's
+code by :class:`CheckBackupCodeListener`.
 """
 
 from __future__ import annotations
@@ -114,6 +118,7 @@ from .authentication_context_factory_interface import AuthenticationContextFacto
 from .authentication_context_interface import AuthenticationContextInterface
 from .authenticator import TwoFactorAuthenticator, TwoFactorCodeCredentials
 from .authorization import TwoFactorAccessDecider, TwoFactorInProgressVoter
+from .backup_code import BackupCodeManager, BackupCodeManagerInterface
 from .condition import (
     AuthenticatedTokenCondition,
     IpWhitelistCondition,
@@ -149,6 +154,7 @@ from .event import (
 from .event_listener import (
     AuthenticationSuccessEventSuppressor,
     AuthenticationTokenListener,
+    CheckBackupCodeListener,
     CheckTwoFactorCodeListener,
     PendingTokenRefreshListener,
     SuppressRememberMeListener,
@@ -211,7 +217,10 @@ __all__ = [
     "BackupCode",
     "BackupCodeConsumedEvent",
     "BackupCodeInterface",
+    "BackupCodeManager",
+    "BackupCodeManagerInterface",
     "BackupCodeRepositoryInterface",
+    "CheckBackupCodeListener",
     "CheckTwoFactorCodeListener",
     "CredentialsRevoker",
     "CredentialsRevokerInterface",

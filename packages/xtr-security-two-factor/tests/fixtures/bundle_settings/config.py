@@ -19,11 +19,18 @@ from tests.fixtures.bundle_settings.services import (
     OfficeNetworks,
     SkipsGrace,
 )
-from xtr_security_two_factor.bundle import InMemoryPersistenceConfig, TotpConfig, TwoFactorConfig
+from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
+    InMemoryPersistenceConfig,
+    TotpConfig,
+    TwoFactorConfig,
+)
 
 __all__ = [
     "ALLOW_LIST",
     "ALLOW_LIST_ENV",
+    "BACKUP_CODES_ENV",
+    "BACKUP_CODE_COUNT",
     "ENCRYPTED_ENV",
     "ENCRYPTION_KEY_VARIABLE",
     "ISSUER",
@@ -33,6 +40,7 @@ __all__ = [
     "translated_in_memory",
     "with_an_allow_list",
     "with_an_authenticator_app",
+    "with_backup_codes",
     "with_encryption_keys",
     "with_the_applications_own_services",
 ]
@@ -60,6 +68,12 @@ TOTP_ENV: Final = "totp"
 
 #: The application's name, as an authenticator app shows it.
 ISSUER: Final = "Fixture Shop"
+
+#: The environment offering backup codes, kept in this process.
+BACKUP_CODES_ENV: Final = "backup_codes"
+
+#: How many backup codes a set has there.
+BACKUP_CODE_COUNT: Final = 4
 
 
 @configure
@@ -107,5 +121,15 @@ def with_an_authenticator_app() -> TwoFactorConfig:
     """Offer an authenticator app with eight-digit codes, naming no key to encrypt with."""
     return TwoFactorConfig(
         totp=TotpConfig(enabled=True, issuer=ISSUER, digits=8, leeway_steps=2),
+        persistence=InMemoryPersistenceConfig(),
+    )
+
+
+@configure
+@when(BACKUP_CODES_ENV)
+def with_backup_codes() -> TwoFactorConfig:
+    """Offer backup codes, sets of :data:`BACKUP_CODE_COUNT`."""
+    return TwoFactorConfig(
+        backup_codes=BackupCodesConfig(enabled=True, count=BACKUP_CODE_COUNT),
         persistence=InMemoryPersistenceConfig(),
     )

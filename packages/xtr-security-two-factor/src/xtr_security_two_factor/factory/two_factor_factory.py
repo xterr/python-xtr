@@ -21,6 +21,7 @@ from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFa
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
 )
+from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
@@ -65,7 +66,8 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
     application's, or the defaults, redirecting or speaking JSON — the
     listeners the firewall's login runs the step through, on the firewall's
     own dispatcher — the counting of its codes among them, unless its
-    throttling is off — the listeners of the lifecycle answering a denied
+    throttling is off, and the acceptance of a backup code when the
+    deployment offers them — the listeners of the lifecycle answering a denied
     pending sign-in and preparing its providers, on the main one, the
     authenticator checking a submitted code, built per request over the
     request's storage, and the step of the firewall's chain holding a pending
@@ -129,7 +131,12 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             settings,
             translated=bundle_active(builder, "translation"),
         )
-        register_listeners(services, firewall_name, settings.realm)
+        register_listeners(
+            services,
+            firewall_name,
+            settings.realm,
+            backup_codes=_offers_backup_codes(builder),
+        )
         register_throttling(
             services,
             firewall_name,
@@ -201,6 +208,18 @@ def _refuse_a_second_step_listed_twice(builder: ContainerBuilder, firewall_name:
             f'The firewall "{firewall_name}" lists {listed} TwoFactorAuthenticatorConfig in its '
             "authenticators; a firewall runs one second step, so list one.",
         )
+
+
+def _offers_backup_codes(builder: ContainerBuilder) -> bool:
+    """Tell whether the deployment offers backup codes.
+
+    Read off the bundle's configuration; an application wiring the step
+    without the bundle has no manager of the codes, and so offers none.
+    """
+    if not bundle_active(builder, "two_factor"):
+        return False
+
+    return builder.get_extension_config(TwoFactorConfig).backup_codes.enabled
 
 
 def _register_authenticator(

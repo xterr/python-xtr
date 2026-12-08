@@ -37,7 +37,12 @@ from xtr_security_http import (
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.fixtures.two_factor_firewalls.config import PASSWORD, REAL_FACTORS_ENV
 from tests.support.providers import CODE
-from xtr_security_two_factor import TotpEnrollment, TwoFactorForm, TwoFactorFormContext
+from xtr_security_two_factor import (
+    BackupCodeManagerInterface,
+    TotpEnrollment,
+    TwoFactorForm,
+    TwoFactorFormContext,
+)
 from xtr_security_two_factor.bundle import TwoFactorBundle
 
 if TYPE_CHECKING:
@@ -280,7 +285,7 @@ def _route_the_pages(app: FastAPI) -> None:
 
 
 def _route_the_enrolments(app: FastAPI) -> None:
-    """Route the pages a fully signed-in user enrols an authenticator app through."""
+    """Route the pages a fully signed-in user enrols an app and is issued backup codes through."""
 
     @app.post("/account/totp")
     async def begin_totp(
@@ -297,3 +302,10 @@ def _route_the_enrolments(app: FastAPI) -> None:
         code: Annotated[str, Body(embed=True)],
     ) -> dict[str, object]:
         return {"confirmed": await enrollment.confirm(user, code)}
+
+    @app.post("/account/backup-codes")
+    async def issue_backup_codes(
+        user: Annotated[UserInterface, CurrentUser()],
+        backup_code_manager: Injected[BackupCodeManagerInterface],
+    ) -> dict[str, object]:
+        return {"codes": list(await backup_code_manager.generate(user))}
