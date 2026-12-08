@@ -5,18 +5,51 @@
 # "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
 # An add-on: no other bundle requires it, so it only ever arrives by being
 # listed. It brings the security family, the clock, the event dispatcher and
-# the HTTP kernel with it.
+# the HTTP kernel with it, and the lock bundle when xtr-lock is installed.
 "xtr_security_two_factor.bundle:TwoFactorBundle" = { all = true }
 
-# No [files] and no [env]: the bundle builds and boots with none, and no
-# firewall asks for a second step until the application lists one.
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle builds and boots without it, but offers no factor until one is
+# switched on: this module offers an authenticator app and backup codes, kept
+# in this process until the database takes them over, and shows the lines that
+# let users trust a browser.
+"config/packages/two_factor.py" = "files/config/two_factor.py.tmpl"
+
+[env]
+# Written commented out, with no value: each is a secret only the application
+# supplies, never generated here. Each is read the first time the step needs
+# it, and a missing one is named then — so the application builds, boots and
+# runs its console before any is set.
+#
+# The key an authenticator app's secret is encrypted under where it is stored:
+# the base64url of 32 random bytes. The written configuration reads it.
+TWO_FACTOR_ENCRYPTION_KEY = ""
+# What a trusted browser's cookie is hashed with where it is stored; read once
+# the written configuration switches trusted browsers on.
+TWO_FACTOR_TRUSTED_DEVICE_SECRET = ""
+# What the counting keys of the codes submitted are derived with; read by the
+# firewall's TwoFactorThrottlingConfig, which the application writes.
+TWO_FACTOR_THROTTLING_SECRET = ""
 
 [gitignore]
 # Nothing: the second step writes no file into the project.
 lines = []
 
 [notes]
+steps = [
+  "Set TWO_FACTOR_ENCRYPTION_KEY, TWO_FACTOR_THROTTLING_SECRET and, once trusted browsers are switched on, TWO_FACTOR_TRUSTED_DEVICE_SECRET in .env.local or the deployment's environment — never in .env. None is generated for you. The encryption key is the base64url of 32 random bytes: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one.",
+  "Give a stateful firewall (stateless=False) the step in config/packages/security.py: list TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=env(\"TWO_FACTOR_THROTTLING_SECRET\"))) in its authenticators, beside its first factor. A pending sign-in waits in the firewall's session between the two steps; a stateless firewall is refused. Keep the firewall's login_throttling on too: it counts the passwords, the step counts the codes.",
+  "Add the access rules in config/packages/security.py, narrow rules first: the login page PUBLIC_ACCESS, the code form and its check path (r\"^/2fa\") IS_AUTHENTICATED_2FA_IN_PROGRESS, and every page that needs a finished sign-in — an authorization server's /authorize, the enrolment pages — IS_AUTHENTICATED_FULLY. While a second step is pending only PUBLIC_ACCESS paths, the step's own paths and the logout are reachable.",
+  "Register the StorageInterface service (xtr-rate-limiter) the codes are counted in, as login throttling does: a firewall counting its codes with none registered is refused as the application is built.",
+  "On a firewall whose first factor is a JSON login, name the firewall's entry_point: neither the JSON login nor the step answers a request nothing authenticated, and the build is refused when an access rule needs authentication.",
+  "To carry a forgery token on the code form, set enable_csrf=True on the TwoFactorAuthenticatorConfig and on the firewall's FormLoginConfig both: a code form carrying a token no form login of the firewall carries is refused. The page mints the token under TwoFactorFormContext.csrf_token_id.",
+  "Write the code form page at /2fa, reading what it shows through Annotated[TwoFactorFormContext, TwoFactorForm()], and the enrolment pages through TotpEnrollment and BackupCodeManagerInterface, behind IS_AUTHENTICATED_FULLY.",
+  "When the factors must outlive a restart, swap InMemoryPersistenceConfig() for OrmPersistenceConfig() in config/packages/two_factor.py — the orm extra, with the orm bundle active — then generate the revision with 'orm:migrations:diff' and apply it.",
+  "With trusted browsers switched on, run '<script> two-factor:clear-expired' on a schedule, so a trust that ended does not outstay its lifetime in the store.",
+]
 check = [
   "<script> debug:bundles — two_factor is listed and active, security required",
   "<script> debug:firewall <name> — the firewall's two_factor authenticator, and its step at -220",
+  "<script> list two-factor — the commands of the factors offered, with xtr-console installed",
 ]

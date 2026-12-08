@@ -1,0 +1,52 @@
+"""The second sign-in step: the factors it offers, and where it keeps what users enrol.
+
+An authenticator app (``totp``) and backup codes are offered. ``issuer`` is
+the name an authenticator app shows beside the account: change it to this
+application's. The users' enrolments are kept in this process, which forgets
+them when it ends — swap ``InMemoryPersistenceConfig()`` for
+``OrmPersistenceConfig()`` (the package's ``orm`` extra, with the orm bundle
+active) and generate the revision with ``orm:migrations:diff`` as soon as they
+have to outlive a restart.
+
+``TWO_FACTOR_ENCRYPTION_KEY`` is the key an app's secret is encrypted under —
+the base64url of 32 random bytes, which the application supplies and nothing
+generates. No variable is read while the application builds: the first sign-in
+through a firewall's step, or the first enrolment, reads it and names it when
+it is missing.
+
+Trusted browsers are off: a trusted browser skips the second factor until the
+trust ends, so letting users trust one is this application's risk decision.
+The lines below switch it on, read ``TWO_FACTOR_TRUSTED_DEVICE_SECRET``, and
+want ``two-factor:clear-expired`` run on a schedule.
+
+No firewall asks for a code until it lists ``TwoFactorAuthenticatorConfig()``
+under its ``authenticators`` in ``config/packages/security.py``. The
+README's *Configure* section has the rest of the fields to change.
+"""
+
+from __future__ import annotations
+
+from xtr_dependency_injection import configure, env
+from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
+    InMemoryPersistenceConfig,
+    TotpConfig,
+    TwoFactorConfig,
+)
+
+__all__ = ["two_factor"]
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    """Offer an authenticator app and backup codes, the app's secret encrypted under the key."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        totp=TotpConfig(enabled=True, issuer="Example"),
+        backup_codes=BackupCodesConfig(enabled=True),
+        encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),),
+        # trusted_device=TrustedDeviceConfig(
+        #     enabled=True,
+        #     secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),
+        # ),
+    )

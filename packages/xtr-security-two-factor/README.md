@@ -1168,8 +1168,58 @@ factors offered — the console is probed, never brought along:
 
 ## Use in an application
 
-Follows with the recipe, as the Install, Recipe, Activate, Brings along, Configure, Environment,
-Ignore, Remove and Check steps.
+Everything adding this package to an application on
+[xtr-dependency-injection](../xtr-dependency-injection) takes — and, read backwards, what removing
+it undoes.
+
+- **Install** — `uv add xtr-security-two-factor`, with the `orm` extra to keep the factors in a
+  database (`uv add "xtr-security-two-factor[orm]"`); install [xtr-console](../xtr-console) beside
+  it for the commands, and [xtr-lock](../xtr-lock) for the code counts to lock across processes.
+- **Recipe** — `uv run xtr-recipes recipes:sync` does the *Activate* and *Environment* steps below
+  and the part of *Configure* a file can hold, and no other: it lists `TwoFactorBundle`, writes a
+  starting `config/packages/two_factor.py` — an authenticator app and backup codes, kept in this
+  process, the app's secret encrypted under `TWO_FACTOR_ENCRYPTION_KEY`, trusted browsers in
+  comments — and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and
+  `TWO_FACTOR_THROTTLING_SECRET` to `.env` with no value, never generated. It prints what a
+  recipe cannot make for you: the secrets' values, the firewall's step, the access rules, the
+  rate-limiter storage, a JSON login's entry point, the forgery token on both forms, the pages, the
+  database revision and the scheduled sweep.
+- **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`,
+  imported from `xtr_security_two_factor.bundle`. Then call `setup(app, kernel)` where the
+  application is served, as the security family requires.
+- **Brings along** — the [security](../xtr-security), [clock](../xtr-clock),
+  [event dispatcher](../xtr-event-dispatcher) and [HTTP kernel](../xtr-http-kernel) bundles always,
+  because this bundle requires them; the [lock](../xtr-lock) bundle when xtr-lock is installed —
+  its login throttling and the step's code counts then lock across processes. The orm and console
+  bundles are never brought along: with either active, the step uses it.
+- **Configure** — with no configuration the bundle builds and boots, offers no factor, and no
+  firewall asks for a code. `<app>/config/packages/two_factor.py` returns the `TwoFactorConfig`
+  offering the factors and naming where they live — see [Configure](#configure). In
+  `<app>/config/packages/security.py`, a firewall with `stateless=False` lists
+  `TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=env(...)))` beside its
+  first factor, with its login throttling kept on; the access rules open the login page to
+  anyone, the code form and its check path with `IS_AUTHENTICATED_2FA_IN_PROGRESS`, and every
+  page needing a finished sign-in — `/authorize`, the enrolment pages — with
+  `IS_AUTHENTICATED_FULLY`. Register a `StorageInterface` service for the code counts. A JSON
+  login's firewall names its `entry_point`; a code form carrying a forgery token needs the form
+  login's `enable_csrf` too. Write the code form page with `TwoFactorForm()`, and the enrolment
+  pages with `TotpEnrollment` and `BackupCodeManagerInterface`. With `OrmPersistenceConfig()`,
+  generate the revision with `orm:migrations:diff`; with trusted browsers, run
+  `two-factor:clear-expired` on a schedule.
+- **Environment** — `TWO_FACTOR_ENCRYPTION_KEY`, the base64url of 32 random bytes an app's secret
+  is encrypted under; `TWO_FACTOR_THROTTLING_SECRET`, what the code counts are keyed with;
+  `TWO_FACTOR_TRUSTED_DEVICE_SECRET`, what a trusted browser's cookie is hashed with, once trusted
+  browsers are on. Set them in `.env.local` or the deployment's environment, never in `.env`;
+  each is read the first time the step needs it, and a missing one is named then.
+- **Ignore** — nothing: this package writes no file into the project.
+- **Remove** — `uv run xtr-recipes recipes:remove xtr-security-two-factor`, then undo the steps it
+  printed: drop the `TwoFactorAuthenticatorConfig` and the `IS_AUTHENTICATED_2FA_IN_PROGRESS`
+  rule from `config/packages/security.py`, the pages, and the tables of a database persistence in
+  a new revision; then `uv remove xtr-security-two-factor`.
+- **Check** — `debug:bundles` lists `two_factor` as active, with `security` among the bundles it
+  requires; `debug:firewall main` lists the firewall's `two_factor` authenticator and its
+  `TwoFactorAccessListener` step at `-220`; `list two-factor` names the commands of the factors
+  offered, with xtr-console installed.
 
 ## Kernel / bundle
 
