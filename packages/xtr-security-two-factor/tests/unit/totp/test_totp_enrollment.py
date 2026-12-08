@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 from urllib.parse import parse_qs, urlsplit
 
@@ -266,18 +266,18 @@ async def test_an_enrolment_is_confirmed_in_its_own_realm() -> None:
     assert await enrollment.confirm(a_user(), code, realm="staff")
 
 
-async def test_a_confirmed_enrolment_stays_confirmed_when_proven_again() -> None:
+async def test_with_no_enrolment_begun_the_confirmed_apps_code_confirms_nothing() -> None:
+    # Only an enrolment begun is confirmed: outside a sign-in, nothing spends
+    # a time step of the app the user already signs in with.
     clock = MockClock(_NOW)
     repository = TotpCredentialRepository()
     enrollment = _enrollment(repository, clock)
-    state = await enrollment.begin(a_user())
-    secret = _secret_of(state.secret)
-    _ = await enrollment.confirm(a_user(), code_at(_NOW, secret))
+    secret = await _confirmed_app(enrollment, clock)
 
-    clock.sleep(30)
-    again = await enrollment.confirm(a_user(), code_at(_NOW + timedelta(seconds=30), secret))
+    again = await enrollment.confirm(a_user(), code_at(clock.now(), secret))
 
     credential = await repository.find("default", "ada")
-    assert again
+    assert not again
     assert credential is not None
     assert credential.get_confirmed_at() == _NOW
+    assert credential.get_last_used_time_step() == int(_NOW.timestamp()) // 30

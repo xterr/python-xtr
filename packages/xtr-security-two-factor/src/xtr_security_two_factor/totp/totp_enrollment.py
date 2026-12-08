@@ -43,7 +43,9 @@ class TotpEnrollment:
     enrolment is confirmed, it replaces the app confirmed before, and from the
     next sign-in on the user is asked for its code. An enrolment begun starts
     no second step, so a user who never finished enrolling is not locked out
-    by an app they never set up.
+    by an app they never set up. Only an enrolment begun is confirmed: with
+    none begun, a code is weighed against nothing, and no time step of the
+    app the user signs in with is spent outside a sign-in.
 
     Beginning again leaves the app the user had asked for at every sign-in
     until the new one is confirmed: an enrolment abandoned halfway never
@@ -158,17 +160,17 @@ class TotpEnrollment:
         confirmed before has no say in it — and, confirmed, that enrolment
         replaces the app confirmed before. A code that is wrong, or of a time
         step already spent, confirms nothing; neither does a code for a user
-        who began no enrolment. With no enrolment begun, a code of the app
-        already confirmed is weighed the same way and leaves it confirmed.
+        who began no enrolment — not even one of the app already confirmed,
+        which is weighed against nothing and spends none of its time steps:
+        only a sign-in does.
 
         Raises:
             SecretDecryptionError: When the stored secret does not decrypt.
         """
-        repository = self._totp_credential_repository
-        user_identifier = user.get_user_identifier()
-        credential = await repository.find_pending(realm, user_identifier)
-        if credential is None:
-            credential = await repository.find(realm, user_identifier)
+        credential = await self._totp_credential_repository.find_pending(
+            realm,
+            user.get_user_identifier(),
+        )
         if credential is None:
             return False
         configuration = TotpConfiguration(
@@ -192,8 +194,7 @@ class TotpEnrollment:
             now,
         ):
             return False
-        if not credential.is_confirmed():
-            _ = credential.confirm(now)
-            await self._totp_credential_repository.save(credential)
+        _ = credential.confirm(now)
+        await self._totp_credential_repository.save(credential)
 
         return True

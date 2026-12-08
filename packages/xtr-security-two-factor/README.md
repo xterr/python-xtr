@@ -1042,6 +1042,8 @@ async def confirm(
   proof is recorded as `otp`. Beginning again leaves the app the user had asked for at every
   sign-in until the new one is confirmed — an enrolment abandoned halfway switches nothing off —
   and confirming the new one replaces it, so put both pages behind `IS_AUTHENTICATED_FULLY`.
+  `confirm` weighs a code only against an enrolment begun: with none, it answers `False`, and no
+  time step of the app already confirmed is spent outside a sign-in.
 - **Each code good once.** `TotpAuthenticator` weighs a code against the current time step and
   `leeway_steps` either side — one by default, so a phone whose clock is a little off still signs
   in — comparing in constant time, every step of the window. The step a code was accepted in is
