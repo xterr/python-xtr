@@ -10,17 +10,26 @@ from fastapi.params import Depends as DependsParam
 
 # The framework reads the dependency's signature at runtime to fill it from the
 # container, so the injection marker and the types it fills stay importable here.
-from xtr_clock import ClockInterface  # noqa: TC002
-from xtr_dependency_injection import Injected, ServiceLocator  # noqa: TC002
+from xtr_clock import (
+    ClockInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
+from xtr_dependency_injection import (  # noqa: TC002 -- the framework and the container read this annotation at runtime
+    Injected,
+    ServiceLocator,
+)
 from xtr_http_kernel.routing import paths_by_endpoint
-from xtr_http_message_contracts import ServerRequestInterface  # noqa: TC002
+from xtr_http_message_contracts import (
+    ServerRequestInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
 from xtr_security_two_factor.email._send_notices import SendNotice, take_send_notice
-from xtr_security_two_factor.email.email_code_resender import EmailCodeResender  # noqa: TC001
+from xtr_security_two_factor.email.email_code_resender import (
+    EmailCodeResender,  # noqa: TC001 -- the framework and the container read this annotation at runtime
+)
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
 from xtr_security_two_factor.routing import email_resend
 

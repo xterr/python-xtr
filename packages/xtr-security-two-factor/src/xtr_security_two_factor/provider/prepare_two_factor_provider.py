@@ -14,10 +14,12 @@ from typing import Final
 # The dispatcher reads the listener's signature at runtime to find its event
 # and to fill the providers and the storage from the container, so all three
 # stay importable here.
-from xtr_dependency_injection import Injected  # noqa: TC002
+from xtr_dependency_injection import (
+    Injected,  # noqa: TC002 -- the dispatcher and the container read this annotation at runtime
+)
 from xtr_event_dispatcher import as_event_listener
 from xtr_http_kernel import ResponseEvent
-from xtr_security_core.authentication.token.storage.token_storage_interface import (  # noqa: TC002
+from xtr_security_core.authentication.token.storage.token_storage_interface import (  # noqa: TC002 -- the dispatcher and the container read this annotation at runtime
     TokenStorageInterface,
 )
 from xtr_security_http.parked_session import parked_session_of
@@ -32,7 +34,9 @@ from xtr_security_two_factor.exception.unknown_two_factor_provider_error import 
 
 from ._preparation_asks import take_asked_preparation
 from .token_preparation_recorder import TokenPreparationRecorder
-from .two_factor_provider_registry import TwoFactorProviderRegistry  # noqa: TC001
+from .two_factor_provider_registry import (
+    TwoFactorProviderRegistry,  # noqa: TC001 -- the dispatcher and the container read this annotation at runtime
+)
 
 __all__ = ["PRIORITY", "prepare_two_factor_provider"]
 

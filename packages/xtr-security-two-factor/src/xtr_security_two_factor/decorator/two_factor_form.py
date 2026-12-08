@@ -11,8 +11,12 @@ from fastapi.params import Depends as DependsParam
 
 # The framework reads the dependency's signature at runtime to fill it from the
 # container, so the injection marker and the request's type stay importable here.
-from xtr_dependency_injection import Injected  # noqa: TC002
-from xtr_http_message_contracts import ServerRequestInterface  # noqa: TC002
+from xtr_dependency_injection import (
+    Injected,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
+from xtr_http_message_contracts import (
+    ServerRequestInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.authentication.authentication_utils import AuthenticationUtils
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes

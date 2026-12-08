@@ -14,9 +14,13 @@ from fastapi.params import Depends as DependsParam
 
 # The framework reads the dependency's signature at runtime to fill it from the
 # container, so the injection marker and the types it fills stay importable here.
-from xtr_dependency_injection import Injected  # noqa: TC002
+from xtr_dependency_injection import (
+    Injected,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
 from xtr_http_kernel.routing import paths_by_endpoint
-from xtr_http_message_contracts import ServerRequestInterface  # noqa: TC002
+from xtr_http_message_contracts import (
+    ServerRequestInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
+)
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._endpoint_paths import (
@@ -31,7 +35,9 @@ from xtr_security_two_factor._endpoint_paths import (
     TOTP_CONFIRM_PATH,
     TOTP_REMOVE_PATH,
 )
-from xtr_security_two_factor.controller._enrollment_page import EnrollmentPage  # noqa: TC001
+from xtr_security_two_factor.controller._enrollment_page import (
+    EnrollmentPage,  # noqa: TC001 -- the framework and the container read this annotation at runtime
+)
 from xtr_security_two_factor.routing import (
     backup_codes_generate,
     email_begin,
