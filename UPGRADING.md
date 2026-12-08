@@ -80,6 +80,16 @@ the changes below are ones you can observe.
 - `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
   dispatcher fills them from the container; a call made by hand passes them.
 
+### xtr-security-oauth2-server
+
+- `/authorize` asks the application's `AuthenticationTrustResolverInterface` about the token it
+  finds: a sign-in authenticated yet neither fully authenticated nor remembered — one with a
+  second step still to take — is answered `access_denied` and nobody is asked for consent, where
+  it was asked like a signed-in resource owner. The shipped resolver calls no token that, so only
+  a deployment whose resolver does sees a difference.
+- `AuthorizationController` takes a required `trust_resolver` after `security`. The bundle hands
+  it the application's resolver; a controller built by hand passes one.
+
 ## To 7.7
 
 7.7 measures what building the kernel costs and keeps the costliest step from one start to the

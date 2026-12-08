@@ -398,6 +398,10 @@ wherever it ends up, leaving out the ones excluded:
   original query back to `/authorize`, and the second pass is the one approved. Binding that form
   to the person it was shown to (a CSRF token) is the listener's. With nobody signed in the client
   is told only `access_denied`, and the cause is written on the `oauth2_server` log channel.
+  A sign-in that has begun and not finished — authenticated, yet neither fully authenticated nor
+  remembered, as the trust resolver reads it: a second factor still owed — is told
+  `access_denied` too, and nobody is asked, whatever the access rule in front of `/authorize` let
+  through.
 - **`GET` or `POST` to `/authorize`**: a request comes as a `GET` with its parameters in the
   query, or as a `POST` with them in an `application/x-www-form-urlencoded` body; any other body
   is refused `invalid_request`. A posted form is read as the query it stands for

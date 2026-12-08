@@ -4,7 +4,9 @@ The default environment asks a finished sign-in of the authorization endpoint,
 ``IS_AUTHENTICATED_FULLY``. ``SIGNED_IN_ONLY_ENV`` asks only for someone
 signed in, ``IS_AUTHENTICATED`` — the rule an authorization server alone is
 usually given — which a pending sign-in satisfies, and which the second step
-holds it back from all the same. ``PROMPT_ENV`` is the deployment with the
+holds it back from all the same. ``OPEN_TO_ANYONE_ENV`` opens the endpoint to
+anyone, ``PUBLIC_ACCESS``, which lets a pending sign-in reach it: the endpoint
+itself refuses it. ``PROMPT_ENV`` is the deployment with the
 OpenID Connect provider listed, its prompt step in the login firewall's chain.
 ``TRUSTED_PROMPT_ENV`` is that deployment letting its users trust a browser.
 ``HONOURING_PROMPT_ENV`` lets a trusted browser skip the step of a sign-in
@@ -50,6 +52,7 @@ from xtr_security_two_factor.bundle import (
 __all__ = [
     "HONOURING_PROMPT_ENV",
     "ISSUER",
+    "OPEN_TO_ANYONE_ENV",
     "PASSKEY_PROMPT_ENV",
     "PROMPT_ENV",
     "PROMPT_LISTENER",
@@ -60,6 +63,7 @@ __all__ = [
     "deciding_the_prompt_at_the_login_firewall",
     "honouring_trusted_browsers_afresh",
     "oauth2_server",
+    "opening_the_endpoint_to_anyone",
     "remembering_browsers",
     "security",
     "trusting_browsers",
@@ -80,6 +84,9 @@ PROMPT_LISTENER: Final = "openid_connect_server#prompt_listener"
 
 #: The authorization endpoint asks only for someone signed in.
 SIGNED_IN_ONLY_ENV: Final = "signed_in_only"
+
+#: The authorization endpoint is open to anyone.
+OPEN_TO_ANYONE_ENV: Final = "open_to_anyone"
 
 #: The OpenID Connect provider decides ``prompt`` at the login firewall.
 PROMPT_ENV: Final = "prompt"
@@ -163,10 +170,22 @@ def security() -> SecurityConfig:
 @when(SIGNED_IN_ONLY_ENV)
 def asking_only_for_someone_signed_in(config: SecurityConfig) -> SecurityConfig:
     """Ask only for someone signed in at the authorization endpoint."""
+    return _with_the_endpoint_asking(config, "IS_AUTHENTICATED")
+
+
+@configure
+@when(OPEN_TO_ANYONE_ENV)
+def opening_the_endpoint_to_anyone(config: SecurityConfig) -> SecurityConfig:
+    """Open the authorization endpoint to anyone."""
+    return _with_the_endpoint_asking(config, "PUBLIC_ACCESS")
+
+
+def _with_the_endpoint_asking(config: SecurityConfig, attribute: str) -> SecurityConfig:
+    """Return ``config`` with the authorization endpoint's rule asking ``attribute``."""
     return replace(
         config,
         access_control=tuple(
-            replace(rule, attribute="IS_AUTHENTICATED") if rule.path == r"^/authorize" else rule
+            replace(rule, attribute=attribute) if rule.path == r"^/authorize" else rule
             for rule in config.access_control
         ),
     )

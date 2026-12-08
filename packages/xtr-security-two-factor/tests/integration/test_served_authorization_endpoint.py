@@ -30,6 +30,7 @@ from xtr_security_oauth2_server.bundle import OAuth2ServerBundle
 from xtr_security_openid_connect_server.bundle import OpenIdConnectServerBundle
 
 from tests.fixtures.authorization_server.config import (
+    OPEN_TO_ANYONE_ENV,
     PROMPT_ENV,
     SIGNED_IN_ONLY_ENV,
     TRUSTED_PROMPT_ENV,
@@ -141,6 +142,19 @@ async def test_a_pending_sign_in_is_sent_to_the_code_form_and_given_no_code(env:
 
     assert path_of(answered) == TWO_FACTOR_FORM_PATH
     assert "code=" not in answered.headers["location"]
+
+
+async def test_an_endpoint_open_to_anyone_still_gives_a_pending_sign_in_no_code() -> None:
+    # The second step lets a pending sign-in through a path open to anyone;
+    # the endpoint itself refuses a sign-in that has not finished.
+    async with serving(_served(OPEN_TO_ANYONE_ENV)) as client:
+        _ = await log_in(client)
+
+        answered = await _authorize(client)
+
+    sent = _sent_back_with(answered)
+    assert sent["error"] == "access_denied"
+    assert "code" not in sent
 
 
 @_UNDER_EITHER_RULE

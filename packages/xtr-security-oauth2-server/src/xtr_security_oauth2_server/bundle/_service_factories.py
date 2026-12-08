@@ -17,6 +17,9 @@ from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_logging_contracts import LoggerInterface
 from xtr_password_hasher import PasswordHasherInterface, create_auto_password_hasher
 from xtr_security import Security
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,
+)
 from xtr_security_jwt.services.jws_provider.joserfc_jws_provider import JoserfcJwsProvider
 from xtr_security_jwt.services.key_loader.key_loader_interface import KeyLoaderInterface
 from xtr_security_oauth2_server_core.authorization_server import AuthorizationServer
@@ -188,6 +191,7 @@ def authorization_controller_factory(
         user_converter: UserConverterInterface,
         client_manager: ClientManagerInterface,
         security: Security,
+        trust_resolver: AuthenticationTrustResolverInterface,
         logger: LoggerInterface | None = None,
     ) -> AuthorizationController:
         return AuthorizationController(
@@ -197,6 +201,7 @@ def authorization_controller_factory(
             user_converter,
             client_manager,
             security,
+            trust_resolver,
             logger,
         )
 
@@ -207,6 +212,7 @@ def authorization_controller_factory(
         "user_converter": UserConverterInterface,
         "client_manager": ClientManagerInterface,
         "security": Security,
+        "trust_resolver": AuthenticationTrustResolverInterface,
         "return": AuthorizationController,
     }
     if log_channel is not None:

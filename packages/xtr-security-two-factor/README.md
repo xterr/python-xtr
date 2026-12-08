@@ -1161,7 +1161,9 @@ asked for afresh proves every factor again**, and finishing an older step never 
   through a trusted browser — only those within `max_age` when the client asked one, and `mfa`
   beside two kinds of factor or a first factor that says it proved several.
 - **Guard `/authorize` with `IS_AUTHENTICATED_FULLY`.** The step holds a pending sign-in back from
-  it whatever its rule, but the rule a reader trusts is the one that names a finished sign-in.
+  it under any rule but `PUBLIC_ACCESS`, and the endpoint itself answers a sign-in not finished
+  with `access_denied` under that one; still, the rule a reader trusts is the one that names a
+  finished sign-in.
 
 ## Commands
 
