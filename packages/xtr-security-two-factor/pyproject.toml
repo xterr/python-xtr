@@ -1,7 +1,7 @@
 [project]
 name = "xtr-security-two-factor"
 version = "7.7.0"
-description = "A second sign-in step for xtr security: after the first factor, a code from an authenticator app, a backup code or a trusted device."
+description = "A second sign-in step for xtr security: after the first factor, a code from an authenticator app or sent by email, a backup code or a trusted device."
 readme = "README.md"
 requires-python = ">=3.14.4"
 license = "MIT"

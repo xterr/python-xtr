@@ -222,9 +222,9 @@ and the counting of the logins. The bundle never makes one.
 ### Add a second factor
 
 A second factor asks for a code after the password. The code comes from an
-authenticator app or from a backup code. The `xtr-security-two-factor` package
-adds this step to a firewall. The firewall must keep a session, because the
-step keeps the first result there.
+authenticator app, from an email or from a backup code. The
+`xtr-security-two-factor` package adds this step to a firewall. The firewall
+must keep a session, because the step keeps the first result there.
 
 1. Add the package:
 
@@ -233,17 +233,18 @@ step keeps the first result there.
    ```
 
    The recipe lists `TwoFactorBundle` and writes
-   `src/shop/config/packages/two_factor.py`. It also adds three variables to
+   `src/shop/config/packages/two_factor.py` and
+   `src/shop/config/routes/two_factor.py`. It also adds four variables to
    `.env`, with no value.
-2. Make a key for each of the three variables:
+2. Make a key for each of the four variables:
 
    ```sh
    uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
 
-3. Put the three values in `.env.local`, under the names
-   `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_THROTTLING_SECRET` and
-   `TWO_FACTOR_TRUSTED_DEVICE_SECRET`.
+3. Put the four values in `.env.local`, under the names
+   `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_THROTTLING_SECRET`,
+   `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and `TWO_FACTOR_EMAIL_SECRET`.
 4. Change the firewall in `src/shop/config/packages/security.py`:
 
    ```python
@@ -329,14 +330,15 @@ step keeps the first result there.
 > who gave only the password satisfies `IS_AUTHENTICATED`.
 
 > [!NOTE]
-> A later release of the package will add a provider that sends the code by
-> email. NIST SP 800-63B-4 does not accept email as an out-of-band
-> authenticator, and ASVS level 3 forbids it. Thus, the email provider is for
-> low-assurance step-up and for account recovery.
+> The `email` provider sends the code by email. NIST SP 800-63B-4 does not
+> accept email as an out-of-band authenticator, and ASVS level 3 forbids it.
+> Thus, use the email provider only for low-assurance step-up and for account
+> recovery. Do not use it when the password reset goes to the same mailbox.
 
 The
 [xtr-security-two-factor README](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-two-factor)
-shows the enrolment of an app, the backup codes and the trusted browsers.
+shows the enrolment of an app and of an email address. It also shows the
+routes of the step, the backup codes and the trusted browsers.
 
 ## Next step
 

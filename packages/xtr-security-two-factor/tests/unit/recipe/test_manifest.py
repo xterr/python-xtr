@@ -41,4 +41,5 @@ def test_the_recipe_adds_each_secret_with_no_value() -> None:
         "TWO_FACTOR_ENCRYPTION_KEY": "",
         "TWO_FACTOR_TRUSTED_DEVICE_SECRET": "",
         "TWO_FACTOR_THROTTLING_SECRET": "",
+        "TWO_FACTOR_EMAIL_SECRET": "",
     }

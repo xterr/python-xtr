@@ -13,11 +13,11 @@
 # The bundle builds and boots without it, but offers no factor until one is
 # switched on: this module offers an authenticator app and backup codes, kept
 # in this process until the database takes them over, and shows the lines that
-# let users trust a browser.
+# let users trust a browser, send codes by email and serve the enrolment routes.
 "config/packages/two_factor.py" = "files/config/two_factor.py.tmpl"
 # What registers the step's own routes — routing is never imported
-# automatically: every one at its default path, with the lines that move them
-# or leave some out written beside it.
+# automatically: the resend and the enrolment routes, every one at its default
+# path, with the lines that move them or leave some out written beside it.
 "config/routes/two_factor.py" = "files/config/routes/two_factor.py.tmpl"
 
 [env]
@@ -36,6 +36,10 @@ TWO_FACTOR_TRUSTED_DEVICE_SECRET = ""
 # firewall's TwoFactorThrottlingConfig, which the application writes. At least
 # 32 bytes.
 TWO_FACTOR_THROTTLING_SECRET = ""
+# What an emailed code is hashed with where it is stored; read once the written
+# configuration switches codes by email on. At least 32 bytes, and none of the
+# other secrets.
+TWO_FACTOR_EMAIL_SECRET = ""
 
 [gitignore]
 # Nothing: the second step writes no file into the project.
@@ -43,16 +47,18 @@ lines = []
 
 [notes]
 steps = [
-  "Set TWO_FACTOR_ENCRYPTION_KEY, TWO_FACTOR_THROTTLING_SECRET and, once trusted browsers are switched on, TWO_FACTOR_TRUSTED_DEVICE_SECRET in .env.local or the deployment's environment — never in .env. None is generated for you. The encryption key is the base64url of 32 random bytes, and each secret is at least 32 bytes — a shorter one is refused, naming its setting: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one of each.",
+  "Set TWO_FACTOR_ENCRYPTION_KEY, TWO_FACTOR_THROTTLING_SECRET and, once trusted browsers are switched on, TWO_FACTOR_TRUSTED_DEVICE_SECRET, once codes by email are, TWO_FACTOR_EMAIL_SECRET in .env.local or the deployment's environment — never in .env. None is generated for you. The encryption key is the base64url of 32 random bytes, and each secret is at least 32 bytes and its own — a shorter or a shared one is refused, naming its setting: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one of each.",
   "Give a stateful firewall (stateless=False) the step in config/packages/security.py: list TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=env(\"TWO_FACTOR_THROTTLING_SECRET\"))) in its authenticators, beside its first factor. A pending sign-in waits in the firewall's session between the two steps; a stateless firewall is refused. Keep the firewall's login_throttling on too: it counts the passwords, the step counts the codes.",
-  "Add the access rules in config/packages/security.py, narrow rules first: the login page PUBLIC_ACCESS, the code form and its check path (r\"^/2fa\") IS_AUTHENTICATED_2FA_IN_PROGRESS, and every page that needs a finished sign-in — an authorization server's /authorize, the enrolment pages — IS_AUTHENTICATED_FULLY. While a second step is pending only PUBLIC_ACCESS paths, the step's own paths and the logout are reachable.",
+  "Add the access rules in config/packages/security.py, narrow rules first: the login page PUBLIC_ACCESS, the code form, its check path and the resend (r\"^/2fa\") IS_AUTHENTICATED_2FA_IN_PROGRESS, and every page that needs a finished sign-in — an authorization server's /authorize, the enrolment routes (r\"^/account/two-factor\") and pages — IS_AUTHENTICATED_FULLY. While a second step is pending only PUBLIC_ACCESS paths, the step's own paths and the logout are reachable.",
   "Register the StorageInterface service (xtr-rate-limiter) the codes are counted in, as login throttling does: a firewall counting its codes with none registered is refused as the application is built.",
   "On a firewall whose first factor is a JSON login, name the firewall's entry_point: neither the JSON login nor the step answers a request nothing authenticated, and the build is refused when an access rule needs authentication.",
   "Set enable_csrf=True on the TwoFactorAuthenticatorConfig and on the firewall's FormLoginConfig both, so each form carries a forgery token: a code form carrying a token no form login of the firewall carries is refused. The page mints the token under TwoFactorFormContext.csrf_token_id.",
-  "Write the code form page at /2fa, reading what it shows through Annotated[TwoFactorFormContext, TwoFactorForm()], and the enrolment pages through TotpEnrollment and BackupCodeManagerInterface, behind IS_AUTHENTICATED_FULLY. Render the logout through LogoutUrlGenerator.get_logout_form(): LogoutConfig() on a stateful firewall refuses a logout carrying no forgery token.",
-  "Call setup(app, kernel): the written config/routes/two_factor.py registers the step's own routes — asking for an emailed code again at /2fa/email/resend, under the code form's IS_AUTHENTICATED_2FA_IN_PROGRESS rule (^/2fa). Move them under a prefix or leave some out there, and delete the file and none is served. The code page offers the button through Annotated[EmailResendContext, EmailResendForm()].",
+  "Write the code form page at /2fa, reading what it shows through Annotated[TwoFactorFormContext, TwoFactorForm()], and the enrolment page through Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()] at enrollment.page — or pages of your own over TotpEnrollment, BackupCodeManagerInterface and EmailEnrollment — behind IS_AUTHENTICATED_FULLY. Render the logout through LogoutUrlGenerator.get_logout_form(): LogoutConfig() on a stateful firewall refuses a logout carrying no forgery token.",
+  "Call setup(app, kernel): the written config/routes/two_factor.py registers the step's own routes — asking for an emailed code again at /2fa/email/resend, under the code form's IS_AUTHENTICATED_2FA_IN_PROGRESS rule (^/2fa), and enrolling every factor under /account/two-factor, behind IS_AUTHENTICATED_FULLY (^/account/two-factor). Move them under a prefix or leave some out there — a page of your own rendered at /account/two-factor leaves the status route out, as the file shows — and delete the file and none is served. The code page offers the button through Annotated[EmailResendContext, EmailResendForm()].",
+  "To send codes by email: uv add \"xtr-security-two-factor[mailer]\" and uv run xtr-recipes recipes:add xtr-mailer — its recipe lists MailerBundle and adds MAILER_DSN, to point at a real server — then uncomment the email lines of config/packages/two_factor.py, setting email.sender; or name a mailer of your own in email.mailer and leave the mailer out. Offer it for low-assurance step-up and recovery only, never where the password is reset through the same mailbox.",
+  "To serve the enrolment routes, uncomment recency_requires_second_factor=True and enrollment=EnrollmentConfig(enabled=True) in config/packages/two_factor.py: without the first the build is refused. Every change of a factor then asks for a recent sign-in that proved a second factor where the user holds one.",
   "When the factors must outlive a restart, swap InMemoryPersistenceConfig() for OrmPersistenceConfig() in config/packages/two_factor.py — the orm extra, with the orm bundle active — then generate the revision with 'orm:migrations:diff' and apply it.",
-  "With trusted browsers switched on, run '<script> two-factor:clear-expired' on a schedule, so a trust that ended does not outstay its lifetime in the store.",
+  "With trusted browsers or codes by email switched on, run '<script> two-factor:clear-expired' on a schedule, so a trust or a code that ended does not outstay its lifetime in the store.",
 ]
 check = [
   "<script> debug:bundles — two_factor is listed and active, security required",

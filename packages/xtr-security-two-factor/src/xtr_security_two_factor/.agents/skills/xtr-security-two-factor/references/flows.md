@@ -11,11 +11,35 @@
    rule is `IS_AUTHENTICATED_2FA_IN_PROGRESS`, the check and form paths and the logout.
 4. `POST check_path`: `TwoFactorThrottlingListener` (2072) counts the code,
    `CheckBackupCodeListener` (64) spends a backup code, `CheckTwoFactorCodeListener` (48) proves an
-   app's code. The passport states `otp`.
+   app's or an emailed code. The passport states `otp`.
 5. The last provider proven hands back the first factor's token, marked
    `TwoFactorTokenAttributes.COMPLETE` once the whole login succeeded. The session id rotates,
    the remember-me cookie is set, a trust cookie is staged when asked, and
    `TwoFactorAuthenticationCompleteEvent` is announced. Proofs: `{"pwd": ..., "otp": ...}`.
+
+## A sign-in by an emailed code
+
+1. The first factor succeeds for a user with a confirmed address; the step holds the sign-in.
+2. The code form is shown: the provider `email` is prepared — a code is sent, unless one went out
+   within `resend_interval` or a send limit is reached (nothing sent, the live code still works).
+   A transport refusing the email leaves the provider unprepared, tells the form once
+   (`send_failed`), and offers the other providers.
+3. `POST /2fa/email/resend` (JSON, or the form with its token) sends a fresh code once the wait is
+   over, ending the one before: `202`, `429` with `retry_after`, `503 send_failed`, `409
+   no_address`; a form is sent back `303` to the code form.
+4. The code is posted to `check_path` as an app's is: checked against the live code's hash, spent
+   once, the use written on the confirmed address alone.
+
+## Managing factors through the step's routes
+
+1. A finished sign-in reaches `/account/two-factor/...` (`IS_AUTHENTICATED_FULLY`).
+2. Every action asks a recent sign-in and, where the user holds a factor, a proof of one: a
+   sign-in that skipped its step gets `second_factor_required`; one past its window, or let past
+   the step by a trusted browser, signs in again (`reauthentication_required`, or the entry point
+   for a form, back to `enrollment.page`).
+3. Confirming an app or an address adds an `otp` proof, so the session goes on to issue backup
+   codes; it ends the trusted browsers (the factor generation changes) and, with codes by email,
+   tells the confirmed address. Removing the last factor takes the backup codes too.
 
 ## A pending sign-in and the authorization endpoint
 
@@ -51,7 +75,8 @@ Connect provider's prompt step (`openid_connect_server#prompt_listener`) on the 
 
 `TwoFactorConfig(recency_requires_second_factor=True)` makes `IS_AUTHENTICATED_RECENTLY` mean "a
 recent second factor" for an enrolled user: a password typed again is not enough, and a sign-in a
-trusted browser let through is recent only once a code is proven.
+trusted browser let through is recent only once a code is proven. The step's enrolment routes
+demand it (`enrollment.enabled` without it is refused).
 
 ## JSON clients
 

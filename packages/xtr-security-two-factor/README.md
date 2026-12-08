@@ -2,7 +2,7 @@
 
 # xtr-security-two-factor
 
-**A second sign-in step for xtr security: after the first factor, a code from an authenticator app, a backup code or a trusted device.**
+**A second sign-in step for xtr security: after the first factor, a code from an authenticator app or sent by email, a backup code or a trusted device.**
 
 <img alt="python 3.14+" src="https://img.shields.io/badge/python-%E2%89%A5%203.14-3776AB?logo=python&logoColor=white">
 <img alt="typed" src="https://img.shields.io/badge/typed-ty%20%2B%20basedpyright-1f6feb">
@@ -21,13 +21,15 @@ comes out of the first step holding a *pending* token: it grants no role, it is 
 session between the two steps, and only the second factor turns it back into the token the first
 factor created.
 
-Three factors ship: codes from an authenticator app ([Authenticator apps](#authenticator-apps)),
-backup codes ([Backup codes](#backup-codes)), and browsers a user trusts to skip the step for a
-while ([Trusted devices](#trusted-devices)). A provider of the application's own adds any other
+Four factors ship: codes from an authenticator app ([Authenticator apps](#authenticator-apps)),
+codes sent by email ([Codes by email](#codes-by-email)), backup codes
+([Backup codes](#backup-codes)), and browsers a user trusts to skip the step for a while
+([Trusted devices](#trusted-devices)). A provider of the application's own adds any other
 ([Providers](#providers)). What a user enrols is kept in a database, in this process, or in stores
-the application answers for ([Storage](#storage)). The step answers an authorization server's
-`prompt` and `max_age` too: a sign-in asked for afresh proves both factors again
-([OpenID Connect](#openid-connect)).
+the application answers for ([Storage](#storage)), and the step serves routes of its own to enrol
+every factor and to ask for an emailed code again ([The step's routes](#the-steps-routes)). The
+step answers an authorization server's `prompt` and `max_age` too: a sign-in asked for afresh
+proves both factors again ([OpenID Connect](#openid-connect)).
 
 ## Install
 
@@ -43,7 +45,8 @@ the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
 [HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel), the
 [rate limiter](../xtr-rate-limiter), the [password hasher](../xtr-password-hasher) and the
-[clock](../xtr-clock) — all come with it, FastAPI with the kernel — and on
+[clock](../xtr-clock), the [forgery-token manager](../xtr-security-csrf) and the
+[logging contracts](../xtr-logging-contracts) — all come with it, FastAPI with the kernel — and on
 [cryptography](https://cryptography.io) for the secrets it stores.
 
 Keeping the users' second factors in a database takes the `orm` extra, which brings the
@@ -51,6 +54,13 @@ Keeping the users' second factors in a database takes the `orm` extra, which bri
 
 ```sh
 uv add "xtr-security-two-factor[orm]"
+```
+
+Sending codes by email takes the `mailer` extra, which brings the [mailer](../xtr-mailer) and
+the [email](../xtr-mime) it writes:
+
+```sh
+uv add "xtr-security-two-factor[mailer]"
 ```
 
 ## Quick start
@@ -332,8 +342,12 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
 | `trusted_device` | `TrustedDeviceConfig()` | Whether users may trust a browser, its cookie, and the class the trusted browsers are |
+| `email_credential` | `EmailCredentialConfig()` | The class the email addresses codes are sent to are |
+| `email_auth_code` | `EmailAuthCodeConfig()` | The class the codes sent by email are |
 | `totp` | `TotpConfig()` | Whether authenticator apps are offered, and the shape of their codes |
 | `backup_codes` | `BackupCodesConfig()` | Whether backup codes are offered, and how many a set has |
+| `email` | `EmailConfig()` | Whether codes are sent by email, the shape of a code, its limits and its emails ([Codes by email](#codes-by-email)) |
+| `enrollment` | `EnrollmentConfig()` | Whether the step's enrolment routes serve ([The step's routes](#the-steps-routes)) — only with `recency_requires_second_factor=True` |
 | `encryption_keys` | `()` | The keys an app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
 
 A class a setting names is the bundle's to register: the container builds it from its constructor,
@@ -361,6 +375,26 @@ excepted, which are the application's own services.
 | | `signature_properties` | `()` | The user's properties a trust is bound to — `("password",)` ends it on a new password |
 | | `honored_on_re_authentication` | `False` | A trusted browser skips the step of a sign-in asked for afresh too |
 | | `classname` | `TrustedDevice` | The class the trusted browsers are |
+| `EmailConfig` | `enabled` | `False` | Codes are sent by email |
+| | `secret` | `None` | What a code is hashed with where it is stored, 32 bytes at least — a tuple rotates it |
+| | `sender` | `None` | The address the emails are sent from |
+| | `digits` | `6` | Six to eight |
+| | `lifetime` | `600` | Seconds a code lasts |
+| | `max_attempts` | `5` | Wrong codes a code takes before it is spent |
+| | `resend_interval` | `60` | Seconds between two codes sent for one thing |
+| | `send_limit` | `EmailSendLimitConfig(5)` | Codes one user may be sent in a window, for each thing a code is sent for |
+| | `recipient_send_limit` | `EmailSendLimitConfig(3)` | Enrolment codes one address may be sent in a window, whoever asks |
+| | `subject`, `text_template`, `html_template` | a subject, a text, no HTML | The email of a code — `%%code%%` and `%%minutes%%` written in |
+| | `notify_factor_changes` | `True` | A change of the user's factors is told to their confirmed address |
+| | `notice_subject`, `notice_text_template`, `notice_html_template` | a subject, a text, no HTML | The email of that change — `%%factor%%` and `%%change%%` written in |
+| | `mailer` | `None` | The application's own `AuthCodeMailerInterface` class, in place of the shipped one |
+| `EmailSendLimitConfig` | `limit` | — | Codes sent in a window |
+| | `interval` | `"1 hour"` | The window, in any span the rate limiter reads |
+| `EnrollmentConfig` | `enabled` | `False` | The enrolment routes serve |
+| | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page |
+| | `csrf_token_id`, `csrf_parameter`, `csrf_header` | `"two_factor_enrollment"`, `"_csrf_token"`, `"X-CSRF-Token"` | The forgery token a form carries: its id, its field, its header |
+| | `result_lifetime` | `60` | Seconds fresh backup codes wait in the session for the page to show them |
+| | `secret_display_lifetime` | `600` | Seconds an app begun still shows its secret, to a recent sign-in |
 
 The places the factors live are `OrmPersistenceConfig(connection="default", table_prefix="two_factor_")`,
 `InMemoryPersistenceConfig()` and `CustomPersistenceConfig(...)` ([Storage](#storage)).
@@ -480,6 +514,11 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   nothing until it is decorated too, so two classes never answer to one name. A provider
   registered another way — by a factory, by a bundle — is tagged by hand:
   `services.set(SmsTwoFactorProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")`.
+- **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
+  and `email`, a code sent to the user's confirmed address
+  ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each
+  recording its proof as `otp`. Backup codes are no provider: they stand in for whichever one is
+  asked for ([Backup codes](#backup-codes)).
 
 ## Conditions
 
@@ -812,11 +851,12 @@ sign-in made is refused with `AccessDeniedError`.
 
 ## Events
 
-Every moment of the second step is announced as an event of its own class, naming the firewall it
-happened on; a listener subscribes to the class, or to the name `TwoFactorAuthenticationEvents`
-holds for it. The conditions announce a skipped step, the authenticator every submitted code and
-what came of it, the code check the code's own moments, and the firewall step a form shown and a
-sign-in sent to it; the providers announcing the rest follow.
+Every moment of the second step is announced as an event of its own class, a sign-in's naming the
+firewall it happened on; a listener subscribes to the class, or to the name
+`TwoFactorAuthenticationEvents` holds for it. The conditions announce a skipped step, the
+authenticator every submitted code and what came of it, the code check the code's own moments,
+and the firewall step a form shown and a sign-in sent to it; the emailed codes and the step's
+enrolment routes announce the rest, naming the realm.
 
 | Event | Name | Carries | Announced when |
 |---|---|---|---|
@@ -834,6 +874,9 @@ sign-in sent to it; the providers announcing the rest follow.
 | `BackupCodeConsumedEvent` | `BACKUP_CODE_CONSUMED` | user, codes left, firewall | a backup code finished a step |
 | `TrustedDeviceAddedEvent` | `TRUSTED_DEVICE_ADDED` | request, user, firewall | the user trusted a browser to skip the step for a while |
 | `TrustedDeviceTheftEvent` | `TRUSTED_DEVICE_THEFT` | request, user, firewall | a replaced trust cookie came back: someone holds a copy |
+| `EmailCodeSentEvent` | `EMAIL_CODE_SENT` | user, realm, purpose, recipient, until when | a code was handed to the mailer — to sign in, or to confirm an address |
+| `TwoFactorEnrolledEvent` | `ENROLLED` | user, realm, factor, the address replaced | a factor was enrolled through the step's routes, or backup codes issued there |
+| `TwoFactorRemovedEvent` | `REMOVED` | user, realm, factor, the address removed | a factor was removed through the step's routes |
 
 The code events keep the code out of their text form — a one-time code is a secret until it is
 spent — and a listener writing a log line leaves it out too. `TwoFactorAuthenticationCompleteEvent`,
@@ -842,14 +885,17 @@ not the login events the first factor raised, is the moment a user is really sig
 ## Storage
 
 What the second step keeps about a user's factors — an authenticator app's enrolment, the backup
-codes, the browsers trusted to skip the step — are stored models, each read and written through a
-repository of its own, and each kept per realm (a firewall's `TwoFactorAuthenticatorConfig.realm`):
+codes, the browsers trusted to skip the step, the email addresses and the codes sent to them — are
+stored models, each read and written through a repository of its own, and each kept per realm (a
+firewall's `TwoFactorAuthenticatorConfig.realm`):
 
 | Model | Repository | One per | Keeps |
 |---|---|---|---|
 | `TotpCredential` | `TotpCredentialRepositoryInterface` | user: the app confirmed, and one begun | the app's secret, encrypted; the shape of its codes; whether and when the user proved it; the time step the last accepted code belonged to |
 | `BackupCode` | `BackupCodeRepositoryInterface` | code | its hash, never the code; when it was spent |
 | `TrustedDevice` | `TrustedDeviceRepositoryInterface` | browser | the keyed hash of its validator and of the one it replaced; the firewall and the generation of the user's factors it was trusted under; until when |
+| `EmailCredential` | `EmailCredentialRepositoryInterface` | user: the address confirmed, and one begun | the address, normalised; whether and when the user proved it; when a code sent there last signed the user in |
+| `EmailAuthCode` | `EmailAuthCodeRepositoryInterface` | code sent | its keyed hash, never the code; the address it was sent to and what for — to sign in, or to confirm an address; until when; the wrong tries counted; when it was spent |
 
 Where they live is the bundle's `persistence`:
 
@@ -868,22 +914,26 @@ def two_factor() -> TwoFactorConfig:
 |---|---|
 | `OrmPersistenceConfig(connection="default", table_prefix="two_factor_")` | in a database, on the ORM's connection of that name — needs the `orm` extra and the orm bundle active |
 | `InMemoryPersistenceConfig()` | in this process, forgotten when it ends — for tests and demonstrations |
-| `CustomPersistenceConfig(...)` | in stores the application answers for, each a service it registers: `totp_credential_repository`, `backup_code_repository`, `trusted_device_repository`, `credentials_revoker` — each optional |
+| `CustomPersistenceConfig(...)` | in stores the application answers for, each a service it registers: `totp_credential_repository`, `backup_code_repository`, `trusted_device_repository`, `email_credential_repository`, `email_auth_code_repository`, `credentials_revoker` — each optional |
 | unset | nowhere: every store refuses when first asked for, naming `persistence` |
 
 - **Each race decided once.** A code is good once, and two sign-ins submitting it at the same time
   must not both get in. Each repository makes the write two requests could race over a
   compare-and-set that reports which caller won: `claim_time_step` records a time step only where
   no code as late was accepted, `spend` marks a backup code spent only where it was not, `rotate`
-  changes a trusted browser's validator only where it is still the one expected. In a database,
-  each is one conditional statement; the in-process repositories decide each without awaiting
-  anything in between — exactly one caller wins within the process, and nothing is shared across
-  processes.
+  changes a trusted browser's validator only where it is still the one expected; `confirm`
+  promotes an address begun only while it is still the one begun, an emailed code's `spend` and
+  `record_failure` count only on a code still live, and `mark_used` writes when a code last
+  signed in on the confirmed address alone — never by saving the address read whole, which would
+  bring back one a confirmation replaced while the code was checked. In a database, each is one
+  conditional statement; the in-process repositories decide each without awaiting anything in
+  between — exactly one caller wins within the process, and nothing is shared across processes.
 - **A user has one authenticator app per realm, and one begun.** `find` reads the app confirmed —
   the one a sign-in asks a code of — and `find_pending` the one begun and not confirmed yet.
   Saving an enrolment replaces the user's enrolment of the same standing, so beginning another
   app leaves the confirmed one working until the new one is confirmed. Issuing backup codes
-  replaces every code the user had, spent or not.
+  replaces every code the user had, spent or not. An email address is kept the same way, and
+  issuing a code ends the one sent before for the same thing.
 - **The application's own stores.** A store named in `CustomPersistenceConfig` must be a
   registered service — the build is refused naming any that is not; a store left unnamed refuses
   when it is first asked for, naming its setting.
@@ -894,21 +944,23 @@ def two_factor() -> TwoFactorConfig:
   the sign-in it lets in goes on, and nothing the application has pending is committed with it.
 - **The tables are the application's to migrate.** `{prefix}totp_credential` (a confirmed row and
   a row begun per user and realm, held by a unique key over `realm`, `user_identifier` and
-  `confirmed`), `{prefix}backup_code` and `{prefix}trusted_device` join the
-  named connection's table definitions while the container is compiled, so
+  `confirmed`), `{prefix}backup_code`, `{prefix}trusted_device`, `{prefix}email_credential` (held
+  as `{prefix}totp_credential` is) and `{prefix}email_auth_code` — each only while its factor is
+  switched on — join the named connection's table definitions while the container is compiled, so
   `orm:migrations:diff` writes them into the application's next revision; none points at another
   table, nor at the users'. Without the orm bundle active, the build is refused naming it and the
   `orm` extra.
 - **Forgetting a user's factors.** `CredentialsRevoker` forgets the trusted browsers, the backup
-  codes and the authenticator app of a user in a realm —
+  codes, the emailed codes, the authenticator app and the email addresses of a user in a realm —
   `await revoker.revoke_credentials_for_user("default", "ada")` — through the repositories, the
   trusted browsers first: stopped halfway, a user is asked for a factor they still hold, never let
   past one they lost. The bundle registers it as `CredentialsRevokerInterface`; a
   `CustomPersistenceConfig` may name the application's own instead.
-- **Classes of the application's own.** `totp_credential`, `backup_code` and `trusted_device`
-  each take a `classname`: a class deriving from `AbstractTotpCredential`, `AbstractBackupCode`
-  or `AbstractTrustedDevice`, carrying what the application adds — the shipped `TotpCredential`,
-  `BackupCode` and `TrustedDevice` add nothing. In a database the application maps its class
+- **Classes of the application's own.** `totp_credential`, `backup_code`, `trusted_device`,
+  `email_credential` and `email_auth_code` each take a `classname`: a class deriving from
+  `AbstractTotpCredential`, `AbstractBackupCode`, `AbstractTrustedDevice`,
+  `AbstractEmailCredential` or `AbstractEmailAuthCode`, carrying what the application adds — the
+  shipped classes add nothing. In a database the application maps its class
   itself, with the model's mapping mixin for the package's columns, and the shipped table is left
   out:
 
@@ -1120,6 +1172,122 @@ async def issue(
   proven on its own, leave backup codes off beside `multi_factor`, or treat a sign-in finished
   through them as a recovery: `BackupCodeConsumedEvent` says when one was spent.
 
+## Codes by email
+
+A code sent to an address the user proved they read: six digits, good for ten minutes, once. The
+bundle offers it once switched on — with the `mailer` extra installed and the
+[mailer](../xtr-mailer) bundle listed, or a mailer of the application's own:
+
+```python
+from xtr_dependency_injection import configure, env
+
+from xtr_security_two_factor.bundle import EmailConfig, InMemoryPersistenceConfig, TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        email=EmailConfig(
+            enabled=True,
+            secret=env("TWO_FACTOR_EMAIL_SECRET"),
+            sender="no-reply@example.com",
+        ),
+    )
+```
+
+A user enrols an address through the step's routes ([The step's routes](#the-steps-routes)), or
+through a page of the application's own with `EmailEnrollment`:
+
+```python
+from typing import Annotated
+
+from fastapi import Body
+from xtr_dependency_injection import Injected
+from xtr_security_core.user.user_interface import UserInterface
+from xtr_security_http import CurrentUser
+
+from xtr_security_two_factor import EmailEnrollment
+
+
+@app.post("/account/email")
+async def begin(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[EmailEnrollment],
+    email: Annotated[str, Body(embed=True)],
+) -> dict[str, bool]:
+    result = await enrollment.begin(user, email)  # an enrolment code is sent there
+    return {"sent": result.sent}
+
+
+@app.post("/account/email/confirm")
+async def confirm(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[EmailEnrollment],
+    code: Annotated[str, Body(embed=True)],
+) -> dict[str, bool]:
+    return {"confirmed": await enrollment.confirm(user, code)}
+```
+
+- **Proven before it counts.** `begin` reads the address — refusing one that is none with
+  `InvalidRecipientError`, writing its domain in lower case — keeps it begun, and sends it an
+  enrolment code; `confirm` with that code makes it the user's address in one step, replacing the
+  one before. Until then the address before keeps receiving the sign-in codes, so an address
+  abandoned halfway switches nothing off, and a code sent to one address never confirms another
+  begun since. `resend` sends the address begun a fresh code; `remove` forgets the addresses and
+  every code sent to them. `begin` and `resend` answer an `EmailResendResult` — sent, the seconds
+  to wait, or that the mailer could not send it.
+- **Sent when the step asks.** The provider `email` asks a user with a confirmed address for a
+  code, and sends one when its firewall prepares it — as the code form is shown, or earlier with
+  `prepare_on_login` or `prepare_on_access_denied` — once per sign-in: the form shown again sends
+  nothing, and a sign-in started again within `resend_interval` is sent nothing either, the code
+  sent before still working.
+- **Checked once.** A code is checked by its keyed hash against the one live code sent to the
+  address confirmed now — a code sent to an address replaced since proves nothing. A wrong code
+  counts against the live one, which the `max_attempts`-th wrong try spends; the account's
+  throttling counts every code besides. The right one is spent in one step only one sign-in wins,
+  and the use is written on that address alone. Every refusal reads as a wrong code.
+- **Sent again on asking.** `EmailCodeResender` — served at `/2fa/email/resend` — sends a pending
+  sign-in a fresh code once `resend_interval` has passed, ending the one before; `available_in`
+  says how long to wait. `Annotated[EmailResendContext, EmailResendForm()]` hands the code page
+  what to show: the route's path (`None` when it is not served), the wait, whether a code was just
+  sent or could not be, and the address masked — `a***@e***.com`, all a sign-in proven by its
+  password alone ever learns of it.
+- **Limited.** Beside `resend_interval`, `send_limit` caps the codes one user is sent for one
+  thing — five an hour — and `recipient_send_limit` the enrolment codes one address is sent,
+  whoever asks — three an hour, the address read as a mailbox reads it, a `+tag` dropped — so an
+  enrolment cannot mail a stranger without end. They are counted in the application's
+  `StorageInterface` under keyed hashes naming neither user nor address. A limit reached never
+  fails a sign-in: nothing is sent, and the code sent before keeps working; a route answers `429`
+  with `retry_after`.
+- **The email.** `MailerAuthCodeMailer` writes it from `subject`, `text_template` and, when set,
+  `html_template` — `%code%` and `%minutes%` written in — and hands it to the mailer, which sends
+  it in the request or queues it as the application routes `SendEmailMessage`. With the
+  [translation](../xtr-translation) bundle active, each template is a key of the `two_factor`
+  domain; the package's catalogue carries the defaults. `email.mailer` names a class of the
+  application's own implementing `AuthCodeMailerInterface` instead, and the mailer bundle is then
+  not needed.
+- **An email that could not be sent.** A transport refusing the email raises
+  `AuthCodeNotSentError`, which the step reports to the application's logger — with the
+  [logging](../xtr-logging) bundle active — and answers as a code that could not be sent: the
+  code form is told once (`EmailResendContext.send_failed`) and still offers every other
+  provider, a route answers `503` `{"error": "send_failed"}`, and the code sent before stays
+  live. Nothing is announced as sent, and no request fails for it.
+- **Changes told.** With `notify_factor_changes` — on by default — enrolling or removing a factor
+  through the step's routes, or issuing backup codes there, emails the user's confirmed address,
+  or the address replaced or removed when it is the address that changes, from the `notice_*`
+  templates. A notice that could not be sent is logged and undoes nothing.
+- **The secret is what protects the stored codes.** A code is kept as an HMAC-SHA256 under
+  `email.secret` of the code and what it was sent for — the purpose, the realm, the user and the
+  code's identifier, after a prefix of its own — compared in constant time. Whoever holds the store
+  and the secret can try every code offline, so keep the secret apart: 32 bytes at least, never
+  generated, and none of the throttling secret, the trusted-device secret or an encryption key — a
+  shared one is refused when first used. A tuple rotates it: the first signs, every one verifies.
+- **Low assurance.** Whoever reads the mailbox holds the factor, and `amr` says `otp` of an
+  emailed code as of an app's ([OpenID Connect](#openid-connect)). Never offer it where the
+  password is reset through the same mailbox: one inbox then yields both factors
+  ([Security notes](#security-notes)).
+
 ## Trusted devices
 
 A user who finished a second step may ask to trust the browser: from it, the next sign-ins ask for
@@ -1155,8 +1323,9 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
 - **Honoured for the same sign-in only.** `TrustedDeviceCondition` skips the step for the user,
   realm and firewall the browser was trusted for, while the trust lasts — fourteen days by default,
   `lifetime`, never extended by use — and while the user's second factors are the generation it
-  was trusted under (`FactorGeneration`): enrolling, replacing or removing an app, issuing new
-  backup codes, or changing a property named in `signature_properties` ends every trust at once.
+  was trusted under (`FactorGeneration`): enrolling, replacing or removing an app or an email
+  address, issuing new backup codes, or changing a property named in `signature_properties` ends
+  every trust at once — an app or an address begun and not confirmed yet ends none.
   The sign-in records no second factor: its proofs are the password's alone, and its token is
   marked `TwoFactorTokenAttributes.TRUSTED_DEVICE`.
 - **Never on a sign-in asked for afresh.** While a re-authentication is pending — an
@@ -1227,10 +1396,101 @@ asked for afresh proves every factor again**, and finishing an older step never 
   kinds of factor or a first factor that says it proved several: with
   `honored_on_re_authentication=True`, a `prompt=login` a trusted browser answers states `["pwd"]`,
   the code proven before it carried over to the token and left out.
+- **`otp` is any one-time code.** An app's code, an emailed code and a backup code are each
+  recorded as `otp`, so `amr` cannot tell a client which the end-user typed: a relying party that
+  must not accept a code by email cannot read that off the ID token. Offer email only where such
+  a code is enough ([Codes by email](#codes-by-email)).
 - **Guard `/authorize` with `IS_AUTHENTICATED_FULLY`.** The step holds a pending sign-in back from
   it under any rule but `PUBLIC_ACCESS`, and the endpoint itself answers a sign-in not finished
   with `access_denied` under that one; still, the rule a reader trusts is the one that names a
   finished sign-in.
+
+## The step's routes
+
+The step serves routes of its own, in two route resources the bundle registers and the
+application's routes file mounts — the recipe writes `config/routes/two_factor.py`, every route at
+its default path. Two resources, because they sit behind two access rules: `two_factor` under the
+code form's `IS_AUTHENTICATED_2FA_IN_PROGRESS` (`^/2fa`), `two_factor_enrollment` under
+`IS_AUTHENTICATED_FULLY` (`^/account/two-factor`, outside `^/2fa` on purpose).
+
+| Resource | Route | Name | Does | Serves with |
+|---|---|---|---|---|
+| `two_factor` | `POST /2fa/email/resend` | `two_factor_email_resend` | sends a pending sign-in's code again | `email` |
+| `two_factor_enrollment` | `GET /account/two-factor` | `two_factor_enrollment` | tells the factors held, in JSON | `enrollment` |
+| | `POST /account/two-factor/totp` | `two_factor_totp_begin` | begins an app: its `provisioning_uri` and `secret` | and `totp` |
+| | `POST /account/two-factor/totp/confirm` | `two_factor_totp_confirm` | confirms it with its `code` | and `totp` |
+| | `POST /account/two-factor/totp/remove` | `two_factor_totp_remove` | removes the app | and `totp` |
+| | `POST /account/two-factor/backup-codes` | `two_factor_backup_codes_generate` | issues a new set: `codes` | and `backup_codes` |
+| | `POST /account/two-factor/email` | `two_factor_email_begin` | begins an address (`email`) and sends it a code | and `email` |
+| | `POST /account/two-factor/email/confirm` | `two_factor_email_confirm` | confirms it with its `code` | and `email` |
+| | `POST /account/two-factor/email/resend` | `two_factor_email_enrollment_resend` | sends the address begun a fresh code | and `email` |
+| | `POST /account/two-factor/email/remove` | `two_factor_email_remove` | removes the address | and `email` |
+
+Every route is there whatever the configuration; one whose feature is off answers `404`, as a
+server that never had it would.
+
+- **JSON, or a form sent back.** A request whose body is JSON, or whose `Accept` prefers it, is
+  answered in JSON: `200`, `201` or `202` with the result — `{"status": "sent"}`,
+  `{"status": "confirmed"}`, the app's URI and secret, the codes — or an error,
+  `{"error", "message", "retry_after"?}`: `403` `invalid_csrf_token`, `second_factor_required` or
+  `reauthentication_required`; `409` `no_address`, `nothing_begun` or `not_enrolled`; `422`
+  `invalid_code` or `invalid_address`; `429` `too_soon` or `too_many_attempts`; `503`
+  `send_failed`. The message is generic, translated in the `two_factor` domain. A form post is
+  answered `303` — the resend back to the code form, an enrolment action to `enrollment.page` —
+  its outcome kept in the session for the page to show once.
+- **A forgery token, or exactly JSON.** Every route asks for a valid forgery token — in the form
+  field `_csrf_token` or the header `X-CSRF-Token`, minted under the code form's `csrf_token_id`
+  for the resend and `enrollment.csrf_token_id` for enrolment — unless the request's
+  `Content-Type` is exactly `application/json`, which a page of another site cannot send without
+  a CORS preflight. A header token is checked, never trusted for being there. With no
+  forgery-token manager registered, only a JSON request gets through. A CORS policy allowing
+  credentials on `^/2fa` or `^/account/two-factor` lifts what the preflight guards: keep both out
+  of it.
+- **The resend, for a sign-in owing an emailed code.** Only a request carrying a pending sign-in
+  that waits on `email` is served, the firewall's denial answering any other; the user and the
+  realm are the pending sign-in's, never read off the body.
+- **Enrolment, for a finished and recent sign-in.** A pending or remembered sign-in is denied as
+  the firewall denies it; a firewall running no step answers `404`; the realm is the firewall's.
+  Every action — beginning, confirming, sending again, removing, issuing backup codes, the first
+  factor's included — asks `is_authenticated_recently`, with `recency_requires_second_factor=True`,
+  which the bundle demands beside `enrollment.enabled`. And where the user holds a confirmed
+  factor, the sign-in must carry a proof of one: a sign-in that skipped its step — an allow-listed
+  address, a condition — is answered `second_factor_required` and cannot manage factors; one no
+  longer recent, or let past the step by a trusted browser, signs in again — `403`
+  `reauthentication_required` in JSON, the firewall's entry point for a form, which comes back to
+  `enrollment.page`. Confirming an app or an address records an `otp` proof on the sign-in, so the
+  same session goes on to issue backup codes. A confirmation counts on the firewall's code
+  throttling, as a code at the code form does.
+- **Removing a factor** ends the user's trusted browsers — their factor generation changes — and,
+  for an address, every code sent to it; removing the last factor takes the backup codes too.
+- **Secrets shown once.** An app's secret is answered in JSON once; a form's page shows it, read
+  back, only to a recent sign-in within `secret_display_lifetime` — it never enters the session.
+  Fresh backup codes wait in the session `result_lifetime` seconds for the page to show them once.
+  Every answer carrying a secret, and a page a marker read one into, is sent
+  `Cache-Control: no-store`. Keep the session storage server-side — the shipped ones are — or
+  encrypted and signed.
+
+The page is the application's own, at `enrollment.page`, rendered from
+`Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()]`: the status of each factor,
+the path of every route — `None` for one not served — the forgery token's id, field and header,
+whether the sign-in is recent or skipped its step, the last action's outcome or error, fresh
+backup codes, an app's URI and secret. By default `enrollment.page` is `/account/two-factor`, the
+status route's path: an application rendering its page there filters the status route out of its
+routes file, as the written file shows, or names another page.
+
+Everything is the application's to override:
+
+1. **Move, rename or leave out** a route in `config/routes/two_factor.py` — a prefix on
+   `include_router`, a filter on the route's name. The markers find each route by the endpoint it
+   calls, so the pages follow.
+2. **Replace a controller.** Each route's controller is a plain service registered per request;
+   the application overrides it as any bundle service, by defining its type.
+3. **Write a route of its own** — filter ours out, and call the public services:
+   `EmailCodeResender`, `TotpEnrollment`, `BackupCodeManagerInterface`, `EmailEnrollment`.
+4. **The markup** is entirely the application's: `EmailResendContext` on the code page,
+   `TwoFactorEnrollmentContext` on the enrolment page.
+5. **The email** is `AuthCodeMailerInterface`'s: the templates, translated, or a mailer of the
+   application's own ([Codes by email](#codes-by-email)).
 
 ## Commands
 
@@ -1239,12 +1499,12 @@ factors offered — the console is probed, never brought along:
 
 | Command | Registered | Does |
 |---|---|---|
-| `two-factor:status <user> [--realm]` | always | shows the authenticator app (confirmed, begun, none), the backup codes left and the trusted browsers, for the factors offered |
-| `two-factor:disable <user> [--realm]` | always | forgets every factor of the user through the revoker — trusted browsers first |
+| `two-factor:status <user> [--realm]` | always | shows the authenticator app and the email address (confirmed, begun, none — never the address itself), the backup codes left and the trusted browsers, for the factors offered |
+| `two-factor:disable <user> [--realm]` | always | forgets every factor of the user through the revoker — trusted browsers first, the email addresses last |
 | `two-factor:backup-codes:generate <user> [--realm]` | with `backup_codes` | issues a new set, replacing the old, and prints it once |
 | `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` | lists the user's browsers: identifier, label, firewall, trusted, last used, until |
 | `two-factor:trusted-devices:forget <user> [<identifier> \| --all] [--realm]` | with `trusted_device` | forgets one browser of the user, or every one |
-| `two-factor:clear-expired` | with `trusted_device` | sweeps the trusted browsers whose trust has ended — the one to run on a schedule |
+| `two-factor:clear-expired` | with `trusted_device` or `email` | sweeps the trusted browsers whose trust has ended and the emailed codes that ended — the one to run on a schedule |
 
 ## Use in an application
 
@@ -1253,53 +1513,63 @@ Everything adding this package to an application on
 it undoes.
 
 - **Install** — `uv add xtr-security-two-factor`, with the `orm` extra to keep the factors in a
-  database (`uv add "xtr-security-two-factor[orm]"`); install [xtr-console](../xtr-console) beside
-  it for the commands, and [xtr-lock](../xtr-lock) for the code counts to lock across processes.
+  database (`uv add "xtr-security-two-factor[orm]"`) and the `mailer` extra to send codes by email
+  (`uv add "xtr-security-two-factor[mailer]"`); install [xtr-console](../xtr-console) beside it
+  for the commands, and [xtr-lock](../xtr-lock) for the code counts to lock across processes.
 - **Recipe** — `uv run xtr-recipes recipes:sync` does the *Activate* and *Environment* steps below
   and the part of *Configure* a file can hold, and no other: it lists `TwoFactorBundle`, writes a
   starting `config/packages/two_factor.py` — an authenticator app and backup codes, kept in this
-  process, the app's secret encrypted under `TWO_FACTOR_ENCRYPTION_KEY`, trusted browsers in
-  comments — writes `config/routes/two_factor.py`, which serves the step's own routes at their
-  default paths, and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and
-  `TWO_FACTOR_THROTTLING_SECRET` to `.env` with no value, never generated. It prints what a
-  recipe cannot make for you: the secrets' values, the firewall's step, the access rules, the
-  rate-limiter storage, a JSON login's entry point, the forgery token on both forms and on the
-  logout, the pages, the database revision and the scheduled sweep.
+  process, the app's secret encrypted under `TWO_FACTOR_ENCRYPTION_KEY`; trusted browsers, codes
+  by email and the enrolment routes in comments — writes `config/routes/two_factor.py`, which
+  serves the step's own routes — the resend and the enrolment routes — at their default paths,
+  and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET`,
+  `TWO_FACTOR_THROTTLING_SECRET` and `TWO_FACTOR_EMAIL_SECRET` to `.env` with no value, never
+  generated. It prints what a recipe cannot make for you: the secrets' values, the firewall's
+  step, the access rules, the rate-limiter storage, a JSON login's entry point, the forgery token
+  on both forms and on the logout, the mailer for codes by email, the pages, the database revision
+  and the scheduled sweep.
 - **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`,
-  imported from `xtr_security_two_factor.bundle`. Then call `setup(app, kernel)` where the
-  application is served, as the security family requires.
+  imported from `xtr_security_two_factor.bundle`; to send codes by email through the mailer, list
+  `MailerBundle` too, from `xtr_mailer.bundle`. Then call `setup(app, kernel)` where the
+  application is served, as the security family requires: it mounts the routes file's routes.
 - **Brings along** — the [security](../xtr-security), [clock](../xtr-clock),
   [event dispatcher](../xtr-event-dispatcher) and [HTTP kernel](../xtr-http-kernel) bundles always,
   because this bundle requires them; the [lock](../xtr-lock) bundle when xtr-lock is installed —
-  its login throttling and the step's code counts then lock across processes. The orm and console
-  bundles are never brought along: with either active, the step uses it.
+  its login throttling and the step's code counts then lock across processes. The orm, console,
+  mailer, translation and logging bundles are never brought along: with one active, the step uses
+  it.
 - **Configure** — with no configuration the bundle builds and boots, offers no factor, and no
   firewall asks for a code. `<app>/config/packages/two_factor.py` returns the `TwoFactorConfig`
   offering the factors and naming where they live — see [Configure](#configure). In
   `<app>/config/packages/security.py`, a firewall with `stateless=False` lists
   `TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret=env(...)))` beside its
   first factor, with its login throttling kept on; the access rules open the login page to
-  anyone, the code form and its check path with `IS_AUTHENTICATED_2FA_IN_PROGRESS`, and every
-  page needing a finished sign-in — `/authorize`, the enrolment pages — with
-  `IS_AUTHENTICATED_FULLY`. Register a `StorageInterface` service for the code counts. A JSON
-  login's firewall names its `entry_point`; set `enable_csrf=True` on the code form and the form
-  login both. Write the code form page with `TwoFactorForm()`, the enrolment pages with
-  `TotpEnrollment` and `BackupCodeManagerInterface`, and the logout through
+  anyone, the code form, its check path and the resend (`^/2fa`) with
+  `IS_AUTHENTICATED_2FA_IN_PROGRESS`, and every page needing a finished sign-in — `/authorize`,
+  the enrolment routes (`^/account/two-factor`) and pages — with `IS_AUTHENTICATED_FULLY`.
+  Register a `StorageInterface` service for the code counts. A JSON login's firewall names its
+  `entry_point`; set `enable_csrf=True` on the code form and the form login both. Codes by email
+  take `EmailConfig(enabled=True, secret=env("TWO_FACTOR_EMAIL_SECRET"), sender=...)`; the
+  enrolment routes take `EnrollmentConfig(enabled=True)` with
+  `recency_requires_second_factor=True`. Write the code form page with `TwoFactorForm()` — and
+  `EmailResendForm()` to offer the resend — the enrolment page with `TwoFactorEnrollmentForm()`
+  at `enrollment.page`, or pages of the application's own over `TotpEnrollment`,
+  `BackupCodeManagerInterface` and `EmailEnrollment`, and the logout through
   `LogoutUrlGenerator.get_logout_form()`, which carries the token a stateful firewall's logout asks
-  for. With `OrmPersistenceConfig()`,
-  generate the revision with `orm:migrations:diff`; with trusted browsers, run
-  `two-factor:clear-expired` on a schedule.
+  for. With `OrmPersistenceConfig()`, generate the revision with `orm:migrations:diff`; with
+  trusted browsers or codes by email, run `two-factor:clear-expired` on a schedule.
 - **Environment** — `TWO_FACTOR_ENCRYPTION_KEY`, the base64url of 32 random bytes an app's secret
   is encrypted under; `TWO_FACTOR_THROTTLING_SECRET`, what the code counts are keyed with;
   `TWO_FACTOR_TRUSTED_DEVICE_SECRET`, what a trusted browser's cookie is hashed with, once trusted
-  browsers are on — each secret 32 bytes at least. Set them in `.env.local` or the deployment's
-  environment, never in `.env`; each is read the first time the step needs it, and a missing or
-  short one is named then.
+  browsers are on; `TWO_FACTOR_EMAIL_SECRET`, what an emailed code is hashed with where it is
+  stored, once codes by email are on — each secret 32 bytes at least, and each its own. Set them
+  in `.env.local` or the deployment's environment, never in `.env`; each is read the first time
+  the step needs it, and a missing or short one is named then.
 - **Ignore** — nothing: this package writes no file into the project.
 - **Remove** — `uv run xtr-recipes recipes:remove xtr-security-two-factor`, then undo the steps it
   printed: drop the `TwoFactorAuthenticatorConfig` and the `IS_AUTHENTICATED_2FA_IN_PROGRESS`
-  rule from `config/packages/security.py`, the pages, and the tables of a database persistence in
-  a new revision; then `uv remove xtr-security-two-factor`.
+  and enrolment rules from `config/packages/security.py`, the pages, and the tables of a database
+  persistence in a new revision; then `uv remove xtr-security-two-factor`.
 - **Check** — `debug:bundles` lists `two_factor` as active, with `security` among the bundles it
   requires; `debug:firewall main` lists the firewall's `two_factor` authenticator and its
   `TwoFactorAccessListener` step at `-220`; `list two-factor` names the commands of the factors
@@ -1337,6 +1607,14 @@ no configuration at all; its settings are in [Configure](#configure).
   With `trusted_device`, `TrustedDeviceManagerInterface` — refusing when first asked for without
   a secret — `TrustedDeviceCondition` among the conditions, `TrustedDeviceCookieListener` on the
   main dispatcher, and `TrustedDeviceListener` on every firewall running the step.
+  With `email`, the provider `email`, `EmailEnrollment`, `EmailCodeResender`, the
+  `CodeGeneratorInterface` sending a code and the `EmailCodeHasher` hashing it — refusing when
+  first used without `email.secret` — and `AuthCodeMailerInterface`: `MailerAuthCodeMailer` with
+  the mailer bundle active, or the class `email.mailer` names; with `notify_factor_changes` too,
+  `FactorChangeNoticeListener` on the main dispatcher.
+- **The step's routes:** the `two_factor` and `two_factor_enrollment` route resources always, and
+  their controllers per request, each answering `404` while its feature is off
+  ([The step's routes](#the-steps-routes)).
 - **The stores** the `persistence` names for the factors switched on, under their interfaces, and
   `CredentialsRevokerInterface` over them; with no `persistence`, stand-ins refusing when first
   asked for. A factor switched off has no store, no table, and no part in the revoker.
@@ -1351,7 +1629,12 @@ no configuration at all; its settings are in [Configure](#configure).
   named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
   no store for a factor switched on — `totp_credential_repository` with `totp`,
   `backup_code_repository` with `backup_codes`, `trusted_device_repository` with
-  `trusted_device`; and a database `persistence` with the orm bundle inactive.
+  `trusted_device`, `email_credential_repository` and `email_auth_code_repository` with `email`;
+  a database `persistence` with the orm bundle inactive; codes by email with neither the mailer
+  bundle active nor `email.mailer`, with no `StorageInterface` service to count the codes sent
+  in, or beside a firewall whose step counts no code (`throttling=None`) — the throttle is what
+  bounds the guesses across the codes sent; and `enrollment.enabled` without
+  `recency_requires_second_factor`.
 - **The orm bundle is never brought along**, only probed: keeping the factors in a database is the
   application's choice, and listing the bundle would register connections for an application
   keeping them in memory. With it active, the tables of a database `persistence` join its
@@ -1359,6 +1642,8 @@ no configuration at all; its settings are in [Configure](#configure).
 - **Translated** when the translation bundle is active: the step's messages are read from the
   package's own catalogue, in the `two_factor` domain, and the application's translations directory
   overrides them.
+- **Logged** when the logging bundle is active: an email the mailer could not send is reported to
+  the application's `LoggerInterface`; without it, nothing is logged and nothing fails.
 
 ## Errors
 
@@ -1381,6 +1666,8 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `InvalidConfigurationError` | `TwoFactorError`, `ValueError` | A setting only the application can supply, missing or unusable — the message names it |
 | `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's, an instant with no time zone, a shipped model mapped by a second deployment of the process |
 | `SecretDecryptionError` | `TwoFactorError` | A stored secret that does not decrypt: altered, cut short, or written under a key `encryption_keys` no longer holds — the message says which. While a code is checked it surfaces as the family's `AuthenticationServiceError` instead |
+| `InvalidRecipientError` | `TwoFactorError`, `ValueError` | An address enrolled that is no email address — the enrolment route answers `422` `invalid_address` |
+| `AuthCodeNotSentError` | `TwoFactorError` | The mailer's transport refused an email of the step. The step never lets it fail a request: it is logged and answered as a code that could not be sent ([Codes by email](#codes-by-email)); an `AuthCodeMailerInterface` of the application's own raises it for the same |
 
 A code over the account's limit raises no error of this package: it is refused with the security
 family's `TooManyLoginAttemptsAuthenticationError` (from `xtr_security_core.exception`), the very
@@ -1397,10 +1684,13 @@ login, with the family's `InvalidCsrfTokenError`.
   browsers are off by default, last fourteen days when on — a lifetime of a day or less is the one
   compatible with AAL2 — and every trust is stored server-side, rotated on each use, ended by any
   change to the user's factors, and ignored while a sign-in is asked for afresh.
-- **An email provider is planned, for low assurance.** A provider sending a code by email is
-  planned for a later release. NIST SP 800-63B-4 does not accept email as an out-of-band
-  authenticator, and ASVS level 3 forbids it, so when it lands it is meant for low-assurance
-  step-up and account recovery, never where a sign-in must reach those levels.
+- **Codes by email are for low assurance.** NIST SP 800-63B-4 does not accept email as an
+  out-of-band authenticator, and ASVS level 3 forbids it: the provider `email` is meant for
+  low-assurance step-up and account recovery, never where a sign-in must reach those levels.
+  Whoever reads the mailbox holds the factor, and `amr` says `otp` of it as of an app's code, so a
+  relying party cannot tell the two apart.
+- **Not where the password is reset.** An application whose password reset is sent to the same
+  mailbox must not offer codes by email: one inbox then yields the password and the code both.
 - **`IS_AUTHENTICATED` is not a finished sign-in.** A pending sign-in satisfies `IS_AUTHENTICATED`,
   and `CurrentUser()` returns its user, on every route the firewall lets it reach — the
   `PUBLIC_ACCESS` ones and the step's own. Guard what matters with `IS_AUTHENTICATED_FULLY` or a
@@ -1411,9 +1701,22 @@ login, with the family's `InvalidCsrfTokenError`.
 - **The pages a pending sign-in uses need a rule.** The login page `PUBLIC_ACCESS`, the code form
   and the check path `IS_AUTHENTICATED_2FA_IN_PROGRESS`. The bundle cannot see the rules while it
   builds, so a path left without one is held back with every other.
-- **Enrolment pages behind `IS_AUTHENTICATED_FULLY`.** Confirming a new app replaces the one the
-  user had, and issuing backup codes replaces every code: a page doing either on the word of a
-  remembered or pending sign-in hands the account to whoever holds a password or a cookie.
+- **Enrolment pages behind `IS_AUTHENTICATED_FULLY`, and a recent second factor.** Confirming a
+  new app or address replaces the one the user had, and issuing backup codes replaces every code:
+  a page doing either on the word of a remembered or pending sign-in hands the account to whoever
+  holds a password or a cookie. The step's enrolment routes ask more: a recent sign-in that proved
+  a second factor where the user holds one, so neither a stolen session past its window nor a
+  browser trusted to skip the step changes what protects the account; a sign-in that skipped its
+  step by an allow list or a condition cannot manage factors at all. A page of the application's
+  own asks the same of its sign-ins.
+- **The step's routes trust a forgery token or exactly JSON.** A form, multipart or `text/plain`
+  body is refused without a valid token; an `application/json` one is let through because no page
+  of another site can send it without a CORS preflight. A CORS policy allowing credentials on
+  `^/2fa` or `^/account/two-factor` takes that away.
+- **Keep the session server-side.** Fresh backup codes wait in the session for the enrolment page
+  for a minute: a session storage keeping its data in the cookie would hand them to the browser
+  and to whatever logs it. The shipped storages keep it server-side; one of the application's own
+  is server-side, or encrypted and signed.
 - **A forgery token needs the form login's.** The security bundle checks a passport's forgery
   token on a firewall whose form login asks for one, so `enable_csrf=True` on the step is refused
   unless the firewall's `FormLoginConfig` has it too. Turn it on in both.
@@ -1452,16 +1755,25 @@ xtr_security_two_factor/
 ├── bundle/                        the bundle and its configuration, and the configuration of a
 │                                  firewall's second step and of its throttling
 ├── command/                       the console commands: a user's factors shown and forgotten,
-│                                  backup codes issued, trusted browsers listed, forgotten, swept
+│                                  backup codes issued, trusted browsers listed and forgotten, what
+│                                  ended swept
 ├── condition/                     what keeps a second step from starting, and the registry asking
+├── controller/                    the controllers of the step's routes: the resend, the status and
+│                                  the enrolment of each factor, and what every one of them guards
 ├── decorator/                     as_two_factor_provider: a provider declared under its name, and
-│                                  TwoFactorForm: what a route rendering the code form is handed
+│                                  the markers handing a page what it renders: the code form, the
+│                                  resend, the enrolment page
+├── email/                         codes by email: the provider email, the enrolment of an address,
+│                                  the code sent, hashed, counted and sent again, and the mailer
+│                                  writing the emails, with the mailer extra
 ├── encryption/                    the encrypter keeping a second factor's secret unreadable where it
 │                                  is stored
+├── enrollment/                    what a user enrolled, as the enrolment page and route tell it
 ├── event/                         the events the second step announces
 ├── event_listener/                the listeners starting the step on a firewall's login, checking
 │                                  and counting its codes — a backup code among them — and keeping
-│                                  a pending sign-in across its user's reloads
+│                                  a pending sign-in across its user's reloads; the notice of a
+│                                  change of the factors
 ├── exception/                     the errors, one family under one base
 ├── factory/                       the factory wiring a firewall's second step into the security bundle
 ├── firewall/                      the chain's step holding a pending sign-in to its paths, and the
@@ -1480,6 +1792,8 @@ xtr_security_two_factor/
 ├── repository/                    one contract per stored model, each race decided once
 │   ├── in_memory/                 the repositories keeping everything in this process
 │   └── orm/                       the repositories keeping it in a database, with the orm extra
+├── routing/                       the endpoints of the step's routes, and the two resources
+│                                  registering them
 ├── service/                       the revoker forgetting every factor of a user at once
 ├── totp/                          authenticator apps: the shape of their codes, the check of a code,
 │                                  the otpauth:// URI, the enrolment and the provider totp

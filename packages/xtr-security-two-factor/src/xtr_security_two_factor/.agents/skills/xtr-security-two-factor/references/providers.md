@@ -36,7 +36,53 @@ class SmsTwoFactorProvider:
   is shown, or with `prepare_on_login` / `prepare_on_access_denied`. Rate-limit sending yourself.
 - `validate_authentication_code` returns `False` for a wrong code; the step raises
   `InvalidTwoFactorCodeError`. Make the check single-use and constant-time.
-- The shipped provider is `totp` (`TotpAuthenticatorTwoFactorProvider`, method `otp`).
+- The shipped providers are `totp` (`TotpAuthenticatorTwoFactorProvider`) and `email`
+  (`EmailTwoFactorProvider`), both recording `otp`.
+
+## Codes by email
+
+```python
+from xtr_dependency_injection import configure, env
+from xtr_security_two_factor.bundle import EmailConfig, EmailSendLimitConfig, TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(
+        email=EmailConfig(
+            enabled=True,
+            secret=env("TWO_FACTOR_EMAIL_SECRET"),  # 32 bytes at least, no other secret's
+            sender="no-reply@example.com",
+            lifetime=600,  # seconds a code lasts
+            resend_interval=60,  # seconds between two codes sent for one thing
+            send_limit=EmailSendLimitConfig(5),  # codes per user and purpose, an hour
+            recipient_send_limit=EmailSendLimitConfig(3),  # enrolment codes per address, an hour
+        ),
+    )
+```
+
+- Needs the `mailer` extra and `MailerBundle` — or `email.mailer` naming an
+  `AuthCodeMailerInterface` class of your own — a `StorageInterface` service, and every firewall's
+  step counting its codes: the build is refused otherwise, naming what is missing.
+- Enrol: `EmailEnrollment.begin(user, address)` sends an enrolment code and keeps the address
+  begun; `.confirm(user, code)` makes it the user's, replacing the one before; `.resend(user)`,
+  `.remove(user)`. `InvalidRecipientError` for an address that is none.
+- A sign-in: the provider sends a code when the step prepares it (the form shown, or
+  `prepare_on_login` / `prepare_on_access_denied`). A code is good once, for `lifetime`, spent by
+  `max_attempts` wrong tries; a code sent to an address replaced since proves nothing.
+- Again: `EmailCodeResender.resend(user, realm)`, served at `POST /2fa/email/resend`; the code
+  page reads `Annotated[EmailResendContext, EmailResendForm()]` (path, wait, resent, send failed,
+  masked address).
+- The email: `subject`, `text_template`, `html_template` — `%%code%%`, `%%minutes%%` escaped in
+  configuration — keys of the `two_factor` domain with the translation bundle active.
+- A transport refusing the email: `AuthCodeNotSentError`, logged; the form says the code could not
+  be sent, routes answer `503 {"error": "send_failed"}`, the live code stays unspent. A limit
+  reached never fails a sign-in.
+- `notify_factor_changes` (on): enrolling, replacing or removing a factor through the step's
+  routes, or issuing backup codes there, is told to the confirmed address — the old one when the
+  address changes.
+- Low assurance only: not AAL2, not ASVS level 3, never where password reset uses the same
+  mailbox. `amr` cannot tell an emailed code from an app's.
 
 ## Which provider is asked first
 
@@ -76,9 +122,11 @@ It is asked after the built-in ones.
 
 ## Events
 
-Subscribe to the class; every event names its firewall. `TwoFactorAuthenticationRequiredEvent`,
+Subscribe to the class; every sign-in event names its firewall. `TwoFactorAuthenticationRequiredEvent`,
 `...FormEvent`, `...AttemptEvent`, `...SuccessEvent`, `...FailureEvent`, `...CompleteEvent`,
 `...SkippedEvent`, `TwoFactorCodeCheckEvent`, `TwoFactorCodeValidEvent`,
 `TwoFactorCodeInvalidEvent`, `TwoFactorCodeReusedEvent`, `BackupCodeConsumedEvent` (codes left),
 `TrustedDeviceAddedEvent` (tell the user), `TrustedDeviceTheftEvent` (a copied trust cookie came
-back; every trust of the user was forgotten).
+back; every trust of the user was forgotten). Beside them, naming the realm:
+`EmailCodeSentEvent` (a code handed to the mailer), `TwoFactorEnrolledEvent` and
+`TwoFactorRemovedEvent` (a factor changed through the step's routes).

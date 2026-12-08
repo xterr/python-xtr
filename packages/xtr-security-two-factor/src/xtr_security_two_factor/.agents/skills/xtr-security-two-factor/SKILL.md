@@ -1,14 +1,14 @@
 ---
 name: xtr-security-two-factor
-description: How to add a second sign-in step to an xtr security firewall with xtr-security-two-factor. Use when a login must ask for a code after the password, when wiring TwoFactorBundle, TwoFactorAuthenticatorConfig or TwoFactorConfig, enrolling an authenticator app (TOTP) with TotpEnrollment, issuing backup codes with BackupCodeManagerInterface, letting users trust a browser (TrustedDeviceConfig), rendering the code form with TwoFactorForm, writing the access rules IS_AUTHENTICATED_2FA_IN_PROGRESS and IS_AUTHENTICATED_FULLY, throttling codes, keeping factors in memory, in a database (OrmPersistenceConfig) or in the application's own repositories, writing a TwoFactorProviderInterface or TwoFactorConditionInterface, answering an OpenID Connect prompt=login or max_age with both factors, reading amr after two steps, running the two-factor commands, or fixing InvalidConfigurationError, InvalidTwoFactorCodeError or a throttled code.
+description: How to add a second sign-in step to an xtr security firewall with xtr-security-two-factor. Use when a login must ask for a code after the password, when wiring TwoFactorBundle, TwoFactorAuthenticatorConfig or TwoFactorConfig, enrolling an authenticator app (TotpEnrollment), sending codes by email (EmailConfig, EmailEnrollment, the resend), issuing backup codes, letting users trust a browser, serving the step's enrolment routes (EnrollmentConfig, TwoFactorEnrollmentForm), rendering the code form with TwoFactorForm, writing the rules IS_AUTHENTICATED_2FA_IN_PROGRESS and IS_AUTHENTICATED_FULLY, throttling codes, keeping factors in memory, a database or the application's own repositories, writing a TwoFactorProviderInterface or TwoFactorConditionInterface, answering an OpenID Connect prompt=login or max_age, reading amr, running the two-factor commands, or fixing InvalidConfigurationError, InvalidTwoFactorCodeError, AuthCodeNotSentError or a throttled code.
 ---
 
 # xtr-security-two-factor
 
 After a first factor — a form login, a JSON login, an OpenID Connect login — a user who enrolled a
 second factor holds a *pending* token: no role, kept in the firewall's session, reaching only the
-code form, the public pages and the logout. A code from an authenticator app or a backup code
-finishes the sign-in; a browser the user trusted skips the step.
+code form, the public pages and the logout. A code from an authenticator app, a code sent by
+email or a backup code finishes the sign-in; a browser the user trusted skips the step.
 
 Firewalls, access rules, form login and user providers belong to the family: load the
 `xtr-security` skill for those. The OpenID Connect provider is `xtr-security-openid-connect-server`.
@@ -22,14 +22,18 @@ Firewalls, access rules, form login and user providers belong to the family: loa
 - Access rules, narrow first: the login page `PUBLIC_ACCESS`, `^/2fa`
   `IS_AUTHENTICATED_2FA_IN_PROGRESS`, everything needing a finished sign-in
   `IS_AUTHENTICATED_FULLY`. A pending sign-in satisfies `IS_AUTHENTICATED` — never guard with it.
-- Three secrets, all the application's, none generated, each checked at first use:
+- Four secrets, all the application's, none generated, each checked at first use:
   `TWO_FACTOR_ENCRYPTION_KEY` (`encryption_keys`), `TWO_FACTOR_THROTTLING_SECRET`
-  (`throttling.secret`), `TWO_FACTOR_TRUSTED_DEVICE_SECRET` (`trusted_device.secret`). The two
-  secrets are 32 bytes at least: `secrets.token_urlsafe(32)` writes one.
+  (`throttling.secret`), `TWO_FACTOR_TRUSTED_DEVICE_SECRET` (`trusted_device.secret`),
+  `TWO_FACTOR_EMAIL_SECRET` (`email.secret`). Each secret is 32 bytes at least and its own:
+  `secrets.token_urlsafe(32)` writes one.
 - Throttling is on by default and needs a registered `StorageInterface` (xtr-rate-limiter).
 - The code form page takes `Annotated[TwoFactorFormContext, TwoFactorForm()]`.
 - Enrolment: `TotpEnrollment.begin(user)` / `.confirm(user, code)`;
-  `BackupCodeManagerInterface.generate(user)`. Put those pages behind `IS_AUTHENTICATED_FULLY`.
+  `EmailEnrollment.begin(user, address)` / `.confirm(user, code)`;
+  `BackupCodeManagerInterface.generate(user)`. Put those pages behind `IS_AUTHENTICATED_FULLY` —
+  or switch the step's own enrolment routes on (`EnrollmentConfig(enabled=True)`, with
+  `recency_requires_second_factor=True`).
 - `TwoFactorAuthenticationCompleteEvent` is the moment a user is really signed in.
 
 ## Give a firewall the step
@@ -132,6 +136,11 @@ def two_factor() -> TwoFactorConfig:
   the mapping, not the revision. Storage variants: [references/storage.md](references/storage.md).
 - Trusted browsers are off by default: a cookie is not an authenticator (NIST 800-63B-4). Turn
   them on as a risk decision, and schedule `two-factor:clear-expired`.
+- Codes by email: `email=EmailConfig(enabled=True, secret=env("TWO_FACTOR_EMAIL_SECRET"),
+  sender="no-reply@example.com")`, with the `mailer` extra and `MailerBundle` listed — or
+  `email.mailer` naming an `AuthCodeMailerInterface` of your own. The firewall's step must count
+  its codes (`throttling` set), and a `StorageInterface` counts the codes sent. Sending, limits,
+  the resend and the emails: [references/providers.md](references/providers.md).
 
 ## Write the code form and the enrolment pages
 
@@ -217,6 +226,16 @@ async def issue_backup_codes(
   `multi_factor=True` it stands in for each provider in turn, so backup codes alone prove one
   factor however many are owed: leave them off there, or treat such a sign-in as a recovery.
 
+## Serve the step's own routes
+
+The recipe's `config/routes/two_factor.py` mounts two route resources: `two_factor` (the resend,
+`POST /2fa/email/resend`, under `^/2fa`) and `two_factor_enrollment` (status and every factor's
+enrolment under `/account/two-factor`, behind `IS_AUTHENTICATED_FULLY`). A route whose feature is
+off answers `404`. A JSON request (`Content-Type: application/json` exactly) needs no forgery
+token; a form carries one and is sent back `303` to `enrollment.page`, rendered from
+`Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()]`. Paths, answers, guards and
+overriding: [references/routes.md](references/routes.md).
+
 ## Write a provider or a condition of your own
 
 A provider is one way of proving the factor; a condition can keep the step from starting.
@@ -262,11 +281,14 @@ async def drive(app) -> None:
                 ...  # log in, POST /account/totp, clock.sleep(30), confirm with app_code(...)
 ```
 
-- Hand the kernel the three secrets with `Kernel(..., environ={...})`; with none set the
+- Hand the kernel the secrets with `Kernel(..., environ={...})`; with none set the
   application still builds and boots, and the first service needing one fails naming it.
 - Move the clock by a period (`clock.sleep(30)`) between two codes: an app's code of a step
   already accepted is refused with `ReusedTwoFactorCodeError`.
 - `InMemoryPersistenceConfig()` keeps everything in the test's process.
+- Codes by email: list `MailerBundle` (its default `null://` transport), record each
+  `MessageEvent` (`xtr_mailer.event`) with an `@as_event_listener`, and read the code out of the
+  email's text; move the clock by `resend_interval` before asking for another.
 - A fake provider implementing `TwoFactorProviderInterface`, tagged with
   `services.set(FakeProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="totp")`, drives the step with
   a fixed code.
@@ -274,20 +296,24 @@ async def drive(app) -> None:
 
 ## Use in an application
 
-1. **Install** — `uv add xtr-security-two-factor` (`[orm]` for a database); xtr-console for the
-   commands, xtr-lock for cross-process counts.
+1. **Install** — `uv add xtr-security-two-factor` (`[orm]` for a database, `[mailer]` for codes
+   by email); xtr-console for the commands, xtr-lock for cross-process counts.
 2. **Recipe** — `uv run xtr-recipes recipes:sync` lists `TwoFactorBundle`, writes
    `config/packages/two_factor.py` (an app and backup codes, in memory, the key from
-   `TWO_FACTOR_ENCRYPTION_KEY`, trusted browsers commented out) and adds the three secrets to
-   `.env` with no value. It prints the rest.
-3. **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES`; call `setup(app, kernel)`.
+   `TWO_FACTOR_ENCRYPTION_KEY`; trusted browsers, codes by email and the enrolment routes
+   commented out) and `config/routes/two_factor.py` (the step's routes at their default paths),
+   and adds the four secrets to `.env` with no value. It prints the rest.
+3. **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES` — `MailerBundle` too for codes by
+   email; call `setup(app, kernel)`.
 4. **Brings along** — security, clock, event dispatcher and HTTP kernel bundles; the lock bundle
-   when xtr-lock is installed. The orm and console bundles are probed, never brought.
-5. **Configure** — the firewall's `TwoFactorAuthenticatorConfig` with throttling, the access rules,
-   a `StorageInterface` service, a JSON login's `entry_point`, `enable_csrf` on both forms, the
-   code form and enrolment pages, the logout through `LogoutUrlGenerator`; with a database, the
-   revision; with trusted browsers, a schedule for `two-factor:clear-expired`.
-6. **Environment** — the three secrets in `.env.local` or the deployment's environment.
+   when xtr-lock is installed. The orm, console, mailer, translation and logging bundles are
+   probed, never brought.
+5. **Configure** — the firewall's `TwoFactorAuthenticatorConfig` with throttling, the access rules
+   (`^/2fa` in progress, `^/account/two-factor` fully), a `StorageInterface` service, a JSON
+   login's `entry_point`, `enable_csrf` on both forms, the code form and enrolment pages, the
+   logout through `LogoutUrlGenerator`; with a database, the revision; with trusted browsers or
+   codes by email, a schedule for `two-factor:clear-expired`.
+6. **Environment** — the four secrets in `.env.local` or the deployment's environment.
 7. **Ignore** — nothing.
 8. **Remove** — `uv run xtr-recipes recipes:remove xtr-security-two-factor`, undo the printed
    steps, `uv remove xtr-security-two-factor`.
@@ -307,6 +333,8 @@ Import from `xtr_security_two_factor.exception`; every one derives from `TwoFact
 | `TwoFactorProviderNotFoundError` | A code checked for a provider no longer registered |
 | `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, a `context_key` shared with a firewall not running the step or running one that decides otherwise, ORM persistence without the orm bundle; the message names it |
 | `SecretDecryptionError` | A stored app secret that does not decrypt; during a sign-in it surfaces as `AuthenticationServiceError` |
+| `InvalidRecipientError` | An address enrolled that is no email address |
+| `AuthCodeNotSentError` | The mailer's transport refused an email; the step logs it and answers "could not send" — it never fails a request |
 
 A throttled code raises the family's `TooManyLoginAttemptsAuthenticationError`, as a throttled
 password does: `LoginFailureEvent.get_authenticator()` is a `TwoFactorAuthenticator` for a code.
@@ -317,14 +345,17 @@ password does: `LoginFailureEvent.get_authenticator()` is a `TwoFactorAuthentica
   satisfies it. Use `IS_AUTHENTICATED_FULLY` or a role.
 - Do not put the step on a stateless firewall, or leave the code form without an
   `IS_AUTHENTICATED_2FA_IN_PROGRESS` rule.
-- Do not generate, commit or hard-code the three secrets; never write them in `.env`.
+- Do not generate, commit or hard-code the four secrets; never write them in `.env`.
 - Do not turn off throttling (`throttling=None`) in production, nor the firewall's
   `login_throttling`.
 - Do not render enrolment or backup-code pages to a pending or remembered sign-in.
 - Do not treat `LoginSuccessEvent` as a finished sign-in; listen to
   `TwoFactorAuthenticationCompleteEvent`.
-- Do not write an email provider for a sign-in that must reach AAL2 or ASVS level 3: NIST SP
-  800-63B-4 does not accept email as an out-of-band authenticator and ASVS level 3 forbids it. An
-  email provider is planned for a later release, for low-assurance step-up and account recovery.
-- Do not store an app's secret or a backup code yourself; go through `TotpEnrollment` and
-  `BackupCodeManagerInterface`.
+- Do not offer codes by email for a sign-in that must reach AAL2 or ASVS level 3: NIST SP
+  800-63B-4 does not accept email as an out-of-band authenticator and ASVS level 3 forbids it.
+  They are for low-assurance step-up and account recovery — and never where the password is reset
+  through the same mailbox. `amr` says `otp` of them as of an app's code.
+- Do not switch `enrollment` on without `recency_requires_second_factor=True` (refused at build),
+  nor allow CORS with credentials on `^/2fa` or `^/account/two-factor`.
+- Do not store an app's secret, an address or a code yourself; go through `TotpEnrollment`,
+  `EmailEnrollment` and `BackupCodeManagerInterface`.

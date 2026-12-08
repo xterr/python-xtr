@@ -19,6 +19,18 @@ trust ends, so letting users trust one is this application's risk decision.
 The lines below switch it on, read ``TWO_FACTOR_TRUSTED_DEVICE_SECRET``, and
 want ``two-factor:clear-expired`` run on a schedule.
 
+Codes by email are off: whoever reads the mailbox holds the factor, so offer
+them for low-assurance step-up and recovery only, and never where the password
+is reset through the same mailbox. The lines below switch them on — with the
+package's ``mailer`` extra and ``MailerBundle`` listed — read
+``TWO_FACTOR_EMAIL_SECRET``, and want ``email.sender`` set to this application's
+address.
+
+The step's enrolment routes are off: config/routes/two_factor.py serves them,
+answering 404 until the lines below switch them on. They ask every change of a
+factor for a recent sign-in that proved a second factor, which
+``recency_requires_second_factor`` turns on.
+
 No firewall asks for a code until it lists ``TwoFactorAuthenticatorConfig()``
 under its ``authenticators`` in ``config/packages/security.py``. The
 README's *Configure* section has the rest of the fields to change.
@@ -49,4 +61,11 @@ def two_factor() -> TwoFactorConfig:
         #     enabled=True,
         #     secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),
         # ),
+        # email=EmailConfig(
+        #     enabled=True,
+        #     secret=env("TWO_FACTOR_EMAIL_SECRET"),
+        #     sender="no-reply@example.com",
+        # ),
+        # recency_requires_second_factor=True,
+        # enrollment=EnrollmentConfig(enabled=True),
     )
