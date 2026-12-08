@@ -91,6 +91,10 @@ _SHORT_MAX_AGE: Final = 60
 #: How long a client lets a sign-in be in the tests asking for an hour.
 _HOUR: Final = 3600
 
+#: How long after a demanded sign-in the end-user makes it: proofs are whole
+#: seconds, and only one made after the second of the demand counts for it.
+_A_SECOND: Final = 1
+
 
 @final
 class _Served:
@@ -273,6 +277,7 @@ async def test_a_pending_sign_in_older_than_max_age_proves_the_password_again() 
         asked = await _asked_afresh_for(served.browser)
         old_step = await submit_code(served.browser)
         after_old_step = await _authorize(served.browser, max_age=str(_SHORT_MAX_AGE))
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
         finished = await submit_code(served.browser)
@@ -298,6 +303,7 @@ async def test_a_pending_sign_in_asked_to_sign_in_afresh_proves_both_factors_aga
         asked = await _asked_afresh_for(served.browser)
         old_step = await submit_code(served.browser)
         after_old_step = await _authorize(served.browser)
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
         served.clock.sleep(_SHORT_MAX_AGE)
@@ -323,6 +329,7 @@ async def test_a_signed_in_end_user_asked_to_sign_in_afresh_proves_both_factors_
         served.clock.sleep(_SHORT_MAX_AGE)
         sent = await _authorize(served.browser, prompt="login")
         asked = await _asked_afresh_for(served.browser)
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
         served.clock.sleep(_SHORT_MAX_AGE)
@@ -345,6 +352,7 @@ async def test_a_sign_in_older_than_max_age_proves_both_factors_again() -> None:
         asked = await _asked_afresh_for(served.browser)
         code_alone = await submit_code(served.browser)
         after_code_alone = await _authorize(served.browser, max_age=str(_HOUR))
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
         finished = await submit_code(served.browser)
@@ -377,6 +385,7 @@ async def test_a_trusted_browser_signed_in_longer_ago_than_max_age_owes_the_code
         served.clock.sleep(3 * _HOUR)
         sent = await _authorize(served.browser, max_age=str(_HOUR))
         asked = await _asked_afresh_for(served.browser)
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
 
@@ -395,6 +404,7 @@ async def test_a_code_proven_longer_ago_than_max_age_is_no_method_of_the_sign_in
         _ = await served.claims_for(await _followed(served.browser, finished))
         served.clock.sleep(3 * _HOUR)
         _ = await _authorize(served.browser, max_age=str(_HOUR))
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         logged_in_at = served.now()
         claims = await served.claims_for(await _followed(served.browser, logged_in))
@@ -414,6 +424,7 @@ async def test_a_trusted_browser_honoured_on_prompt_login_states_the_password_al
         _ = await served.claims_for(await _followed(served.browser, finished))
         served.clock.sleep(_HOUR)
         _ = await _authorize(served.browser, prompt="login")
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         logged_in_at = served.now()
         claims = await served.claims_for(await _followed(served.browser, logged_in))
@@ -441,6 +452,7 @@ async def test_a_remembered_browser_asked_for_max_age_proves_both_factors() -> N
 
         sent = await _authorize(served.browser, max_age=str(_HOUR))
         asked = await _asked_afresh_for(served.browser)
+        served.clock.sleep(_A_SECOND)
         logged_in = await log_in(served.browser)
         held = await _followed(served.browser, logged_in)
 

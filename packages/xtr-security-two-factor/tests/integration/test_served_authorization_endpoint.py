@@ -24,6 +24,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from fastapi import FastAPI
+from xtr_clock import Clock, MockClock
 from xtr_dependency_injection import Kernel
 from xtr_http_kernel import setup
 from xtr_security_oauth2_server.bundle import OAuth2ServerBundle
@@ -194,9 +195,13 @@ async def test_a_trusted_browser_signing_in_again_is_given_a_code_on_its_passwor
 
 
 async def test_a_sign_in_demanded_afresh_owes_the_code_though_the_browser_is_trusted() -> None:
-    async with serving(_served(TRUSTED_PROMPT_ENV, openid=True)) as client:
+    # Proofs are whole seconds, and only one made after the second of the
+    # demand answers it: the clock is moved on before the password is typed.
+    clock = MockClock()
+    async with serving(_served(TRUSTED_PROMPT_ENV, openid=True), {Clock: Clock(clock)}) as client:
         await _trust_the_browser(client)
         sent_to_login = await _authorize(client, "openid read", prompt="login")
+        clock.sleep(1)
         _ = await log_in(client)
 
         answered = await _authorize(client, "openid read")

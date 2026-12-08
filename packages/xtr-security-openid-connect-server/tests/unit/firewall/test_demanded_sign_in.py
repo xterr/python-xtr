@@ -11,6 +11,7 @@ from xtr_http_message import ServerRequest
 from xtr_security_openid_connect_server.firewall._demanded_sign_in import (
     SESSION_KEY,
     DemandedSignIn,
+    forget_demand,
     keep_demand,
     kept_demand,
 )
@@ -34,6 +35,24 @@ async def test_a_session_keeping_none_reads_as_none() -> None:
     assert await kept_demand(Session(MemorySessionStorage())) is None
 
 
+async def test_a_demand_kept_honoured_is_read_back_honoured() -> None:
+    session = Session(MemorySessionStorage())
+    honoured = DemandedSignIn(_TARGET, 1_700_000_000, RE_AUTHENTICATION_PROMPT_LOGIN, honoured=True)
+
+    await keep_demand(session, honoured)
+
+    assert await kept_demand(session) == honoured
+
+
+async def test_a_demand_forgotten_is_kept_no_more() -> None:
+    session = Session(MemorySessionStorage())
+    await keep_demand(session, _DEMAND)
+
+    await forget_demand(session)
+
+    assert not await session.has(SESSION_KEY)
+
+
 @pytest.mark.parametrize(
     "kept",
     [
@@ -41,8 +60,14 @@ async def test_a_session_keeping_none_reads_as_none() -> None:
         {"target": _TARGET, "asked_at": "1700000000", "reason": RE_AUTHENTICATION_PROMPT_LOGIN},
         {"target": _TARGET, "asked_at": True, "reason": RE_AUTHENTICATION_PROMPT_LOGIN},
         {"target": _TARGET, "asked_at": 1_700_000_000},
+        {
+            "target": _TARGET,
+            "asked_at": 1_700_000_000,
+            "reason": RE_AUTHENTICATION_PROMPT_LOGIN,
+            "honoured": "yes",
+        },
     ],
-    ids=["no-mapping", "text-time", "boolean-time", "no-reason"],
+    ids=["no-mapping", "text-time", "boolean-time", "no-reason", "text-honoured"],
 )
 async def test_anything_else_kept_under_its_name_reads_as_none(kept: object) -> None:
     session = Session(MemorySessionStorage())

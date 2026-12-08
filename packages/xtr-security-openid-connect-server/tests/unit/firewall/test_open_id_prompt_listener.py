@@ -49,6 +49,7 @@ from tests.support.signing import FROZEN_NOW, ISSUER, make_clock, make_signer
 from xtr_security_openid_connect_server.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
+from xtr_security_openid_connect_server.firewall._demanded_sign_in import kept_demand
 from xtr_security_openid_connect_server.firewall.open_id_prompt_listener import (
     OpenIdPromptListener,
 )
@@ -210,6 +211,17 @@ async def _re_authentication_asked_for(session: Session) -> object:
 def _requested(target: str) -> ServerRequestInterface:
     """Return the request a browser makes for ``target``, a path and its query."""
     return ServerRequest("GET", target).with_query_params(dict(parse_qsl(urlsplit(target).query)))
+
+
+async def _posted_back(session: Session) -> ServerRequestInterface:
+    """Return the request kept in ``session``, posted back by a consent form with its answer."""
+    target = await get_target_path(session, _FIREWALL)
+    assert target is not None
+    return (
+        ServerRequest("POST", target, {"Content-Type": "application/x-www-form-urlencoded"})
+        .with_query_params(dict(parse_qsl(urlsplit(target).query)))
+        .with_parsed_body({"consent": "yes"})
+    )
 
 
 async def _returned(
@@ -546,7 +558,7 @@ async def test_the_request_returning_from_a_demanded_sign_in_carries_when_it_was
 ) -> None:
     storage = _holding(_signed_in(signed_in_at))
     _, session = await _decided_in_a_session(_listener_over(storage), **asked)
-    storage.set_token(_signed_in(signed_in_at, _NOW))
+    storage.set_token(_signed_in(signed_in_at, _NOW + 1))
 
     event, demand = await _returned(storage, session)
 
@@ -557,24 +569,54 @@ async def test_the_request_returning_from_a_demanded_sign_in_carries_when_it_was
 async def test_a_consent_form_posting_the_request_back_carries_the_demand_too() -> None:
     storage = _holding(_signed_in(_NOW - 30))
     _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
-    storage.set_token(_signed_in(_NOW))
-    target = await get_target_path(session, _FIREWALL)
-    assert target is not None
-    posted = (
-        ServerRequest("POST", target, {"Content-Type": "application/x-www-form-urlencoded"})
-        .with_query_params(dict(parse_qsl(urlsplit(target).query)))
-        .with_parsed_body({"consent": "yes"})
-    )
+    storage.set_token(_signed_in(_NOW + 1))
 
-    _, demand = await _returned(storage, session, posted)
+    _, demand = await _returned(storage, session, await _posted_back(session))
 
     assert demand.get_asked_at() == _NOW
+
+
+async def test_a_consent_form_posting_back_the_request_honoured_carries_the_demand() -> None:
+    # The request kept, honoured, answers with the consent page; the form
+    # posting it back is the same sign-in.
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW + 1))
+    _ = await _returned(storage, session)
+
+    _, demand = await _returned(storage, session, await _posted_back(session))
+
+    assert demand.get_asked_at() == _NOW
+
+
+async def test_a_consent_form_posting_the_request_back_ends_the_demand() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW + 1))
+    _ = await _returned(storage, session)
+
+    _ = await _returned(storage, session, await _posted_back(session))
+
+    assert await kept_demand(session) is None
+
+
+async def test_a_second_identical_request_after_the_honoured_one_is_a_plain_request() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW + 1))
+    _ = await _returned(storage, session)
+
+    event, demand = await _returned(storage, session)
+
+    assert event.response is None
+    assert demand.get_asked_at() is None
+    assert await kept_demand(session) is None
 
 
 async def test_the_request_returning_with_its_parameters_reordered_carries_the_demand() -> None:
     storage = _holding(_signed_in(_NOW - 30))
     _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
-    storage.set_token(_signed_in(_NOW))
+    storage.set_token(_signed_in(_NOW + 1))
     target = await get_target_path(session, _FIREWALL)
     assert target is not None
     reordered = urlencode(list(reversed(parse_qsl(urlsplit(target).query))))
@@ -600,10 +642,34 @@ async def test_a_request_returning_without_signing_in_again_is_sent_to_sign_in_a
     assert await get_target_path(session, _FIREWALL) == target
 
 
+async def test_a_proof_made_the_second_the_demand_was_made_does_not_honour_it() -> None:
+    # Proofs are whole seconds: one made the second the demand was made may
+    # as well have come before it.
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW - 30, _NOW))
+
+    event, demand = await _returned(storage, session)
+
+    assert _sent_to_sign_in(event)
+    assert demand.get_asked_at() is None
+
+
+async def test_a_proof_made_a_second_after_the_demand_honours_it() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW - 30, _NOW + 1))
+
+    event, demand = await _returned(storage, session)
+
+    assert event.response is None
+    assert demand.get_asked_at() == _NOW
+
+
 async def test_another_request_of_the_session_carries_no_demand() -> None:
     storage = _holding(_signed_in(_NOW - 30))
     _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
-    storage.set_token(_signed_in(_NOW))
+    storage.set_token(_signed_in(_NOW + 1))
 
     event, demand = await _returned(storage, session, _authorize(state="another"))
 

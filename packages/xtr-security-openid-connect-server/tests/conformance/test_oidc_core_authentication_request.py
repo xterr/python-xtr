@@ -64,6 +64,10 @@ pytestmark = pytest.mark.anyio
 _LOGIN_PATH: Final = "/login"
 _MINUTE: Final = 60
 
+#: How long after a demanded sign-in the end-user makes it: proofs are whole
+#: seconds, and only one made after the second of the demand counts for it.
+_A_SECOND: Final = 1
+
 
 @pytest.fixture
 def clock() -> MockClock:
@@ -275,6 +279,7 @@ async def test_prompt_login_has_a_signed_in_end_user_sign_in_again(
 
     sent = await _ask(browser, prompt="login")
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
@@ -308,6 +313,7 @@ async def test_prompt_login_states_only_the_methods_of_the_sign_in_made_again(
 
     sent = await _ask(browser, prompt="login")
     assert _sent_to_sign_in(sent)
+    clock.sleep(_A_SECOND)
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
     assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
@@ -321,6 +327,7 @@ async def test_prompt_login_states_every_method_the_sign_in_made_again_proved(
     clock.sleep(60 * _MINUTE)
 
     _ = await _ask(browser, prompt="login")
+    clock.sleep(_A_SECOND)
     signed_in_again = await _log_in(browser, one_time_password=True)
     answered = await browser.get(signed_in_again.headers["location"])
 
@@ -338,9 +345,43 @@ async def test_max_age_zero_states_only_the_methods_of_the_sign_in_made_again(
 
     sent = await _ask(browser, max_age="0")
     assert _sent_to_sign_in(sent)
+    clock.sleep(_A_SECOND)
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
     assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
+
+
+async def test_a_sign_in_made_the_second_it_was_demanded_does_not_answer_it(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # Proofs are whole seconds: one made the second the demand was made may
+    # have come before it, so the request kept still waits for a sign-in.
+    _ = await _log_in(browser)
+    clock.sleep(_MINUTE)
+    _ = await _ask(browser, prompt="login")
+
+    returned = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert _sent_to_sign_in(returned)
+
+
+async def test_the_request_kept_made_again_once_answered_goes_on_as_any_request(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # The demand ends with the request returning from the sign-in made: the
+    # same request made again is a request of its own, and goes on.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+    _ = await _ask(browser, prompt="login")
+    clock.sleep(_A_SECOND)
+    kept = (await _log_in(browser)).headers["location"]
+    _ = await browser.get(kept)
+
+    again = await browser.get(kept)
+
+    assert (await _id_token_claims(browser, again))["amr"] == ["mfa", "otp", "pwd"]
 
 
 async def test_the_request_kept_for_a_demanded_sign_in_waits_for_that_sign_in(
@@ -378,6 +419,7 @@ async def test_prompt_login_posted_as_a_form_returns_to_the_request_after_sign_i
 
     sent = await browser.post("/authorize", data=authorization_query(prompt="login"))
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
@@ -422,6 +464,7 @@ async def test_a_sign_in_older_than_max_age_is_made_again(
 
     sent = await _ask(browser, max_age="60")
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 
@@ -455,6 +498,7 @@ async def test_max_age_zero_has_an_end_user_signed_in_this_very_second_sign_in_a
 
     sent = await _ask(browser, max_age="0")
     assert (sent.status_code, sent.headers["location"]) == (302, _LOGIN_PATH)
+    clock.sleep(_A_SECOND)
     signed_in_again_at = int(clock.now().timestamp())
     answered = await browser.get((await _log_in(browser)).headers["location"])
 

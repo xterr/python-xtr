@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Final, final, override
 from urllib.parse import parse_qsl, urlencode
 
@@ -52,7 +53,7 @@ from xtr_security_openid_connect_server.request_types.open_id_authorization_requ
     OpenIdAuthorizationRequest,
 )
 
-from ._demanded_sign_in import DemandedSignIn, keep_demand, kept_demand
+from ._demanded_sign_in import DemandedSignIn, forget_demand, keep_demand, kept_demand
 
 if TYPE_CHECKING:
     from xtr_http_foundation import Session
@@ -76,6 +77,9 @@ _PROMPT: Final = "prompt"
 _NONE: Final = "none"
 _LOGIN: Final = "login"
 _MAX_AGE: Final = "max_age"
+
+#: The method a consent form posts the request back with.
+_POST: Final = "POST"
 
 #: Where the two settings the refusal below names are written.
 _SECURITY_CONFIG_FILE: Final = "<app>/config/packages/security.py"
@@ -119,7 +123,13 @@ class OpenIdPromptListener(AbstractListener):
     so the ID token states only the methods proven since: one proven at an
     earlier sign-in and carried over to the token is no part of this one.
     Coming back without having signed in since, the end-user is sent to sign
-    in again: the sign-in demanded is still owed.
+    in again: the sign-in demanded is still owed. Only a proof made after the
+    second the demand was made counts as a sign-in since: proofs are whole
+    seconds, and one made in that very second may have come before it.
+
+    Once honoured, the demand is kept only for the consent form posting the
+    request back, and forgotten when it does; the request made again, rather
+    than posted back, is a request of its own.
 
     A request the authorization server refuses outright is answered as the
     endpoint answers it: at the redirect URI only when it was validated, as a
@@ -236,10 +246,10 @@ class OpenIdPromptListener(AbstractListener):
 
         The request kept for the way back from a fresh sign-in the client
         demanded — and a consent form posting it back — is told by the demand
-        the session keeps. When the end-user signed in since it was made, the
-        moment it was made is recorded on the request's demand. When they did
-        not — back on the request kept without signing in again — the sign-in
-        is still owed, and they are sent to make it.
+        the session keeps. When the end-user signed in since it was made, it
+        is honoured. When they did not — back on the request kept without
+        signing in again — the sign-in is still owed, and they are sent to
+        make it.
         """
         session = _session_of(request_event)
         if session is None:
@@ -247,11 +257,31 @@ class OpenIdPromptListener(AbstractListener):
         demand = await kept_demand(session)
         if demand is None or not demand.is_returned_to_by(request):
             return False
-        if _proven_since(self._token_storage.get_token(), demand.asked_at):
-            self._re_authentication_demand.set_asked_at(demand.asked_at)
-            return False
-        await self._redirect_to_login(request_event, session, demand.target, demand.reason)
-        return True
+        if not demand.honoured and not _proven_since(
+            self._token_storage.get_token(), demand.asked_at
+        ):
+            await self._redirect_to_login(request_event, session, demand.target, demand.reason)
+            return True
+        await self._honour(session, demand, posted_back=request.get_method() == _POST)
+        return False
+
+    async def _honour(self, session: Session, demand: DemandedSignIn, *, posted_back: bool) -> None:
+        """Record ``demand`` on the request's demand, and keep it only as long as it is owed.
+
+        The request kept, first reached since the sign-in, carries the demand,
+        which stays kept, marked honoured, for the consent form that may post
+        it back. That form carries it too, and ends it. The request reached
+        again once honoured, rather than posted back, is a plain request: it
+        carries nothing, and the demand is forgotten.
+        """
+        if demand.honoured and not posted_back:
+            await forget_demand(session)
+            return
+        self._re_authentication_demand.set_asked_at(demand.asked_at)
+        if posted_back:
+            await forget_demand(session)
+        else:
+            await keep_demand(session, replace(demand, honoured=True))
 
     async def _decide(
         self,
@@ -440,7 +470,11 @@ def _session_of(request_event: RequestEvent) -> Session | None:
 
 
 def _proven_since(token: TokenInterface | None, asked_at: int) -> bool:
-    """Tell whether ``token`` holds a proof made at ``asked_at`` or after: a sign-in since."""
+    """Tell whether ``token`` holds a proof made after ``asked_at``: a sign-in since.
+
+    Proofs are whole seconds, so one made the second the demand was asked at
+    may have come before it, and counts for none.
+    """
     return token is not None and any(
-        proven_at >= asked_at for proven_at in token.get_authentication_proofs().values()
+        proven_at > asked_at for proven_at in token.get_authentication_proofs().values()
     )

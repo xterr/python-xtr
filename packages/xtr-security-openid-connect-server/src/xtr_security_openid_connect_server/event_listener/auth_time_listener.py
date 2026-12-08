@@ -70,12 +70,13 @@ async def stamp_auth_time(
 
     A request returning from a fresh sign-in the client demanded — its
     ``re_authentication_demand`` says when it was demanded — reads only the
-    proofs made since, for the time and the methods alike: a method proven at
-    an earlier sign-in, and carried over to the token by the one demanded, was
-    no part of it, and listed beside a password typed again it would pass for
-    a second factor proven again. The prompt step sends an end-user returning
-    without having signed in since back to sign in, so a demanded sign-in has
-    a proof to read.
+    proofs made after it, for the time and the methods alike: a method proven
+    at an earlier sign-in, and carried over to the token by the one demanded,
+    was no part of it, and listed beside a password typed again it would pass
+    for a second factor proven again. Proofs are whole seconds, so one made
+    the second the demand was made may have come before it, and is left out.
+    The prompt step sends an end-user returning without having signed in
+    since back to sign in, so a demanded sign-in has a proof to read.
 
     Only a signed-in end-user has a sign-in time and methods: one fully
     authenticated, or remembered, as the trust resolver reads the token. A
@@ -95,7 +96,7 @@ async def stamp_auth_time(
     proofs = token.get_authentication_proofs()
     demanded_at = re_authentication_demand.get_asked_at()
     if demanded_at is not None:
-        proofs = {method: at for method, at in proofs.items() if at >= demanded_at}
+        proofs = {method: at for method, at in proofs.items() if at > demanded_at}
     request.set_auth_time(max(proofs.values(), default=None))
     max_age = request.get_max_age()
     proven_since = None if max_age is None else int(clock.now().timestamp()) - max_age

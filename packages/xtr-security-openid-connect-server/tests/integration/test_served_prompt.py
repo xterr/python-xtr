@@ -140,11 +140,20 @@ def _returned_to(answered: httpx.Response) -> tuple[str, Mapping[str, str]]:
     return location.path, dict(parse_qsl(location.query))
 
 
-async def _relogin_round_trip(client: httpx.AsyncClient, **extra: str) -> httpx.Response:
-    """Ask for ``extra``, sign in at the login page, follow the way back, and return its answer."""
+async def _relogin_round_trip(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+    **extra: str,
+) -> httpx.Response:
+    """Ask for ``extra``, sign in at the login page, follow the way back, and return its answer.
+
+    The sign-in is made a second after it was asked for: proofs are whole
+    seconds, and only one made after the second of the demand answers it.
+    """
     sent = await _authorize(client, **extra)
     assert sent.status_code == 302
     assert sent.headers["location"] == LOGIN_PATH
+    clock.sleep(1)
     back = (await _log_in(client)).headers["location"]
     return await client.get(back)
 
@@ -266,10 +275,11 @@ async def test_the_way_back_from_the_login_page_no_longer_asks_for_a_login(
 
 async def test_prompt_login_ends_in_a_code_once_the_end_user_signed_in_again(
     client: httpx.AsyncClient,
+    clock: MockClock,
 ) -> None:
     _ = await _log_in(client)
 
-    answered = await _relogin_round_trip(client, prompt="login")
+    answered = await _relogin_round_trip(client, clock, prompt="login")
 
     assert redirected_with(answered)["state"] == _STATE
     assert "code" in redirected_with(answered)
@@ -282,7 +292,7 @@ async def test_a_sign_in_older_than_max_age_is_made_again(
     _ = await _log_in(client)
     clock.sleep(10 * _MINUTE)
 
-    answered = await _relogin_round_trip(client, max_age="60")
+    answered = await _relogin_round_trip(client, clock, max_age="60")
     signed_in_again_at = _seconds(clock)
 
     auth_time = (await _id_token_claims(client, redirected_with(answered)["code"]))["auth_time"]

@@ -230,6 +230,9 @@ its `amr` names only the methods proven since the demand, and its `auth_time` is
 them, so a second factor proven at an earlier sign-in and carried over to the token never stands
 beside the password just typed again. Coming back to that request without having signed in since,
 the end-user is sent to the login page again: the sign-in demanded is still owed.
+Proofs are whole seconds, so only one made after the second of the demand counts as a sign-in
+since. Once the request coming back has carried the demand, it is kept only for a consent form
+posting that request back, and ends there; the same request made again is a request of its own.
 
 ### 4. Sign in
 

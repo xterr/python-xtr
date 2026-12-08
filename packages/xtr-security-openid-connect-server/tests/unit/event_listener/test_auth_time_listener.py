@@ -239,8 +239,17 @@ async def test_a_demanded_sign_in_proving_two_factors_since_states_both() -> Non
     assert request.get_amr() == ("mfa", "otp", "pwd")
 
 
-async def test_a_method_proven_the_second_the_demand_was_made_is_stated() -> None:
+async def test_a_method_proven_the_second_the_demand_was_made_is_not_stated() -> None:
+    # Proofs are whole seconds: one made the second the demand was made may
+    # as well have come before it, so it counts for no sign-in made since.
     request = await _stamped(_signed_in({"pwd": _NOW}), demanded_at=_NOW)
+
+    assert request.get_amr() == ()
+    assert request.get_auth_time() is None
+
+
+async def test_a_method_proven_a_second_after_the_demand_is_stated() -> None:
+    request = await _stamped(_signed_in({"pwd": _NOW}), demanded_at=_NOW - 1)
 
     assert request.get_amr() == ("pwd",)
     assert request.get_auth_time() == _NOW

@@ -121,7 +121,11 @@ session, marks the re-authentication there, and answers a `302` to `login_path`:
    carried over to the new token is left out of `amr`, and does not make it `mfa`.
 6. Reaching the parked request without having signed in since — no proof on the token made after
    the demand — sends the end-user to `login_path` again, the session marked as before: the sign-in
-   demanded is still owed.
+   demanded is still owed. Proofs are whole seconds, so a proof made the second the demand was made
+   counts for none: only one made after it is a sign-in since.
+7. The demand ends once honoured: kept, marked so, for a consent form posting the parked request
+   back — which carries it too — and forgotten when that form arrives, or when the parked request is
+   made again instead, which is then a plain request.
 
 The firewall must keep a session for step 1. A stateless one raises `InvalidConfigurationError`
 naming `stateless`, the firewall and `login_firewall`.
