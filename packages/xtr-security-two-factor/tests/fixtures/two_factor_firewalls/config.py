@@ -1,54 +1,224 @@
-"""The security configuration of the fixture: a firewall with a second step, and one without.
+"""The security configuration of the fixture, and the one setting each environment changes.
 
-``main`` signs users in with a form and asks those who enrolled for a code;
-``other`` signs them in with a form alone. Both keep a session.
+``main`` signs users in with a form — remembered when they ask, counted by the
+login throttling — and asks those who enrolled for a code; ``other`` signs them
+in with a form alone. Both keep a session. The access rules open the login
+pages, the logout and one public page to anyone, the second step's own paths
+to a pending sign-in, and every other path to a finished sign-in alone — but
+for the pages under ``/signed-in``, open to anyone signed in.
+
+Each environment other than the default changes one thing, so a test serves
+exactly the deployment it is about.
 """
 
 from __future__ import annotations
 
-from xtr_dependency_injection import configure
+from dataclasses import replace
+from typing import TYPE_CHECKING, Final
+
+from xtr_dependency_injection import configure, when
 from xtr_security.bundle import (
+    AccessControlConfig,
     FirewallConfig,
     FormLoginConfig,
     InMemoryUserProviderConfig,
+    JsonLoginConfig,
+    LoginThrottlingConfig,
+    LogoutConfig,
     PlaintextHasherConfig,
+    RememberMeConfig,
     SecurityConfig,
 )
 from xtr_security_core import InMemoryUser
 
 from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig, TwoFactorThrottlingConfig
 
-__all__ = ["security"]
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+__all__ = [
+    "CODE_LIMIT",
+    "CSRF_ENV",
+    "JSON_ENV",
+    "MULTI_FACTOR_ENV",
+    "PASSWORD",
+    "PENDING_LIFETIME",
+    "PREPARE_ON_ACCESS_DENIED_ENV",
+    "PREPARE_ON_LOGIN_ENV",
+    "USERS",
+    "carrying_forgery_tokens",
+    "preparing_on_access_denied",
+    "preparing_on_login",
+    "proving_every_factor",
+    "security",
+    "signing_in_over_json",
+]
+
+#: Every user's password.
+PASSWORD: Final = "secret"
+
+#: The users, by identifier: ``ada`` enrolled in a second factor, ``eve`` in none.
+USERS: Final[Mapping[str, Mapping[str, object]]] = {
+    "ada": {"password": PASSWORD, "roles": ["ROLE_USER"]},
+    "eve": {"password": PASSWORD, "roles": ["ROLE_USER"]},
+}
+
+#: How many codes an account may submit in a window.
+CODE_LIMIT: Final = 3
+
+#: How many seconds a pending sign-in lasts.
+PENDING_LIFETIME: Final = 600
+
+#: The second step proves every factor the user enrolled.
+MULTI_FACTOR_ENV: Final = "multi_factor"
+
+#: The provider asked for first is prepared as the first factor succeeds.
+PREPARE_ON_LOGIN_ENV: Final = "prepare_on_login"
+
+#: The provider asked for now is prepared as a pending sign-in is sent to the form.
+PREPARE_ON_ACCESS_DENIED_ENV: Final = "prepare_on_access_denied"
+
+#: The login form and the code form both carry a forgery token.
+CSRF_ENV: Final = "csrf"
+
+#: A firewall of its own signs a client speaking JSON in, its second step in JSON too.
+JSON_ENV: Final = "json"
 
 
 @configure
 def security() -> SecurityConfig:
     """Return the fixture's security configuration."""
     return SecurityConfig(
-        providers={
-            "users": InMemoryUserProviderConfig(
-                users={"ada": {"password": "secret", "roles": ["ROLE_USER"], "enabled": True}},
-            ),
-        },
+        providers={"users": InMemoryUserProviderConfig(users=dict(USERS))},
         # The clear-storage hasher is for tests only.
         password_hashers={InMemoryUser: PlaintextHasherConfig()},
+        access_control=(
+            AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/other/login$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/logout$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/public$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+            AccessControlConfig(path=r"^/signed-in", attribute="IS_AUTHENTICATED"),
+            AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),
+        ),
         firewalls={
             "other": FirewallConfig(
                 pattern=r"^/other",
                 stateless=False,
                 provider="users",
-                authenticators=(FormLoginConfig(login_path="/other/login"),),
+                authenticators=(
+                    FormLoginConfig(login_path="/other/login", check_path="/other/login_check"),
+                ),
             ),
             "main": FirewallConfig(
                 pattern=r"^/",
                 stateless=False,
                 provider="users",
+                logout=LogoutConfig(enable_csrf=False),
+                login_throttling=LoginThrottlingConfig(
+                    secret="fixture-login-secret",
+                    global_limit=50,
+                    local_limit=50,
+                ),
                 authenticators=(
                     FormLoginConfig(login_path="/login"),
+                    RememberMeConfig(secret="fixture-remember-secret"),
                     TwoFactorAuthenticatorConfig(
-                        throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+                        pending_lifetime=PENDING_LIFETIME,
+                        throttling=TwoFactorThrottlingConfig(
+                            secret="fixture-throttling-secret",
+                            limit=CODE_LIMIT,
+                        ),
                     ),
                 ),
             ),
         },
+    )
+
+
+def _with_main(config: SecurityConfig, **changes: object) -> SecurityConfig:
+    """Return ``config`` with the second step of ``main`` changed as ``changes`` say."""
+    main = config.firewalls["main"]
+    authenticators = tuple(
+        replace(authenticator, **changes)
+        if isinstance(authenticator, TwoFactorAuthenticatorConfig)
+        else authenticator
+        for authenticator in main.authenticators
+    )
+    return replace(
+        config,
+        firewalls={**config.firewalls, "main": replace(main, authenticators=authenticators)},
+    )
+
+
+@configure
+@when(MULTI_FACTOR_ENV)
+def proving_every_factor(config: SecurityConfig) -> SecurityConfig:
+    """Ask a user for every factor they enrolled."""
+    return _with_main(config, multi_factor=True)
+
+
+@configure
+@when(PREPARE_ON_LOGIN_ENV)
+def preparing_on_login(config: SecurityConfig) -> SecurityConfig:
+    """Prepare the provider asked for first as the first factor succeeds."""
+    return _with_main(config, prepare_on_login=True)
+
+
+@configure
+@when(PREPARE_ON_ACCESS_DENIED_ENV)
+def preparing_on_access_denied(config: SecurityConfig) -> SecurityConfig:
+    """Prepare the provider asked for now as a pending sign-in is sent to the form."""
+    return _with_main(config, prepare_on_access_denied=True)
+
+
+@configure
+@when(CSRF_ENV)
+def carrying_forgery_tokens(config: SecurityConfig) -> SecurityConfig:
+    """Have the login form and the code form carry a forgery token."""
+    changed = _with_main(config, enable_csrf=True)
+    main = changed.firewalls["main"]
+    authenticators = tuple(
+        replace(authenticator, enable_csrf=True)
+        if isinstance(authenticator, FormLoginConfig)
+        else authenticator
+        for authenticator in main.authenticators
+    )
+    return replace(
+        changed,
+        firewalls={**changed.firewalls, "main": replace(main, authenticators=authenticators)},
+    )
+
+
+@configure
+@when(JSON_ENV)
+def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
+    """Put a firewall of its own in front of ``/api``, signing a client speaking JSON in.
+
+    The JSON login and the second step both leave the challenge of a request
+    nothing authenticated to another, so the firewall names its entry point.
+    """
+    api = FirewallConfig(
+        pattern=r"^/api",
+        stateless=False,
+        provider="users",
+        entry_point="api",
+        authenticators=(
+            JsonLoginConfig(check_path="/api/login"),
+            TwoFactorAuthenticatorConfig(
+                json=True,
+                check_path="/api/2fa_check",
+                auth_form_path="/api/2fa",
+                throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+            ),
+        ),
+    )
+    return replace(
+        config,
+        access_control=(
+            AccessControlConfig(path=r"^/api/login$", attribute="PUBLIC_ACCESS"),
+            AccessControlConfig(path=r"^/api/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+            *config.access_control,
+        ),
+        firewalls={"api": api, **config.firewalls},
     )

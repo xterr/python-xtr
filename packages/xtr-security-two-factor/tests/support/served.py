@@ -1,0 +1,272 @@
+"""Serving the fixture's application, and driving a sign-in through it as a browser does.
+
+Nothing here is a double: a kernel builds the container with the second step's
+bundle, ``setup`` mounts the routes on a real application, and a client drives
+it over ASGI, keeping the cookies a browser keeps. The application is served
+over https, so the cookies the firewall marks secure travel back.
+
+The pages answer in JSON, so a test reads what a browser would be shown:
+the login page names the error its last attempt failed with, the code form
+what it asks for, and each signed-in page the user — and the token — the
+request carries.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Annotated, Final, cast
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI, Request
+from xtr_dependency_injection import Injected, Kernel
+from xtr_http_kernel import setup
+from xtr_http_kernel.testing import override_services
+from xtr_http_message_contracts import ServerRequestInterface
+from xtr_security_core.authentication.token.token_interface import TokenInterface
+from xtr_security_core.exception import AccessDeniedError
+from xtr_security_core.user.user_interface import UserInterface
+from xtr_security_csrf.csrf_token_manager_interface import CsrfTokenManagerInterface
+from xtr_security_http import (
+    AuthenticationUtils,
+    CurrentToken,
+    CurrentUser,
+    SecurityRequestAttributes,
+)
+
+from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
+from tests.fixtures.two_factor_firewalls.config import PASSWORD
+from tests.support.providers import CODE
+from xtr_security_two_factor import TwoFactorForm, TwoFactorFormContext
+from xtr_security_two_factor.bundle import TwoFactorBundle
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Hashable, Mapping
+
+__all__ = [
+    "LOGIN_PATH",
+    "TWO_FACTOR_FORM_PATH",
+    "fixture_kernel",
+    "log_in",
+    "path_of",
+    "route_the_sign_in_forms",
+    "served_application",
+    "serving",
+    "submit_code",
+]
+
+#: Where the login form lives.
+LOGIN_PATH: Final = "/login"
+
+#: Where the code form lives.
+TWO_FACTOR_FORM_PATH: Final = "/2fa"
+
+_FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
+
+
+def fixture_kernel(env: str = "test") -> Kernel:
+    """Return a kernel of the fixture's application, built in ``env``."""
+    return Kernel(
+        _FIXTURE,
+        env=env,
+        # The fixture's environments include ones the kernel does not name,
+        # where debug would otherwise default to off with a warning.
+        debug=True,
+        bundles={TwoFactorBundle: {"all": True}, FakeProvidersBundle: {"all": True}},
+        concurrent_scoped_access=True,
+    )
+
+
+def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
+    """Return the fixture's application, built in ``env``.
+
+    With ``csrf``, the login page and the code form mint the forgery token
+    their forms carry.
+    """
+    app = FastAPI()
+    _route_the_forms(app, csrf=csrf)
+    _route_the_pages(app)
+    setup(app, fixture_kernel(env))
+    return app
+
+
+@asynccontextmanager
+async def serving(
+    app: FastAPI,
+    overrides: Mapping[type | tuple[type, Hashable], object] | None = None,
+) -> AsyncGenerator[httpx.AsyncClient]:
+    """Serve ``app`` for one application life with ``overrides``, and yield a browser."""
+    with override_services(app, dict(overrides or {})):
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app, raise_app_exceptions=False)
+            async with httpx.AsyncClient(
+                transport=transport,
+                base_url="https://testserver",
+            ) as client:
+                yield client
+
+
+async def log_in(
+    client: httpx.AsyncClient,
+    username: str = "ada",
+    *,
+    remember: bool = False,
+    csrf_token: str | None = None,
+    check_path: str = "/login_check",
+) -> httpx.Response:
+    """Submit the login form as ``username``, the way a browser posts it."""
+    form = {"_username": username, "_password": PASSWORD}
+    if remember:
+        form["_remember_me"] = "1"
+    if csrf_token is not None:
+        form["_csrf_token"] = csrf_token
+    return await client.post(check_path, data=form)
+
+
+async def submit_code(
+    client: httpx.AsyncClient,
+    code: str = CODE,
+    *,
+    csrf_token: str | None = None,
+) -> httpx.Response:
+    """Submit the code form with ``code``, the way a browser posts it."""
+    form = {"_auth_code": code}
+    if csrf_token is not None:
+        form["_csrf_token"] = csrf_token
+    return await client.post("/2fa_check", data=form)
+
+
+def path_of(response: httpx.Response) -> str:
+    """Return the path a redirect sends the browser to."""
+    assert response.status_code in {302, 303}, f"{response.status_code}: {response.text}"
+    return urlsplit(response.headers["location"]).path
+
+
+def _with_state_bag(request: Request, served: ServerRequestInterface) -> ServerRequestInterface:
+    """Return the served message carrying the state bag the firewall parked what it learned on."""
+    state = cast("dict[str, object]", request.scope["state"])
+    return served.with_attribute(SecurityRequestAttributes.STATE_BAG, state)
+
+
+async def _last_error(request: Request, served: ServerRequestInterface) -> str | None:
+    """Return the public text the last sign-in attempt failed with, forgetting it."""
+    error = await AuthenticationUtils(
+        _with_state_bag(request, served),
+    ).get_last_authentication_error()
+    return None if error is None else error.get_message_key()
+
+
+def _form_fields(form: TwoFactorFormContext) -> dict[str, object]:
+    """Return what the code form shows."""
+    return {
+        "provider": form.provider_name,
+        "others": list(form.other_provider_names),
+        "error": None if form.error is None else form.error.get_message_key(),
+        "code_field": form.auth_code_parameter_name,
+        "action": form.check_path,
+        "logout": form.logout_path,
+        "csrf_token_id": form.csrf_token_id,
+    }
+
+
+def route_the_sign_in_forms(app: FastAPI) -> None:
+    """Route the login page and the code form, as a deployment renders them."""
+
+    @app.get(LOGIN_PATH)
+    async def login_page(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+    ) -> dict[str, object]:
+        return {"error": await _last_error(request, served)}
+
+    @app.get(TWO_FACTOR_FORM_PATH)
+    async def two_factor_form(
+        form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+    ) -> dict[str, object]:
+        return _form_fields(form)
+
+
+def _route_the_forms(app: FastAPI, *, csrf: bool) -> None:
+    """Route the login pages and the code form, minting their forgery tokens when told to."""
+
+    @app.get("/other/login")
+    async def other_login_page(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+    ) -> dict[str, object]:
+        return {"error": await _last_error(request, served)}
+
+    if not csrf:
+        route_the_sign_in_forms(app)
+        return
+
+    @app.get(LOGIN_PATH)
+    async def login_page_with_its_token(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+        csrf_token_manager: Injected[CsrfTokenManagerInterface],
+    ) -> dict[str, object]:
+        token = await csrf_token_manager.get_token("authenticate")
+        return {"error": await _last_error(request, served), "csrf_token": token.get_value()}
+
+    @app.get(TWO_FACTOR_FORM_PATH)
+    async def two_factor_form_with_its_token(
+        form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+        csrf_token_manager: Injected[CsrfTokenManagerInterface],
+    ) -> dict[str, object]:
+        token_id = cast("str", form.csrf_token_id)
+        token = await csrf_token_manager.get_token(token_id)
+        return {**_form_fields(form), "csrf_token": token.get_value()}
+
+
+def _signed_in_as(token: TokenInterface) -> dict[str, object]:
+    """Return what a page tells of the sign-in ``token`` stands for."""
+    user = cast("UserInterface", token.get_user())
+    return {
+        "user": user.get_user_identifier(),
+        "user_class": type(user).__name__,
+        "token": type(token).__name__,
+        "proofs": sorted(token.get_authentication_proofs()),
+    }
+
+
+def _route_the_pages(app: FastAPI) -> None:
+    """Route the pages a sign-in reaches, each telling who the request carries."""
+
+    @app.get("/")
+    async def home(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
+        return _signed_in_as(token)
+
+    @app.get("/account")
+    async def account(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
+        return _signed_in_as(token)
+
+    @app.get("/public")
+    async def public_page(
+        user: Annotated[UserInterface | None, CurrentUser(optional=True)],
+    ) -> dict[str, object]:
+        return {"user": None if user is None else user.get_user_identifier()}
+
+    @app.get("/signed-in")
+    async def signed_in_page(
+        user: Annotated[UserInterface, CurrentUser()],
+    ) -> dict[str, object]:
+        return {"user": user.get_user_identifier()}
+
+    @app.get("/signed-in/admin")
+    async def administration() -> dict[str, object]:
+        raise AccessDeniedError("Only an administrator may see this page.")
+
+    @app.get("/other/home")
+    async def other_home(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
+        return _signed_in_as(token)
+
+    @app.post("/api/login")
+    async def api_signed_in(
+        user: Annotated[UserInterface, CurrentUser()],
+    ) -> dict[str, object]:
+        return {"user": user.get_user_identifier()}
+
+    @app.get("/api/me")
+    async def api_me(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
+        return _signed_in_as(token)

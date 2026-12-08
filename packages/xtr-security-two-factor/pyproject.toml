@@ -78,6 +78,21 @@ dev = [
     # The step's messages are read from the package's own catalogue with the
     # translation bundle active.
     "xtr-translation[xliff]>=7.7,<8",
+    # The served tests drive the application over ASGI, as a browser does.
+    "httpx>=0.27",
+    # The code form's forgery token is minted by the csrf package's manager.
+    "xtr-security-csrf>=7.7,<8",
+    # debug:firewall lists the step in the chain of the firewall that runs it.
+    "xtr-console>=7.7,<8",
+    # The authorization endpoint, alone and with the OpenID Connect provider,
+    # is checked to answer no sign-in whose second step is pending; its
+    # signing key is minted by the JOSE layer the server signs with.
+    "xtr-security-oauth2-server>=7.7,<8",
+    "xtr-security-openid-connect-server>=7.7,<8",
+    "xtr-security-jwt>=7.7,<8",
+    # The authorization server's bundle imports its database stores as it is
+    # imported, and they import SQLAlchemy, which the ORM brings.
+    "xtr-orm>=7.7,<8",
 ]
 
 [build-system]
@@ -156,7 +171,15 @@ include = ["src", "tests"]
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # The authorization server the served tests list is built with an audited
+    # base reached through advanced-alchemy, which still carries a decorator
+    # SQLAlchemy 2.1 retired; it is raised when that package is imported, so
+    # no test listing the server can avoid it. Named by its message alone: an
+    # environment without SQLAlchemy has no category to name it by.
+    "ignore:The declarative_mixin decorator",
+]
 
 [tool.coverage.run]
 source = ["src"]

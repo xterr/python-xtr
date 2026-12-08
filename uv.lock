@@ -6428,12 +6428,19 @@ dependencies = [
 dev = [
     { name = "anyio" },
     { name = "basedpyright" },
+    { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "ty" },
+    { name = "xtr-console" },
     { name = "xtr-http-message" },
     { name = "xtr-lock" },
+    { name = "xtr-orm" },
+    { name = "xtr-security-csrf" },
+    { name = "xtr-security-jwt" },
+    { name = "xtr-security-oauth2-server" },
+    { name = "xtr-security-openid-connect-server" },
     { name = "xtr-translation", extra = ["xliff"] },
 ]
 
@@ -6458,12 +6465,19 @@ requires-dist = [
 dev = [
     { name = "anyio", specifier = ">=4.10" },
     { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-console", editable = "packages/xtr-console" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-lock", editable = "packages/xtr-lock" },
+    { name = "xtr-orm", editable = "packages/xtr-orm" },
+    { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
+    { name = "xtr-security-jwt", editable = "packages/xtr-security-jwt" },
+    { name = "xtr-security-oauth2-server", editable = "packages/xtr-security-oauth2-server" },
+    { name = "xtr-security-openid-connect-server", editable = "packages/xtr-security-openid-connect-server" },
     { name = "xtr-translation", extras = ["xliff"], editable = "packages/xtr-translation" },
 ]
 

@@ -161,13 +161,12 @@ async def test_the_authenticator_runs_after_the_first_factor_on_its_firewall(
     async with unit_of_work(container) as unit:
         authenticators = [
             await unit.get(AuthenticatorInterface, f"main#authenticator#{index}")
-            for index in range(2)
+            for index in range(3)
         ]
 
-    assert [type(authenticator) for authenticator in authenticators] == [
-        FormLoginAuthenticator,
-        TwoFactorAuthenticator,
-    ]
+    ordered = [type(authenticator) for authenticator in authenticators]
+    assert ordered[-1] is TwoFactorAuthenticator
+    assert ordered.index(FormLoginAuthenticator) < ordered.index(TwoFactorAuthenticator)
 
 
 async def test_the_authenticator_is_built_anew_for_every_request(
