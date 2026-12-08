@@ -58,10 +58,12 @@ def _announcements() -> Announcements:
 def _listener(
     providers: Mapping[str, TwoFactorProviderInterface] | None = None,
     announcements: Announcements | None = None,
+    realm: str = "default",
 ) -> CheckTwoFactorCodeListener:
     return CheckTwoFactorCodeListener(
         TwoFactorProviderRegistry(providers if providers is not None else {"totp": FakeProvider()}),
         (announcements if announcements is not None else _announcements()).dispatcher,
+        realm=realm,
     )
 
 
@@ -135,6 +137,15 @@ async def test_the_code_is_checked_for_the_pending_sign_ins_user() -> None:
     await _listener({"totp": provider}).check_passport(event)
 
     assert provider.checked == [("ada", CODE)]
+
+
+async def test_the_code_is_checked_in_the_firewalls_realm() -> None:
+    provider = FakeProvider()
+    _, event = _submitted(_pending())
+
+    await _listener({"totp": provider}, realm="staff").check_passport(event)
+
+    assert provider.realms == ["staff"]
 
 
 async def test_a_right_code_is_announced_checked_then_valid() -> None:

@@ -79,22 +79,27 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
     own dispatcher, where its passports are checked.
     """
 
-    __slots__ = ("_event_dispatcher", "_provider_registry")
+    __slots__ = ("_event_dispatcher", "_provider_registry", "_realm")
 
     def __init__(
         self,
         provider_registry: TwoFactorProviderRegistry,
         event_dispatcher: EventDispatcherInterface,
+        *,
+        realm: str = "default",
     ) -> None:
-        """Record the providers and where a check is announced.
+        """Record the providers, where a check is announced, and the firewall's realm.
 
         Args:
             provider_registry: Finds the provider by the name the pending
                 sign-in waits on it by.
             event_dispatcher: Where the check and its outcome are announced.
+            realm: The realm the firewall keeps its users' second factors
+                under, handed to the provider.
         """
         self._provider_registry = provider_registry
         self._event_dispatcher = event_dispatcher
+        self._realm = realm
 
     @classmethod
     @override
@@ -132,7 +137,7 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
         _ = await self._event_dispatcher.dispatch(
             TwoFactorCodeCheckEvent(user, code, firewall_name),
         )
-        if not await provider.validate_authentication_code(user, code):
+        if not await provider.validate_authentication_code(user, code, self._realm):
             _ = await self._event_dispatcher.dispatch(
                 TwoFactorCodeInvalidEvent(user, code, firewall_name),
             )

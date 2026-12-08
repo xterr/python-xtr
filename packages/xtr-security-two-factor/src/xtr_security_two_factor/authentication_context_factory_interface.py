@@ -29,6 +29,8 @@ class AuthenticationContextFactoryInterface(Protocol):
         token: TokenInterface,
         passport: Passport,
         firewall_name: str,
+        *,
+        realm: str = "default",
     ) -> AuthenticationContextInterface:
         """Return the context of the first factor that created ``token``.
 
@@ -37,5 +39,7 @@ class AuthenticationContextFactoryInterface(Protocol):
             token: The token the first factor created.
             passport: The passport the first factor was checked with.
             firewall_name: The firewall the sign-in runs on.
+            realm: The realm the firewall keeps its users' second factors
+                under.
         """
         ...

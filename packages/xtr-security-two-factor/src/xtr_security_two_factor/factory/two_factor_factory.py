@@ -129,7 +129,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             settings,
             translated=bundle_active(builder, "translation"),
         )
-        register_listeners(services, firewall_name)
+        register_listeners(services, firewall_name, settings.realm)
         register_throttling(
             services,
             firewall_name,

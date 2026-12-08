@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 __all__ = ["register_listeners"]
 
 
-def register_listeners(services: ServiceConfigurator, firewall_name: str) -> None:
+def register_listeners(services: ServiceConfigurator, firewall_name: str, realm: str) -> None:
     """Register the step's listeners on the firewall's own dispatcher.
 
     Each is a subscriber registered once per firewall, under the firewall's
@@ -50,14 +50,15 @@ def register_listeners(services: ServiceConfigurator, firewall_name: str) -> Non
     dispatcher's security listeners reach every firewall, and a firewall
     without the second step must never meet these. The shared services they
     are built over — the conditions, the initiator, the context factory, the
-    providers — are the bundle's.
+    providers — are the bundle's; the realm the firewall keeps its users'
+    second factors under is the firewall's own, handed to every provider.
     """
     dispatcher = firewall_dispatcher_name(firewall_name)
     subscribers: tuple[Callable[..., object], ...] = (
-        _authentication_token_listener(firewall_name),
+        _authentication_token_listener(firewall_name, realm),
         AuthenticationSuccessEventSuppressor,
         SuppressRememberMeListener,
-        _check_two_factor_code_listener(firewall_name),
+        _check_two_factor_code_listener(firewall_name, realm),
     )
     for subscriber in subscribers:
         _ = services.set(subscriber, qualifier=dispatcher).add_tag(
@@ -68,6 +69,7 @@ def register_listeners(services: ServiceConfigurator, firewall_name: str) -> Non
 
 def _authentication_token_listener(
     firewall_name: str,
+    realm: str,
 ) -> Callable[..., AuthenticationTokenListener]:
     """Return the factory of the listener starting the step on the firewall's logins."""
 
@@ -81,6 +83,7 @@ def _authentication_token_listener(
             two_factor_condition_registry,
             two_factor_provider_initiator,
             authentication_context_factory,
+            realm=realm,
         )
 
     authentication_token_listener.__annotations__ = {
@@ -97,6 +100,7 @@ def _authentication_token_listener(
 
 def _check_two_factor_code_listener(
     firewall_name: str,
+    realm: str,
 ) -> Callable[..., CheckTwoFactorCodeListener]:
     """Return the factory of the listener checking the firewall's submitted codes.
 
@@ -108,7 +112,7 @@ def _check_two_factor_code_listener(
         provider_registry: TwoFactorProviderRegistry,
         event_dispatcher: EventDispatcherInterface,
     ) -> CheckTwoFactorCodeListener:
-        return CheckTwoFactorCodeListener(provider_registry, event_dispatcher)
+        return CheckTwoFactorCodeListener(provider_registry, event_dispatcher, realm=realm)
 
     check_two_factor_code_listener.__annotations__ = {
         "provider_registry": TwoFactorProviderRegistry,

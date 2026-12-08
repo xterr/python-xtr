@@ -104,7 +104,9 @@ A provider is one way of proving the second factor — an authenticator app, a c
 It implements `TwoFactorProviderInterface`: whether the user the first factor authenticated has its
 factor at all, whether it has something to send before it can check a code, sending it, checking
 a code, and the method a proof of it is recorded under — `otp` for a one-time code, as RFC 8176
-names it. Declare one under the name a pending token waits on it by:
+names it. Every call names the realm the firewall keeps its users' factors under — the context's
+`get_realm()`, or the `realm` argument — so one provider serves every firewall without two of them
+sharing an enrolment. Declare one under the name a pending token waits on it by:
 
 ```python
 from xtr_security_core.user.user_interface import UserInterface
@@ -119,10 +121,10 @@ class SmsTwoFactorProvider:
     def needs_preparation(self) -> bool:
         return True  # a code is texted before the form is shown
 
-    async def prepare_authentication(self, user: UserInterface) -> None: ...
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None: ...
 
     async def validate_authentication_code(
-        self, user: UserInterface, authentication_code: str
+        self, user: UserInterface, authentication_code: str, realm: str
     ) -> bool: ...
 
     def get_authentication_method(self) -> str:

@@ -34,6 +34,24 @@ def test_it_names_the_firewall_the_sign_in_runs_on() -> None:
     assert context.get_firewall_name() == "admin"
 
 
+def test_it_names_the_realm_the_firewall_keeps_second_factors_under() -> None:
+    context = AuthenticationContext(
+        a_request(),
+        a_first_factor_token(),
+        a_passport(),
+        "admin",
+        realm="staff",
+    )
+
+    assert context.get_realm() == "staff"
+
+
+def test_its_realm_is_the_default_one_unless_named() -> None:
+    context = AuthenticationContext(a_request(), a_first_factor_token(), a_passport(), "main")
+
+    assert context.get_realm() == "default"
+
+
 def test_a_token_carrying_no_user_is_refused() -> None:
     with pytest.raises(InvalidArgumentError, match="carrying a user"):
         _ = AuthenticationContext(a_request(), NullToken(), a_passport(), "main")
@@ -42,3 +60,14 @@ def test_a_token_carrying_no_user_is_refused() -> None:
 def test_an_empty_firewall_name_is_refused() -> None:
     with pytest.raises(InvalidArgumentError, match="firewall_name"):
         _ = AuthenticationContext(a_request(), a_first_factor_token(), a_passport(), "")
+
+
+def test_an_empty_realm_is_refused() -> None:
+    with pytest.raises(InvalidArgumentError, match="realm"):
+        _ = AuthenticationContext(
+            a_request(),
+            a_first_factor_token(),
+            a_passport(),
+            "main",
+            realm="",
+        )

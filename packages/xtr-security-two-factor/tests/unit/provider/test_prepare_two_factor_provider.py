@@ -38,12 +38,12 @@ def _storing(token: TokenInterface | None) -> TokenStorage:
     return storage
 
 
-def _answered(asked: TwoFactorToken | None) -> ResponseEvent:
+def _answered(asked: TwoFactorToken | None, realm: str = "default") -> ResponseEvent:
     """Return the response to a request that asked to prepare ``asked``'s provider, if any."""
     bag: dict[str, object] = {}
     request = a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
     if asked is not None:
-        ask_for_preparation(request, asked)
+        ask_for_preparation(request, asked, realm)
     return ResponseEvent(request, bag, 200, MutableHeaders())
 
 
@@ -64,6 +64,19 @@ async def test_the_provider_asked_for_now_is_prepared_for_the_sign_ins_user() ->
     )
 
     assert (email.prepared, totp.prepared) == (["ada"], [])
+
+
+async def test_the_provider_is_prepared_in_the_realm_the_ask_carries() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+
+    await prepare_two_factor_provider(
+        _answered(pending, "staff"),
+        TwoFactorProviderRegistry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.realms == ["staff"]
 
 
 async def test_the_provider_prepared_is_recorded_on_the_pending_token() -> None:

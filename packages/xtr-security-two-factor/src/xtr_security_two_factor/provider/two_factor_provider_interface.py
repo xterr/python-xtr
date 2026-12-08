@@ -27,13 +27,18 @@ class TwoFactorProviderInterface(Protocol):
 
     Asynchronous: a provider reads what the user enrolled from a store, and
     preparing one sends something.
+
+    Every call names the realm the firewall keeps its users' second factors
+    under, so two firewalls whose users' identifiers overlap never share an
+    enrolment: one provider serves every firewall, and reads the user's factor
+    in the realm it is handed.
     """
 
     async def begin_authentication(self, context: AuthenticationContextInterface) -> bool:
         """Tell whether the user ``context`` names must prove this factor.
 
         Answered from what the user enrolled: a user without this factor is
-        never asked for it.
+        never asked for it. The realm is the context's.
         """
         ...
 
@@ -41,16 +46,34 @@ class TwoFactorProviderInterface(Protocol):
         """Tell whether something must be sent to the user before a code can be checked."""
         ...
 
-    async def prepare_authentication(self, user: UserInterface) -> None:
-        """Send ``user`` whatever they need to answer: a code by email, a challenge."""
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None:
+        """Send ``user`` whatever they need to answer: a code by email, a challenge.
+
+        Args:
+            user: The user the pending sign-in is for.
+            realm: The realm the user's second factors are kept under.
+        """
         ...
 
     async def validate_authentication_code(
         self,
         user: UserInterface,
         authentication_code: str,
+        realm: str,
     ) -> bool:
-        """Tell whether ``authentication_code`` proves this factor for ``user``."""
+        """Tell whether ``authentication_code`` proves this factor for ``user``.
+
+        Args:
+            user: The user the pending sign-in is for.
+            authentication_code: The code as it was submitted.
+            realm: The realm the user's second factors are kept under.
+
+        Raises:
+            AuthenticationError: When the code cannot be weighed at all, or
+                was accepted before — anything a provider raises while a
+                passport is checked must be one, or the login ends as a server
+                error.
+        """
         ...
 
     def get_authentication_method(self) -> str:

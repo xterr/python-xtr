@@ -30,11 +30,13 @@ class AuthenticationContextFactory(AuthenticationContextFactoryInterface):
         token: TokenInterface,
         passport: Passport,
         firewall_name: str,
+        *,
+        realm: str = "default",
     ) -> AuthenticationContextInterface:
         """Return the context of the first factor that created ``token``.
 
         Raises:
             InvalidArgumentError: When ``token`` carries no user, or
-                ``firewall_name`` is empty.
+                ``firewall_name`` or ``realm`` is empty.
         """
-        return AuthenticationContext(request, token, passport, firewall_name)
+        return AuthenticationContext(request, token, passport, firewall_name, realm=realm)

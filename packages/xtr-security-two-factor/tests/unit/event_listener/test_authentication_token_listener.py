@@ -80,6 +80,7 @@ def _listener(
     condition: TwoFactorConditionInterface | None = None,
     providers: Mapping[str, TwoFactorProviderInterface] | None = None,
     firewall_name: str = "main",
+    realm: str = "default",
 ) -> AuthenticationTokenListener:
     """Return the listener of ``firewall_name``, over one condition and the providers given."""
     return AuthenticationTokenListener(
@@ -96,6 +97,7 @@ def _listener(
             TwoFactorProviderDecider(),
         ),
         AuthenticationContextFactory(),
+        realm=realm,
     )
 
 
@@ -179,6 +181,17 @@ async def test_the_conditions_weigh_the_login_as_it_arrived() -> None:
     assert context.get_request() is event.get_request()
     assert context.get_passport() is event.get_passport()
     assert context.get_firewall_name() == "admin"
+
+
+async def test_the_conditions_and_the_providers_weigh_the_login_in_the_firewalls_realm() -> None:
+    condition, provider = _Condition(), FakeProvider()
+
+    await _listener(condition, {"totp": provider}, realm="staff").on_authentication_token_created(
+        _created(),
+    )
+
+    assert condition.asked[0].get_realm() == "staff"
+    assert provider.realms == ["staff"]
 
 
 async def test_the_conditions_weigh_the_first_factors_token() -> None:

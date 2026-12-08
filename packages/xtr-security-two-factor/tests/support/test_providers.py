@@ -56,6 +56,16 @@ async def test_it_records_whom_it_prepared() -> None:
     assert provider.prepared == ["ada"]
 
 
+async def test_it_records_the_realm_it_was_asked_in_each_time() -> None:
+    provider = FakeProvider(preparation=True)
+
+    _ = await provider.begin_authentication(a_context(realm="staff"))
+    await provider.prepare_authentication(a_user(), "staff")
+    _ = await provider.validate_authentication_code(a_user(), CODE, "staff")
+
+    assert provider.realms == ["staff", "staff", "staff"]
+
+
 def test_it_needs_preparation_when_told_to() -> None:
     assert FakeProvider(preparation=True).needs_preparation()
 

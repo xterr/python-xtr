@@ -142,4 +142,20 @@ def test_the_moments_asking_for_a_preparation_are_the_firewalls_own(
 
     listener.on_access_denied(TwoFactorAuthenticationRequiredEvent(request, pending, "main"))
 
-    assert (take_asked_preparation(bag) is pending) is prepare_on_access_denied
+    asked = take_asked_preparation(bag)
+    assert (asked is not None and asked.token is pending) is prepare_on_access_denied
+
+
+def test_the_preparations_asked_carry_the_firewalls_realm() -> None:
+    settings = TwoFactorAuthenticatorConfig(prepare_on_access_denied=True, realm="staff")
+    build = _registered(settings).registered(*_LISTENERS[1]).provider
+    listener = cast("TwoFactorProviderPreparationListener", build())
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], 1_700_000_000)
+    bag: dict[str, object] = {}
+    request = a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
+
+    listener.on_access_denied(TwoFactorAuthenticationRequiredEvent(request, pending, "main"))
+
+    asked = take_asked_preparation(bag)
+    assert asked is not None
+    assert asked.realm == "staff"

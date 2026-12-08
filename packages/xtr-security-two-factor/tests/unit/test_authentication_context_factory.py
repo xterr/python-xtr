@@ -23,6 +23,18 @@ def test_it_creates_the_context_of_the_first_factor_it_is_handed() -> None:
     assert context.get_firewall_name() == "admin"
 
 
+def test_it_creates_the_context_in_the_realm_it_is_handed() -> None:
+    context = AuthenticationContextFactory().create(
+        a_request("/login"),
+        a_first_factor_token(),
+        a_passport(),
+        "admin",
+        realm="staff",
+    )
+
+    assert context.get_realm() == "staff"
+
+
 def test_a_token_carrying_no_user_is_refused() -> None:
     with pytest.raises(InvalidArgumentError):
         _ = AuthenticationContextFactory().create(a_request(), NullToken(), a_passport(), "main")

@@ -31,15 +31,16 @@ class _Provider:
     def needs_preparation(self) -> bool:
         return False
 
-    async def prepare_authentication(self, user: UserInterface) -> None:
-        del user
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None:
+        del user, realm
 
     async def validate_authentication_code(
         self,
         user: UserInterface,
         authentication_code: str,
+        realm: str,
     ) -> bool:
-        del user, authentication_code
+        del user, authentication_code, realm
         return False
 
     def get_authentication_method(self) -> str:

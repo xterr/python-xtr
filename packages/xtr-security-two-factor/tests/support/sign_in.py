@@ -72,12 +72,17 @@ def a_context(
     request: ServerRequest | None = None,
     passport: Passport | None = None,
     firewall_name: str = "main",
+    realm: str = "default",
 ) -> AuthenticationContext:
-    """Return the outcome of a first factor that created ``token`` on ``firewall_name``."""
+    """Return the outcome of a first factor that created ``token`` on ``firewall_name``.
+
+    The firewall keeps its users' second factors under ``realm``.
+    """
     created = token if token is not None else a_first_factor_token()
     return AuthenticationContext(
         request if request is not None else a_request("/login"),
         created,
         passport if passport is not None else a_passport(created.get_user()),
         firewall_name,
+        realm=realm,
     )

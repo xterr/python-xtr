@@ -27,16 +27,17 @@ class SilentProvider(TwoFactorProviderInterface):
         return False
 
     @override
-    async def prepare_authentication(self, user: UserInterface) -> None:
-        del user
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None:
+        del user, realm
 
     @override
     async def validate_authentication_code(
         self,
         user: UserInterface,
         authentication_code: str,
+        realm: str,
     ) -> bool:
-        del user, authentication_code
+        del user, authentication_code, realm
         return False
 
     @override

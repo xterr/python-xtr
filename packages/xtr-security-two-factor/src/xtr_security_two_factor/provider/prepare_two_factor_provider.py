@@ -57,17 +57,18 @@ async def prepare_two_factor_provider(
     asked = take_asked_preparation(event.state)
     if asked is None:
         return
-    provider_name = asked.get_current_two_factor_provider()
-    user = asked.get_user()
+    pending = asked.token
+    provider_name = pending.get_current_two_factor_provider()
+    user = pending.get_user()
     if provider_name is None or user is None:
         return
     preparation_recorder = TokenPreparationRecorder(token_storage)
-    firewall_name = asked.get_firewall_name()
+    firewall_name = pending.get_firewall_name()
     try:
         if preparation_recorder.is_two_factor_provider_prepared(firewall_name, provider_name):
             return
         provider = provider_registry.get_provider(provider_name)
     except UnexpectedTokenError, UnknownTwoFactorProviderError:
         return
-    await provider.prepare_authentication(user)
+    await provider.prepare_authentication(user, asked.realm)
     preparation_recorder.set_two_factor_provider_prepared(firewall_name, provider_name)

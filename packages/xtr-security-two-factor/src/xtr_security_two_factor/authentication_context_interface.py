@@ -44,3 +44,7 @@ class AuthenticationContextInterface(Protocol):
     def get_firewall_name(self) -> str:
         """Return the firewall the sign-in runs on."""
         ...
+
+    def get_realm(self) -> str:
+        """Return the realm the firewall keeps its users' second factors under."""
+        ...

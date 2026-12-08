@@ -27,7 +27,7 @@ class AuthenticationContext(AuthenticationContextInterface):
     and no provider has to ask again.
     """
 
-    __slots__ = ("_firewall_name", "_passport", "_request", "_token", "_user")
+    __slots__ = ("_firewall_name", "_passport", "_realm", "_request", "_token", "_user")
 
     def __init__(
         self,
@@ -35,6 +35,8 @@ class AuthenticationContext(AuthenticationContextInterface):
         token: TokenInterface,
         passport: Passport,
         firewall_name: str,
+        *,
+        realm: str = "default",
     ) -> None:
         """Record what the first factor that created ``token`` left behind.
 
@@ -43,10 +45,12 @@ class AuthenticationContext(AuthenticationContextInterface):
             token: The token the first factor created.
             passport: The passport the first factor was checked with.
             firewall_name: The firewall the sign-in runs on.
+            realm: The realm the firewall keeps its users' second factors
+                under.
 
         Raises:
             InvalidArgumentError: When ``token`` carries no user, or
-                ``firewall_name`` is empty.
+                ``firewall_name`` or ``realm`` is empty.
         """
         user = token.get_user()
         if user is None:
@@ -56,11 +60,14 @@ class AuthenticationContext(AuthenticationContextInterface):
             )
         if firewall_name == "":
             raise InvalidArgumentError('The "firewall_name" must not be empty.')
+        if realm == "":
+            raise InvalidArgumentError('The "realm" must not be empty.')
         self._request = request
         self._token = token
         self._passport = passport
         self._user = user
         self._firewall_name = firewall_name
+        self._realm = realm
 
     @override
     def get_request(self) -> ServerRequestInterface:
@@ -86,3 +93,8 @@ class AuthenticationContext(AuthenticationContextInterface):
     def get_firewall_name(self) -> str:
         """Return the firewall the sign-in runs on."""
         return self._firewall_name
+
+    @override
+    def get_realm(self) -> str:
+        """Return the realm the firewall keeps its users' second factors under."""
+        return self._realm

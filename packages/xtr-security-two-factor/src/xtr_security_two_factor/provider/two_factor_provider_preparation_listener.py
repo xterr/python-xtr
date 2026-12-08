@@ -59,12 +59,13 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
     pending sign-ins alone.
     """
 
-    __slots__ = ("_firewall_name", "_prepare_on_access_denied", "_prepare_on_login")
+    __slots__ = ("_firewall_name", "_prepare_on_access_denied", "_prepare_on_login", "_realm")
 
     def __init__(
         self,
         firewall_name: str,
         *,
+        realm: str = "default",
         prepare_on_login: bool = False,
         prepare_on_access_denied: bool = False,
     ) -> None:
@@ -73,12 +74,15 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
         Args:
             firewall_name: The firewall whose pending sign-ins the listener
                 hears.
+            realm: The realm the firewall keeps its users' second factors
+                under, handed to the provider it prepares.
             prepare_on_login: Whether the first factor's success prepares
                 the provider asked for first.
             prepare_on_access_denied: Whether sending a pending sign-in to the
                 code form prepares the provider asked for now.
         """
         self._firewall_name = firewall_name
+        self._realm = realm
         self._prepare_on_login = prepare_on_login
         self._prepare_on_access_denied = prepare_on_access_denied
 
@@ -112,4 +116,4 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
             isinstance(token, TwoFactorTokenInterface)
             and token.get_firewall_name() == self._firewall_name
         ):
-            ask_for_preparation(request, token)
+            ask_for_preparation(request, token, self._realm)

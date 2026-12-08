@@ -79,6 +79,7 @@ def register_kernel_listeners(
     def two_factor_provider_preparation_listener() -> TwoFactorProviderPreparationListener:
         return TwoFactorProviderPreparationListener(
             firewall_name,
+            realm=settings.realm,
             prepare_on_login=settings.prepare_on_login,
             prepare_on_access_denied=settings.prepare_on_access_denied,
         )

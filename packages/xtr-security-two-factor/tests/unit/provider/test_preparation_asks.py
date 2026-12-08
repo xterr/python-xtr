@@ -7,6 +7,7 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 from tests.support.sign_in import a_first_factor_token, a_request
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.provider._preparation_asks import (
+    AskedPreparation,
     ask_for_preparation,
     take_asked_preparation,
 )
@@ -23,7 +24,17 @@ def test_an_ask_travels_on_the_requests_state() -> None:
 
     ask_for_preparation(request, pending)
 
-    assert take_asked_preparation(bag) is pending
+    assert take_asked_preparation(bag) == AskedPreparation(pending, "default")
+
+
+def test_an_ask_carries_the_realm_of_the_firewall_asking() -> None:
+    bag: dict[str, object] = {}
+    pending = _pending()
+    request = a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
+
+    ask_for_preparation(request, pending, "staff")
+
+    assert take_asked_preparation(bag) == AskedPreparation(pending, "staff")
 
 
 def test_an_ask_is_taken_once() -> None:

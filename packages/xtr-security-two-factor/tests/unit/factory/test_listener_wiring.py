@@ -12,15 +12,20 @@ from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_security_http.event.authentication_token_created_event import (
     AuthenticationTokenCreatedEvent,
 )
+from xtr_security_http.event.check_passport_event import CheckPassportEvent
 
+from tests.support.logins import FirstFactorAuthenticator
 from tests.support.providers import FakeProvider
-from tests.support.sign_in import a_first_factor_token, a_passport, a_request
+from tests.support.sign_in import a_first_factor_token, a_passport, a_request, a_user
 from tests.support.wiring import RecordingConfigurator
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authentication.token.two_factor_token_factory import (
     TwoFactorTokenFactory,
 )
 from xtr_security_two_factor.authentication_context_factory import AuthenticationContextFactory
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
 from xtr_security_two_factor.condition.two_factor_condition_registry import (
     TwoFactorConditionRegistry,
 )
@@ -56,10 +61,10 @@ _LISTENERS = (
 )
 
 
-def _registered(*firewall_names: str) -> RecordingConfigurator:
+def _registered(*firewall_names: str, realm: str = "default") -> RecordingConfigurator:
     configurator = RecordingConfigurator()
     for firewall_name in firewall_names:
-        register_listeners(configurator.as_configurator(), firewall_name)
+        register_listeners(configurator.as_configurator(), firewall_name, realm)
     return configurator
 
 
@@ -89,17 +94,18 @@ def test_each_firewall_gets_listeners_of_its_own() -> None:
 
 @pytest.mark.anyio
 async def test_the_token_listener_starts_the_step_for_its_own_firewall() -> None:
-    configurator = _registered("admin")
+    configurator = _registered("admin", realm="staff")
     build = configurator.registered(
         AuthenticationTokenListener,
         "security.event_dispatcher.admin",
     ).provider
+    provider = FakeProvider()
     listener = cast(
         "AuthenticationTokenListener",
         build(
             two_factor_condition_registry=TwoFactorConditionRegistry([], EventDispatcher()),
             two_factor_provider_initiator=TwoFactorProviderInitiator(
-                TwoFactorProviderRegistry({"totp": FakeProvider()}),
+                TwoFactorProviderRegistry({"totp": provider}),
                 TwoFactorTokenFactory(MockClock(datetime(2026, 1, 1, tzinfo=UTC))),
                 TwoFactorProviderDecider(),
             ),
@@ -118,6 +124,7 @@ async def test_the_token_listener_starts_the_step_for_its_own_firewall() -> None
     pending = event.get_authenticated_token()
     assert isinstance(pending, TwoFactorToken)
     assert pending.get_firewall_name() == "admin"
+    assert provider.realms == ["staff"]
 
 
 def test_the_code_listener_is_built_over_the_providers_and_the_main_dispatcher() -> None:
@@ -133,3 +140,28 @@ def test_the_code_listener_is_built_over_the_providers_and_the_main_dispatcher()
     )
 
     assert isinstance(listener, CheckTwoFactorCodeListener)
+
+
+@pytest.mark.anyio
+async def test_the_code_listener_checks_codes_in_the_firewalls_realm() -> None:
+    provider = FakeProvider()
+    build = (
+        _registered("main", realm="staff")
+        .registered(CheckTwoFactorCodeListener, "security.event_dispatcher.main")
+        .provider
+    )
+    listener = cast(
+        "CheckTwoFactorCodeListener",
+        build(
+            provider_registry=TwoFactorProviderRegistry({"totp": provider}),
+            event_dispatcher=EventDispatcher(),
+        ),
+    )
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], 1_700_000_000)
+    pending.set_two_factor_provider_prepared("totp")
+    passport = a_passport(a_user(), methods=())
+    _ = passport.add_badge(TwoFactorCodeCredentials(pending, "123456"))
+
+    await listener.check_passport(CheckPassportEvent(FirstFactorAuthenticator(), passport))
+
+    assert provider.realms == ["staff"]

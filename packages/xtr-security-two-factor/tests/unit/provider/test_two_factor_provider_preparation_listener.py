@@ -15,14 +15,16 @@ from xtr_security_two_factor.event import (
     TwoFactorAuthenticationFormEvent,
     TwoFactorAuthenticationRequiredEvent,
 )
-from xtr_security_two_factor.provider._preparation_asks import take_asked_preparation
+from xtr_security_two_factor.provider._preparation_asks import (
+    AskedPreparation,
+    take_asked_preparation,
+)
 from xtr_security_two_factor.provider.two_factor_provider_preparation_listener import (
     TwoFactorProviderPreparationListener,
 )
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ServerRequestInterface
-    from xtr_security_core.authentication.token.token_interface import TokenInterface
 
 
 def _pending(firewall_name: str = "main") -> TwoFactorToken:
@@ -33,13 +35,21 @@ def _request(bag: dict[str, object]) -> ServerRequestInterface:
     return a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
 
 
+def _asked_token(bag: dict[str, object]) -> object:
+    """Return the pending token the request asked to prepare, or ``None``."""
+    asked = take_asked_preparation(bag)
+    return None if asked is None else asked.token
+
+
 def _listener(
     *,
     prepare_on_login: bool = False,
     prepare_on_access_denied: bool = False,
+    realm: str = "default",
 ) -> TwoFactorProviderPreparationListener:
     return TwoFactorProviderPreparationListener(
         "main",
+        realm=realm,
         prepare_on_login=prepare_on_login,
         prepare_on_access_denied=prepare_on_access_denied,
     )
@@ -59,7 +69,18 @@ def test_the_form_shown_asks_for_its_provider() -> None:
 
     _listener().on_two_factor_form(TwoFactorAuthenticationFormEvent(_request(bag), pending, "main"))
 
-    assert take_asked_preparation(bag) is pending
+    assert _asked_token(bag) is pending
+
+
+def test_the_ask_carries_the_firewalls_realm() -> None:
+    bag: dict[str, object] = {}
+    pending = _pending()
+
+    _listener(realm="staff").on_two_factor_form(
+        TwoFactorAuthenticationFormEvent(_request(bag), pending, "main"),
+    )
+
+    assert take_asked_preparation(bag) == AskedPreparation(pending, "staff")
 
 
 def test_another_firewalls_form_asks_for_nothing() -> None:
@@ -78,7 +99,7 @@ def test_a_login_leaving_a_sign_in_pending_asks_for_its_provider_when_told_to() 
 
     _listener(prepare_on_login=True).on_login(a_login_success(pending, request=_request(bag)))
 
-    assert take_asked_preparation(bag) is pending
+    assert _asked_token(bag) is pending
 
 
 def test_a_login_asks_for_nothing_unless_told_to() -> None:
@@ -111,5 +132,4 @@ def test_a_sign_in_sent_to_the_form_asks_for_its_provider_when_told_to(
         TwoFactorAuthenticationRequiredEvent(_request(bag), pending, "main"),
     )
 
-    token: TokenInterface | None = take_asked_preparation(bag)
-    assert (token is pending) is asked
+    assert (_asked_token(bag) is pending) is asked

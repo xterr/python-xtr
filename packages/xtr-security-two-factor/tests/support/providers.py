@@ -30,8 +30,8 @@ class FakeProvider(TwoFactorProviderInterface):
     """Proves a second factor with one code, for the users a test enrolled in it.
 
     It records what the step did with it — whom it prepared, which codes it
-    checked and for whom — so a test asserts what the step did, not how it
-    called a mock.
+    checked and for whom, and in which realm it was asked each time — so a
+    test asserts what the step did, not how it called a mock.
     """
 
     def __init__(
@@ -49,10 +49,12 @@ class FakeProvider(TwoFactorProviderInterface):
         self._method = method
         self.prepared: list[str] = []
         self.checked: list[tuple[str, str]] = []
+        self.realms: list[str] = []
 
     @override
     async def begin_authentication(self, context: AuthenticationContextInterface) -> bool:
         """Tell whether the user the first factor authenticated is enrolled."""
+        self.realms.append(context.get_realm())
         return context.get_user().get_user_identifier() in self._enrolled
 
     @override
@@ -61,8 +63,9 @@ class FakeProvider(TwoFactorProviderInterface):
         return self._preparation
 
     @override
-    async def prepare_authentication(self, user: UserInterface) -> None:
+    async def prepare_authentication(self, user: UserInterface, realm: str = "default") -> None:
         """Record that ``user`` was prepared."""
+        self.realms.append(realm)
         self.prepared.append(user.get_user_identifier())
 
     @override
@@ -70,9 +73,11 @@ class FakeProvider(TwoFactorProviderInterface):
         self,
         user: UserInterface,
         authentication_code: str,
+        realm: str = "default",
     ) -> bool:
         """Record the check, and accept the code for an enrolled user."""
         identifier = user.get_user_identifier()
+        self.realms.append(realm)
         self.checked.append((identifier, authentication_code))
         return identifier in self._enrolled and authentication_code == self._code
 

@@ -71,6 +71,7 @@ class AuthenticationTokenListener(EventSubscriberInterface):
     __slots__ = (
         "_authentication_context_factory",
         "_firewall_name",
+        "_realm",
         "_two_factor_condition_registry",
         "_two_factor_provider_initiator",
     )
@@ -81,8 +82,10 @@ class AuthenticationTokenListener(EventSubscriberInterface):
         two_factor_condition_registry: TwoFactorConditionRegistry,
         two_factor_provider_initiator: TwoFactorProviderInitiator,
         authentication_context_factory: AuthenticationContextFactoryInterface,
+        *,
+        realm: str = "default",
     ) -> None:
-        """Record the firewall, the conditions, the initiator and the context factory.
+        """Record the firewall, its realm, the conditions, the initiator and the context factory.
 
         Args:
             firewall_name: The firewall whose logins the listener hears; the
@@ -93,8 +96,11 @@ class AuthenticationTokenListener(EventSubscriberInterface):
                 user has a factor to prove.
             authentication_context_factory: Builds the first factor's context
                 the conditions and the providers read.
+            realm: The realm the firewall keeps its users' second factors
+                under, handed on in the context.
         """
         self._firewall_name = firewall_name
+        self._realm = realm
         self._two_factor_condition_registry = two_factor_condition_registry
         self._two_factor_provider_initiator = two_factor_provider_initiator
         self._authentication_context_factory = authentication_context_factory
@@ -120,6 +126,7 @@ class AuthenticationTokenListener(EventSubscriberInterface):
             token,
             event.get_passport(),
             self._firewall_name,
+            realm=self._realm,
         )
         if not await self._two_factor_condition_registry.should_perform_two_factor_authentication(
             context,
