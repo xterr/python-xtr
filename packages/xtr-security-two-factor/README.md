@@ -1313,11 +1313,12 @@ async def confirm(
   [logging](../xtr-logging) bundle active, naming the error's type and the address masked, never
   the address or the transport's own words — and answers as a code that could not be sent: the
   code form is told so until a code goes out (`EmailResendContext.send_failed`) and still offers
-  every other provider, a route answers `503` `{"error": "send_failed"}`, and the code sent
-  before stays live. Any code that goes out ends it — prepared as the form is shown, or sent again
-  from the form or by a client speaking JSON — and so does one an enrolment sends to the address
-  begun, for the enrolment page. A code that went out but could not be kept is answered the same
-  way. Nothing is announced as sent, and no request fails for it.
+  every other provider, a route answers `503` `{"error": "send_failed"}` — the resend telling the
+  code form too, so a page that asks for the code again from a script and is then shown again
+  says so — and the code sent before stays live. Any code that goes out ends it — prepared as the
+  form is shown, or sent again from the form or by a client speaking JSON — and so does one an
+  enrolment sends to the address begun, for the enrolment page. A code that went out but could
+  not be kept is answered the same way. Nothing is announced as sent, and no request fails for it.
 - **Changes told.** With `notify_factor_changes` — on by default — enrolling or removing a factor
   through the step's routes, or issuing backup codes there, emails the user's confirmed address,
   or the address replaced or removed when it is the address that changes, from the `notice_*`

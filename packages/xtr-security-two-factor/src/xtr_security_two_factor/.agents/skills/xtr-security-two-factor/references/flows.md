@@ -29,7 +29,8 @@
 3. `POST /2fa/email/resend` (JSON, or the form with its token), for a sign-in asked for its
    emailed code now, sends a fresh code once the wait is over, ending the one before: `202`,
    `429` with `retry_after`, `503 send_failed`, `409 no_address`; a form is sent back `303` to
-   the code form. Two asking at once send one email: the send slot is claimed before sending.
+   the code form. A `503` in JSON tells the code form too, as a failed form resend does. Two
+   asking at once send one email: the send slot is claimed before sending.
 4. The code is posted to `check_path` as an app's is: checked against the live code's hash, spent
    once, the use written on the confirmed address alone.
 

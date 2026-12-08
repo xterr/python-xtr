@@ -246,6 +246,17 @@ async def test_a_client_speaking_json_is_told_the_code_could_not_be_sent() -> No
     assert cast("dict[str, object]", await _document(answered))["error"] == "send_failed"
 
 
+async def test_a_client_speaking_json_whose_code_could_not_be_sent_tells_the_form_too() -> None:
+    sent, served = sending(), _Served(media_type=JSON)
+    sent.mailer.refusing = True
+    controller = await _controller(sent, None)
+
+    answered = await controller.index_action(served.request, _response())
+
+    assert answered.get_status_code() == 503
+    assert await _notice(served.session) == SendNotice(send_failed=True)
+
+
 async def test_a_client_speaking_json_with_no_confirmed_address_is_told_so() -> None:
     sent, served = sending(), _Served(media_type=JSON)
     controller = EmailCodeResendController(

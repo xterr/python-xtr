@@ -435,6 +435,25 @@ async def test_a_client_speaking_json_is_told_the_code_could_not_be_sent(
     assert path_of(finished) == "/"
 
 
+async def test_a_json_resend_the_mailer_cannot_send_is_told_on_the_form_reloaded(
+    clock: MockClock,
+) -> None:
+    mailer = RecordingAuthCodeMailer()
+    overrides = await _overrides(clock, mailer=mailer)
+
+    async with serving(served_application(EMAIL_ENV), overrides) as served:
+        before = _resend_of(await _pending(served))
+        mailer.refusing = True
+        clock.sleep(61)
+        answered = await served.post(_RESEND, json={})
+        reloaded = _resend_of(await _code_form(served))
+        again = _resend_of(await _code_form(served))
+
+    assert before["send_failed"] is False
+    assert answered.status_code == 503
+    assert (reloaded["send_failed"], again["send_failed"]) == (True, True)
+
+
 @pytest.mark.parametrize("asked_by", ["json", "form"])
 async def test_a_code_that_went_out_ends_the_failure_the_form_was_telling(
     clock: MockClock,

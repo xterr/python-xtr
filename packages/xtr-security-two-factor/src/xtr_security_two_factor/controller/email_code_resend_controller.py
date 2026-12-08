@@ -55,7 +55,9 @@ class EmailCodeResendController:
     :class:`~xtr_security_two_factor.decorator.EmailResendContext`, which
     reads how long to wait from the sender itself. A code that went out ends
     a failure the page was telling, whichever asked for it: the answer to a
-    client speaking JSON says it went out, and the page says nothing more.
+    client speaking JSON says it went out, and the page says nothing more. A
+    code the mailer could not send is kept for the page whichever asked too,
+    so a page that asks from a script and is then shown again tells it.
 
     It answers ``404`` when the deployment sends no code by email. The route
     exists either way, because the route loader contributing it is built
@@ -182,9 +184,10 @@ class EmailCodeResendController:
     ) -> None:
         """Keep what came of the code sent again in the session, for the code form to tell.
 
-        A wait is not kept: the page reads it from the sender. What the answer
-        itself tells — to a client speaking JSON — is not kept either, but a
-        code that went out still ends a failure kept before.
+        A wait is not kept: the page reads it from the sender. A code sent
+        again is told once to a form only — a client speaking JSON has the
+        answer — but it ends a failure kept before either way, and a failure
+        is kept either way, until a code goes out.
         """
         session = parked_session_of(request)
         if session is None:
@@ -193,7 +196,7 @@ class EmailCodeResendController:
             await forget_send_notice(session)
         elif result.sent:
             await note_resent(session)
-        elif result.send_failed and not told_in_the_answer:
+        elif result.send_failed:
             await note_send_failed(session)
 
 
