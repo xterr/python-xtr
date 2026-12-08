@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_event_dispatcher import EventSubscriberInterface
+from xtr_security_core.exception import InvalidArgumentError
 from xtr_security_http.authentication.authentication_utils import AuthenticationUtils
 from xtr_security_http.event.authentication_token_created_event import (
     AuthenticationTokenCreatedEvent,
@@ -60,17 +61,21 @@ class AuthenticationTokenListener(EventSubscriberInterface):
     (:attr:`TwoFactorTokenAttributes.RE_AUTHENTICATION`), so the request
     outlives the login form ending it.
 
-    Three tokens are left as they are, asking nothing of anyone:
+    Two tokens are left as they are, asking nothing of anyone:
 
     - one the second step itself creates — its passport carries the code —
       or one marked :attr:`TwoFactorTokenAttributes.COMPLETE`, which it
       handed back finished: asking again would never end;
     - a pending token, which the second step hands back while the user still
-      owes another factor — it is the step already, never wrapped twice;
-    - a token announced without the request it was created for — an event
-      built by hand, outside a firewall's login. Every condition and provider
-      reads the request the first factor arrived with, so no second step can
-      be weighed for it, and none starts.
+      owes another factor — it is the step already, never wrapped twice.
+
+    Any other token announced without the request it was created for — an
+    event built by hand, outside a firewall's login — is refused. Every
+    condition and provider reads the request the first factor arrived with,
+    so whether a second step is due cannot be weighed, and a login whose
+    second step cannot be weighed fails rather than going on with its first
+    factor alone. The authenticator manager announces every token with its
+    request.
 
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, so a firewall without the second step never meets it.
@@ -120,7 +125,12 @@ class AuthenticationTokenListener(EventSubscriberInterface):
         return {AuthenticationTokenCreatedEvent: ("on_authentication_token_created", PRIORITY)}
 
     async def on_authentication_token_created(self, event: AuthenticationTokenCreatedEvent) -> None:
-        """Put a pending token in place of the created one when a second step is due."""
+        """Put a pending token in place of the created one when a second step is due.
+
+        Raises:
+            InvalidArgumentError: When a token that may owe a second step is
+                announced without the request it was created for.
+        """
         token = event.get_authenticated_token()
         if (
             isinstance(token, TwoFactorTokenInterface)
@@ -130,7 +140,12 @@ class AuthenticationTokenListener(EventSubscriberInterface):
             return
         request = event.get_request()
         if request is None:
-            return
+            raise InvalidArgumentError(
+                "The token-created event carries no request: whether a second step is due is "
+                "weighed on the request the first factor arrived with, so the login cannot go "
+                "on without it. Announce the event with its request, as the authenticator "
+                "manager does.",
+            )
         context = self._authentication_context_factory.create(
             request,
             token,

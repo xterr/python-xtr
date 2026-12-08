@@ -65,6 +65,15 @@ async def test_an_empty_list_skips_nobody() -> None:
     assert await _goes_through("10.1.2.3", [])
 
 
+async def test_a_blank_entry_skips_nobody() -> None:
+    """An entry read from an unset variable must not open the list to every address."""
+    assert await _goes_through("10.1.2.3", [""])
+
+
+async def test_an_entry_that_names_no_address_skips_nobody() -> None:
+    assert await _goes_through("10.1.2.3", ["10.0.0.0/33", "the office"])
+
+
 async def test_a_sign_in_from_no_address_the_server_named_goes_through_it() -> None:
     assert await _goes_through(None, ["0.0.0.0/0"])
 

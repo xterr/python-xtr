@@ -525,8 +525,10 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
 Before any provider is asked, the conditions of a `TwoFactorConditionRegistry` decide whether a
 second step starts at all, for reasons that have nothing to do with what the user enrolled. They
 are asked in order, and the first to say no settles it: the conditions after it are not asked, and
-a `TwoFactorAuthenticationSkippedEvent` is dispatched with the request, the first factor's token and
-the firewall.
+a `TwoFactorAuthenticationSkippedEvent` is dispatched with the request, the first factor's token,
+the firewall and the condition that said no (`get_condition()`), so an audit line says why the step
+was skipped. It is announced before any provider is asked, so the user may hold no second factor at
+all — a remembered sign-in announces one too.
 
 ```python
 from xtr_event_dispatcher import EventDispatcher
@@ -553,7 +555,7 @@ if await conditions.should_perform_two_factor_authentication(context):
 
 | Condition | A second step starts unless |
 |---|---|
-| `AuthenticatedTokenCondition(security_tokens=...)` | the first factor's token is of a class not listed — by default a password's (`UsernamePasswordToken`) and every other interactive sign-in's (`PostAuthenticationToken`). The class itself must be listed, not a parent: a remembered sign-in, an identity the server vouched for and a user an administrator switched to start no step |
+| `AuthenticatedTokenCondition(security_tokens=...)` | the first factor's token is of a class not listed — by default a password's (`UsernamePasswordToken`) and every other interactive sign-in's (`PostAuthenticationToken`). A remembered sign-in and an identity the server vouched for start no step. The class itself must be listed, not a parent: the tokens a bearer credential proves (an OAuth2 access token's, a self-issued JWT's) derive from `PostAuthenticationToken`, and an API client answers no code form — so an interactive authenticator of the application's own that creates a subclass needs that class listed, or its users sign in on the first factor alone |
 | `IpWhitelistCondition(ip_whitelist_provider)` | the sign-in came from an address or network on the allow list. The address is the one the server accepted the connection from, as login throttling counts it: behind a proxy, have the server resolve the forwarded headers (`--proxy-headers`). `DefaultIpWhitelistProvider` supplies one list; an `IpWhitelistProviderInterface` of the application's own supplies one per sign-in |
 | `MultiFactorProofCondition()` | the first factor already stated it proved several factors: its `AuthenticationMethodBadge` names `mfa`, as a passkey checking its holder does |
 | `TrustedDeviceCondition(trusted_device_manager)` | the sign-in comes from a browser the user trusted ([Trusted devices](#trusted-devices)) — unless it is a re-authentication |
@@ -603,9 +605,10 @@ firewall_dispatcher.add_subscriber(ReAuthenticationListener())
   `USE_REMEMBER_ME` on a pending token whose login asked to be remembered, `COMPLETE` on the first
   factor's token the second step hands back finished, `RE_AUTHENTICATION` on a pending token whose
   password answered a re-authentication — what was asked for.
-- **No request, no step.** Every condition and provider reads the request the first factor arrived
-  with, so a token announced without one — an event built by hand, outside a firewall's login —
-  starts no second step.
+- **No request, no sign-in.** Every condition and provider reads the request the first factor
+  arrived with, so a token announced without one — an event built by hand, outside a firewall's
+  login — is refused with an `InvalidArgumentError` rather than signed in on its first factor
+  alone. The authenticator manager announces every token with its request.
 
 ## Checking the code
 
@@ -866,7 +869,7 @@ enrolment routes announce the rest, naming the realm.
 | `TwoFactorAuthenticationSuccessEvent` | `SUCCESS` | request, the token the code earned, firewall | a code proved one provider |
 | `TwoFactorAuthenticationFailureEvent` | `FAILURE` | request, pending token, firewall | a code did not prove the current provider |
 | `TwoFactorAuthenticationCompleteEvent` | `COMPLETE` | request, the first factor's token, firewall | the step asks for no other provider: the user is fully signed in |
-| `TwoFactorAuthenticationSkippedEvent` | `SKIPPED` | request, the first factor's token, firewall | a condition kept the step from starting |
+| `TwoFactorAuthenticationSkippedEvent` | `SKIPPED` | request, the first factor's token, firewall, the condition that said no | a condition kept the step from starting |
 | `TwoFactorCodeCheckEvent` | `CHECK` | user, code, firewall | a code is about to be checked |
 | `TwoFactorCodeValidEvent` | `CODE_VALID` | user, code, firewall | the provider accepted the code |
 | `TwoFactorCodeInvalidEvent` | `CODE_INVALID` | user, code, firewall | the provider refused the code |

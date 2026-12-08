@@ -31,11 +31,15 @@ class AuthenticatedTokenCondition(TwoFactorConditionInterface):
     the door, creates a token of a listed kind. A remembered sign-in does
     not: its cookie is only set once the second step is done, so asking again
     on every remembered visit would defeat it. Nor does an identity the
-    server vouched for, nor a user an administrator switched to.
+    server vouched for.
 
     The token's own class must be listed, a subclass of a listed class is
-    not: the token of a user switched to is a password token's subclass, and
-    must not start a step of its own.
+    not: the tokens a bearer credential proves — an OAuth2 access token's, a
+    self-issued JWT's — derive from the post-authentication token, and a
+    request carrying one comes from an API client, which no code form can
+    answer. An application whose own interactive authenticator creates a
+    subclass lists that class, or its users sign in on the first factor
+    alone.
     """
 
     #: The tokens a second step follows unless an application lists others: the

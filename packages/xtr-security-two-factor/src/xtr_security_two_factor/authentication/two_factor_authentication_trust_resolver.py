@@ -48,7 +48,11 @@ class TwoFactorAuthenticationTrustResolver(AuthenticationTrustResolver):
     trusted browser skipped
     (:attr:`~xtr_security_two_factor.authentication.token.TwoFactorTokenAttributes.TRUSTED_DEVICE`)
     has a second factor standing behind it that this sign-in never proved,
-    and is recent only once a proof of it is.
+    and is recent only once a proof of it is. A sign-in an allowed address
+    let past the step carries no such mark — whether its user holds a factor
+    at all is not known here — so it is as recent as its first factor: a
+    route that must not be reached that way checks what the user enrolled,
+    as the step's enrolment routes do.
 
     The container decorates the resolver it registers with this one, so the
     authenticated voter, the firewall's listeners and every other reader of

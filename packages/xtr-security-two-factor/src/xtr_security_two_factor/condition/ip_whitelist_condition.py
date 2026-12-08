@@ -37,6 +37,14 @@ class IpWhitelistCondition(TwoFactorConditionInterface):
     a condition trusting them would let any client name its own address. A
     sign-in from no address the server named is on no list, and goes through
     its second step.
+
+    The list is weighed with :meth:`~xtr_http_foundation.IpUtils.check_ip`,
+    for which a list naming no address holds none, never through an
+    :class:`~xtr_http_foundation.IpsRequestMatcher`, which claims every
+    request when it names no address: an allow list left empty must skip
+    nobody. An entry that names no address or network — a blank one read
+    from an unset variable, a typing mistake — holds none either, and skips
+    nobody.
     """
 
     __slots__ = ("_ip_whitelist_provider",)

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from typing import final
+
 import pytest
 from xtr_security_core.authentication.token.pre_authenticated_token import PreAuthenticatedToken
 from xtr_security_core.authentication.token.remember_me_token import RememberMeToken
-from xtr_security_core.authentication.token.switch_user_token import SwitchUserToken
 from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
 from xtr_security_http.authenticator.token.post_authentication_token import (
     PostAuthenticationToken,
@@ -17,6 +18,11 @@ from xtr_security_two_factor.condition.authenticated_token_condition import (
 )
 
 pytestmark = pytest.mark.anyio
+
+
+@final
+class _BearerToken(PostAuthenticationToken):
+    """A post-authentication token's subclass, as a bearer credential's authenticator creates."""
 
 
 async def test_a_password_sign_in_goes_through_a_second_step() -> None:
@@ -49,9 +55,10 @@ async def test_a_sign_in_the_server_authenticated_does_not() -> None:
     )
 
 
-async def test_a_user_switched_to_does_not_though_the_token_is_a_passwords_kind() -> None:
-    user = a_user("bob")
-    token = SwitchUserToken(user, "main", user.get_roles(), a_first_factor_token())
+async def test_a_token_deriving_from_a_listed_one_does_not() -> None:
+    """A bearer credential's token derives from a listed one, and an API client answers no form."""
+    user = a_user()
+    token = _BearerToken(user, "main", user.get_roles())
 
     assert not await AuthenticatedTokenCondition().should_perform_two_factor_authentication(
         a_context(token),

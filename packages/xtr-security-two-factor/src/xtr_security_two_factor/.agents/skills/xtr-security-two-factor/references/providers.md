@@ -96,11 +96,12 @@ providers are `TwoFactorFormContext.other_provider_names`.
 ## Conditions
 
 Before any provider is asked, the conditions decide whether a step starts; the first to say no
-skips it and announces `TwoFactorAuthenticationSkippedEvent`.
+skips it and announces `TwoFactorAuthenticationSkippedEvent`, naming that condition
+(`get_condition()`) — the user may hold no factor at all.
 
 | Condition | Skips the step when |
 |---|---|
-| `AuthenticatedTokenCondition` | the first factor's token class is not in `security_tokens` (a remembered sign-in, a switched user) |
+| `AuthenticatedTokenCondition` | the first factor's token class is not in `security_tokens` — exact classes: a remembered sign-in, or a bearer credential's token deriving from `PostAuthenticationToken`; list your own authenticator's subclass |
 | `IpWhitelistCondition` | the connection's address is in `ip_whitelist` or the `ip_whitelist_provider`'s list |
 | `MultiFactorProofCondition` | the first factor's `AuthenticationMethodBadge` states `mfa` (a passkey checking its holder) |
 | `TrustedDeviceCondition` | the browser is trusted for this user, realm and firewall, and no re-authentication is pending — one a pending step put back stays until a code is proven on the session, so an abandoned step leaves the next login there owing the code too |
