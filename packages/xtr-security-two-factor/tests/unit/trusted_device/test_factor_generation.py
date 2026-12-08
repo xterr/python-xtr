@@ -10,11 +10,14 @@ from typing import final
 import pytest
 from xtr_security_core.user.in_memory_user import InMemoryUser
 
-from tests.support.models import NOW, a_backup_code, a_totp_credential
+from tests.support.models import EARLIER, NOW, a_backup_code, a_totp_credential, an_email_credential
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.exception.invalid_argument_error import InvalidArgumentError
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
+    EmailCredentialRepository,
 )
 from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
     TotpCredentialRepository,
@@ -37,6 +40,11 @@ def _generation() -> tuple[FactorGeneration, TotpCredentialRepository, BackupCod
         backup_code_repository=codes,
     )
     return generation, enrolments, codes
+
+
+def _by_email() -> tuple[FactorGeneration, EmailCredentialRepository]:
+    addresses = EmailCredentialRepository()
+    return FactorGeneration(email_credential_repository=addresses), addresses
 
 
 async def test_a_generation_is_a_digest_naming_nothing() -> None:
@@ -138,6 +146,78 @@ async def test_another_realm_is_another_generation() -> None:
     await enrolments.save(a_totp_credential())
 
     assert await generation.of(_ADA, "staff") != await generation.of(_ADA)
+
+
+async def test_confirming_an_address_turns_the_generation() -> None:
+    generation, addresses = _by_email()
+    await addresses.save(an_email_credential())
+    before = await generation.of(_ADA)
+    pending = await addresses.find_pending("default", "ada")
+    assert pending is not None
+
+    _ = await addresses.confirm(pending, NOW)
+
+    assert await generation.of(_ADA) != before
+
+
+async def test_beginning_another_address_turns_nothing_until_it_is_confirmed() -> None:
+    generation, addresses = _by_email()
+    await addresses.save(an_email_credential("working", confirmed_at=EARLIER))
+    before = await generation.of(_ADA)
+
+    await addresses.save(an_email_credential("begun", recipient="new@example.com"))
+
+    assert await generation.of(_ADA) == before
+
+
+async def test_replacing_an_address_turns_the_generation() -> None:
+    generation, addresses = _by_email()
+    await addresses.save(an_email_credential("first", confirmed_at=EARLIER))
+    before = await generation.of(_ADA)
+    await addresses.save(an_email_credential("second", recipient="new@example.com"))
+    pending = await addresses.find_pending("default", "ada")
+    assert pending is not None
+
+    _ = await addresses.confirm(pending, NOW)
+
+    assert await generation.of(_ADA) != before
+
+
+async def test_removing_an_address_turns_the_generation() -> None:
+    generation, addresses = _by_email()
+    await addresses.save(an_email_credential(confirmed_at=EARLIER))
+    before = await generation.of(_ADA)
+
+    await addresses.remove_all("default", "ada")
+
+    assert await generation.of(_ADA) != before
+
+
+async def test_a_code_signing_in_by_email_leaves_the_generation() -> None:
+    generation, addresses = _by_email()
+    await addresses.save(an_email_credential(confirmed_at=EARLIER))
+    address = await addresses.find("default", "ada")
+    assert address is not None
+    before = await generation.of(_ADA)
+
+    await addresses.mark_used(address, NOW)
+
+    assert await generation.of(_ADA) == before
+
+
+async def test_keeping_no_address_leaves_the_generations_of_the_other_factors() -> None:
+    enrolments = TotpCredentialRepository()
+    await enrolments.save(a_totp_credential(confirmed_at=NOW))
+    without = FactorGeneration(totp_credential_repository=enrolments)
+    with_email = FactorGeneration(
+        totp_credential_repository=enrolments,
+        email_credential_repository=EmailCredentialRepository(),
+    )
+
+    assert await without.of(_ADA) != await with_email.of(_ADA)
+    assert await without.of(_ADA) == await FactorGeneration(
+        totp_credential_repository=enrolments,
+    ).of(_ADA)
 
 
 async def test_a_factor_not_kept_weighs_nothing() -> None:

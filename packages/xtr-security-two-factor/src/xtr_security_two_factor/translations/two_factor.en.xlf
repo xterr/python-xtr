@@ -14,6 +14,62 @@
                 <source>Two-factor provider not found.</source>
                 <target>Two-factor provider not found.</target>
             </trans-unit>
+            <trans-unit id="5">
+                <source>Your verification code</source>
+                <target>Your verification code</target>
+            </trans-unit>
+            <trans-unit id="6">
+                <source>Your verification code is %code%. It expires in %minutes% minutes.</source>
+                <target>Your verification code is %code%. It expires in %minutes% minutes.</target>
+            </trans-unit>
+            <trans-unit id="7">
+                <source>A change to your sign-in</source>
+                <target>A change to your sign-in</target>
+            </trans-unit>
+            <trans-unit id="8">
+                <source>The second factors of your account changed (%factor%: %change%). If you did not make this change, sign in and secure your account.</source>
+                <target>The second factors of your account changed (%factor%: %change%). If you did not make this change, sign in and secure your account.</target>
+            </trans-unit>
+            <trans-unit id="9">
+                <source>Wait a moment before asking for another code.</source>
+                <target>Wait a moment before asking for another code.</target>
+            </trans-unit>
+            <trans-unit id="10">
+                <source>The code could not be sent. Try again later, or sign in another way.</source>
+                <target>The code could not be sent. Try again later, or sign in another way.</target>
+            </trans-unit>
+            <trans-unit id="11">
+                <source>There is no confirmed email address to send a code to.</source>
+                <target>There is no confirmed email address to send a code to.</target>
+            </trans-unit>
+            <trans-unit id="12">
+                <source>Too many codes were tried. Wait before trying again.</source>
+                <target>Too many codes were tried. Wait before trying again.</target>
+            </trans-unit>
+            <trans-unit id="13">
+                <source>Nothing is waiting to be confirmed. Begin again.</source>
+                <target>Nothing is waiting to be confirmed. Begin again.</target>
+            </trans-unit>
+            <trans-unit id="14">
+                <source>This second factor is not enrolled.</source>
+                <target>This second factor is not enrolled.</target>
+            </trans-unit>
+            <trans-unit id="15">
+                <source>The email address is not valid.</source>
+                <target>The email address is not valid.</target>
+            </trans-unit>
+            <trans-unit id="16">
+                <source>The request could not be verified. Reload the page and try again.</source>
+                <target>The request could not be verified. Reload the page and try again.</target>
+            </trans-unit>
+            <trans-unit id="17">
+                <source>This sign-in did not prove a second factor, so it cannot change them. Sign in with one.</source>
+                <target>This sign-in did not prove a second factor, so it cannot change them. Sign in with one.</target>
+            </trans-unit>
+            <trans-unit id="18">
+                <source>Sign in again to change your second factors.</source>
+                <target>Sign in again to change your second factors.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

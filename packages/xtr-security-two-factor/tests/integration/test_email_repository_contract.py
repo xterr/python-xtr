@@ -3,9 +3,10 @@
 A deployment swaps one persistence for another by changing one line of
 configuration, so the repositories of the email factor have to answer
 identically: what a second address begun does to the first, which caller wins
-a race to confirm an address, to spend a code or to count a wrong try, how
-issuing a code ends the one sent before, and the boundary at which a code
-counts as ended. Every assertion below runs against each implementation; the
+a race to confirm an address, to spend a code or to count a wrong try, that
+recording a use never brings back an address replaced, how issuing a code
+ends the one sent before, and the boundary at which a code counts as ended.
+Every assertion below runs against each implementation; the
 stores an application answers for itself in the test support run beside them,
 since they delegate to the shipped ones.
 
@@ -347,6 +348,95 @@ async def test_an_address_saved_again_keeps_what_changed_on_it(
 
         assert found is not None
         assert found.get_last_used_at() == NOW
+
+
+@pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)
+async def test_a_use_is_recorded_on_the_confirmed_address_and_the_one_handed_in(
+    tmp_path: Path, open_email_credentials: OpenEmailCredentials
+) -> None:
+    async with open_email_credentials(tmp_path) as repository:
+        await repository.save(an_email_credential(confirmed_at=EARLIER))
+        read = await repository.find("default", "ada")
+        assert read is not None
+
+        await repository.mark_used(read, NOW)
+        found = await repository.find("default", "ada")
+
+        assert found is not None
+        assert found.get_last_used_at() == NOW
+        assert read.get_last_used_at() == NOW
+
+
+@pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)
+async def test_a_use_writes_the_use_alone_and_nothing_else_handed_in(
+    tmp_path: Path, open_email_credentials: OpenEmailCredentials
+) -> None:
+    async with open_email_credentials(tmp_path) as repository:
+        await repository.save(an_email_credential(confirmed_at=EARLIER))
+        stale = an_email_credential(recipient="stale@example.com", confirmed_at=LATER)
+
+        await repository.mark_used(stale, NOW)
+        found = await repository.find("default", "ada")
+
+        assert found is not None
+        assert (found.get_recipient(), found.get_confirmed_at()) == ("ada@example.com", EARLIER)
+        assert found.get_last_used_at() == NOW
+
+
+@pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)
+async def test_a_use_never_brings_back_an_address_replaced_since_it_was_read(
+    tmp_path: Path, open_email_credentials: OpenEmailCredentials
+) -> None:
+    async with open_email_credentials(tmp_path) as repository:
+        await repository.save(an_email_credential("old", confirmed_at=EARLIER))
+        old = await repository.find("default", "ada")
+        assert old is not None
+        await repository.save(an_email_credential("new", recipient="new@example.com"))
+        new = await repository.find_pending("default", "ada")
+        assert new is not None
+        assert await repository.confirm(new, NOW) is True
+
+        await repository.mark_used(old, LATER)
+        found = await repository.find("default", "ada")
+
+        assert found is not None
+        assert (found.get_identifier(), found.get_recipient()) == ("new", "new@example.com")
+        assert found.get_last_used_at() is None
+        assert await repository.find_pending("default", "ada") is None
+        assert old.get_last_used_at() is None
+
+
+@pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)
+async def test_a_use_of_an_address_removed_since_writes_nothing(
+    tmp_path: Path, open_email_credentials: OpenEmailCredentials
+) -> None:
+    async with open_email_credentials(tmp_path) as repository:
+        await repository.save(an_email_credential(confirmed_at=EARLIER))
+        read = await repository.find("default", "ada")
+        assert read is not None
+        await repository.remove_all("default", "ada")
+
+        await repository.mark_used(read, NOW)
+
+        assert await repository.find("default", "ada") is None
+        assert await repository.find_pending("default", "ada") is None
+
+
+@pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)
+async def test_a_use_is_never_recorded_on_an_address_begun(
+    tmp_path: Path, open_email_credentials: OpenEmailCredentials
+) -> None:
+    async with open_email_credentials(tmp_path) as repository:
+        await repository.save(an_email_credential())
+        pending = await repository.find_pending("default", "ada")
+        assert pending is not None
+
+        await repository.mark_used(pending, NOW)
+        found = await repository.find_pending("default", "ada")
+
+        assert found is not None
+        assert found.get_last_used_at() is None
+        assert await repository.find("default", "ada") is None
 
 
 @pytest.mark.parametrize("open_email_credentials", _EMAIL_CREDENTIALS)

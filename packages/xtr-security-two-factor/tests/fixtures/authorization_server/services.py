@@ -1,6 +1,7 @@
 """What the deployment registers: its stores, its clients, and its answer to the consent question.
 
-The session storage is the application's to register. The client is registered
+The session storage is the application's to register, and so is the storage
+the second step counts its codes in. The client is registered
 as the server boots: a public one, proving itself with a proof key, registered
 for every scope the server knows — ``openid`` among them where the provider of
 OpenID Connect is listed, since a client registered for none is handed the
@@ -17,6 +18,7 @@ from typing import Final
 from xtr_dependency_injection import Injected, as_service, on_boot
 from xtr_event_dispatcher import as_event_listener
 from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
+from xtr_rate_limiter import InMemoryStorage, StorageInterface
 
 # The dispatcher and the boot hook read these annotations at runtime.
 from xtr_security_oauth2_server.bundle import OAuth2ServerConfig
@@ -33,6 +35,7 @@ __all__ = [
     "CLIENT_ID",
     "REDIRECT_URI",
     "approve_the_sign_in",
+    "fixture_rate_limiter_storage",
     "fixture_session_storage",
     "register_the_client",
 ]
@@ -48,6 +51,12 @@ REDIRECT_URI: Final = "https://client.test/callback"
 def fixture_session_storage() -> SessionStorageInterface:
     """The deployment's session storage, in this process's memory."""
     return MemorySessionStorage()
+
+
+@as_service
+def fixture_rate_limiter_storage() -> StorageInterface:
+    """The storage the second step counts its codes in, in this process's memory."""
+    return InMemoryStorage()
 
 
 @on_boot

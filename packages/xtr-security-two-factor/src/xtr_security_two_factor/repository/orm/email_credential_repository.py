@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 __all__ = ["EmailCredentialRepository"]
 
 _CLAIMED: Final = 1
-"""How many rows a confirmation claims when it is the one that confirms the address."""
+"""How many rows a confirmation or a use claims when the address is still the one read."""
 
 _CONFIRMED: Final = True
 """The standing of the address a sign-in sends its code to."""
@@ -169,6 +169,30 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
             _ = pending.confirm(confirmed_at)
 
         return won
+
+    @override
+    async def mark_used(self, credential: EmailCredentialInterface, used_at: datetime) -> None:
+        """Write the use on the row of ``credential`` alone, while it is still confirmed; commit.
+
+        One statement setting the one column, conditioned on the row still
+        being the user's confirmed address: an address a confirmation replaced
+        while the code was checked is gone, and is never merged back.
+        """
+        credentials = mapped_table(self._credential_class)
+        async with self._units.session() as session:
+            marked = await session.execute(
+                update(credentials)
+                .where(
+                    credentials.c["identifier"] == credential.get_identifier(),
+                    credentials.c["realm"] == credential.get_realm(),
+                    credentials.c["user_identifier"] == credential.get_user_identifier(),
+                    credentials.c["confirmed"] == _CONFIRMED,
+                )
+                .values({credentials.c["last_used_at"]: used_at}),
+            )
+            await session.commit()
+        if cast("CursorResult[object]", marked).rowcount == _CLAIMED:
+            _ = credential.use(used_at)
 
     @override
     async def remove(self, credential: EmailCredentialInterface) -> None:

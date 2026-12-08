@@ -63,6 +63,10 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
     :class:`~xtr_security_two_factor.exception.reused_two_factor_code_error.ReusedTwoFactorCodeError`.
     Every other refusal — no code sent, one ended or spent — is the plain
     wrong code, so the answer tells nobody guessing which it was.
+
+    The code that wins records the use on the address it was sent to, by
+    that address alone: an address confirmed in its place while the code was
+    checked stays the user's.
     """
 
     ALIAS: ClassVar[str] = "email"
@@ -187,6 +191,7 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
             raise ReusedTwoFactorCodeError(
                 "The emailed code was accepted before: a sign-in spent it a moment ago.",
             )
+        await self._email_credential_repository.mark_used(credential, now)
         return True
 
     @override

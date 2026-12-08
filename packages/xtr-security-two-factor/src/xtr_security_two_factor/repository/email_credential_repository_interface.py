@@ -30,6 +30,11 @@ class EmailCredentialRepositoryInterface(Protocol):
     changes the begun row only while it is still the begun one, and reports
     whether it changed anything — rather than reading the address, checking
     it and saving it back.
+
+    :meth:`mark_used` is held to the same rule: a sign-in reads the address,
+    checks the code and records the use, and a new address confirmed in
+    between must stay the user's. Saving the address read whole would bring
+    the replaced one back.
     """
 
     async def find(self, realm: str, user_identifier: str) -> EmailCredentialInterface | None:
@@ -68,6 +73,16 @@ class EmailCredentialRepositoryInterface(Protocol):
             was still stored as its user's begun address, ``False`` when it
             was confirmed already, replaced by another one begun since,
             removed, or never stored.
+        """
+        ...
+
+    async def mark_used(self, credential: EmailCredentialInterface, used_at: datetime) -> None:
+        """Record that a code sent to ``credential`` signed its user in at ``used_at``.
+
+        Only the stored row of that address changes, and only while it is
+        still its user's confirmed one: an address replaced or removed since
+        is never written back, and nothing else on the row is touched. When
+        the row changed, the address handed in records the use too.
         """
         ...
 

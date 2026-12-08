@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final, cast, final, override
+from typing import TYPE_CHECKING, cast, final, override
 
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
@@ -20,7 +20,7 @@ from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFact
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
 from ._forgery import DEFAULT_CSRF_HEADER, is_unforged
-from ._messages import NO_ADDRESS, SEND_FAILED, TOO_SOON
+from ._messages import FORGED, NO_ADDRESS, SEND_FAILED, TOO_SOON
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -35,9 +35,6 @@ if TYPE_CHECKING:
     from xtr_security_two_factor.email.email_resend_result import EmailResendResult
 
 __all__ = ["EmailCodeResendController"]
-
-_FORGED: Final = "The request could not be verified. Reload the page and try again."
-"""What a client posting with neither a valid forgery token nor a JSON body is told."""
 
 
 @final
@@ -137,7 +134,7 @@ class EmailCodeResendController:
                     response,
                     HTTPStatus.FORBIDDEN,
                     "invalid_csrf_token",
-                    _FORGED,
+                    FORGED,
                     self._translator,
                 )
             return response.with_status(HTTPStatus.FORBIDDEN)

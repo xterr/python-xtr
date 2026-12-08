@@ -26,6 +26,7 @@ from xtr_security_two_factor.bundle import (
 )
 
 from .environments import (
+    DIFFERING_CONTEXT_ENV,
     ENROLLMENT_ENV,
     OWN_MAILER_ENV,
     SECRET_VARIABLE,
@@ -38,6 +39,7 @@ from .services import OwnAuthCodeMailer
 
 __all__ = [
     "a_firewall_counting_no_code",
+    "firewalls_sharing_a_context_deciding_otherwise",
     "sending_codes_by_email",
     "sending_codes_through_the_applications_mailer",
     "serving_the_enrolment_routes",
@@ -87,6 +89,41 @@ def a_firewall_counting_no_code() -> SecurityConfig:
                 authenticators=(
                     FormLoginConfig(login_path="/login"),
                     TwoFactorAuthenticatorConfig(throttling=None),
+                ),
+            ),
+        },
+    )
+
+
+@configure
+@when(DIFFERING_CONTEXT_ENV)
+def firewalls_sharing_a_context_deciding_otherwise() -> SecurityConfig:
+    """Have two firewalls share one context, their steps holding a sign-in pending for longer."""
+    return SecurityConfig(
+        providers={"users": InMemoryUserProviderConfig(users={})},
+        firewalls={
+            "admin": FirewallConfig(
+                pattern=r"^/admin",
+                stateless=False,
+                provider="users",
+                context_key="shared",
+                authenticators=(
+                    FormLoginConfig(login_path="/admin/login", check_path="/admin/login_check"),
+                    TwoFactorAuthenticatorConfig(
+                        check_path="/admin/2fa_check",
+                        auth_form_path="/admin/2fa",
+                        pending_lifetime=3600,
+                    ),
+                ),
+            ),
+            "main": FirewallConfig(
+                pattern=r"^/",
+                stateless=False,
+                provider="users",
+                context_key="shared",
+                authenticators=(
+                    FormLoginConfig(login_path="/login"),
+                    TwoFactorAuthenticatorConfig(),
                 ),
             ),
         },

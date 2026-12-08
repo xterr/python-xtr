@@ -13,6 +13,7 @@ from xtr_translation.bundle import TranslationBundle
 from xtr_translation_contracts import TranslatorInterface
 
 from tests.fixtures.email_settings.environments import (
+    DIFFERING_CONTEXT_ENV,
     EMAIL_ENV,
     OWN_MAILER_ENV,
     SECRET_VARIABLE,
@@ -174,6 +175,14 @@ def test_codes_by_email_beside_a_step_counting_no_code_are_refused_naming_the_fi
 
     assert 'firewall "main"' in str(refused.value)
     assert "throttling=None" in str(refused.value)
+
+
+def test_codes_by_email_leave_firewalls_sharing_a_context_bound_to_agree() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        _ = _kernel(DIFFERING_CONTEXT_ENV).build()
+
+    assert '"pending_lifetime" differs' in str(refused.value)
+    assert 'context "shared"' in str(refused.value)
 
 
 async def test_the_provider_is_built_with_no_secret_and_the_first_code_checked_names_it() -> None:

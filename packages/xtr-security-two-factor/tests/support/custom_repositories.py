@@ -213,6 +213,10 @@ class ApplicationEmailCredentialStore(EmailCredentialRepositoryInterface):
         return await self._held.confirm(pending, confirmed_at)
 
     @override
+    async def mark_used(self, credential: EmailCredentialInterface, used_at: datetime) -> None:
+        await self._held.mark_used(credential, used_at)
+
+    @override
     async def remove(self, credential: EmailCredentialInterface) -> None:
         await self._held.remove(credential)
 

@@ -9,7 +9,7 @@ from xtr_security_two_factor.repository.in_memory.backup_code_repository import 
 
 
 def test_a_factor_not_kept_has_no_store() -> None:
-    assert FactorStores() == FactorStores(None, None, None)
+    assert FactorStores() == FactorStores(None, None, None, None, None)
 
 
 def test_a_factor_kept_has_its_store() -> None:

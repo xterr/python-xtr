@@ -18,7 +18,7 @@ __all__ = ["TwoFactorDisableCommand"]
 @as_command("two-factor:disable", registry=TWO_FACTOR_COMMANDS)
 @final
 class TwoFactorDisableCommand:
-    """Forgets a user's trusted browsers, backup codes and authenticator app.
+    """Forgets a user's trusted browsers, codes, authenticator app and email address.
 
     What an operator runs for a user who lost every factor: the next sign-in
     asks for the password alone, and the user enrols afresh. It goes through

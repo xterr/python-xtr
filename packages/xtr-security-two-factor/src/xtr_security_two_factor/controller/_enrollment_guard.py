@@ -44,6 +44,7 @@ from xtr_security_two_factor.enrollment._enrollment_results import EnrollmentRes
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
 from ._forgery import is_unforged
+from ._messages import FORGED, SECOND_FACTOR_NOT_PROVEN, SIGN_IN_AGAIN
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -88,17 +89,6 @@ SECOND_FACTOR_REQUIRED: Final = "second_factor_required"
 
 REAUTHENTICATION_REQUIRED: Final = "reauthentication_required"
 """A sign-in too old — or one a trusted browser let past the step — to change the factors."""
-
-_FORGED: Final = "The request could not be verified. Reload the page and try again."
-"""What a client posting with neither a valid forgery token nor a JSON body is told."""
-
-_SECOND_FACTOR_REQUIRED: Final = (
-    "This sign-in did not prove a second factor, so it cannot change them. Sign in with one."
-)
-"""What a sign-in whose second step was skipped is told."""
-
-_REAUTHENTICATION_REQUIRED: Final = "Sign in again to change your second factors."
-"""What a sign-in too old to change the factors is told."""
 
 
 @final
@@ -291,7 +281,7 @@ class EnrollmentGuard:
                     response,
                     HTTPStatus.FORBIDDEN,
                     "invalid_csrf_token",
-                    _FORGED,
+                    FORGED,
                     self._translator,
                 )
             return response.with_status(HTTPStatus.FORBIDDEN)
@@ -303,7 +293,7 @@ class EnrollmentGuard:
                 action=action,
                 status=HTTPStatus.FORBIDDEN,
                 error=SECOND_FACTOR_REQUIRED,
-                message=_SECOND_FACTOR_REQUIRED,
+                message=SECOND_FACTOR_NOT_PROVEN,
             )
         if standing == REAUTHENTICATION_REQUIRED:
             return await self._sign_in_again(admitted, response)
@@ -420,7 +410,7 @@ class EnrollmentGuard:
                 response,
                 HTTPStatus.FORBIDDEN,
                 REAUTHENTICATION_REQUIRED,
-                _REAUTHENTICATION_REQUIRED,
+                SIGN_IN_AGAIN,
                 self._translator,
             )
         if admitted.session is not None:

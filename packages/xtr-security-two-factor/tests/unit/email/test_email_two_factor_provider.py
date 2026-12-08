@@ -10,7 +10,10 @@ import pytest
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.exception import AuthenticationError
 
-from tests.support.custom_repositories import ApplicationEmailAuthCodeStore
+from tests.support.custom_repositories import (
+    ApplicationEmailAuthCodeStore,
+    ApplicationEmailCredentialStore,
+)
 from tests.support.emails import Sending, sending
 from tests.support.models import EARLIER, NOW, an_email_credential
 from tests.support.sign_in import a_context, a_user
@@ -28,6 +31,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from xtr_security_two_factor.model.email_auth_code_interface import EmailAuthCodeInterface
+    from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
 
 pytestmark = pytest.mark.anyio
 
@@ -51,6 +55,19 @@ class _StaleReads(ApplicationEmailAuthCodeStore):
         if self._first is None:
             self._first = await super().find_active(realm, user_identifier, purpose, now)
         return self._first
+
+
+@final
+class _ReplacedWhileChecked(ApplicationEmailCredentialStore):
+    """Confirms a new address for ada just before a use is recorded, as a request racing would."""
+
+    @override
+    async def mark_used(self, credential: EmailCredentialInterface, used_at: datetime) -> None:
+        await self.save(an_email_credential("new", recipient="new@example.com"))
+        pending = await self.find_pending("default", "ada")
+        assert pending is not None
+        assert await self.confirm(pending, used_at)
+        await super().mark_used(credential, used_at)
 
 
 async def _confirmed(realm: str = "default") -> EmailCredentialRepository:
@@ -168,6 +185,38 @@ async def test_the_emailed_code_proves_the_factor_once() -> None:
 
     assert await provider.validate_authentication_code(a_user(), code, "default") is True
     assert await provider.validate_authentication_code(a_user(), code, "default") is False
+
+
+async def test_the_code_that_signs_in_records_the_use_on_the_address() -> None:
+    sent, credentials = sending(), await _confirmed()
+    provider = _provider(sent, credentials)
+    code = await _emailed(sent, provider)
+    sent.clock.sleep(30)
+
+    _ = await provider.validate_authentication_code(a_user(), code, "default")
+
+    address = await credentials.find("default", "ada")
+    assert address is not None
+    assert address.get_last_used_at() == sent.clock.now()
+
+
+async def test_an_address_confirmed_while_the_code_was_checked_stays_the_users() -> None:
+    sent, credentials = sending(), _ReplacedWhileChecked()
+    await credentials.save(an_email_credential(confirmed_at=EARLIER))
+    provider = EmailTwoFactorProvider(
+        credentials,
+        sent.codes,
+        sent.hasher,
+        sent.generator(),
+        clock=sent.clock,
+    )
+    code = await _emailed(sent, provider)
+
+    assert await provider.validate_authentication_code(a_user(), code, "default") is True
+
+    address = await credentials.find("default", "ada")
+    assert address is not None
+    assert (address.get_identifier(), address.get_last_used_at()) == ("new", None)
 
 
 async def test_the_code_typed_in_groups_proves_it_too() -> None:

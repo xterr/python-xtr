@@ -23,6 +23,7 @@ from tests.support.sign_in import a_context, a_request, a_user
 from tests.support.trusted_devices import Browser
 from tests.support.wiring import RecordingConfigurator
 from xtr_security_two_factor import (
+    EmailCredentialRepositoryInterface,
     TrustedDeviceManager,
     TrustedDeviceManagerInterface,
     TrustedDeviceRepositoryInterface,
@@ -30,6 +31,7 @@ from xtr_security_two_factor import (
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
 from xtr_security_two_factor.bundle._trusted_device_wiring import register_trusted_devices
+from xtr_security_two_factor.bundle.email_config import EmailConfig
 from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
@@ -81,6 +83,22 @@ def test_the_generation_weighs_only_the_factors_offered() -> None:
 
     assert "totp_credential_repository" not in factory.__annotations__
     assert "backup_code_repository" not in factory.__annotations__
+    assert "email_credential_repository" not in factory.__annotations__
+
+
+def test_the_generation_weighs_the_address_when_codes_are_sent_by_email() -> None:
+    services = RecordingConfigurator()
+    config = TwoFactorConfig(
+        trusted_device=TrustedDeviceConfig(enabled=True),
+        email=EmailConfig(enabled=True),
+    )
+
+    register_trusted_devices(services.as_configurator(), config)
+    factory = services.registered(TrustedDeviceManager, None).provider
+
+    assert factory.__annotations__["email_credential_repository"] is (
+        EmailCredentialRepositoryInterface
+    )
 
 
 def test_the_cookie_listener_is_one_for_the_application_on_the_main_dispatcher() -> None:

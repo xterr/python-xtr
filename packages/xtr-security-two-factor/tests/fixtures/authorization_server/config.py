@@ -12,7 +12,9 @@ OpenID Connect provider listed, its prompt step in the login firewall's chain.
 ``HONOURING_PROMPT_ENV`` lets a trusted browser skip the step of a sign-in
 asked for afresh too, ``REMEMBERED_PROMPT_ENV`` remembers a browser that asks,
 and ``PASSKEY_PROMPT_ENV`` has the first factor state what a passkey checking
-its holder proves (``listeners.py``).
+its holder proves (``listeners.py``). ``EMAIL_PROMPT_ENV`` is the deployment with
+the provider listed, offering codes by email and backup codes through the
+step's own routes: an end-user enrols an address and is sent a code there.
 """
 
 from __future__ import annotations
@@ -41,15 +43,21 @@ from xtr_security_oauth2_server.bundle import (
 
 from tests.fixtures.two_factor_firewalls.config import PASSWORD
 from xtr_security_two_factor.bundle import (
-    InMemoryPersistenceConfig as TwoFactorInMemoryPersistenceConfig,
-)
-from xtr_security_two_factor.bundle import (
+    BackupCodesConfig,
+    EmailConfig,
+    EnrollmentConfig,
     TrustedDeviceConfig,
     TwoFactorAuthenticatorConfig,
     TwoFactorConfig,
+    TwoFactorThrottlingConfig,
+)
+from xtr_security_two_factor.bundle import (
+    InMemoryPersistenceConfig as TwoFactorInMemoryPersistenceConfig,
 )
 
 __all__ = [
+    "EMAIL_PROMPT_ENV",
+    "EMAIL_SENDER",
     "HONOURING_PROMPT_ENV",
     "ISSUER",
     "OPEN_TO_ANYONE_ENV",
@@ -60,12 +68,14 @@ __all__ = [
     "SIGNED_IN_ONLY_ENV",
     "TRUSTED_PROMPT_ENV",
     "asking_only_for_someone_signed_in",
+    "counting_the_codes_and_guarding_the_enrolment",
     "deciding_the_prompt_at_the_login_firewall",
     "honouring_trusted_browsers_afresh",
     "oauth2_server",
     "opening_the_endpoint_to_anyone",
     "remembering_browsers",
     "security",
+    "sending_codes_by_email",
     "trusting_browsers",
 ]
 
@@ -106,6 +116,13 @@ REMEMBERED_PROMPT_ENV: Final = "remembered_prompt"
 #: what a passkey checking its holder proves.
 PASSKEY_PROMPT_ENV: Final = "passkey_prompt"
 
+#: The OpenID Connect provider decides ``prompt``, codes are sent by email, backup codes
+#: issued, and both are enrolled through the step's own routes.
+EMAIL_PROMPT_ENV: Final = "email_prompt"
+
+#: The address the codes are emailed from.
+EMAIL_SENDER: Final = "shop@example.com"
+
 #: Every environment listing the provider's prompt step.
 _PROMPT_ENVS: Final = (
     PROMPT_ENV,
@@ -113,6 +130,7 @@ _PROMPT_ENVS: Final = (
     HONOURING_PROMPT_ENV,
     REMEMBERED_PROMPT_ENV,
     PASSKEY_PROMPT_ENV,
+    EMAIL_PROMPT_ENV,
 )
 
 #: The key the server signs with, minted once for the test run.
@@ -237,4 +255,45 @@ def honouring_trusted_browsers_afresh(config: TwoFactorConfig) -> TwoFactorConfi
     return replace(
         config,
         trusted_device=replace(config.trusted_device, honored_on_re_authentication=True),
+    )
+
+
+@configure
+@when(EMAIL_PROMPT_ENV)
+def sending_codes_by_email() -> TwoFactorConfig:
+    """Send codes by email and issue backup codes, enrolled through the step's own routes."""
+    return TwoFactorConfig(
+        persistence=TwoFactorInMemoryPersistenceConfig(),
+        recency_requires_second_factor=True,
+        backup_codes=BackupCodesConfig(enabled=True),
+        email=EmailConfig(
+            enabled=True,
+            secret="fixture-email-secret-of-32-bytes!",
+            sender=EMAIL_SENDER,
+        ),
+        enrollment=EnrollmentConfig(enabled=True),
+    )
+
+
+@configure
+@when(EMAIL_PROMPT_ENV)
+def counting_the_codes_and_guarding_the_enrolment(config: SecurityConfig) -> SecurityConfig:
+    """Count the codes the login firewall's step checks, and ask a finished sign-in to enrol."""
+    main = config.firewalls["main"]
+    authenticators = tuple(
+        replace(
+            authenticator,
+            throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret-of-32-bytes"),
+        )
+        if isinstance(authenticator, TwoFactorAuthenticatorConfig)
+        else authenticator
+        for authenticator in main.authenticators
+    )
+    return replace(
+        config,
+        access_control=(
+            AccessControlConfig(path=r"^/account/two-factor", attribute="IS_AUTHENTICATED_FULLY"),
+            *config.access_control,
+        ),
+        firewalls={**config.firewalls, "main": replace(main, authenticators=authenticators)},
     )

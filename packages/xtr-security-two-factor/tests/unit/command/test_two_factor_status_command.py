@@ -9,9 +9,17 @@ from xtr_console import CommandTester, ExitCode
 
 from tests.fixtures.console_app.config import APP_ONLY_ENV
 from tests.support.console import console_kernel, running
-from tests.support.models import NOW, a_backup_code, a_totp_credential, a_trusted_device
+from tests.support.models import (
+    EARLIER,
+    NOW,
+    a_backup_code,
+    a_totp_credential,
+    a_trusted_device,
+    an_email_credential,
+)
 from xtr_security_two_factor import (
     BackupCodeRepositoryInterface,
+    EmailCredentialRepositoryInterface,
     TotpCredentialRepositoryInterface,
     TrustedDeviceRepositoryInterface,
 )
@@ -51,6 +59,7 @@ async def test_a_user_holding_nothing_is_shown_none_of_each(
     assert code == ExitCode.SUCCESS
     assert 'Second factors of "ada" in the realm "default"' in tester.display
     assert _state_of(tester.display, "Authenticator app") == "none"
+    assert _state_of(tester.display, "Email address") == "none"
     assert _state_of(tester.display, "Backup codes left") == "0"
     assert _state_of(tester.display, "Trusted browsers") == "0"
 
@@ -72,6 +81,22 @@ async def test_every_factor_a_user_holds_is_shown(
     assert _state_of(tester.display, "Authenticator app") == f"confirmed {NOW.isoformat()}"
     assert _state_of(tester.display, "Backup codes left") == "2"
     assert _state_of(tester.display, "Trusted browsers") == "1"
+
+
+async def test_an_address_is_shown_by_its_standing_and_never_by_itself(
+    console: tuple[CommandTester, ContainerInterface],
+) -> None:
+    tester, container = console
+    addresses = await container.get(EmailCredentialRepositoryInterface)
+    await addresses.save(an_email_credential("working", confirmed_at=EARLIER))
+    await addresses.save(an_email_credential("new", recipient="new@example.com"))
+
+    _ = await tester.execute(["ada"])
+
+    assert _state_of(tester.display, "Email address") == (
+        f"confirmed {EARLIER.isoformat()}; another begun {NOW.isoformat()}, not confirmed yet"
+    )
+    assert "@" not in tester.display
 
 
 async def test_an_app_never_confirmed_is_shown_as_begun(
@@ -126,3 +151,4 @@ async def test_a_factor_not_offered_is_not_shown() -> None:
     assert _state_of(tester.display, "Authenticator app") == "none"
     assert _state_of(tester.display, "Backup codes left") is None
     assert _state_of(tester.display, "Trusted browsers") is None
+    assert _state_of(tester.display, "Email address") is None

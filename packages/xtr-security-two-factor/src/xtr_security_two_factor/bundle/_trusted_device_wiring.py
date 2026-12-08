@@ -30,6 +30,9 @@ from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
 )
@@ -81,18 +84,20 @@ def _trusted_device_manager(config: TwoFactorConfig) -> Callable[..., TrustedDev
         samesite=trusted_device.cookie_same_site,
     )
 
-    def two_factor_trusted_device_manager(
+    def two_factor_trusted_device_manager(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
         trusted_device_repository: TrustedDeviceRepositoryInterface,
         event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         backup_code_repository: BackupCodeRepositoryInterface | None = None,
+        email_credential_repository: EmailCredentialRepositoryInterface | None = None,
     ) -> TrustedDeviceManager:
         return TrustedDeviceManager(
             trusted_device_repository,
             FactorGeneration(
                 totp_credential_repository=totp_credential_repository,
                 backup_code_repository=backup_code_repository,
+                email_credential_repository=email_credential_repository,
                 signature_properties=trusted_device.signature_properties,
             ),
             event_dispatcher,
@@ -115,5 +120,7 @@ def _trusted_device_manager(config: TwoFactorConfig) -> Callable[..., TrustedDev
         annotations["totp_credential_repository"] = TotpCredentialRepositoryInterface
     if config.backup_codes.enabled:
         annotations["backup_code_repository"] = BackupCodeRepositoryInterface
+    if config.email.enabled:
+        annotations["email_credential_repository"] = EmailCredentialRepositoryInterface
     two_factor_trusted_device_manager.__annotations__ = annotations
     return named_factory(two_factor_trusted_device_manager, "two_factor_trusted_device_manager")

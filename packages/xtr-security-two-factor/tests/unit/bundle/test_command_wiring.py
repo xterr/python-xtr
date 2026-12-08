@@ -10,6 +10,7 @@ from tests.support.console import console_kernel, running
 from tests.support.wiring import RecordingConfigurator, with_peers
 from xtr_security_two_factor.bundle import TwoFactorBundle
 from xtr_security_two_factor.bundle._command_wiring import register_commands
+from xtr_security_two_factor.bundle.email_config import EmailConfig
 from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.command._factor_stores import FactorStores
@@ -79,3 +80,21 @@ def test_the_status_reads_only_the_stores_of_the_factors_kept() -> None:
         "xtr_security_two_factor.command.forget_trusted_devices_command",
         "xtr_security_two_factor.command.clear_expired_command",
     ]
+
+
+def test_codes_by_email_alone_bring_the_sweep_and_the_addresses_to_the_status() -> None:
+    services = RecordingConfigurator()
+
+    register_commands(
+        services.as_configurator(),
+        TwoFactorConfig(email=EmailConfig(enabled=True)),
+    )
+    factory = services.registered(FactorStores, None).provider
+
+    assert set(factory.__annotations__) == {
+        "email_credential_repository",
+        "email_auth_code_repository",
+        "return",
+    }
+    assert services.loaded[-1] == "xtr_security_two_factor.command.clear_expired_command"
+    assert "xtr_security_two_factor.command.list_trusted_devices_command" not in services.loaded

@@ -20,6 +20,9 @@ if TYPE_CHECKING:
     from xtr_security_two_factor.repository.backup_code_repository_interface import (
         BackupCodeRepositoryInterface,
     )
+    from xtr_security_two_factor.repository.email_credential_repository_interface import (
+        EmailCredentialRepositoryInterface,
+    )
     from xtr_security_two_factor.repository.totp_credential_repository_interface import (
         TotpCredentialRepositoryInterface,
     )
@@ -35,10 +38,12 @@ class FactorGeneration:
     honoured only while that generation still stands. The digest covers what
     a user enrolled — the authenticator app, by the identifier it is stored
     under and when it was begun and confirmed; the set of backup codes, by
-    when it was issued — so enrolling an app, replacing or removing it, or
-    issuing new backup codes retires every browser the user trusted, without
-    anyone having to remember to forget them. Spending the last backup code
-    leaves no set, and retires them too.
+    when it was issued; the confirmed email address, by the identifier it is
+    stored under and when it was confirmed — so enrolling an app or an
+    address, replacing or removing either, or issuing new backup codes retires
+    every browser the user trusted, without anyone having to remember to
+    forget them. Spending the last backup code leaves no set, and retires them
+    too. An app or an address begun and not confirmed yet changes nothing.
 
     The user's own properties named in ``signature_properties`` are covered
     as well — ``("password",)`` has a changed password retire them. Only a
@@ -52,6 +57,7 @@ class FactorGeneration:
 
     __slots__ = (
         "_backup_code_repository",
+        "_email_credential_repository",
         "_signature_properties",
         "_totp_credential_repository",
     )
@@ -61,6 +67,7 @@ class FactorGeneration:
         *,
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         backup_code_repository: BackupCodeRepositoryInterface | None = None,
+        email_credential_repository: EmailCredentialRepositoryInterface | None = None,
         signature_properties: Sequence[str] = (),
     ) -> None:
         """Weigh the factors kept in the repositories handed in, and the properties named.
@@ -70,11 +77,14 @@ class FactorGeneration:
                 are kept, or ``None`` when the deployment keeps none.
             backup_code_repository: Where the backup codes are kept, or
                 ``None`` when the deployment keeps none.
+            email_credential_repository: Where the email addresses are kept,
+                or ``None`` when the deployment sends no code by email.
             signature_properties: The names of the user's properties a
                 trusted browser is bound to besides the second factors.
         """
         self._totp_credential_repository = totp_credential_repository
         self._backup_code_repository = backup_code_repository
+        self._email_credential_repository = email_credential_repository
         self._signature_properties = tuple(signature_properties)
 
     @override
@@ -106,6 +116,15 @@ class FactorGeneration:
         if self._backup_code_repository is not None:
             unused = await self._backup_code_repository.find_unused(realm, user_identifier)
             weighed.append(sorted({code.get_created_at().isoformat() for code in unused}))
+        # Weighed after the others, and only when kept: a deployment that sends
+        # no code by email keeps the generations its browsers were trusted under.
+        if self._email_credential_repository is not None:
+            address = await self._email_credential_repository.find(realm, user_identifier)
+            weighed.append(
+                None
+                if address is None
+                else [address.get_identifier(), _instant(address.get_confirmed_at())],
+            )
         weighed.append([self._checksum_of(user, name) for name in self._signature_properties])
         encoded = json.dumps(weighed, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()

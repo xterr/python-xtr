@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 __all__ = [
+    "DIFFERING_CONTEXT_ENV",
     "EMAIL_ENV",
     "ENROLLMENT_ENV",
     "OWN_MAILER_ENV",
@@ -40,6 +41,10 @@ TRANSLATED_ENV: Final = "translated"
 
 #: The step's own enrolment routes serve, as they ask: a recent second factor.
 ENROLLMENT_ENV: Final = "enrollment"
+
+#: Two firewalls share a security context, their steps holding a sign-in pending for
+#: different times.
+DIFFERING_CONTEXT_ENV: Final = "differing_context"
 
 #: The variable the email secret is read from.
 SECRET_VARIABLE: Final = "TWO_FACTOR_EMAIL_SECRET"

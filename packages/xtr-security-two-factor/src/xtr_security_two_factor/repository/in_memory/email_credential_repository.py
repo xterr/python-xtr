@@ -81,6 +81,17 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
         return True
 
     @override
+    async def mark_used(self, credential: EmailCredentialInterface, used_at: datetime) -> None:
+        """Record the use on ``credential`` while it is still its user's confirmed address."""
+        confirmed = (credential.get_realm(), credential.get_user_identifier(), _CONFIRMED)
+        stored = self._credentials.get(confirmed)
+        if stored is None or stored.get_identifier() != credential.get_identifier():
+            return
+        _ = stored.use(used_at)
+        if credential is not stored:
+            _ = credential.use(used_at)
+
+    @override
     async def remove(self, credential: EmailCredentialInterface) -> None:
         """Forget ``credential``, unless another address replaced it since."""
         held = self._held_key(credential)

@@ -1,4 +1,10 @@
-"""The shipped catalogue of the second step's messages is readable as a package resource."""
+"""The shipped catalogue of the second step's messages is readable as a package resource.
+
+It carries every text the step shows a user in English: the public text of
+every error a sign-in meets, the messages the step's routes answer, and the
+emails sent by default. A key missing from it would still be shown, untranslated
+in every language; a key nobody shows would be translated for nothing.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,8 @@ from typing import TYPE_CHECKING, Final, cast
 from xtr_security_core.exception import AuthenticationError
 
 import xtr_security_two_factor.exception as errors
+from xtr_security_two_factor.bundle import EmailConfig
+from xtr_security_two_factor.controller import _messages
 from xtr_security_two_factor.exception import TwoFactorError
 
 if TYPE_CHECKING:
@@ -36,7 +44,21 @@ def test_the_catalogue_reads_as_xliff_12() -> None:
     assert root.get("version") == "1.2"
 
 
-def test_the_catalogue_carries_the_public_text_of_every_error_a_user_meets() -> None:
+def _emails() -> set[str]:
+    """Return the default templates of the emails, as the container hands them over."""
+    email = EmailConfig()
+    # A configuration string escapes a placeholder's percent signs; the
+    # container reads them back to one each, and that is the key translated.
+    templates = (
+        email.subject,
+        email.text_template,
+        email.notice_subject,
+        email.notice_text_template,
+    )
+    return {template.replace("%%", "%") for template in templates}
+
+
+def test_the_catalogue_carries_every_text_the_step_shows_and_no_other() -> None:
     shown = {
         error.MESSAGE_KEY
         for error in cast("Mapping[str, object]", vars(errors)).values()
@@ -44,5 +66,12 @@ def test_the_catalogue_carries_the_public_text_of_every_error_a_user_meets() -> 
         and issubclass(error, AuthenticationError)
         and issubclass(error, TwoFactorError)
     }
+    answered = {cast("str", getattr(_messages, name)) for name in _messages.__all__}
 
-    assert sorted(_sources()) == sorted(shown)
+    assert sorted(_sources()) == sorted(shown | answered | _emails())
+
+
+def test_no_text_is_carried_twice() -> None:
+    sources = _sources()
+
+    assert len(sources) == len(set(sources))

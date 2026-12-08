@@ -10,12 +10,15 @@ from __future__ import annotations
 from typing import Final
 
 __all__ = [
+    "FORGED",
     "INVALID_ADDRESS",
     "INVALID_CODE",
     "NOTHING_BEGUN",
     "NOT_ENROLLED",
     "NO_ADDRESS",
+    "SECOND_FACTOR_NOT_PROVEN",
     "SEND_FAILED",
+    "SIGN_IN_AGAIN",
     "TOO_MANY_CODES",
     "TOO_SOON",
 ]
@@ -43,3 +46,14 @@ NOT_ENROLLED: Final = "This second factor is not enrolled."
 
 INVALID_ADDRESS: Final = "The email address is not valid."
 """An address enrolled that is no email address."""
+
+FORGED: Final = "The request could not be verified. Reload the page and try again."
+"""A request carrying neither a valid forgery token nor a JSON body."""
+
+SECOND_FACTOR_NOT_PROVEN: Final = (
+    "This sign-in did not prove a second factor, so it cannot change them. Sign in with one."
+)
+"""A sign-in whose second step was skipped, changing the factors."""
+
+SIGN_IN_AGAIN: Final = "Sign in again to change your second factors."
+"""A sign-in too old to change the factors."""
