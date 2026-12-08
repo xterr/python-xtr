@@ -14,6 +14,7 @@ from xtr_clock import SystemClock
 from xtr_security_two_factor.model.email_auth_code_purpose import EmailAuthCodePurpose
 
 from ._email_secrets import NO_OTHER_SECRETS, email_secrets_of
+from ._mailbox import mailbox_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -44,8 +45,9 @@ class EmailSendLimiter:
       without end;
     - for an enrolment code, the address's limit too, whoever asks — so an
       enrolment cannot be used to mail a stranger. The address is counted as a
-      mailbox receives it: lower-cased, and a ``+tag`` of its local part
-      dropped, so spelling it otherwise buys no fresh count.
+      mailbox receives it — its domain in ASCII, its mailbox unquoted, both
+      lower-cased, a ``+tag`` dropped — so spelling it otherwise buys no fresh
+      count.
 
     The two limits count the codes that went out, after they did: a send the
     mailer refused costs neither, and the user's limit is weighed before the
@@ -196,7 +198,7 @@ class EmailSendLimiter:
         if purpose == EmailAuthCodePurpose.ENROLLMENT:
             limits.append(
                 self._recipient_send_limiter_factory.create(
-                    self._key_of("recipient", _mailbox_of(recipient)),
+                    self._key_of("recipient", mailbox_of(recipient)),
                 ),
             )
         return limits
@@ -217,11 +219,3 @@ class EmailSendLimiter:
         message = (_DOMAIN + json.dumps(list(counted))).encode()
         digest = hmac.new(self._signing_secret.encode(), message, sha256).digest()
         return base64.b64encode(digest).decode("ascii").rstrip("=").translate(_KEY_ALPHABET)
-
-
-def _mailbox_of(recipient: str) -> str:
-    """Return ``recipient`` as a mailbox receives it: lower-cased, a ``+tag`` dropped."""
-    local, at, domain = recipient.strip().lower().rpartition("@")
-    if not at:
-        return domain
-    return f"{local.partition('+')[0]}@{domain}"

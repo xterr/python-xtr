@@ -128,7 +128,8 @@ class TwoFactorConfig:
             when ``persistence`` is none of the places a deployment can keep
             its users' second factors; or when ``encryption_keys`` is one
             string rather than a tuple of keys; or when ``enrollment`` is
-            switched on without ``recency_requires_second_factor``.
+            switched on without ``recency_requires_second_factor``, or beside
+            trusted browsers honoured on a re-authentication.
     """
 
     security_tokens: tuple[type[TokenInterface], ...] = (
@@ -207,6 +208,14 @@ class TwoFactorConfig:
                 "recent — a stolen session, a browser trusted to skip the step — could then add, "
                 "replace or remove a factor. Set recency_requires_second_factor=True, or switch "
                 "the routes off and write the enrolment pages over the public services.",
+            )
+        if self.enrollment.enabled and self.trusted_device.honored_on_re_authentication:
+            raise InvalidConfigurationError(
+                "The step's enrolment routes are on (enrollment.enabled=True) and trusted browsers "
+                'skip the second step of a re-authentication too ("trusted_device.'
+                'honored_on_re_authentication"=True): a user signing in on a trusted browser could '
+                "never prove a second factor again, and so never manage their factors. Set "
+                "trusted_device.honored_on_re_authentication=False, or switch the routes off.",
             )
 
 

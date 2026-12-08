@@ -66,7 +66,8 @@ def two_factor() -> TwoFactorConfig:
   step counting its codes: the build is refused otherwise, naming what is missing.
 - Enrol: `EmailEnrollment.begin(user, address)` sends an enrolment code and keeps the address
   begun; `.confirm(user, code)` makes it the user's, replacing the one before; `.resend(user)`,
-  `.remove(user)`. `InvalidRecipientError` for an address that is none.
+  `.remove(user)`. `InvalidRecipientError` for an address that is none, a quoted mailbox or an
+  address literal.
 - A sign-in: the provider sends a code when the step prepares it (the form shown, or
   `prepare_on_login` / `prepare_on_access_denied`). A code is good once, for `lifetime`, spent by
   `max_attempts` wrong tries; a code sent to an address replaced since proves nothing.
@@ -75,12 +76,17 @@ def two_factor() -> TwoFactorConfig:
   masked address).
 - The email: `subject`, `text_template`, `html_template` — `%%code%%`, `%%minutes%%` escaped in
   configuration — keys of the `two_factor` domain with the translation bundle active.
-- A transport refusing the email: `AuthCodeNotSentError`, logged; the form says the code could not
-  be sent, routes answer `503 {"error": "send_failed"}`, the live code stays unspent. A limit
+- One code per `resend_interval`, its slot claimed before sending: two requests at once send one
+  email; `CodeGeneratorInterface.available_in(credential, purpose)` reads the wait. The limits
+  count codes that went out (a refused send costs none); the address is counted as its mailbox —
+  domain in punycode, unquoted, lower-cased, `+tag` dropped.
+- A transport refusing the email: `AuthCodeNotSentError`, logged with the error's type and the
+  address masked; the form says the code could not be sent until one is, routes answer
+  `503 {"error": "send_failed"}`, the live code stays unspent, and the slot stays used. A limit
   reached never fails a sign-in.
 - `notify_factor_changes` (on): enrolling, replacing or removing a factor through the step's
   routes, or issuing backup codes there, is told to the confirmed address — the old one when the
-  address changes.
+  address changes. A notice that fails for any reason is logged and fails nothing.
 - Low assurance only: not AAL2, not ASVS level 3, never where password reset uses the same
   mailbox. `amr` cannot tell an emailed code from an app's.
 

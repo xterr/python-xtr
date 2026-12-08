@@ -10,6 +10,7 @@ from xtr_http_kernel.bridge import Response
 from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory
 from xtr_security_core.authorization.voter.access import Access
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.util.target_path import get_target_path
 
 from tests.support.enrollments import PAGE, Enrolling, a_response
@@ -25,6 +26,7 @@ from xtr_security_two_factor.controller._enrollment_guard import (
 )
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,
+    keep_result,
     take_result,
 )
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
@@ -268,6 +270,17 @@ async def test_a_client_speaking_json_no_longer_recent_is_told_to_sign_in_again(
     assert (await _document(refused))["error"] == "reauthentication_required"
 
 
+async def test_a_client_told_to_sign_in_again_has_its_session_asked_to_re_authenticate() -> None:
+    enrolling = Enrolling()
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+    _ = enrolling.signed_in(trusted=True)
+
+    _ = await enrolling.guard().admit(await enrolling.request(), a_response(), action=_ACTION)
+
+    marked = await enrolling.session.get(SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE)
+    assert marked == "IS_AUTHENTICATED_RECENTLY"
+
+
 async def test_a_form_no_longer_recent_is_denied_as_a_recency_rule_denies_it() -> None:
     enrolling = Enrolling()
     _ = enrolling.signed_in()
@@ -324,16 +337,87 @@ async def test_a_firewall_counting_no_code_counts_nothing() -> None:
     assert await enrolling.guard().throttled(await _admitted(enrolling)) == 0
 
 
-async def test_a_second_factor_proven_is_recorded_on_the_sign_in_now() -> None:
+async def test_a_confirmed_code_proves_the_second_factor_as_of_the_sign_in_never_now() -> None:
     enrolling = Enrolling()
     token = enrolling.signed_in()
+    signed_in_at = token.get_authentication_proofs()["pwd"]
     admitted = await _admitted(enrolling)
     enrolling.clock.sleep(10)
 
     enrolling.guard().prove_second_factor(admitted)
 
-    assert token.get_authentication_proofs()["otp"] == int(enrolling.clock.now().timestamp())
+    assert token.get_authentication_proofs() == {"pwd": signed_in_at, "otp": signed_in_at}
     assert enrolling.token_storage.get_token() is token
+
+
+async def test_a_sign_in_proven_by_a_second_factor_keeps_its_proofs() -> None:
+    enrolling = Enrolling()
+    now = int(enrolling.clock.now().timestamp())
+    token = enrolling.signed_in({"pwd": now, "otp": now - 60})
+    admitted = await _admitted(enrolling)
+    enrolling.clock.sleep(10)
+
+    enrolling.guard().prove_second_factor(admitted)
+
+    assert token.get_authentication_proofs() == {"pwd": now, "otp": now - 60}
+
+
+async def test_a_first_factor_confirmed_lets_the_same_session_go_on_changing_factors() -> None:
+    enrolling = Enrolling()
+    token = enrolling.signed_in()
+    admitted = await _admitted(enrolling)
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+
+    enrolling.guard().prove_second_factor(admitted)
+
+    assert await _standing(enrolling, token) == RECENT
+
+
+async def test_a_confirmed_code_never_keeps_a_sign_in_recent_past_its_window() -> None:
+    enrolling = Enrolling()
+    token = enrolling.signed_in()
+    enrolling.clock.sleep(_RECENT_WINDOW - 10)
+    admitted = await _admitted(enrolling)
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+    enrolling.guard().prove_second_factor(admitted)
+
+    enrolling.clock.sleep(20)
+
+    assert await _standing(enrolling, token) == REAUTHENTICATION_REQUIRED
+
+
+# An outcome kept past its end
+
+
+async def test_an_outcome_kept_past_its_end_is_dropped_as_an_action_starts() -> None:
+    enrolling = Enrolling()
+    _ = enrolling.signed_in()
+    now = int(enrolling.clock.now().timestamp())
+    await keep_result(
+        enrolling.session,
+        EnrollmentResult("two_factor_backup_codes_generate", outcome="generated"),
+        expires_at=now + 60,
+    )
+    enrolling.clock.sleep(61)
+
+    _ = await _admitted(enrolling)
+
+    assert await enrolling.session.has("_two_factor.enrollment_result") is False
+
+
+async def test_an_outcome_still_running_is_kept_as_an_action_starts() -> None:
+    enrolling = Enrolling()
+    _ = enrolling.signed_in()
+    now = int(enrolling.clock.now().timestamp())
+    await keep_result(
+        enrolling.session,
+        EnrollmentResult("two_factor_backup_codes_generate", outcome="generated"),
+        expires_at=now + 60,
+    )
+
+    _ = await enrolling.guard().signed_in(await enrolling.request())
+
+    assert await enrolling.session.has("_two_factor.enrollment_result") is True
 
 
 async def test_what_an_action_did_is_answered_in_json() -> None:

@@ -43,8 +43,10 @@ class EnrollmentConfig:
             enrolment began its secret is still shown, to a recent sign-in.
 
     Raises:
-        InvalidConfigurationError: When ``page`` is not a path, or a lifetime
-            is not positive.
+        InvalidConfigurationError: When ``page`` is not a path of this host —
+            not starting with a slash, or starting with two slashes or a slash
+            and a backslash, which a browser follows to another host — or a
+            lifetime is not positive.
     """
 
     enabled: bool = False
@@ -57,10 +59,11 @@ class EnrollmentConfig:
 
     def __post_init__(self) -> None:
         """Refuse a page no browser can be sent to, and a lifetime that ends before it starts."""
-        if not self.page.startswith("/"):
+        if not self.page.startswith("/") or self.page.startswith(("//", "/\\")):
             raise InvalidConfigurationError(
                 f'The setting "enrollment.page" is {self.page!r}; name the path of the page a '
-                "form posted to an enrolment route is sent back to, starting with a slash.",
+                "form posted to an enrolment route is sent back to, starting with one slash: a "
+                'browser follows "//" or "/\\" to another host.',
             )
         for setting, value in (
             ("result_lifetime", self.result_lifetime),

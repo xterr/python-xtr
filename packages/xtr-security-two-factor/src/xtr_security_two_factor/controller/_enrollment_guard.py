@@ -35,12 +35,17 @@ from xtr_security_core.authorization.voter.authenticated_voter import Authentica
 from xtr_security_core.authorization.voter.vote import Vote
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
+from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.util.target_path import save_target_path
 
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
 )
-from xtr_security_two_factor.enrollment._enrollment_results import EnrollmentResult, keep_result
+from xtr_security_two_factor.enrollment._enrollment_results import (
+    EnrollmentResult,
+    drop_expired_result,
+    keep_result,
+)
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
 from ._forgery import is_unforged
@@ -226,6 +231,9 @@ class EnrollmentGuard:
     ) -> tuple[UserInterface, TokenInterface, TwoFactorFirewall] | None:
         """Return the finished sign-in ``request`` carries, on a firewall running the step.
 
+        An outcome the session keeps past its end is dropped first: every
+        action, and every read of the status or the page, starts here.
+
         Returns:
             The user, the token and the firewall, or ``None`` when the
             firewall serving the request runs no step.
@@ -237,6 +245,9 @@ class EnrollmentGuard:
         context = await self._firewall_map.match(request)
         if context is None or context.name not in self._firewalls:
             return None
+        session = parked_session_of(request)
+        if session is not None:
+            await drop_expired_result(session, int(self._clock.now().timestamp()))
         firewall = await self._firewalls.get(context.name)
         token = self._token_storage.get_token()
         user = None if token is None else token.get_user()
@@ -334,10 +345,20 @@ class EnrollmentGuard:
         return await throttling.consume(admitted.user.get_user_identifier())
 
     def prove_second_factor(self, admitted: Admitted) -> None:
-        """Record on the admitted sign-in a second factor proven now: a code it just confirmed."""
+        """Record on the admitted sign-in the second factor a code it just confirmed proves.
+
+        Only a sign-in that carries no proof of a second factor gains one — a
+        user enrolling their first factor — so the same session may go on to
+        issue backup codes. It is dated at the sign-in's latest proof, never
+        now: confirming an enrolment proves the factor enrolled, not the user
+        signing in again, and must not stretch how long the sign-in stays
+        recent.
+        """
         token = admitted.token
         proofs = dict(token.get_authentication_proofs())
-        proofs[AuthenticationMethod.ONE_TIME_PASSWORD] = int(self._clock.now().timestamp())
+        if not proofs or any(method in proofs for method in self._settings.second_factor_methods):
+            return
+        proofs[AuthenticationMethod.ONE_TIME_PASSWORD] = max(proofs.values())
         token.set_authentication_proofs(proofs)
         self._token_storage.set_token(token)
 
@@ -400,12 +421,22 @@ class EnrollmentGuard:
     async def _sign_in_again(self, admitted: Admitted, response: Response) -> Response:
         """Ask the sign-in to be made again: told in JSON, the firewall's denial for a form.
 
+        Either way the session is marked as asked to re-authenticate, as the
+        firewall's entry point marks it for a form: the next login of the
+        session proves its second factor even on a browser trusted to skip it.
+
         Raises:
             AccessDeniedError: For a form: the denial an
                 ``IS_AUTHENTICATED_RECENTLY`` rule makes, the enrolment page
                 kept as the path to come back to.
         """
+        recency = AuthenticatedVoter.IS_AUTHENTICATED_RECENTLY
         if admitted.as_json:
+            if admitted.session is not None:
+                await admitted.session.set(
+                    SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE,
+                    recency,
+                )
             return await error_answer(
                 response,
                 HTTPStatus.FORBIDDEN,
@@ -417,7 +448,6 @@ class EnrollmentGuard:
             # The firewall keeps the path it was heading for only for a GET:
             # a form's POST has no page to come back to, so the page is kept.
             await save_target_path(admitted.session, admitted.firewall.name, self._settings.page)
-        recency = AuthenticatedVoter.IS_AUTHENTICATED_RECENTLY
         vote = Vote(result=Access.DENIED)
         vote.request_re_authentication(recency)
         raise AccessDeniedError(

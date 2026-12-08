@@ -57,15 +57,19 @@ def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
 - Forgery: a valid token in `_csrf_token` or `X-CSRF-Token` (ids: the code form's
   `csrf_token_id`; `enrollment.csrf_token_id`), or `Content-Type` exactly `application/json`. No
   token manager registered: JSON only. Never allow CORS with credentials on these paths.
-- Resend: a pending sign-in owing `email`; user and realm from it, never from the body.
+- Resend: a pending sign-in asked for its `email` code now; user and realm from it, never from the
+  body.
 - Enrolment: a finished sign-in — one not finished is denied as the firewall answers any denial,
   never by the route: a remembered sign-in goes to the entry point, a pending one to its code
   form — on a firewall running the step (else `404`), recent per `is_authenticated_recently`, and
   holding a proof of a second factor where the user holds one. Confirmations count on the
-  firewall's code throttling.
+  firewall's code throttling. `reauthentication_required` marks the session to re-authenticate
+  (a trusted browser then skips nothing); `enrollment.enabled` beside
+  `trusted_device.honored_on_re_authentication=True` is refused at build.
 - Secrets: an app's secret in the JSON answer once, or on the page to a recent sign-in within
-  `secret_display_lifetime`; backup codes kept for the page `result_lifetime` seconds;
-  `Cache-Control: no-store` on each. Keep sessions server-side.
+  `secret_display_lifetime`; backup codes kept for the page `result_lifetime` seconds, dropped
+  unread once ended; `Cache-Control: no-store` on each. Keep sessions server-side.
+- Addresses: a quoted mailbox or an address literal is refused (`422 invalid_address`).
 
 ## The pages
 
@@ -96,7 +100,8 @@ async def factors(
 ```
 
 The code page adds `resend: Annotated[EmailResendContext, EmailResendForm()]`: `path`,
-`available_in`, `resent`, `send_failed`, `recipient` (masked), `csrf_token_id`.
+`available_in`, `resent` (once), `send_failed` (until a code goes out), `recipient` (masked),
+`csrf_token_id` — `path` is `None` unless the sign-in is asked for its emailed code now.
 
 ## Overriding
 

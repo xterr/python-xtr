@@ -20,13 +20,15 @@
 ## A sign-in by an emailed code
 
 1. The first factor succeeds for a user with a confirmed address; the step holds the sign-in.
-2. The code form is shown: the provider `email` is prepared — a code is sent, unless one went out
-   within `resend_interval` or a send limit is reached (nothing sent, the live code still works).
-   A transport refusing the email leaves the provider unprepared, tells the form once
-   (`send_failed`), and offers the other providers.
-3. `POST /2fa/email/resend` (JSON, or the form with its token) sends a fresh code once the wait is
-   over, ending the one before: `202`, `429` with `retry_after`, `503 send_failed`, `409
-   no_address`; a form is sent back `303` to the code form.
+2. The code form is announced: the provider `email` is prepared before the page renders — a code
+   is sent, unless one went out within `resend_interval` or a send limit is reached (nothing
+   sent, the live code still works) — so the first display shows the wait and any failure. Once
+   per sign-in: a transport refusing the email still counts as prepared (no retry on reload), and
+   the form says `send_failed` until a code goes out, offering the other providers.
+3. `POST /2fa/email/resend` (JSON, or the form with its token), for a sign-in asked for its
+   emailed code now, sends a fresh code once the wait is over, ending the one before: `202`,
+   `429` with `retry_after`, `503 send_failed`, `409 no_address`; a form is sent back `303` to
+   the code form. Two asking at once send one email: the send slot is claimed before sending.
 4. The code is posted to `check_path` as an app's is: checked against the live code's hash, spent
    once, the use written on the confirmed address alone.
 
@@ -36,10 +38,12 @@
 2. Every action asks a recent sign-in and, where the user holds a factor, a proof of one: a
    sign-in that skipped its step gets `second_factor_required`; one past its window, or let past
    the step by a trusted browser, signs in again (`reauthentication_required`, or the entry point
-   for a form, back to `enrollment.page`).
-3. Confirming an app or an address adds an `otp` proof, so the session goes on to issue backup
-   codes; it ends the trusted browsers (the factor generation changes) and, with codes by email,
-   tells the confirmed address. Removing the last factor takes the backup codes too.
+   for a form, back to `enrollment.page`); either way the session is marked to re-authenticate,
+   so the next login proves the second factor even on a trusted browser.
+3. Confirming a sign-in's first app or address adds an `otp` proof dated at its latest proof
+   (never later: recency is not stretched), so the session goes on to issue backup codes; it ends
+   the trusted browsers (the factor generation changes) and, with codes by email, tells the
+   confirmed address. Removing the last factor takes the backup codes too.
 
 ## A pending sign-in and the authorization endpoint
 

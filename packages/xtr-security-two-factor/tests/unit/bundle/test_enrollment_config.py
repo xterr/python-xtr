@@ -26,6 +26,12 @@ def test_a_page_that_is_no_path_is_refused() -> None:
         _ = EnrollmentConfig(page="account")
 
 
+@pytest.mark.parametrize("page", ["//evil.example/account", "/\\evil.example/account"])
+def test_a_page_a_browser_follows_to_another_host_is_refused(page: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match=r"enrollment\.page"):
+        _ = EnrollmentConfig(page=page)
+
+
 def test_a_result_lifetime_that_is_not_positive_is_refused() -> None:
     with pytest.raises(InvalidConfigurationError, match=r"enrollment\.result_lifetime"):
         _ = EnrollmentConfig(result_lifetime=0)

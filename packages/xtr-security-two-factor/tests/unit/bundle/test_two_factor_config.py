@@ -141,3 +141,15 @@ def test_the_enrolment_routes_asking_a_recent_second_factor_build() -> None:
     )
 
     assert config.enrollment.enabled is True
+
+
+def test_the_enrolment_routes_beside_browsers_trusted_on_re_authentication_are_refused() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        _ = TwoFactorConfig(
+            recency_requires_second_factor=True,
+            enrollment=EnrollmentConfig(enabled=True),
+            trusted_device=TrustedDeviceConfig(honored_on_re_authentication=True),
+        )
+
+    assert "enrollment.enabled" in str(refused.value)
+    assert "trusted_device.honored_on_re_authentication" in str(refused.value)

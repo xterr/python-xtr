@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Final, cast, final
 if TYPE_CHECKING:
     from xtr_http_foundation.session import SessionInterface
 
-__all__ = ["EnrollmentResult", "keep_result", "take_result"]
+__all__ = ["EnrollmentResult", "drop_expired_result", "keep_result", "take_result"]
 
 _KEY: Final = "_two_factor.enrollment_result"
 """The session key the outcome is kept under."""
@@ -77,8 +77,7 @@ async def take_result(session: SessionInterface, now: int) -> EnrollmentResult |
     if not isinstance(kept, Mapping):
         return None
     result = cast("Mapping[str, object]", kept)
-    expires_at = result.get("expires_at")
-    if isinstance(expires_at, int) and expires_at <= now:
+    if _has_ended(result, now):
         return None
     action, outcome, error = result.get("action"), result.get("outcome"), result.get("error")
     retry_after, codes = result.get("retry_after"), result.get("backup_codes")
@@ -93,3 +92,25 @@ async def take_result(session: SessionInterface, now: int) -> EnrollmentResult |
         if isinstance(codes, Sequence) and not isinstance(codes, str)
         else (),
     )
+
+
+async def drop_expired_result(session: SessionInterface, now: int) -> None:
+    """Forget the outcome the session keeps once it ended, read or not.
+
+    Asked at the start of every enrolment action and every read of the
+    status or the page: backup codes nobody came back for leave the session
+    as soon as they end, not whenever the page is next shown.
+
+    Args:
+        session: The session the outcome was kept in.
+        now: The current Unix time, an ended outcome is dropped at.
+    """
+    kept = await session.get(_KEY)
+    if isinstance(kept, Mapping) and _has_ended(cast("Mapping[str, object]", kept), now):
+        _ = await session.remove(_KEY)
+
+
+def _has_ended(result: Mapping[str, object], now: int) -> bool:
+    """Tell whether ``result`` was kept with an end that ``now`` reached."""
+    expires_at = result.get("expires_at")
+    return isinstance(expires_at, int) and expires_at <= now

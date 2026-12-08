@@ -264,7 +264,7 @@ async def test_a_sign_in_no_longer_recent_is_shown_no_secret(
     assert page["totp_secret"] is None
 
 
-async def test_a_confirmed_app_counts_as_a_second_factor_proven_now(
+async def test_a_confirmed_app_lets_backup_codes_follow_in_the_same_session(
     client: httpx.AsyncClient,
     clock: MockClock,
 ) -> None:
@@ -276,6 +276,21 @@ async def test_a_confirmed_app_counts_as_a_second_factor_proven_now(
 
     assert "otp" in cast("list[str]", home.json()["proofs"])
     assert codes.status_code == 201, codes.text
+
+
+async def test_a_confirmed_app_never_keeps_the_sign_in_recent_longer(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _signed_in(client)
+    clock.sleep(_RECENT_WINDOW - 60)
+    _ = await _app_enrolled(client, clock)
+    clock.sleep(120)
+
+    refused = await client.post(_BACKUP_CODES, json={})
+
+    assert refused.status_code == 403
+    assert refused.json()["error"] == "reauthentication_required"
 
 
 async def test_a_wrong_code_confirms_nothing(client: httpx.AsyncClient) -> None:
@@ -386,6 +401,20 @@ async def test_an_address_that_is_none_is_refused(client: httpx.AsyncClient) -> 
 
     assert refused.status_code == 422
     assert refused.json()["error"] == "invalid_address"
+
+
+@pytest.mark.parametrize("address", ['"ada"@example.com', "ada@[192.0.2.1]"])
+async def test_a_quoted_mailbox_or_an_address_literal_is_refused(
+    client: httpx.AsyncClient,
+    address: str,
+) -> None:
+    _ = await _signed_in(client)
+
+    refused = await client.post(_EMAIL, json={"email": address})
+
+    assert refused.status_code == 422
+    assert refused.json()["error"] == "invalid_address"
+    assert _emails() == []
 
 
 async def test_a_code_sent_to_one_address_never_confirms_another(
@@ -570,6 +599,59 @@ async def test_a_browser_trusted_to_skip_the_step_cannot_change_the_factors(
         "reauthentication_required",
     ] * 4
     assert (await client.get(_STATUS)).json()["totp"]["confirmed"] is True
+
+
+async def _on_a_trusted_browser(client: httpx.AsyncClient, clock: MockClock) -> bytes:
+    """Enrol ada's app, trust the browser, and sign her in on it again; return the app's secret."""
+    _ = await _signed_in(client)
+    secret = await _app_enrolled(client, clock)
+    _ = await client.get("/logout")
+    clock.sleep(30)
+    _ = await _finished_with(client, code_at(clock.now(), secret), trusted=True)
+    _ = await client.get("/logout")
+    assert path_of(await _signed_in(client)) == "/"
+    return secret
+
+
+async def test_a_client_told_to_sign_in_again_proves_its_second_factor_on_a_trusted_browser(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _on_a_trusted_browser(client, clock)
+
+    refused = await client.post(_TOTP, json={})
+    clock.sleep(30)
+    _ = await _signed_in(client)
+    home = await client.get("/")
+
+    assert refused.json()["error"] == "reauthentication_required"
+    assert path_of(home) == TWO_FACTOR_FORM_PATH
+
+
+async def test_a_form_on_a_trusted_browser_proves_its_second_factor_again_then_acts(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    secret = await _on_a_trusted_browser(client, clock)
+
+    asked = await _posted(client, _BACKUP_CODES)
+    clock.sleep(30)
+    login = await _signed_in(client)
+    followed = await client.get(path_of(login))
+    form = await client.get(TWO_FACTOR_FORM_PATH)
+    finished = await submit_code(
+        client,
+        code_at(clock.now(), secret),
+        csrf_token=cast("str", form.json()["csrf_token"]),
+    )
+    acted = await _posted(client, _BACKUP_CODES)
+    page = await _page(client)
+
+    assert path_of(asked) == LOGIN_PATH
+    assert path_of(followed) == TWO_FACTOR_FORM_PATH
+    assert path_of(finished) == ENROLLMENT_PAGE
+    assert path_of(acted) == ENROLLMENT_PAGE
+    assert page["outcome"] == "generated"
 
 
 async def test_an_app_enrolled_again_retires_the_trusted_browsers(

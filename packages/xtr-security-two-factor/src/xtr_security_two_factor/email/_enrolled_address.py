@@ -24,8 +24,15 @@ def enrolled_address(typed: str) -> str:
     mailboxes apart by it — and the domain, which no server does, is written
     in lower case, so one address is enrolled one way.
 
+    A quoted mailbox (``"ada smith"@example.com``) and an address literal in
+    place of a domain (``ada@[192.0.2.1]``, ``ada@[IPv6:2001:db8::1]``) are
+    valid in mail and refused here: each is another spelling of a mailbox the
+    limits on the codes sent could not tell from the usual one, and none is
+    how a user receiving codes names their address.
+
     Raises:
-        InvalidRecipientError: When ``typed`` is not an email address.
+        InvalidRecipientError: When ``typed`` is not an email address, or
+            quotes its mailbox or names an address literal.
         InvalidConfigurationError: When xtr-mime is not installed.
     """
     try:
@@ -44,4 +51,9 @@ def enrolled_address(typed: str) -> str:
     except (InvalidArgumentError, RfcComplianceError) as refused:
         raise InvalidRecipientError("The address enrolled is not an email address.") from refused
     local, _, domain = address.rpartition("@")
+    if local.startswith('"') or domain.startswith("["):
+        raise InvalidRecipientError(
+            "The address enrolled quotes its mailbox or names an address literal; enrol a plain "
+            "address.",
+        )
     return f"{local}@{domain.lower()}"

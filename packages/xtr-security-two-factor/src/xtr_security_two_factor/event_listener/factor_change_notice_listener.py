@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final, override
 
 from xtr_event_dispatcher import EventSubscriberInterface
-from xtr_logging_contracts import EXCEPTION_KEY, NullLogger
+from xtr_logging_contracts import NullLogger
 
+from xtr_security_two_factor.email._failure_report import failure_report
 from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
 from xtr_security_two_factor.event.two_factor_removed_event import TwoFactorRemovedEvent
-from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -44,8 +44,11 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
     it may be the one who made the change. A user with no confirmed address
     is told nothing: there is nowhere to tell them.
 
-    A notice that cannot be sent is logged and never undoes the change, which
-    is stored by the time it is told.
+    A notice that cannot be sent — whatever stops it: the transport refusing
+    the email, the sender left unset, the address unreadable — is logged and
+    never undoes the change, which is stored by the time it is told, nor fails
+    the request that made it. The log names the error's type and the address
+    masked, never the address or the transport's own words.
 
     Registered on the main dispatcher while codes are sent by email and
     ``email.notify_factor_changes`` is on.
@@ -116,15 +119,15 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
     ) -> None:
         """Send the notice to ``named``, or to the address confirmed when the event names none."""
         recipient = named
-        if recipient is None:
-            confirmed = await self._email_credential_repository.find(
-                realm,
-                user.get_user_identifier(),
-            )
-            recipient = None if confirmed is None else confirmed.get_recipient()
-        if recipient is None:
-            return
         try:
+            if recipient is None:
+                confirmed = await self._email_credential_repository.find(
+                    realm,
+                    user.get_user_identifier(),
+                )
+                recipient = None if confirmed is None else confirmed.get_recipient()
+            if recipient is None:
+                return
             await self._auth_code_mailer.send_factor_changed(
                 recipient,
                 user=user,
@@ -132,9 +135,14 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
                 provider=provider,
                 change=change,
             )
-        except AuthCodeNotSentError as error:
-            self._logger.error(  # noqa: TRY400 -- the logging contract has no exception(); the error rides the context
+        except Exception as error:  # noqa: BLE001 -- the change is stored: nothing its notice meets may fail the request
+            self._logger.error(  # noqa: TRY400 -- the logging contract has no exception(), and the error's words must not reach the log
                 "The email telling a change of a user's second factors could not be sent; the "
                 "change stands.",
-                {"realm": realm, "provider": provider, "change": change, EXCEPTION_KEY: error},
+                {
+                    "realm": realm,
+                    "provider": provider,
+                    "change": change,
+                    **failure_report(error, recipient or ""),
+                },
             )

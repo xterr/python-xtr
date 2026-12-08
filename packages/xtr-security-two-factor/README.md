@@ -391,7 +391,7 @@ excepted, which are the application's own services.
 | `EmailSendLimitConfig` | `limit` | — | Codes sent in a window |
 | | `interval` | `"1 hour"` | The window, in any span the rate limiter reads |
 | `EnrollmentConfig` | `enabled` | `False` | The enrolment routes serve |
-| | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page, served beside the routes |
+| | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page, served beside the routes; a path of this host, never `//…` or `/\…` |
 | | `csrf_token_id`, `csrf_parameter`, `csrf_header` | `"two_factor_enrollment"`, `"_csrf_token"`, `"X-CSRF-Token"` | The forgery token a form carries: its id, its field, its header |
 | | `result_lifetime` | `60` | Seconds fresh backup codes wait in the session for the page to show them |
 | | `secret_display_lifetime` | `600` | Seconds an app begun still shows its secret, to a recent sign-in |
@@ -1237,7 +1237,8 @@ async def confirm(
 ```
 
 - **Proven before it counts.** `begin` reads the address — refusing one that is none with
-  `InvalidRecipientError`, writing its domain in lower case — keeps it begun, and sends it an
+  `InvalidRecipientError`, as it refuses a quoted mailbox (`"ada"@example.com`) and an address
+  literal (`ada@[192.0.2.1]`), writing its domain in lower case — keeps it begun, and sends it an
   enrolment code; `confirm` with that code makes it the user's address in one step, replacing the
   one before. Until then the address before keeps receiving the sign-in codes, so an address
   abandoned halfway switches nothing off, and a code sent to one address never confirms another
@@ -1266,7 +1267,8 @@ async def confirm(
   send the mailer refuses still uses its slot, so a failing mailer is not asked again at once.
 - **Limited.** Beside `resend_interval`, `send_limit` caps the codes one user is sent for one
   thing — five an hour — and `recipient_send_limit` the enrolment codes one address is sent,
-  whoever asks — three an hour, the address read as a mailbox reads it, a `+tag` dropped — so an
+  whoever asks — three an hour, the address read as the mailbox it delivers to, its domain in
+  ASCII (punycode), its mailbox unquoted, both lower-cased, a `+tag` dropped — so an
   enrolment cannot mail a stranger without end. They count the codes that went out — a send the
   mailer refused costs neither, and one the user's limit holds back costs the address nothing —
   in the application's `StorageInterface`, as the send slot does, under keyed hashes naming
@@ -1290,7 +1292,9 @@ async def confirm(
 - **Changes told.** With `notify_factor_changes` — on by default — enrolling or removing a factor
   through the step's routes, or issuing backup codes there, emails the user's confirmed address,
   or the address replaced or removed when it is the address that changes, from the `notice_*`
-  templates. A notice that could not be sent is logged and undoes nothing.
+  templates. A notice that could not be sent — the transport refusing it, the sender left unset,
+  anything else — is logged, redacted as a code's failure is, and undoes nothing: the request that
+  made the change never fails for it.
 - **The secret is what protects the stored codes.** A code is kept as an HMAC-SHA256 under
   `email.secret` of the code and what it was sent for — the purpose, the realm, the user and the
   code's identifier, after a prefix of its own — compared in constant time. Whoever holds the store
@@ -1476,14 +1480,19 @@ application's enrolment page, mounted beside the routes and behind the same rule
   address, a condition — is answered `second_factor_required` and cannot manage factors; one no
   longer recent, or let past the step by a trusted browser, signs in again — `403`
   `reauthentication_required` in JSON, the firewall's entry point for a form, which comes back to
-  `enrollment.page`. Confirming an app or an address records an `otp` proof on the sign-in, so the
-  same session goes on to issue backup codes. A confirmation counts on the firewall's code
-  throttling, as a code at the code form does.
+  `enrollment.page`. Either way the session is marked as asked to re-authenticate, so its next
+  login proves the second factor even on a trusted browser; the bundle refuses
+  `enrollment.enabled` beside `trusted_device.honored_on_re_authentication=True`, under which such
+  a user could never prove one again. Confirming a sign-in's first app or address records an `otp`
+  proof on it — dated at its latest proof, never later, so a confirmation never keeps a sign-in
+  recent longer — and the same session goes on to issue backup codes. A confirmation counts on
+  the firewall's code throttling, as a code at the code form does.
 - **Removing a factor** ends the user's trusted browsers — their factor generation changes — and,
   for an address, every code sent to it; removing the last factor takes the backup codes too.
 - **Secrets shown once.** An app's secret is answered in JSON once; a form's page shows it, read
   back, only to a recent sign-in within `secret_display_lifetime` — it never enters the session.
-  Fresh backup codes wait in the session `result_lifetime` seconds for the page to show them once.
+  Fresh backup codes wait in the session `result_lifetime` seconds for the page to show them once,
+  and are dropped unread once that passes, as the next action or read starts.
   Every answer carrying a secret, and a page a marker read one into, is sent
   `Cache-Control: no-store`. Keep the session storage server-side — the shipped ones are — or
   encrypted and signed.

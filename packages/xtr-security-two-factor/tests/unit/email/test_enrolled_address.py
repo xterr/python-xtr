@@ -20,6 +20,17 @@ def test_what_is_no_email_address_is_refused(typed: str) -> None:
         _ = enrolled_address(typed)
 
 
+@pytest.mark.parametrize(
+    "typed",
+    ['"ada smith"@example.com', '"ada"@example.com', "ada@[192.0.2.1]", "ada@[IPv6:2001:db8::1]"],
+)
+def test_a_quoted_mailbox_or_an_address_literal_is_refused(typed: str) -> None:
+    with pytest.raises(
+        InvalidRecipientError, match="quotes its mailbox or names an address literal"
+    ):
+        _ = enrolled_address(typed)
+
+
 def test_without_the_mailer_extra_the_extra_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "xtr_mime", None)
 
