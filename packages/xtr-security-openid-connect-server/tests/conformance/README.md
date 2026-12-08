@@ -37,7 +37,7 @@ package adding a second factor does — so the requirements about an end-user
 | Module | Standard | Tests | Gaps |
 |---|---|---|---|
 | `test_oidc_core_id_token.py` | Core 1.0 § 2, § 3.1.3.3, § 3.1.3.6, § 3.1.3.7, § 10.1, § 15.1 — the ID token | 21 | — |
-| `test_oidc_core_authentication_request.py` | Core 1.0 § 3.1, § 3.1.2, § 3.1.3.2, § 15.1 — the authentication request, `prompt`, `max_age` | 21 | — |
+| `test_oidc_core_authentication_request.py` | Core 1.0 § 3.1, § 3.1.2, § 3.1.3.2, § 15.1 — the authentication request, `prompt`, `max_age` | 25 | — |
 | `test_oidc_core_userinfo.py` | Core 1.0 § 5.3, § 5.4 — the userinfo endpoint | 11 | — |
 | `test_oidc_core_refresh.py` | Core 1.0 § 12 — refresh | 2 | — |
 | `test_oidc_discovery.py` | Discovery 1.0 § 3, § 4 — the configuration document | 15 | § 3's `RS256`, met by the deployment that signs with it (see the deviations) |
@@ -67,7 +67,8 @@ a decision recorded for this provider, pinned by the test named.
 | 3.1.2.1 | `prompt=none`: no page shown, an error when nobody is signed in | `test_prompt_none_with_nobody_signed_in_is_refused_at_the_redirect_uri`, `test_prompt_none_with_the_end_user_signed_in_goes_on_to_the_code` |
 | 3.1.2.1 | `prompt=none`: a sign-in still in progress, a step still to take, is no end-user already authenticated | `test_prompt_none_with_a_sign_in_still_in_progress_is_refused_at_the_redirect_uri` |
 | 3.1.2.1 | `none` with any other value is an error | `test_prompt_none_beside_another_value_is_refused` — answered as a document, see the deviations |
-| 3.1.2.1 | `prompt=login` re-authenticates (SHOULD) | `test_prompt_login_has_a_signed_in_end_user_sign_in_again`; a sign-in still in progress is abandoned rather than finished — `test_prompt_login_starts_a_sign_in_still_in_progress_over` |
+| 3.1.2.1 | `prompt=login` re-authenticates (SHOULD) | `test_prompt_login_has_a_signed_in_end_user_sign_in_again`; a sign-in still in progress is abandoned rather than finished — `test_prompt_login_starts_a_sign_in_still_in_progress_over`; the request kept for the return trip, reached without signing in again, sends to sign in — `test_the_request_kept_for_a_demanded_sign_in_waits_for_that_sign_in` |
+| 2, 3.1.2.1 | `amr` names the methods used in the authentication: after a re-authentication, those of the re-authentication | `test_prompt_login_states_only_the_methods_of_the_sign_in_made_again`, `test_prompt_login_states_every_method_the_sign_in_made_again_proved`, `test_max_age_zero_states_only_the_methods_of_the_sign_in_made_again` — a method proven at an earlier sign-in and carried over to the token is not stated |
 | 3.1.2.1 | `prompt=consent`, and `consent_required` when consent cannot be asked for | the application's consent listener, reading the prompt through `OpenIdAuthorizationRequest.get_prompt()` and raising `consent_required(event)`; the fixture deployment's own listener does both, served — `tests/integration/test_served_prompt.py::test_prompt_none_needing_a_consent_never_given_is_refused_at_the_redirect_uri`, where the refusal reaches the client at its redirect URI with the `state` echoed, and `test_prompt_consent_reaches_the_listener_as_the_value_it_named` |
 | 3.1.2.1 | `max_age`: the ID token MUST include `auth_time` | `test_max_age_has_the_id_token_state_when_the_end_user_signed_in` |
 | 3.1.2.1 | `max_age` exceeded: the OP MUST actively re-authenticate | `test_a_sign_in_older_than_max_age_is_made_again`; a sign-in still in progress whose proof is older is started over, not finished — `test_a_sign_in_still_in_progress_older_than_max_age_is_started_over` |

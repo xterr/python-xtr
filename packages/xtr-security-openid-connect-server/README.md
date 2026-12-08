@@ -223,6 +223,14 @@ re-login the client demanded marks the session:
 succeeds, so the login page — `AuthenticationUtils.get_re_authentication_attribute()` — and
 whatever runs during the login know a fresh sign-in was asked for.
 
+The session keeps the demand too, beside the request to return to: when the client demanded the
+fresh sign-in. The request coming back — and a consent form posting it back — carries that moment
+on the request's `ReAuthenticationDemand`, and the ID token states only what was proven since:
+its `amr` names only the methods proven since the demand, and its `auth_time` is the newest of
+them, so a second factor proven at an earlier sign-in and carried over to the token never stands
+beside the password just typed again. Coming back to that request without having signed in since,
+the end-user is sent to the login page again: the sign-in demanded is still owed.
+
 ### 4. Sign in
 
 ```console
@@ -342,7 +350,7 @@ This package hears and raises nothing of its own: it uses the authorization serv
 
 | Name | Listener | Priority |
 |---|---|---|
-| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when and how the end-user last signed in, from the proofs on the firewall's token of a signed-in end-user, and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
+| `OAuth2Events.AUTHORIZATION_REQUEST_RESOLVE` | `stamp_auth_time` records on the request when and how the end-user last signed in, from the proofs on the firewall's token of a signed-in end-user — for a request returning from a fresh sign-in the client demanded, only those made since its `ReAuthenticationDemand` — and decides nothing | `AUTH_TIME_LISTENER_PRIORITY`, `2048` |
 
 A consent listener of the application's runs **below** that priority — the default `0` does —
 because resolving a request stops the listeners after it, and the sign-in time has to be recorded
@@ -382,10 +390,12 @@ How they signed in is the ID token's `amr`: the methods the firewall's token hol
 RFC 8176 names them (`pwd`, `otp`, `hwk`, … — `AuthenticationMethod` in xtr-security-core),
 sorted. The unspecified `*` an authenticator stating no method records is never listed; when the
 request carried a `max_age`, only the methods proven within it are, so a factor proven at an
-earlier sign-in and carried over is not claimed for this one; and `mfa` joins them when they prove
-factors of two kinds — something the end-user knows (`pwd`, `pin`, `kba`), holds (`otp`, `hwk`,
-`swk`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`, `retina`, `vbm`) — or when one of them
-already says `mfa`. A sign-in proving no named method states no `amr`. `acr` is not claimed.
+earlier sign-in and carried over is not claimed for this one; on the way back from a sign-in the
+client demanded, only the methods proven since the demand are, for the same reason; and `mfa`
+joins them when they prove factors of two kinds — something the end-user knows (`pwd`, `pin`,
+`kba`), holds (`otp`, `hwk`, `swk`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`, `retina`,
+`vbm`) — or when one of them already says `mfa`. A sign-in proving no named method states no
+`amr`. `acr` is not claimed.
 
 ## Use in an application
 
@@ -458,7 +468,8 @@ other bundle requires it, so it only arrives by being listed. It:
   authorization server's own error about it still fires;
 - registers the claim sets, the ID-token settings, the identity provider, the flow tagged
   `GRANT_TAG`, the userinfo controller and its route resources, the metadata contributor tagged
-  `METADATA_TAG`, and the prompt step under `openid_connect_server#prompt_listener`;
+  `METADATA_TAG`, the prompt step under `openid_connect_server#prompt_listener`, and the
+  `ReAuthenticationDemand` it hands the listener below, one per request;
 - loads the listener recording the sign-in time on the authorization server's consent event;
 - fails the build when the resolved authorization server runs the shipped redirect flow, answers
   with something that cannot carry an ID token, does not describe itself, or signs with a shared
@@ -507,6 +518,7 @@ xtr_security_openid_connect_server/
 ├── id_token_settings.py        what an ID token is signed with, and how long it lasts
 ├── token_hash.py               at_hash
 ├── prompt.py                   parse_prompt, login_required, consent_required, the re-login marks
+├── re_authentication_demand.py  ReAuthenticationDemand: when the sign-in a request returns from was demanded
 ├── open_id_metadata_contributor.py  the provider's fields of the description
 ├── exception/                  OpenIdConnectServerError and the three under it
 ├── recipe/                     what recipes:sync applies

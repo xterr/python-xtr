@@ -57,6 +57,7 @@ from xtr_security_openid_connect_server.prompt import (
     RE_AUTHENTICATION_MAX_AGE,
     RE_AUTHENTICATION_PROMPT_LOGIN,
 )
+from xtr_security_openid_connect_server.re_authentication_demand import ReAuthenticationDemand
 
 if TYPE_CHECKING:
     from xtr_clock import MockClock
@@ -131,7 +132,10 @@ def _listener(token: TokenInterface | None = None) -> OpenIdPromptListener:
     return _listener_over(_holding(token))
 
 
-def _listener_over(storage: TokenStorage) -> OpenIdPromptListener:
+def _listener_over(
+    storage: TokenStorage,
+    demand: ReAuthenticationDemand | None = None,
+) -> OpenIdPromptListener:
     clock = make_clock()
     return OpenIdPromptListener(
         storage,
@@ -140,6 +144,7 @@ def _listener_over(storage: TokenStorage) -> OpenIdPromptListener:
         ResponseFactory(),
         StarletteHttpFactory(),
         trust_resolver=SecondStepTrustResolver(clock=clock),
+        re_authentication_demand=demand if demand is not None else ReAuthenticationDemand(),
         login_path=_LOGIN_PATH,
         login_firewall=_FIREWALL,
         authorize_path="/authorize",
@@ -200,6 +205,32 @@ async def _kept_to_return_to(session: Session) -> dict[str, str]:
 
 async def _re_authentication_asked_for(session: Session) -> object:
     return await session.get(SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE)
+
+
+def _requested(target: str) -> ServerRequestInterface:
+    """Return the request a browser makes for ``target``, a path and its query."""
+    return ServerRequest("GET", target).with_query_params(dict(parse_qsl(urlsplit(target).query)))
+
+
+async def _returned(
+    storage: TokenStorage,
+    session: Session,
+    request: ServerRequestInterface | None = None,
+) -> tuple[RequestEvent, ReAuthenticationDemand]:
+    """Decide the request kept in ``session`` — or ``request`` — with that session parked again.
+
+    A request of its own: a step and a demand of their own, over the same
+    token storage and session.
+    """
+    if request is None:
+        target = await get_target_path(session, _FIREWALL)
+        assert target is not None
+        request = _requested(target)
+    event = RequestEvent(request, {})
+    security_state_of(event.state).attributes[SecurityRequestAttributes.SESSION] = session
+    demand = ReAuthenticationDemand()
+    await _listener_over(storage, demand).authenticate(event)
+    return event, demand
 
 
 async def test_it_runs_on_the_authorization_endpoint() -> None:
@@ -495,6 +526,111 @@ async def test_prompt_consent_with_nobody_signed_in_is_sent_to_sign_in() -> None
 
     assert _sent_to_sign_in(event)
     assert await _re_authentication_asked_for(session) is None
+
+
+# The return trip of a sign-in the client demanded
+
+
+@pytest.mark.parametrize(
+    ("asked", "signed_in_at"),
+    [
+        ({"prompt": "login"}, _NOW - 30),
+        ({"max_age": "0"}, _NOW - 30),
+        ({"max_age": "60"}, _NOW - 61),
+    ],
+    ids=["prompt-login", "max-age-zero", "max-age-exceeded"],
+)
+async def test_the_request_returning_from_a_demanded_sign_in_carries_when_it_was_demanded(
+    asked: dict[str, str],
+    signed_in_at: int,
+) -> None:
+    storage = _holding(_signed_in(signed_in_at))
+    _, session = await _decided_in_a_session(_listener_over(storage), **asked)
+    storage.set_token(_signed_in(signed_in_at, _NOW))
+
+    event, demand = await _returned(storage, session)
+
+    assert event.response is None
+    assert demand.get_asked_at() == _NOW
+
+
+async def test_a_consent_form_posting_the_request_back_carries_the_demand_too() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW))
+    target = await get_target_path(session, _FIREWALL)
+    assert target is not None
+    posted = (
+        ServerRequest("POST", target, {"Content-Type": "application/x-www-form-urlencoded"})
+        .with_query_params(dict(parse_qsl(urlsplit(target).query)))
+        .with_parsed_body({"consent": "yes"})
+    )
+
+    _, demand = await _returned(storage, session, posted)
+
+    assert demand.get_asked_at() == _NOW
+
+
+async def test_the_request_returning_with_its_parameters_reordered_carries_the_demand() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW))
+    target = await get_target_path(session, _FIREWALL)
+    assert target is not None
+    reordered = urlencode(list(reversed(parse_qsl(urlsplit(target).query))))
+
+    _, demand = await _returned(storage, session, _requested(f"/authorize?{reordered}"))
+
+    assert demand.get_asked_at() == _NOW
+
+
+async def test_a_request_returning_without_signing_in_again_is_sent_to_sign_in_again() -> None:
+    # Back on the request kept, the end-user never made the sign-in the
+    # client demanded: it is still owed.
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    target = await get_target_path(session, _FIREWALL)
+    _ = await session.remove(SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE)
+
+    event, demand = await _returned(storage, session)
+
+    assert _sent_to_sign_in(event)
+    assert demand.get_asked_at() is None
+    assert await _re_authentication_asked_for(session) == RE_AUTHENTICATION_PROMPT_LOGIN
+    assert await get_target_path(session, _FIREWALL) == target
+
+
+async def test_another_request_of_the_session_carries_no_demand() -> None:
+    storage = _holding(_signed_in(_NOW - 30))
+    _, session = await _decided_in_a_session(_listener_over(storage), prompt="login")
+    storage.set_token(_signed_in(_NOW))
+
+    event, demand = await _returned(storage, session, _authorize(state="another"))
+
+    assert event.response is None
+    assert demand.get_asked_at() is None
+
+
+async def test_a_first_sign_in_leaves_no_demand_to_return_to() -> None:
+    # Nobody was signed in: no proof of theirs is carried over to the new one.
+    storage = _holding(None)
+    _, session = await _decided_in_a_session(_listener_over(storage), max_age="60")
+    storage.set_token(_signed_in(_NOW))
+
+    event, demand = await _returned(storage, session)
+
+    assert event.response is None
+    assert demand.get_asked_at() is None
+
+
+async def test_a_request_on_a_firewall_keeping_no_session_carries_no_demand() -> None:
+    demand = ReAuthenticationDemand()
+
+    event = RequestEvent(_authorize(), {})
+    await _listener_over(_holding(_signed_in(_NOW)), demand).authenticate(event)
+
+    assert event.response is None
+    assert demand.get_asked_at() is None
 
 
 # Refusals the endpoint would answer

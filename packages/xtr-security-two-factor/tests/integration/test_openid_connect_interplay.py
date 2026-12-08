@@ -12,8 +12,9 @@ fresh sign-in the client asked for. A pending step whose password is within
 
 The ID token states when the end-user finished signing in (``auth_time``, the
 code's moment after two steps) and how (``amr``): the methods proven within
-``max_age`` when one was asked, and ``mfa`` beside two kinds of factor or a
-first factor that says it proved several.
+``max_age`` when one was asked, only those proven since a fresh sign-in was
+demanded on the way back from one, and ``mfa`` beside two kinds of factor or
+a first factor that says it proved several.
 
 Two cases are pinned beside the endpoint's own tests, in
 ``test_served_authorization_endpoint``: a pending sign-in asking for no page
@@ -394,6 +395,25 @@ async def test_a_code_proven_longer_ago_than_max_age_is_no_method_of_the_sign_in
         _ = await served.claims_for(await _followed(served.browser, finished))
         served.clock.sleep(3 * _HOUR)
         _ = await _authorize(served.browser, max_age=str(_HOUR))
+        logged_in = await log_in(served.browser)
+        logged_in_at = served.now()
+        claims = await served.claims_for(await _followed(served.browser, logged_in))
+
+    assert claims["auth_time"] == logged_in_at
+    assert claims["amr"] == ["pwd"]
+
+
+async def test_a_trusted_browser_honoured_on_prompt_login_states_the_password_alone() -> None:
+    # The code proven at the first sign-in is carried over to the token of the
+    # one prompt=login demanded, which the trusted browser let skip the step:
+    # no part of it, and no second factor to make the password ``mfa``.
+    async with _serving(HONOURING_PROMPT_ENV) as served:
+        _ = await log_in(served.browser)
+        _ = await _authorize(served.browser)
+        finished = await submit_code(served.browser, trusted=True)
+        _ = await served.claims_for(await _followed(served.browser, finished))
+        served.clock.sleep(_HOUR)
+        _ = await _authorize(served.browser, prompt="login")
         logged_in = await log_in(served.browser)
         logged_in_at = served.now()
         claims = await served.claims_for(await _followed(served.browser, logged_in))

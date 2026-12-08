@@ -23,7 +23,9 @@ return to after a re-login, or the access tokens' own, which keeps none.
 
 One end-user of the form login, ``carol``, has a second step to take after
 her password where the prompt is decided: ``second_step.py`` holds her
-sign-in in progress once the password is proven.
+sign-in in progress once the password is proven. There, too, a login naming
+``ONE_TIME_PASSWORD_PARAMETER`` proves a one-time password beside the
+password, as a second factor taken in the same sign-in would.
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ __all__ = [
     "ID_TOKEN_TTL",
     "NO_METADATA_ENV",
     "NO_SCOPES_ENV",
+    "ONE_TIME_PASSWORD_PARAMETER",
     "OPEN_PROOF_KEY_ENV",
     "PROMPT_ENV",
     "PROMPT_LISTENER",
@@ -126,6 +129,10 @@ SECOND_USER_PASSWORD: Final[str] = "bobs-password"
 #: where the prompt is decided.
 SECOND_STEP_USER_IDENTIFIER: Final[str] = "carol"
 SECOND_STEP_USER_PASSWORD: Final[str] = "carols-password"
+
+#: What a login names, where the prompt is decided, to prove a one-time
+#: password beside the password.
+ONE_TIME_PASSWORD_PARAMETER: Final[str] = "_one_time_password"
 
 #: The environments, each named for the one setting it changes.
 OPEN_PROOF_KEY_ENV: Final[str] = "open_proof_key"

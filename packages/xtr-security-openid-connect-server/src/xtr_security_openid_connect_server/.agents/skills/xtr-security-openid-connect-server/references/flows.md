@@ -33,8 +33,8 @@ What a sign-in does end to end, and what each request parameter changes.
 | `aud` | The client's identifier, as a string |
 | `iat` | The clock, when the answer is built |
 | `exp` | `iat + id_token_ttl`, or the access token's own expiry when that setting is unset |
-| `auth_time` | The newest authentication proof on the firewall's token at the authorization endpoint, when an end-user is signed in. Omitted when unknown, and for a sign-in still in progress |
-| `amr` | The methods the signed-in end-user proved, as RFC 8176 names them, sorted: every one on the firewall's token but the unspecified `*`; with a `max_age`, only those proven within it; and `mfa` beside them when they prove factors of two kinds, or one already states it. Omitted when there are none, and for a sign-in still in progress |
+| `auth_time` | The newest authentication proof on the firewall's token at the authorization endpoint, when an end-user is signed in — on the way back from a sign-in the client demanded, the newest made since the demand. Omitted when unknown, and for a sign-in still in progress |
+| `amr` | The methods the signed-in end-user proved, as RFC 8176 names them, sorted: every one on the firewall's token but the unspecified `*`; with a `max_age`, only those proven within it; on the way back from a sign-in the client demanded, only those proven since the demand; and `mfa` beside them when they prove factors of two kinds, or one already states it. Omitted when there are none, and for a sign-in still in progress |
 | `nonce` | The `nonce` the authorization request carried. Omitted when it carried none |
 | `at_hash` | The left half of the digest of the access token string answered beside it, base64url without padding, under the digest the `alg` signs with — for `EdDSA`, the one its key's curve signs with: SHA-512 over Ed25519, 114 octets of SHAKE256 over Ed448 |
 
@@ -44,8 +44,9 @@ The kinds of factor `mfa` counts: knowledge — `pwd`, `pin`, `kba`; possession 
 `swk`, `sms`, `tel`, `sc`; inherence — `fpt`, `face`, `iris`, `retina`, `vbm`. Two methods of
 one kind are one factor proven twice; a method of none of them (`geo`, `user`, `rba`, …) counts
 for nothing. A method proven at an earlier sign-in and carried over to this one's token is stated
-only while no `max_age` excludes it, so a client asking for a fresh sign-in reads only what was
-proven within it.
+only while no `max_age` excludes it and no fresh sign-in was demanded since, so a client asking for
+a fresh sign-in — `prompt=login`, `max_age=0`, or a `max_age` exceeded — reads only what that
+sign-in proved.
 
 An ID token is answered only when the grant handed the answer an identity **and** the granted
 scopes contain `openid`. The refresh grant hands none, so a refresh answer never carries one.
@@ -113,7 +114,14 @@ session, marks the re-authentication there, and answers a `302` to `login_path`:
    proof older than the request stand in for the fresh sign-in.
 4. The end-user signs in on the login page. The firewall sends them back to the parked path.
 5. The chain runs again. `prompt` no longer asks for a re-login, the sign-in is new, and the flow
-   goes on.
+   goes on. The session also kept when the fresh sign-in was demanded, beside the parked path: the
+   prompt step recognises the parked request — and a consent form posting it back — by its path and
+   parameters, and records that moment on the request's `ReAuthenticationDemand`, so
+   `stamp_auth_time` reads only the proofs made since. A method proven at an earlier sign-in and
+   carried over to the new token is left out of `amr`, and does not make it `mfa`.
+6. Reaching the parked request without having signed in since — no proof on the token made after
+   the demand — sends the end-user to `login_path` again, the session marked as before: the sign-in
+   demanded is still owed.
 
 The firewall must keep a session for step 1. A stateless one raises `InvalidConfigurationError`
 naming `stateless`, the firewall and `login_firewall`.

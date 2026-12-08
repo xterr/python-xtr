@@ -40,8 +40,9 @@ Connect provider's prompt step (`openid_connect_server#prompt_listener`) on the 
 - The prompt step marks the session with `RE_AUTHENTICATION_PROMPT_LOGIN` or
   `RE_AUTHENTICATION_MAX_AGE` (`xtr_security_openid_connect_server.prompt`).
   `TrustedDeviceCondition` weighs no trusted browser while it is there, unless
-  `TrustedDeviceConfig(honored_on_re_authentication=True)`; then the code's proof is hours old and
-  `amr` under `max_age` drops it.
+  `TrustedDeviceConfig(honored_on_re_authentication=True)`; then the code's proof is older than
+  the demand, and `amr` drops it — the OpenID Connect provider states only the methods proven
+  since a fresh sign-in was demanded, under `max_age` or `prompt=login` alike.
 
 ## Recency
 

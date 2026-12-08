@@ -50,6 +50,9 @@ from xtr_security_openid_connect_server.firewall.open_id_prompt_listener import 
     OpenIdPromptListener,
 )
 from xtr_security_openid_connect_server.id_token_settings import IdTokenSettings
+from xtr_security_openid_connect_server.re_authentication_demand import (
+    ReAuthenticationDemand,  # noqa: TC001 -- read by the container at runtime
+)
 
 # Read at runtime: the container keys an unset provider's factory by this
 # return annotation.
@@ -157,6 +160,7 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
     bridge: StarletteHttpFactoryInterface,
     trust_resolver: AuthenticationTrustResolverInterface,
     clock: ClockInterface,
+    re_authentication_demand: ReAuthenticationDemand,
     *,
     login_path: str,
     login_firewall: str,
@@ -166,6 +170,8 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
 
     The trust resolver is the application's, so a resolver decorated to know
     a sign-in that takes more than one step tells the step about it too.
+    The demand is the request's own, the one the listener stating the sign-in
+    reads.
 
     The three settings are the bundle's to set on the definition.
     """
@@ -176,6 +182,7 @@ def open_id_prompt_listener(  # noqa: PLR0913, PLR0917 -- the container fills th
         response_factory,
         bridge,
         trust_resolver=trust_resolver,
+        re_authentication_demand=re_authentication_demand,
         login_path=login_path,
         login_firewall=login_firewall,
         authorize_path=authorize_path,

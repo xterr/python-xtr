@@ -22,6 +22,7 @@ from xtr_security_openid_connect_server.event_listener.auth_time_listener import
     AUTH_TIME_LISTENER_PRIORITY,
     stamp_auth_time,
 )
+from xtr_security_openid_connect_server.re_authentication_demand import ReAuthenticationDemand
 from xtr_security_openid_connect_server.request_types.open_id_authorization_request import (
     OpenIdAuthorizationRequest,
 )
@@ -65,15 +66,32 @@ def _security(token: TokenInterface | None) -> Security:
     return Security(storage, _NoDecision())
 
 
+def _demand(asked_at: int | None) -> ReAuthenticationDemand:
+    """Return the demand a request returning from a sign-in asked for at ``asked_at`` carries."""
+    demand = ReAuthenticationDemand()
+    if asked_at is not None:
+        demand.set_asked_at(asked_at)
+    return demand
+
+
 async def _stamped(
     token: TokenInterface | None,
     max_age: int | None = None,
+    demanded_at: int | None = None,
 ) -> OpenIdAuthorizationRequest:
-    """Return a sign-in request asking for ``max_age``, once the listener read ``token`` onto it."""
+    """Return a sign-in request asking for ``max_age``, once the listener read ``token`` onto it.
+
+    With ``demanded_at``, the request returns from a fresh sign-in the client
+    demanded at that moment.
+    """
     request = OpenIdAuthorizationRequest()
     request.set_max_age(max_age)
     await stamp_auth_time(
-        _event(request), _security(token), SecondStepTrustResolver(), make_clock()
+        _event(request),
+        _security(token),
+        SecondStepTrustResolver(),
+        make_clock(),
+        _demand(demanded_at),
     )
     return request
 
@@ -200,6 +218,51 @@ async def test_the_sign_in_time_is_the_newest_proof_whatever_the_max_age() -> No
     assert request.get_auth_time() == _NOW - 10
 
 
+async def test_a_demanded_sign_in_states_only_the_methods_proven_since_the_demand() -> None:
+    # The one-time password was proven at an earlier sign-in and carried over:
+    # it is no part of the fresh one the client demanded.
+    request = await _stamped(
+        _signed_in({"otp": _NOW - _AN_HOUR, "pwd": _NOW}),
+        demanded_at=_NOW - 10,
+    )
+
+    assert request.get_amr() == ("pwd",)
+    assert request.get_auth_time() == _NOW
+
+
+async def test_a_demanded_sign_in_proving_two_factors_since_states_both() -> None:
+    request = await _stamped(
+        _signed_in({"otp": _NOW, "pwd": _NOW - 5}),
+        demanded_at=_NOW - 10,
+    )
+
+    assert request.get_amr() == ("mfa", "otp", "pwd")
+
+
+async def test_a_method_proven_the_second_the_demand_was_made_is_stated() -> None:
+    request = await _stamped(_signed_in({"pwd": _NOW}), demanded_at=_NOW)
+
+    assert request.get_amr() == ("pwd",)
+    assert request.get_auth_time() == _NOW
+
+
+async def test_a_demanded_sign_in_never_made_states_neither_when_nor_how() -> None:
+    request = await _stamped(_signed_in({"pwd": _NOW - _AN_HOUR}), demanded_at=_NOW - 10)
+
+    assert request.get_auth_time() is None
+    assert request.get_amr() == ()
+
+
+async def test_a_max_age_still_bounds_a_demanded_sign_in() -> None:
+    request = await _stamped(
+        _signed_in({"otp": _NOW - 120, "pwd": _NOW}),
+        max_age=60,
+        demanded_at=_NOW - _AN_HOUR,
+    )
+
+    assert request.get_amr() == ("pwd",)
+
+
 async def test_a_request_that_is_not_a_sign_in_is_left_alone() -> None:
     request = AuthorizationRequest()
     request.set_state("xyz")
@@ -210,6 +273,7 @@ async def test_a_request_that_is_not_a_sign_in_is_left_alone() -> None:
         _security(_signed_in({"pwd": _PASSWORD_PROOF})),
         SecondStepTrustResolver(),
         make_clock(),
+        _demand(None),
     )
 
     assert event.get_authorization_request() is request
@@ -224,6 +288,7 @@ async def test_it_leaves_the_consent_decision_to_the_listeners_after_it() -> Non
         _security(_signed_in({"pwd": _PASSWORD_PROOF})),
         SecondStepTrustResolver(),
         make_clock(),
+        _demand(None),
     )
 
     assert event.get_response() is None

@@ -45,11 +45,17 @@ from xtr_security_openid_connect_server.prompt import (
     RE_AUTHENTICATION_PROMPT_LOGIN,
     login_required,
 )
+from xtr_security_openid_connect_server.re_authentication_demand import (
+    ReAuthenticationDemand,  # noqa: TC001 -- read by the container at runtime
+)
 from xtr_security_openid_connect_server.request_types.open_id_authorization_request import (
     OpenIdAuthorizationRequest,
 )
 
+from ._demanded_sign_in import DemandedSignIn, keep_demand, kept_demand
+
 if TYPE_CHECKING:
+    from xtr_http_foundation import Session
     from xtr_http_kernel.event.request_event import RequestEvent
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
@@ -106,6 +112,15 @@ class OpenIdPromptListener(AbstractListener):
     progress goes on to the steps after this one, which finish it and come
     back here, where its age is decided again.
 
+    A sign-in the client demanded is kept in the session too, with the
+    request to return to and the moment it was demanded. The request coming
+    back — and a consent form posting it back — carries that moment on the
+    request's :class:`~xtr_security_openid_connect_server.ReAuthenticationDemand`,
+    so the ID token states only the methods proven since: one proven at an
+    earlier sign-in and carried over to the token is no part of this one.
+    Coming back without having signed in since, the end-user is sent to sign
+    in again: the sign-in demanded is still owed.
+
     A request the authorization server refuses outright is answered as the
     endpoint answers it: at the redirect URI only when it was validated, as a
     plain document otherwise.
@@ -128,6 +143,7 @@ class OpenIdPromptListener(AbstractListener):
         "_http_utils",
         "_login_firewall",
         "_login_path",
+        "_re_authentication_demand",
         "_response_factory",
         "_token_storage",
         "_trust_resolver",
@@ -142,6 +158,7 @@ class OpenIdPromptListener(AbstractListener):
         bridge: StarletteHttpFactoryInterface,
         *,
         trust_resolver: AuthenticationTrustResolverInterface,
+        re_authentication_demand: ReAuthenticationDemand,
         login_path: str,
         login_firewall: str,
         authorize_path: str,
@@ -161,6 +178,8 @@ class OpenIdPromptListener(AbstractListener):
                 accepts.
             trust_resolver: Reads where the end-user behind the token stands:
                 signed in, a sign-in still in progress, or nobody.
+            re_authentication_demand: The request's own, told when the fresh
+                sign-in it returns from was demanded.
             login_path: Where an end-user asked to sign in again is sent.
             login_firewall: The firewall signing them in there, whose session
                 keeps the request to return to.
@@ -174,6 +193,7 @@ class OpenIdPromptListener(AbstractListener):
         self._response_factory = response_factory
         self._bridge = bridge
         self._trust_resolver = trust_resolver
+        self._re_authentication_demand = re_authentication_demand
         self._login_path = login_path
         self._login_firewall = login_firewall
         self._authorize_path = authorize_path
@@ -194,6 +214,8 @@ class OpenIdPromptListener(AbstractListener):
         """
         try:
             request = await posted_form_as_query(request_event.request)
+            if await self._still_owed(request_event, request):
+                return
             query = parse_qsl(request.get_uri().get_query(), keep_blank_values=True)
             if not any(name in _DECIDED_BY for name, _ in query):
                 return
@@ -204,6 +226,32 @@ class OpenIdPromptListener(AbstractListener):
                 await self._decide(request_event, authorization_request, query)
         except OAuthServerError as error:
             await self._answer(request_event, await self._refusal(error))
+
+    async def _still_owed(
+        self,
+        request_event: RequestEvent,
+        request: ServerRequestInterface,
+    ) -> bool:
+        """Note the demanded sign-in ``request`` returns from; tell whether it is still owed.
+
+        The request kept for the way back from a fresh sign-in the client
+        demanded — and a consent form posting it back — is told by the demand
+        the session keeps. When the end-user signed in since it was made, the
+        moment it was made is recorded on the request's demand. When they did
+        not — back on the request kept without signing in again — the sign-in
+        is still owed, and they are sent to make it.
+        """
+        session = _session_of(request_event)
+        if session is None:
+            return False
+        demand = await kept_demand(session)
+        if demand is None or not demand.is_returned_to_by(request):
+            return False
+        if _proven_since(self._token_storage.get_token(), demand.asked_at):
+            self._re_authentication_demand.set_asked_at(demand.asked_at)
+            return False
+        await self._redirect_to_login(request_event, session, demand.target, demand.reason)
+        return True
 
     async def _decide(
         self,
@@ -280,9 +328,6 @@ class OpenIdPromptListener(AbstractListener):
     ) -> None:
         """Keep the request to return to, without ``login``, and send the end-user to sign in.
 
-        Only the request ``supports`` is handed carries the request's state
-        bag; the session the chain parked is reached through it.
-
         A ``max_age`` of ``0`` is left out of the request kept, as ``login``
         is: it asked for this very sign-in, and the return trip goes on to the
         code instead of asking again.
@@ -290,16 +335,14 @@ class OpenIdPromptListener(AbstractListener):
         A sign-in the client demanded be made afresh is marked in the session
         under the re-authentication attribute, holding
         ``re_authentication_attribute``: whatever runs during the login reads
-        it, and the login removes it once it succeeds.
+        it, and the login removes it once it succeeds. The session keeps the
+        demand too — the request to return to, and when it was demanded.
 
         Raises:
             InvalidConfigurationError: When the request has no session parked,
                 because the login firewall is stateless.
         """
-        request = request_event.request
-        session = parked_session_of(
-            request.with_attribute(SecurityRequestAttributes.STATE_BAG, request_event.state),
-        )
+        session = _session_of(request_event)
         if session is None:
             raise InvalidConfigurationError(
                 f'The firewall "{self._login_firewall}" keeps no session, so the authorization '
@@ -316,7 +359,23 @@ class OpenIdPromptListener(AbstractListener):
         remaining = prompt - {_LOGIN}
         if remaining:
             kept.append((_PROMPT, " ".join(sorted(remaining))))
-        target = f"{request.get_uri().get_path()}?{urlencode(kept)}"
+        target = f"{request_event.request.get_uri().get_path()}?{urlencode(kept)}"
+        if re_authentication_attribute is not None:
+            asked_at = int(self._clock.now().timestamp())
+            await keep_demand(
+                session,
+                DemandedSignIn(target, asked_at, re_authentication_attribute),
+            )
+        await self._redirect_to_login(request_event, session, target, re_authentication_attribute)
+
+    async def _redirect_to_login(
+        self,
+        request_event: RequestEvent,
+        session: Session,
+        target: str,
+        re_authentication_attribute: str | None,
+    ) -> None:
+        """Keep ``target`` to return to, mark the session when told to, and send to sign in."""
         await save_target_path(session, self._login_firewall, target)
         if re_authentication_attribute is not None:
             await session.set(
@@ -325,7 +384,7 @@ class OpenIdPromptListener(AbstractListener):
             )
         await self._answer(
             request_event,
-            self._http_utils.create_redirect_response(request, self._login_path),
+            self._http_utils.create_redirect_response(request_event.request, self._login_path),
         )
 
     async def _refusal(self, error: OAuthServerError) -> ResponseInterface:
@@ -366,3 +425,22 @@ class OpenIdPromptListener(AbstractListener):
 def _is_zero(max_age: str) -> bool:
     """Tell whether the ``max_age`` a query carries is zero, written however."""
     return max_age.strip().isdigit() and int(max_age) == 0
+
+
+def _session_of(request_event: RequestEvent) -> Session | None:
+    """Return the session the chain parked for ``request_event``, or ``None`` on a stateless one.
+
+    Only the request the step is handed carries the request's state bag; the
+    session the chain parked is reached through it.
+    """
+    request = request_event.request
+    return parked_session_of(
+        request.with_attribute(SecurityRequestAttributes.STATE_BAG, request_event.state),
+    )
+
+
+def _proven_since(token: TokenInterface | None, asked_at: int) -> bool:
+    """Tell whether ``token`` holds a proof made at ``asked_at`` or after: a sign-in since."""
+    return token is not None and any(
+        proven_at >= asked_at for proven_at in token.get_authentication_proofs().values()
+    )

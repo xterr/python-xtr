@@ -83,6 +83,18 @@ the changes below are ones you can observe.
   end-user signs in again whenever they last did, `prompt=none` beside it is answered
   `login_required`, and the request kept to return to leaves `max_age` out. A sign-in made in the
   same second as the request read as fresh enough for it, and went on to the code.
+- On the way back from a sign-in the client demanded — `prompt=login`, `max_age=0`, or a
+  `max_age` exceeded — the ID token's `amr` names only the methods proven since the demand, and
+  its `auth_time` is the newest of them. A method proven at an earlier sign-in and carried over to
+  the token — a one-time password an hour before, say — was listed beside the password just typed
+  again, and made the list `mfa`. The session keeps the demand beside the request to return to;
+  reaching that request without signing in again now sends the end-user back to the login page,
+  where it went on to the code with the earlier sign-in.
+- `ReAuthenticationDemand` is new, exported from the package: what a request returning from a
+  demanded sign-in carries. `stamp_auth_time` takes it as a fifth parameter,
+  `re_authentication_demand`, and `OpenIdPromptListener` as a required keyword argument of the
+  same name. The bundle registers one per request and hands it to both; a call made by hand, and a
+  step built by hand, pass one.
 
 ### xtr-security-oauth2-server
 

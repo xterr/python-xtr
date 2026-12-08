@@ -24,6 +24,7 @@ from xtr_clock import Clock, MockClock
 from xtr_http_kernel.testing import override_services
 
 from tests.fixtures.openid_app.config import (
+    ONE_TIME_PASSWORD_PARAMETER,
     PROMPT_ENV,
     SECOND_STEP_USER_IDENTIFIER,
     SECOND_STEP_USER_PASSWORD,
@@ -89,11 +90,14 @@ async def _log_in(
     browser: httpx.AsyncClient,
     identifier: str = USER_IDENTIFIER,
     password: str = USER_PASSWORD,
+    *,
+    one_time_password: bool = False,
 ) -> httpx.Response:
-    answered = await browser.post(
-        "/login_check",
-        params={"_username": identifier, "_password": password},
-    )
+    """Sign in with the form — proving a one-time password beside the password, when told to."""
+    params = {"_username": identifier, "_password": password}
+    if one_time_password:
+        params[ONE_TIME_PASSWORD_PARAMETER] = "1"
+    answered = await browser.post("/login_check", params=params)
     assert answered.status_code == 302, answered.text
     return answered
 
@@ -290,6 +294,69 @@ async def test_prompt_login_starts_a_sign_in_still_in_progress_over(
 
     assert _sent_to_sign_in(sent)
     assert _sent_to_sign_in(await _ask(browser))
+
+
+async def test_prompt_login_states_only_the_methods_of_the_sign_in_made_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # amr names the methods "used in the authentication": a one-time password
+    # proven at a sign-in an hour before, carried over to the token, was no
+    # part of the reauthentication prompt=login asked for.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+
+    sent = await _ask(browser, prompt="login")
+    assert _sent_to_sign_in(sent)
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
+
+
+async def test_prompt_login_states_every_method_the_sign_in_made_again_proved(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(60 * _MINUTE)
+
+    _ = await _ask(browser, prompt="login")
+    signed_in_again = await _log_in(browser, one_time_password=True)
+    answered = await browser.get(signed_in_again.headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["mfa", "otp", "pwd"]
+
+
+async def test_max_age_zero_states_only_the_methods_of_the_sign_in_made_again(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # The request kept for the return trip leaves max_age=0 out, so no age
+    # bounds what is stated there: the demand alone does.
+    _ = await _log_in(browser, one_time_password=True)
+    clock.sleep(_MINUTE)
+
+    sent = await _ask(browser, max_age="0")
+    assert _sent_to_sign_in(sent)
+    answered = await browser.get((await _log_in(browser)).headers["location"])
+
+    assert (await _id_token_claims(browser, answered))["amr"] == ["pwd"]
+
+
+async def test_the_request_kept_for_a_demanded_sign_in_waits_for_that_sign_in(
+    browser: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    # "login: The Authorization Server SHOULD prompt the End-User for
+    # reauthentication." The request kept for the return trip, reached
+    # without signing in again, sends the end-user to do so.
+    _ = await _log_in(browser)
+    clock.sleep(_MINUTE)
+    _ = await _ask(browser, prompt="login")
+
+    returned = await _ask(browser)
+
+    assert _sent_to_sign_in(returned)
 
 
 async def test_prompt_none_posted_as_a_form_is_decided_as_a_get_is(

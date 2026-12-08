@@ -41,7 +41,8 @@ objects, no dynamic client registration, no `id_token` on a refresh.
   — no scope claims. `profile`, `email`, `address` and `phone` are answered by `/userinfo` only.
 - `amr` lists the methods on the signed-in end-user's token, sorted, as RFC 8176 names them
   (`AuthenticationMethod` in `xtr_security_core`): never `*`, only those within `max_age` when the
-  request asked one, and `mfa` added for factors of two kinds — `pwd` with `otp`, say. A login
+  request asked one, only those proven since the demand on the way back from a sign-in the client
+  demanded, and `mfa` added for factors of two kinds — `pwd` with `otp`, say. A login
   records its methods on the token from the `AuthenticationMethodBadge` (`xtr_security_http`) its
   passport carries.
 - The ID token is signed with the authorization server's key, `kid` and
@@ -217,6 +218,9 @@ async def ask_for_consent(event: AuthorizationRequestResolveEvent) -> None:
   step, before the endpoint refuses an anonymous request.
 - `prompt=login`, or an exceeded `max_age`, parks the request in the session and redirects to
   `login_path`; the return trip carries the same request with `login` taken out of `prompt`.
+  The session keeps when the fresh sign-in was demanded: the return trip states in `amr` and
+  `auth_time` only what was proven since — `ReAuthenticationDemand` carries it — and reaching that
+  request without signing in again sends to `login_path` again.
 - That redirect marks `SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE` in the session with
   `RE_AUTHENTICATION_PROMPT_LOGIN` or `RE_AUTHENTICATION_MAX_AGE`
   (`xtr_security_openid_connect_server.prompt`) until the login succeeds; a login page reads it with
