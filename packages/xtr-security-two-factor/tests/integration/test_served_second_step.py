@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, cast
 
+import httpx
 import pytest
 from xtr_clock import Clock, MockClock
 from xtr_security_core.user.in_memory_user import InMemoryUser
@@ -36,8 +37,6 @@ from xtr_security_two_factor.exception import InvalidTwoFactorCodeError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Hashable
-
-    import httpx
 
 pytestmark = pytest.mark.anyio
 
@@ -274,6 +273,40 @@ async def test_codes_beyond_the_limit_are_refused_right_after_the_password_again
     assert path_of(refused) == TWO_FACTOR_FORM_PATH
     assert path_of(home) == TWO_FACTOR_FORM_PATH
     assert ("ada", CODE) not in totp.checked
+
+
+async def test_a_remembered_login_buys_no_fresh_guesses(
+    clock: MockClock,
+    totp: FakeProvider,
+    users: InMemoryUserProvider,
+) -> None:
+    # A login a remember-me cookie made proved no code: it must not forget
+    # the codes guessed meanwhile, in another browser, for the same account.
+    app = served_application()
+    overrides: dict[type | tuple[type, Hashable], object] = {
+        Clock: Clock(clock),
+        (FakeProvider, "totp"): totp,
+        (InMemoryUserProvider, "users"): users,
+    }
+    async with serving(app, overrides) as remembered:
+        transport = httpx.ASGITransport(app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="https://testserver",
+        ) as guessing:
+            _ = await log_in(remembered, remember=True)
+            _ = await submit_code(remembered)
+            _ = await log_in(guessing)
+            for _attempt in range(CODE_LIMIT):
+                _ = await submit_code(guessing, _WRONG_CODE)
+            remembered.cookies.delete(_SESSION_COOKIE)
+            home = await remembered.get("/signed-in")
+
+            refused = await submit_code(guessing)
+
+    assert home.status_code == 200, home.text
+    assert path_of(refused) == TWO_FACTOR_FORM_PATH
+    assert totp.checked.count(("ada", CODE)) == 1
 
 
 async def test_another_page_sends_the_pending_sign_in_to_the_form_and_back_after(

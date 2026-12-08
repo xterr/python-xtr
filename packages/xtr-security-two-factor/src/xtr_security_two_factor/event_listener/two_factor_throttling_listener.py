@@ -58,10 +58,12 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     minutes to wait, and announced as an exceeded rate limit on the
     dispatcher given.
 
-    A finished sign-in forgets the account's count. The first factor's
-    success never does, and neither does a sign-in still owing a code: were
-    proving the password again to forget it, whoever holds the password
-    would buy a fresh set of guesses with every sign-in.
+    A sign-in a code finished forgets the account's count. The first
+    factor's success never does, nor does a sign-in still owing a code, nor
+    one that proved no code at all — a remembered login, a trusted browser,
+    a login that started no step: were any of those to forget it, whoever
+    holds the password or the cookie would buy a fresh set of guesses with
+    every sign-in.
 
     The counting key is a keyed digest of the firewall, the realm and the
     account, derived with a secret the application supplies, so a store
@@ -161,11 +163,15 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         raise TooManyLoginAttemptsAuthenticationError(wait)
 
     async def on_successful_login(self, event: LoginSuccessEvent) -> None:
-        """Forget the account's count once its sign-in finished, not while one is pending."""
+        """Forget the account's count once a proven code finished its sign-in."""
+        credentials = event.get_passport().get_badge(TwoFactorCodeCredentials)
+        if credentials is None or not credentials.is_resolved():
+            return
         token = event.get_authenticated_token()
         if isinstance(token, TwoFactorTokenInterface):
             return
-        await self._limiter_of(self._key_of(token.get_user_identifier())).reset()
+        pending = credentials.get_two_factor_token()
+        await self._limiter_of(self._key_of(pending.get_user_identifier())).reset()
 
     def _limiter_of(self, key: str) -> LimiterInterface:
         """Return the limiter the codes counted under ``key`` count under."""

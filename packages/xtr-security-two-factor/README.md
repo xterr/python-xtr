@@ -654,8 +654,10 @@ TwoFactorAuthenticatorConfig(
   under the account the pending sign-in is for, in the firewall's realm. One over the limit is
   refused with the same `TooManyLoginAttemptsAuthenticationError` a throttled password is, carrying
   the minutes to wait, and announced as a `RateLimitExceededEvent` on the firewall's dispatcher.
-- **Forgotten by a finished sign-in alone.** Proving the password again forgets nothing: the count
-  outlives every pending sign-in it was made by.
+- **Forgotten by a proven code alone.** Only a sign-in a code finished forgets the count. Proving
+  the password again forgets nothing, and neither does a login that proved no code — a
+  remember-me cookie, a trusted browser, a login that started no step: the count outlives every
+  pending sign-in it was made by.
 - **On unless told otherwise.** Five codes a quarter of an hour; `throttling=None` counts nothing,
   and leaves the step to the guesses of whoever holds a password.
 - **A secret only the application supplies.** The counting key is a keyed digest of the firewall,

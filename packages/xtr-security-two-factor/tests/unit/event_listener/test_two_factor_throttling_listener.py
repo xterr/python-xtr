@@ -31,6 +31,8 @@ from xtr_security_two_factor.exception import InvalidConfigurationError
 
 if TYPE_CHECKING:
     from xtr_rate_limiter.storage.storage_interface import StorageInterface
+    from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_security_http.authenticator.passport.passport import Passport
 
 pytestmark = pytest.mark.anyio
 
@@ -88,6 +90,16 @@ async def _submit(
 ) -> None:
     for _ in range(count):
         await listener.check_passport(_code_for(identifier))
+
+
+def _proven(token: TokenInterface) -> Passport:
+    """Return the passport of a login a code proved, finishing the second step into ``token``."""
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], _NOW)
+    passport = a_passport(token.get_user(), methods=())
+    credentials = TwoFactorCodeCredentials(pending, "123456")
+    _ = passport.add_badge(credentials)
+    credentials.mark_resolved()
+    return passport
 
 
 def test_it_counts_a_code_before_anything_but_the_login_throttling() -> None:
@@ -181,10 +193,38 @@ async def test_a_count_is_kept_apart_per_realm_firewall_and_secret(
 async def test_a_finished_sign_in_forgets_the_accounts_count() -> None:
     listener = _listener()
     await _submit(listener, _LIMIT)
+    finished = a_first_factor_token()
+
+    await listener.on_successful_login(a_login_success(finished, _proven(finished)))
+
+    await _submit(listener, _LIMIT)
+
+
+async def test_a_sign_in_proving_no_code_keeps_the_accounts_count() -> None:
+    # A remembered login, a trusted browser, a login that started no step:
+    # none proved a code, so none buys a fresh set of guesses.
+    listener = _listener()
+    await _submit(listener, _LIMIT)
 
     await listener.on_successful_login(a_login_success(a_first_factor_token()))
 
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await listener.check_passport(_code_for())
+
+
+async def test_a_code_submitted_and_never_proven_keeps_the_accounts_count() -> None:
+    listener = _listener()
     await _submit(listener, _LIMIT)
+    finished = a_first_factor_token()
+    passport = a_passport(finished.get_user(), methods=())
+    _ = passport.add_badge(
+        TwoFactorCodeCredentials(TwoFactorToken(finished, "main", ["totp"], _NOW), "000000"),
+    )
+
+    await listener.on_successful_login(a_login_success(finished, passport))
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await listener.check_passport(_code_for())
 
 
 async def test_a_sign_in_still_pending_keeps_the_accounts_count() -> None:
@@ -192,7 +232,7 @@ async def test_a_sign_in_still_pending_keeps_the_accounts_count() -> None:
     await _submit(listener, _LIMIT)
     pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], _NOW)
 
-    await listener.on_successful_login(a_login_success(pending))
+    await listener.on_successful_login(a_login_success(pending, _proven(pending)))
 
     with pytest.raises(TooManyLoginAttemptsAuthenticationError):
         await listener.check_passport(_code_for())
