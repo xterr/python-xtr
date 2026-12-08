@@ -94,9 +94,9 @@ the same way.
 
 | Command | Registered |
 |---|---|
-| `two-factor:status <user> [--realm]` | always |
+| `two-factor:status <user> [--realm]` | always — an address shown masked, `a***@e***.com` |
 | `two-factor:disable <user> [--realm]` | always |
 | `two-factor:backup-codes:generate <user> [--realm]` | with `backup_codes` |
 | `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` |
 | `two-factor:trusted-devices:forget <user> [<identifier> \| --all] [--realm]` | with `trusted_device` |
-| `two-factor:clear-expired` | with `trusted_device`; run it on a schedule |
+| `two-factor:clear-expired` | with `trusted_device` or `email` — the trusts and the emailed codes that ended; run it on a schedule |
