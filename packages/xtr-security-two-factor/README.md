@@ -1502,7 +1502,7 @@ factors offered — the console is probed, never brought along:
 
 | Command | Registered | Does |
 |---|---|---|
-| `two-factor:status <user> [--realm]` | always | shows the authenticator app and the email address (confirmed, begun, none — never the address itself), the backup codes left and the trusted browsers, for the factors offered |
+| `two-factor:status <user> [--realm]` | always | shows the authenticator app and the email address (confirmed, begun, none — the address masked, `a***@e***.com`, as the code page shows it), the backup codes left and the trusted browsers, for the factors offered |
 | `two-factor:disable <user> [--realm]` | always | forgets every factor of the user through the revoker — trusted browsers first, the email addresses last |
 | `two-factor:backup-codes:generate <user> [--realm]` | with `backup_codes` | issues a new set, replacing the old, and prints it once |
 | `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` | lists the user's browsers: identifier, label, firewall, trusted, last used, until |

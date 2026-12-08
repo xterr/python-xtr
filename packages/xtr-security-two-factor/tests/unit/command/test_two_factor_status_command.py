@@ -83,20 +83,36 @@ async def test_every_factor_a_user_holds_is_shown(
     assert _state_of(tester.display, "Trusted browsers") == "1"
 
 
-async def test_an_address_is_shown_by_its_standing_and_never_by_itself(
+async def test_an_address_is_shown_by_its_standing_and_masked_as_the_code_page_shows_it(
     console: tuple[CommandTester, ContainerInterface],
 ) -> None:
     tester, container = console
     addresses = await container.get(EmailCredentialRepositoryInterface)
     await addresses.save(an_email_credential("working", confirmed_at=EARLIER))
-    await addresses.save(an_email_credential("new", recipient="new@example.com"))
+    await addresses.save(an_email_credential("new", recipient="new@example.org"))
 
     _ = await tester.execute(["ada"])
 
     assert _state_of(tester.display, "Email address") == (
-        f"confirmed {EARLIER.isoformat()}; another begun {NOW.isoformat()}, not confirmed yet"
+        f"confirmed {EARLIER.isoformat()} (a***@e***.com); "
+        f"another begun {NOW.isoformat()} (n***@e***.org), not confirmed yet"
     )
-    assert "@" not in tester.display
+    assert "ada@example.com" not in tester.display
+    assert "new@example.org" not in tester.display
+
+
+async def test_an_address_never_confirmed_is_shown_as_begun_and_masked(
+    console: tuple[CommandTester, ContainerInterface],
+) -> None:
+    tester, container = console
+    addresses = await container.get(EmailCredentialRepositoryInterface)
+    await addresses.save(an_email_credential(recipient="ada@example.com"))
+
+    _ = await tester.execute(["ada"])
+
+    assert _state_of(tester.display, "Email address") == (
+        f"begun {NOW.isoformat()} (a***@e***.com), never confirmed"
+    )
 
 
 async def test_an_app_never_confirmed_is_shown_as_begun(
