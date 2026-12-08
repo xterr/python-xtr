@@ -48,6 +48,9 @@ dependencies = [
     # The route marker injecting the code form's context is a dependency of
     # the web framework the kernel serves on; the floor is the kernel's.
     "fastapi>=0.143.1",
+    # The limit the codes submitted for an account count under, kept over
+    # the application's own storage.
+    "xtr-rate-limiter>=7.7,<8",
 ]
 
 [dependency-groups]
@@ -61,6 +64,8 @@ dev = [
     # The library speaks the message contracts; the tests need a request to
     # hand an event, which is what the implementation is for.
     "xtr-http-message>=7.7,<8",
+    # The throttling wiring locks through the lock bundle when it is active.
+    "xtr-lock>=7.7,<8",
 ]
 
 [build-system]

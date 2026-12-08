@@ -36,8 +36,9 @@ Requires Python 3.14.4+. It depends on the security family's [core](../xtr-secur
 [event dispatcher](../xtr-event-dispatcher) and its [contracts](../xtr-event-dispatcher-contracts),
 the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
-[HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel) and the
-[clock](../xtr-clock) — all come with it, FastAPI with the kernel.
+[HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel), the
+[rate limiter](../xtr-rate-limiter) and the [clock](../xtr-clock) — all come with it, FastAPI
+with the kernel.
 
 ## Quick start
 
@@ -312,6 +313,44 @@ instead. A JSON failure's message is the error's public text, translated when th
 is active: in the `two_factor` domain for the step's own errors, the security family's for the
 family's.
 
+## Throttling
+
+A code is a few digits: guessed often enough, any code is right, and whoever holds the password
+signs in again for a fresh pending sign-in whenever one is used up. So the codes submitted for an
+account are counted, and those over the limit refused:
+
+```python
+from xtr_dependency_injection import env
+
+from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig, TwoFactorThrottlingConfig
+
+TwoFactorAuthenticatorConfig(
+    throttling=TwoFactorThrottlingConfig(
+        secret=env("TWO_FACTOR_THROTTLING_SECRET"),
+        limit=5,
+        interval="15 minutes",
+    ),
+)
+```
+
+- **Counted before anything checks it.** `TwoFactorThrottlingListener`, on the passport check at
+  2072 — just below the login throttling at 2080 — counts every code submitted on the firewall
+  under the account the pending sign-in is for, in the firewall's realm. One over the limit is
+  refused with the same `TooManyLoginAttemptsAuthenticationError` a throttled password is, carrying
+  the minutes to wait, and announced as a `RateLimitExceededEvent` on the firewall's dispatcher.
+- **Forgotten by a finished sign-in alone.** Proving the password again forgets nothing: the count
+  outlives every pending sign-in it was made by.
+- **On unless told otherwise.** Five codes a quarter of an hour; `throttling=None` counts nothing,
+  and leaves the step to the guesses of whoever holds a password.
+- **A secret only the application supplies.** The counting key is a keyed digest of the firewall,
+  the realm and the account, so a store shared across servers keeps no readable account. The
+  secret is never generated: the step builds and boots without it, and the listener refuses to be
+  built — at the first login of the firewall — naming `throttling.secret`.
+- **Over the application's storage.** The counts are kept by the [rate limiter](../xtr-rate-limiter)
+  over the application's `StorageInterface` service, which an application registers as it does for
+  login throttling — locking through the lock bundle's default factory when it is active, within
+  the process otherwise.
+
 ## While the step is pending
 
 A pending token stands for a user halfway through signing in, and authorization tells it from a
@@ -477,13 +516,14 @@ xtr_security_two_factor/
 ├── authenticator/                 the authenticator checking a submitted code
 │   └── passport/credentials/      the code its passport carries
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
-├── bundle/                        the configuration of a firewall's second step
+├── bundle/                        the configuration of a firewall's second step, and of its throttling
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name, and
 │                                  TwoFactorForm: what a route rendering the code form is handed
 ├── event/                         the events the second step announces
 ├── event_listener/                the listeners starting the step on a firewall's login, checking
-│                                  its codes, and keeping a pending sign-in across its user's reloads
+│                                  and counting its codes, and keeping a pending sign-in across its
+│                                  user's reloads
 ├── exception/                     the errors, one family under one base
 ├── factory/                       the factory wiring a firewall's second step into the security bundle
 ├── firewall/                      the chain's step holding a pending sign-in to its paths, and the

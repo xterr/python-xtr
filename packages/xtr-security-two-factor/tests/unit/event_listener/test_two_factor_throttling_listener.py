@@ -1,0 +1,198 @@
+"""Counting the codes submitted for an account's pending sign-in, and refusing the rest."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import pytest
+from xtr_clock import MockClock
+from xtr_rate_limiter import (
+    InMemoryStorage,
+    LimiterConfig,
+    RateLimiterFactory,
+    RateLimitExceededEvent,
+)
+from xtr_security_core.exception import TooManyLoginAttemptsAuthenticationError
+from xtr_security_http.event.check_passport_event import CheckPassportEvent
+from xtr_security_http.event.login_success_event import LoginSuccessEvent
+
+from tests.support.announcements import Announcements
+from tests.support.logins import FirstFactorAuthenticator, a_login_success
+from tests.support.sign_in import a_first_factor_token, a_passport, a_user
+from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
+from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
+    TwoFactorThrottlingListener,
+)
+from xtr_security_two_factor.exception import InvalidConfigurationError
+
+if TYPE_CHECKING:
+    from xtr_rate_limiter.storage.storage_interface import StorageInterface
+
+pytestmark = pytest.mark.anyio
+
+#: The instant every clock of these tests reads.
+_NOW = 1_700_000_000
+
+#: How many codes an account may submit in the window of these tests.
+_LIMIT = 2
+
+#: The secret the counting keys of these tests are derived with.
+_SECRET = "throttling-secret"
+
+
+def _clock() -> MockClock:
+    return MockClock(datetime.fromtimestamp(_NOW, tz=UTC))
+
+
+def _listener(
+    storage: StorageInterface | None = None,
+    *,
+    secret: str = _SECRET,
+    firewall_name: str = "main",
+    realm: str = "default",
+    announcements: Announcements | None = None,
+) -> TwoFactorThrottlingListener:
+    clock = _clock()
+    return TwoFactorThrottlingListener(
+        RateLimiterFactory(
+            "two_factor_throttling",
+            LimiterConfig("fixed_window", limit=_LIMIT, interval="15 minutes"),
+            storage if storage is not None else InMemoryStorage(clock),
+            clock=clock,
+        ),
+        secret,
+        firewall_name=firewall_name,
+        realm=realm,
+        limiter_name="main#two_factor_throttling",
+        dispatcher=announcements.dispatcher if announcements is not None else None,
+        clock=clock,
+    )
+
+
+def _code_for(identifier: str = "ada") -> CheckPassportEvent:
+    """Return the check of a code submitted for the pending sign-in of ``identifier``."""
+    pending = TwoFactorToken(a_first_factor_token(a_user(identifier)), "main", ["totp"], _NOW)
+    passport = a_passport(pending.get_user(), methods=())
+    _ = passport.add_badge(TwoFactorCodeCredentials(pending, "123456"))
+    return CheckPassportEvent(FirstFactorAuthenticator(), passport)
+
+
+async def _submit(
+    listener: TwoFactorThrottlingListener,
+    count: int,
+    identifier: str = "ada",
+) -> None:
+    for _ in range(count):
+        await listener.check_passport(_code_for(identifier))
+
+
+def test_it_counts_a_code_before_anything_but_the_login_throttling() -> None:
+    assert TwoFactorThrottlingListener.get_subscribed_events() == {
+        CheckPassportEvent: ("check_passport", 2072),
+        LoginSuccessEvent: "on_successful_login",
+    }
+
+
+@pytest.mark.parametrize("secret", [None, ""], ids=["missing", "empty"])
+def test_it_refuses_to_count_without_a_secret_naming_the_setting(secret: str | None) -> None:
+    with pytest.raises(InvalidConfigurationError, match=r"throttling\.secret"):
+        _ = TwoFactorThrottlingListener(
+            RateLimiterFactory(
+                "two_factor_throttling",
+                LimiterConfig("fixed_window", limit=_LIMIT, interval="15 minutes"),
+                InMemoryStorage(),
+            ),
+            secret,
+            firewall_name="main",
+            realm="default",
+        )
+
+
+async def test_the_codes_within_the_limit_are_let_through() -> None:
+    await _submit(_listener(), _LIMIT)
+
+
+async def test_a_code_over_the_limit_is_refused_with_the_wait_in_minutes() -> None:
+    listener = _listener()
+    await _submit(listener, _LIMIT)
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError) as raised:
+        await listener.check_passport(_code_for())
+
+    assert raised.value.threshold == 15
+
+
+async def test_a_refused_code_is_announced_naming_no_account() -> None:
+    announcements = Announcements(RateLimitExceededEvent)
+    listener = _listener(announcements=announcements)
+    await _submit(listener, _LIMIT)
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await listener.check_passport(_code_for())
+
+    [announced] = announcements.events
+    assert isinstance(announced, RateLimitExceededEvent)
+    assert announced.limiter_name == "main#two_factor_throttling"
+    assert announced.key is not None
+    assert len(announced.key) == 8
+    assert "ada" not in announced.key
+
+
+async def test_a_passport_carrying_no_code_is_not_counted() -> None:
+    listener = _listener()
+    for _ in range(_LIMIT + 1):
+        await listener.check_passport(CheckPassportEvent(FirstFactorAuthenticator(), a_passport()))
+
+    await _submit(listener, _LIMIT)
+
+
+async def test_each_account_counts_its_own_codes() -> None:
+    listener = _listener()
+    await _submit(listener, _LIMIT, "ada")
+
+    await _submit(listener, _LIMIT, "bob")
+
+
+@pytest.mark.parametrize(
+    ("realm", "firewall_name", "secret"),
+    [
+        ("admins", "main", _SECRET),
+        ("default", "admin", _SECRET),
+        ("default", "main", "another-secret"),
+    ],
+    ids=["realm", "firewall", "secret"],
+)
+async def test_a_count_is_kept_apart_per_realm_firewall_and_secret(
+    realm: str,
+    firewall_name: str,
+    secret: str,
+) -> None:
+    storage = InMemoryStorage(_clock())
+    await _submit(_listener(storage), _LIMIT)
+    apart = _listener(storage, realm=realm, firewall_name=firewall_name, secret=secret)
+
+    await _submit(apart, _LIMIT)
+
+
+async def test_a_finished_sign_in_forgets_the_accounts_count() -> None:
+    listener = _listener()
+    await _submit(listener, _LIMIT)
+
+    await listener.on_successful_login(a_login_success(a_first_factor_token()))
+
+    await _submit(listener, _LIMIT)
+
+
+async def test_a_sign_in_still_pending_keeps_the_accounts_count() -> None:
+    listener = _listener()
+    await _submit(listener, _LIMIT)
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], _NOW)
+
+    await listener.on_successful_login(a_login_success(pending))
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await listener.check_passport(_code_for())

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
+
+from .two_factor_throttling_config import TwoFactorThrottlingConfig
 
 __all__ = ["TwoFactorAuthenticatorConfig"]
 
@@ -54,6 +56,11 @@ class TwoFactorAuthenticatorConfig:
             first factor must be proven again.
         realm: The realm the user's second factors are kept under, so two
             firewalls whose users' identifiers overlap never share them.
+        throttling: How many codes an account's pending sign-in may submit
+            before the rest are refused — on unless told otherwise, and
+            needing a secret the application supplies; ``None`` counts no
+            code at all, and leaves the step to the guesses of whoever holds
+            a password.
         success_handler: The application's own service type answering a
             finished sign-in, or ``None`` for the default.
         failure_handler: The application's own service type answering a code
@@ -85,6 +92,9 @@ class TwoFactorAuthenticatorConfig:
     json: bool = False
     pending_lifetime: int = 600
     realm: str = "default"
+    throttling: TwoFactorThrottlingConfig | None = field(
+        default_factory=TwoFactorThrottlingConfig,
+    )
     success_handler: type | None = None
     failure_handler: type | None = None
     authentication_required_handler: type | None = None

@@ -9,6 +9,7 @@ import pytest
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
 )
+from xtr_security_two_factor.bundle.two_factor_throttling_config import TwoFactorThrottlingConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
 
@@ -33,6 +34,14 @@ def test_the_step_answers_with_redirects_unless_told_to_answer_in_json() -> None
 
 def test_the_second_factors_are_kept_in_the_default_realm_unless_told_otherwise() -> None:
     assert TwoFactorAuthenticatorConfig().realm == "default"
+
+
+def test_the_codes_are_throttled_unless_told_otherwise() -> None:
+    assert TwoFactorAuthenticatorConfig().throttling == TwoFactorThrottlingConfig()
+
+
+def test_the_throttling_can_be_turned_off() -> None:
+    assert TwoFactorAuthenticatorConfig(throttling=None).throttling is None
 
 
 def test_the_default_answers_are_used_unless_the_application_names_its_own() -> None:

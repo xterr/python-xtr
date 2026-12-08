@@ -35,6 +35,9 @@ from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
 from xtr_security_two_factor.event_listener.authentication_token_listener import (
     AuthenticationTokenListener,
 )
+from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
+    TwoFactorThrottlingListener,
+)
 from xtr_security_two_factor.factory.two_factor_factory import TwoFactorFactory
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.firewall.two_factor_exception_listener import (
@@ -146,6 +149,7 @@ def test_the_answers_and_the_listeners_are_registered_with_the_authenticator() -
     keys = [definition.key for definition in configurator.definitions]
     assert (DefaultAuthenticationSuccessHandler, "main#two_factor_success_handler") in keys
     assert (AuthenticationTokenListener, "security.event_dispatcher.main") in keys
+    assert (TwoFactorThrottlingListener, "security.event_dispatcher.main") in keys
     assert (TwoFactorExceptionListener, "main#two_factor_exception_listener") in keys
     assert (
         TwoFactorProviderPreparationListener,

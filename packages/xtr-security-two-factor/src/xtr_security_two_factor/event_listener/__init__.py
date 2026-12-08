@@ -10,6 +10,8 @@
   a pending sign-in asks for now.
 - :class:`PendingTokenRefreshListener` keeps a pending sign-in from reading as a
   changed user each time the firewall reloads it between the two steps.
+- :class:`TwoFactorThrottlingListener` counts the codes submitted for an
+  account's pending sign-in, and refuses those over the limit.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from .authentication_token_listener import AuthenticationTokenListener
 from .check_two_factor_code_listener import CheckTwoFactorCodeListener
 from .pending_token_refresh_listener import PendingTokenRefreshListener
 from .suppress_remember_me_listener import SuppressRememberMeListener
+from .two_factor_throttling_listener import TwoFactorThrottlingListener
 
 __all__ = [
     "AuthenticationSuccessEventSuppressor",
@@ -26,4 +29,5 @@ __all__ = [
     "CheckTwoFactorCodeListener",
     "PendingTokenRefreshListener",
     "SuppressRememberMeListener",
+    "TwoFactorThrottlingListener",
 ]

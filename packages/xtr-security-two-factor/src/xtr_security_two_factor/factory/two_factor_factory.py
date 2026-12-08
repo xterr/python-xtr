@@ -22,6 +22,7 @@ from ._access_listener_wiring import register_access_listener
 from ._handler_wiring import register_handlers
 from ._kernel_listener_wiring import register_kernel_listeners
 from ._listener_wiring import register_listeners
+from ._throttling_wiring import register_throttling
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -56,11 +57,12 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
     registers, all of them the firewall's own: the step's three answers — the
     application's, or the defaults, redirecting or speaking JSON — the
     listeners the firewall's login runs the step through, on the firewall's
-    own dispatcher, the listeners of the lifecycle answering a denied pending
-    sign-in and preparing its providers, on the main one, the authenticator
-    checking a submitted code, built per request over the request's storage,
-    and the step of the firewall's chain holding a pending sign-in to the
-    paths of its second step.
+    own dispatcher — the counting of its codes among them, unless its
+    throttling is off — the listeners of the lifecycle answering a denied
+    pending sign-in and preparing its providers, on the main one, the
+    authenticator checking a submitted code, built per request over the
+    request's storage, and the step of the firewall's chain holding a pending
+    sign-in to the paths of its second step.
 
     The authenticator never answers a request nothing authenticated: it is
     no entry point. Beside a first factor that is one — a form login — the
@@ -115,6 +117,12 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             translated=bundle_active(builder, "translation"),
         )
         register_listeners(services, firewall_name)
+        register_throttling(
+            services,
+            firewall_name,
+            settings,
+            lock_active=bundle_active(builder, "lock"),
+        )
         register_kernel_listeners(
             services,
             firewall_name,

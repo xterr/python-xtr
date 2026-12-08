@@ -44,6 +44,9 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
 from xtr_security_two_factor.event_listener.suppress_remember_me_listener import (
     SuppressRememberMeListener,
 )
+from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
+    TwoFactorThrottlingListener,
+)
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.firewall.two_factor_exception_listener import (
     TwoFactorExceptionListener,
@@ -68,7 +71,12 @@ _LISTENERS = (
     (AuthenticationSuccessEventSuppressor, AuthenticationSuccessEvent, 255),
     (SuppressRememberMeListener, LoginSuccessEvent, -48),
     (CheckTwoFactorCodeListener, CheckPassportEvent, 48),
+    (TwoFactorThrottlingListener, CheckPassportEvent, 2072),
+    (TwoFactorThrottlingListener, LoginSuccessEvent, 0),
 )
+
+#: The id of each listener's case: the listener, and the event it hears.
+_IDS = [f"{listener_class.__name__}-{event.__name__}" for listener_class, event, _ in _LISTENERS]
 
 
 @pytest.fixture
@@ -119,7 +127,7 @@ async def _main_listeners_of(
 @pytest.mark.parametrize(
     ("listener_class", "event", "priority"),
     _LISTENERS,
-    ids=[listener_class.__name__ for listener_class, _, _ in _LISTENERS],
+    ids=_IDS,
 )
 async def test_each_listener_hears_the_firewall_listing_the_step_at_its_priority(
     container: ContainerInterface,
@@ -135,7 +143,7 @@ async def test_each_listener_hears_the_firewall_listing_the_step_at_its_priority
 @pytest.mark.parametrize(
     ("listener_class", "event"),
     [(listener_class, event) for listener_class, event, _ in _LISTENERS],
-    ids=[listener_class.__name__ for listener_class, _, _ in _LISTENERS],
+    ids=_IDS,
 )
 async def test_a_firewall_without_the_step_hears_none_of_its_listeners(
     container: ContainerInterface,

@@ -21,7 +21,8 @@ steps leave on a token are named by :class:`TwoFactorTokenAttributes`.
 
 The code form is submitted to :class:`TwoFactorAuthenticator`, whose passport
 carries the code as :class:`TwoFactorCodeCredentials`;
-:class:`CheckTwoFactorCodeListener` proves it with the provider asked for now.
+:class:`CheckTwoFactorCodeListener` proves it with the provider asked for now,
+once :class:`TwoFactorThrottlingListener` counted it under the account's limit.
 A finished sign-in, a code that failed and a code still owed are answered by
 :class:`DefaultAuthenticationSuccessHandler`,
 :class:`DefaultAuthenticationFailureHandler` and
@@ -129,6 +130,7 @@ from .event_listener import (
     CheckTwoFactorCodeListener,
     PendingTokenRefreshListener,
     SuppressRememberMeListener,
+    TwoFactorThrottlingListener,
 )
 from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
@@ -205,6 +207,7 @@ __all__ = [
     "TwoFactorProviderInterface",
     "TwoFactorProviderPreparationListener",
     "TwoFactorProviderRegistry",
+    "TwoFactorThrottlingListener",
     "TwoFactorToken",
     "TwoFactorTokenAttributes",
     "TwoFactorTokenFactory",

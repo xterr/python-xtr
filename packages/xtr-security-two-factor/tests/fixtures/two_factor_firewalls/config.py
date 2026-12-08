@@ -16,7 +16,7 @@ from xtr_security.bundle import (
 )
 from xtr_security_core import InMemoryUser
 
-from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig
+from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig, TwoFactorThrottlingConfig
 
 __all__ = ["security"]
 
@@ -45,7 +45,9 @@ def security() -> SecurityConfig:
                 provider="users",
                 authenticators=(
                     FormLoginConfig(login_path="/login"),
-                    TwoFactorAuthenticatorConfig(),
+                    TwoFactorAuthenticatorConfig(
+                        throttling=TwoFactorThrottlingConfig(secret="fixture-throttling-secret"),
+                    ),
                 ),
             ),
         },

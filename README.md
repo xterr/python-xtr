@@ -260,6 +260,7 @@ graph LR
     twofactor --> di
     twofactor --> translationcon
     twofactor --> httpkernel
+    twofactor --> ratelimiter
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console

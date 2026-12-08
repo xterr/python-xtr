@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from xtr_security_two_factor.decorator.two_factor_form_context import TwoFactorFormContext
 
 
@@ -25,3 +27,10 @@ def test_a_form_knows_no_error_until_one_is_read() -> None:
 
 def test_a_form_offers_no_trust_in_the_browser() -> None:
     assert _form().display_trusted is False
+
+
+def test_a_form_is_immutable() -> None:
+    form = _form()
+
+    with pytest.raises(AttributeError):
+        form.check_path = "/elsewhere"  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment] -- the refusal is what is tested

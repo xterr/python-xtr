@@ -1,0 +1,184 @@
+"""Counting the codes submitted for an account's pending sign-in, and refusing the rest."""
+
+from __future__ import annotations
+
+import base64
+import hmac
+import json
+import math
+from hashlib import sha256
+from typing import TYPE_CHECKING, Final, final, override
+
+from xtr_clock import SystemClock
+from xtr_event_dispatcher import EventSubscriberInterface
+from xtr_rate_limiter import RateLimitExceededEvent
+from xtr_security_core.exception import TooManyLoginAttemptsAuthenticationError
+from xtr_security_http.event.check_passport_event import CheckPassportEvent
+from xtr_security_http.event.login_success_event import LoginSuccessEvent
+
+from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
+    TwoFactorTokenInterface,
+)
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
+from xtr_security_two_factor.exception.invalid_configuration_error import (
+    InvalidConfigurationError,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from xtr_clock import ClockInterface
+    from xtr_event_dispatcher import SubscribedEvents
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
+    from xtr_rate_limiter import LimiterInterface, RateLimiterFactoryInterface
+
+__all__ = ["PRIORITY", "TwoFactorThrottlingListener"]
+
+#: The priority a code is counted at on the passport check: just below the
+#: login throttling (2080), and above everything else the check runs — the
+#: user's load at 2048 among it — so a code over the limit is refused before
+#: anything spends on it, let alone checks it.
+PRIORITY: Final = 2072
+
+#: The base64 alphabet's wire-unsafe pair, replaced with characters a key can carry.
+_KEY_ALPHABET: Final = str.maketrans("/+", "._")
+
+
+@final
+class TwoFactorThrottlingListener(EventSubscriberInterface):
+    """Counts the codes submitted for an account's pending sign-in, and refuses the rest.
+
+    A code is a few digits: guessed often enough, any code is right. So every
+    code submitted on the firewall is counted on the passport check, before
+    it is checked, under the account the pending sign-in is for, in its
+    realm; one over the limit is refused with the core's too-many-attempts
+    error — the one a throttled password is refused with — carrying the
+    minutes to wait, and announced as an exceeded rate limit on the
+    dispatcher given.
+
+    A finished sign-in forgets the account's count. The first factor's
+    success never does, and neither does a sign-in still owing a code: were
+    proving the password again to forget it, whoever holds the password
+    would buy a fresh set of guesses with every sign-in.
+
+    The counting key is a keyed digest of the firewall, the realm and the
+    account, derived with a secret the application supplies, so a store
+    shared across servers keeps no readable account. Without the secret the
+    listener refuses to be built, naming the setting.
+
+    A plain class: the wiring registers one per firewall, on that firewall's
+    own dispatcher, where its passports are checked and its logins announced.
+    """
+
+    __slots__ = (
+        "_clock",
+        "_dispatcher",
+        "_firewall_name",
+        "_limiter_name",
+        "_rate_limiter_factory",
+        "_realm",
+        "_secret",
+    )
+
+    def __init__(  # noqa: PLR0913 -- the limit, its secret, and what the keys and the refusal name
+        self,
+        rate_limiter_factory: RateLimiterFactoryInterface,
+        secret: str | None,
+        *,
+        firewall_name: str,
+        realm: str,
+        limiter_name: str | None = None,
+        dispatcher: EventDispatcherInterface | None = None,
+        clock: ClockInterface | None = None,
+    ) -> None:
+        """Record the limit the codes count under, the secret of its keys, and the realm.
+
+        Args:
+            rate_limiter_factory: Hands out the limiter an account's codes
+                count under.
+            secret: The secret the counting keys are derived with.
+            firewall_name: The firewall the codes are submitted on.
+            realm: The realm the firewall keeps its users' second factors
+                under.
+            limiter_name: The configured limit's name, for the readers of a
+                refused code's announcement; ``None`` when the limit is not a
+                named configuration.
+            dispatcher: Where a refused code is announced as an exceeded rate
+                limit, when one is given: the firewall's own.
+            clock: The reader of the current instant a refused code's wait is
+                measured against; the system clock when left out.
+
+        Raises:
+            InvalidConfigurationError: When ``secret`` is missing or empty — a
+                key derived with no secret names the account it counts.
+        """
+        if not secret:
+            raise InvalidConfigurationError(
+                f'The two-factor throttling of the firewall "{firewall_name}" derives its '
+                'counting keys with a secret the application must supply; set "throttling.secret" '
+                "on the firewall's TwoFactorAuthenticatorConfig.",
+            )
+        self._rate_limiter_factory = rate_limiter_factory
+        self._secret = secret
+        self._firewall_name = firewall_name
+        self._realm = realm
+        self._limiter_name = limiter_name
+        self._dispatcher = dispatcher
+        self._clock: ClockInterface = clock if clock is not None else SystemClock()
+
+    @classmethod
+    @override
+    def get_subscribed_events(cls) -> Mapping[str | type, SubscribedEvents]:
+        """Count a code on the passport check, at :data:`PRIORITY`; forget on a finished login."""
+        return {
+            CheckPassportEvent: ("check_passport", PRIORITY),
+            LoginSuccessEvent: "on_successful_login",
+        }
+
+    async def check_passport(self, event: CheckPassportEvent) -> None:
+        """Count the code the passport carries, and refuse it over the limit.
+
+        A passport carrying no code — the first factor's — is not counted.
+
+        Raises:
+            TooManyLoginAttemptsAuthenticationError: When the code is over the
+                limit, carrying the minutes the caller must wait.
+        """
+        credentials = event.get_passport().get_badge(TwoFactorCodeCredentials)
+        if credentials is None:
+            return
+        key = self._key_of(credentials.get_two_factor_token().get_user_identifier())
+        limit = await self._limiter_of(key).consume()
+        if limit.is_accepted():
+            return
+        if self._dispatcher is not None:
+            _ = await self._dispatcher.dispatch(
+                RateLimitExceededEvent(limit, limiter_name=self._limiter_name, key=key),
+            )
+        wait = math.ceil((limit.retry_after.timestamp() - self._clock.now().timestamp()) / 60)
+        raise TooManyLoginAttemptsAuthenticationError(wait)
+
+    async def on_successful_login(self, event: LoginSuccessEvent) -> None:
+        """Forget the account's count once its sign-in finished, not while one is pending."""
+        token = event.get_authenticated_token()
+        if isinstance(token, TwoFactorTokenInterface):
+            return
+        await self._limiter_of(self._key_of(token.get_user_identifier())).reset()
+
+    def _limiter_of(self, key: str) -> LimiterInterface:
+        """Return the limiter the codes counted under ``key`` count under."""
+        return self._rate_limiter_factory.create(key)
+
+    def _key_of(self, user_identifier: str) -> str:
+        """Return the key the codes of ``user_identifier`` count under: an 8-character HMAC.
+
+        A keyed digest of the firewall, the realm and the account, so the
+        store a count lives in learns nothing about what it counts and two
+        firewalls or realms never share a count; short, so the key stays
+        cheap to keep and to compare.
+        """
+        counted = json.dumps([self._firewall_name, self._realm, user_identifier])
+        digest = hmac.new(self._secret.encode(), counted.encode(), sha256).digest()
+        return base64.b64encode(digest).decode("ascii")[:8].translate(_KEY_ALPHABET)

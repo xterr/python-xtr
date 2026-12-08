@@ -1,4 +1,4 @@
-"""The services the fixture registers: a session store, and what the second step shares.
+"""The services the fixture registers: the stores it keeps, and what the second step shares.
 
 The package's own bundle registers the shared services of the step once it
 exists; until then the fixture does, as an application might by hand.
@@ -9,6 +9,7 @@ from __future__ import annotations
 from xtr_dependency_injection import as_service
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
+from xtr_rate_limiter import InMemoryStorage, StorageInterface
 
 from tests.support.providers import FakeProvider
 from xtr_security_two_factor.authentication.token.two_factor_token_factory import (
@@ -36,6 +37,7 @@ from xtr_security_two_factor.provider.two_factor_provider_registry import (
 
 __all__ = [
     "authentication_context_factory",
+    "fixture_rate_limiter_storage",
     "fixture_session_storage",
     "two_factor_condition_registry",
     "two_factor_provider_initiator",
@@ -47,6 +49,12 @@ __all__ = [
 def fixture_session_storage() -> SessionStorageInterface:
     """The fixture's session storage, in this process's memory."""
     return MemorySessionStorage()
+
+
+@as_service
+def fixture_rate_limiter_storage() -> StorageInterface:
+    """The storage the fixture's limits count in, in this process's memory."""
+    return InMemoryStorage()
 
 
 @as_service
