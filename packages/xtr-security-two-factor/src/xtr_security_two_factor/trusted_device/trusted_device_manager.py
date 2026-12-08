@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import hmac
 from dataclasses import replace
 from datetime import timedelta
-from typing import TYPE_CHECKING, Final, final, override
+from typing import TYPE_CHECKING, final, override
 
 from xtr_clock import SystemClock
 
 from xtr_security_two_factor.event.trusted_device_added_event import TrustedDeviceAddedEvent
 from xtr_security_two_factor.event.trusted_device_theft_event import TrustedDeviceTheftEvent
-from xtr_security_two_factor.exception.invalid_configuration_error import (
-    InvalidConfigurationError,
-)
 from xtr_security_two_factor.model.trusted_device import TrustedDevice
 
 from ._device_label import device_label
+from ._secrets import secrets_of
 from ._staged_cookie import stage_cookie
 from ._trust_token import (
     cookie_value,
@@ -25,6 +22,7 @@ from ._trust_token import (
     keyed_hash,
     parse_cookie_value,
 )
+from ._validator_check import GRACE, matches, within_grace
 from .trusted_device_manager_interface import TrustedDeviceManagerInterface
 
 if TYPE_CHECKING:
@@ -46,16 +44,6 @@ if TYPE_CHECKING:
     from .trusted_device_cookie import TrustedDeviceCookie
 
 __all__ = ["GRACE", "TrustedDeviceManager"]
-
-GRACE: Final = timedelta(seconds=60)
-"""How long after a validator changed the one it replaced still honours the browser.
-
-Two tabs signing in at once present the same cookie; the one losing the
-change of its validator is the same browser, not a thief.
-"""
-
-_SECRET_BYTES: Final = 32
-"""How many bytes each secret the validators are hashed with must have at least."""
 
 
 @final
@@ -130,7 +118,7 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
             InvalidConfigurationError: When no secret is handed in, an empty
                 one, or one shorter than 32 bytes.
         """
-        self._secrets = _secrets_of(secret)
+        self._secrets = secrets_of(secret)
         self._trusted_device_repository = trusted_device_repository
         self._factor_generation = factor_generation
         self._event_dispatcher = event_dispatcher
@@ -256,9 +244,9 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
             keyed_hash(secret, selector, realm, user_identifier, validator)
             for secret in self._secrets
         ]
-        current = _matches(device.get_token_hash(), hashes)
+        current = matches(device.get_token_hash(), hashes)
         if not current and not (
-            _matches(device.get_previous_token_hash(), hashes) and _within_grace(device, now)
+            matches(device.get_previous_token_hash(), hashes) and within_grace(device, now)
         ):
             await self._report_theft(user, request, firewall_name, realm)
             return False
@@ -293,8 +281,8 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
         stored = await self._trusted_device_repository.find(selector)
         if (
             stored is not None
-            and _matches(stored.get_previous_token_hash(), [expected])
-            and _within_grace(stored, now)
+            and matches(stored.get_previous_token_hash(), [expected])
+            and within_grace(stored, now)
         ):
             return True
         await self._report_theft(user, request, firewall_name, realm)
@@ -348,43 +336,3 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
     ) -> None:
         """Stage the cookie set to ``value`` until ``expires_at`` — cleared with no value."""
         stage_cookie(request, replace(self._cookie, value=value, expires=expires_at))
-
-
-def _matches(stored: str | None, hashes: Sequence[str]) -> bool:
-    """Tell whether ``stored`` is one of ``hashes``, comparing each in constant time."""
-    if stored is None:
-        return False
-    found = False
-    for candidate in hashes:
-        found = hmac.compare_digest(stored, candidate) or found
-    return found
-
-
-def _within_grace(device: TrustedDeviceInterface, now: datetime) -> bool:
-    """Tell whether ``device``'s validator changed no longer than :data:`GRACE` before ``now``."""
-    last_used_at = device.get_last_used_at()
-    return last_used_at is not None and now - last_used_at <= GRACE
-
-
-def _secrets_of(secret: str | Sequence[str] | None) -> tuple[str, ...]:
-    """Return the secrets ``secret`` names, the one hashing first.
-
-    Raises:
-        InvalidConfigurationError: When it names none, an empty one, or one
-            shorter than 32 bytes — a key of an HMAC's own length at least.
-    """
-    secrets = (secret,) if isinstance(secret, str) else tuple(secret or ())
-    if not secrets or "" in secrets:
-        raise InvalidConfigurationError(
-            "The trusted browsers' validators are hashed with a secret the application must "
-            'supply, and none is set: set "trusted_device.secret" in TwoFactorConfig — never '
-            "generated, the same on every server.",
-        )
-    for position, held in enumerate(secrets):
-        if len(held.encode()) < _SECRET_BYTES:
-            raise InvalidConfigurationError(
-                f'The secret at position {position} of "trusted_device.secret" holds '
-                f"{len(held.encode())} bytes; use a random secret of at least {_SECRET_BYTES} "
-                "bytes.",
-            )
-    return secrets

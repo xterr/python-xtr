@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, cast, override
+from typing import TYPE_CHECKING, Self, override
 
 from xtr_security_core.authentication.token.abstract_token import AbstractToken
 from xtr_security_core.exception import InvalidArgumentError
@@ -14,6 +14,7 @@ from xtr_security_two_factor.exception.unknown_two_factor_provider_error import 
     UnknownTwoFactorProviderError,
 )
 
+from ._session_state import attributes_field, firewall_field, names_field, timestamp_field
 from .two_factor_token_interface import TwoFactorTokenInterface
 
 if TYPE_CHECKING:
@@ -252,11 +253,11 @@ class TwoFactorToken(AbstractToken, TwoFactorTokenInterface):
                 'The session state\'s "roles" must be empty: a pending two-factor token grants '
                 "no role.",
             )
-        firewall_name = _firewall_field(state)
-        provider_names = _names_field(state, "providers")
-        prepared_provider_names = _names_field(state, "prepared")
-        started_at = _timestamp_field(state, "started_at")
-        attributes = _attributes_field(state)
+        firewall_name = firewall_field(state)
+        provider_names = names_field(state, "providers")
+        prepared_provider_names = names_field(state, "prepared")
+        started_at = timestamp_field(state, "started_at")
+        attributes = attributes_field(state)
         if user is not None:
             authenticated_token.set_user(user)
         token = cls.__new__(cls)
@@ -300,69 +301,3 @@ def _unique_provider_names(provider_names: Iterable[str]) -> list[str]:
             "A pending two-factor token names each provider once: each is proven once.",
         )
     return names
-
-
-def _firewall_field(state: Mapping[str, object]) -> str:
-    """Return the firewall a session state names.
-
-    Raises:
-        InvalidArgumentError: When the field is missing, empty or not a string.
-    """
-    firewall_name = state.get("firewall")
-    if not isinstance(firewall_name, str) or firewall_name == "":
-        raise InvalidArgumentError('The session state\'s "firewall" must be a non-empty string.')
-    return firewall_name
-
-
-def _names_field(state: Mapping[str, object], name: str) -> list[str]:
-    """Return the provider names a session state keeps under ``name``.
-
-    Raises:
-        InvalidArgumentError: When the field is missing, not a list, or holds
-            anything but strings.
-    """
-    value = state.get(name)
-    if not isinstance(value, list):
-        raise InvalidArgumentError(
-            f'The session state\'s "{name}" must be a list of provider names.',
-        )
-    items = cast("list[object]", value)
-    names = [item for item in items if isinstance(item, str)]
-    if len(names) != len(items):
-        raise InvalidArgumentError(
-            f'The session state\'s "{name}" must be a list of provider names.',
-        )
-    return names
-
-
-def _timestamp_field(state: Mapping[str, object], name: str) -> int:
-    """Return the Unix timestamp a session state keeps under ``name``.
-
-    Raises:
-        InvalidArgumentError: When the field is missing or no whole number.
-    """
-    value = state.get(name)
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise InvalidArgumentError(
-            f'The session state\'s "{name}" must be a whole number of seconds.',
-        )
-    return value
-
-
-def _attributes_field(state: Mapping[str, object]) -> dict[str, object]:
-    """Return the attributes a session state keeps, as a dictionary of their own.
-
-    Raises:
-        InvalidArgumentError: When the field is missing, not an object, or
-            keyed by anything but strings.
-    """
-    value = state.get("attributes")
-    if not isinstance(value, dict):
-        raise InvalidArgumentError('The session state\'s "attributes" must be an object.')
-    entries = cast("dict[object, object]", value)
-    attributes = {key: item for key, item in entries.items() if isinstance(key, str)}
-    if len(attributes) != len(entries):
-        raise InvalidArgumentError(
-            'The session state\'s "attributes" must be an object keyed by strings.',
-        )
-    return attributes

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, final, override
 
 from xtr_clock import SystemClock
@@ -12,8 +11,6 @@ from xtr_security_http.authenticator.debug.unsupported_reasons import Unsupporte
 from xtr_security_http.authenticator.interactive_authenticator_interface import (
     InteractiveAuthenticatorInterface,
 )
-from xtr_security_http.authenticator.passport.badge.csrf_token_badge import CsrfTokenBadge
-from xtr_security_http.authenticator.passport.badge.remember_me_badge import RememberMeBadge
 from xtr_security_http.authenticator.passport.badge.user_badge import UserBadge
 from xtr_security_http.authenticator.passport.passport import Passport
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
@@ -41,8 +38,9 @@ from xtr_security_two_factor.event.two_factor_authentication_success_event impor
     TwoFactorAuthenticationSuccessEvent,
 )
 
-from ._submitted_parameters import submitted_flag, submitted_value
-from .passport.badge.trusted_device_badge import TrustedDeviceBadge
+from ._passport_badges import PassportBadges
+from ._proven_code import ProvenCode, complete_current_provider
+from ._submitted_parameters import submitted_value
 from .passport.credentials.two_factor_code_credentials import TwoFactorCodeCredentials
 
 if TYPE_CHECKING:
@@ -113,11 +111,9 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     __slots__ = (
         "_auth_code_parameter_name",
         "_authentication_required_handler",
+        "_badges",
         "_check_path",
         "_clock",
-        "_csrf_parameter",
-        "_csrf_token_id",
-        "_enable_csrf",
         "_event_dispatcher",
         "_failure_handler",
         "_firewall_name",
@@ -126,11 +122,8 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_pending_lifetime",
         "_post_only",
         "_proven",
-        "_remember_me_sets_trusted",
         "_success_handler",
         "_token_storage",
-        "_trusted_devices",
-        "_trusted_parameter_name",
     )
 
     def __init__(  # noqa: PLR0913 -- the request's storage, the three answers and the form's settings, each read on its own
@@ -198,14 +191,16 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         self._auth_code_parameter_name = auth_code_parameter_name
         self._multi_factor = multi_factor
         self._pending_lifetime = pending_lifetime
-        self._enable_csrf = enable_csrf
-        self._csrf_parameter = csrf_parameter
-        self._csrf_token_id = csrf_token_id
-        self._trusted_devices = trusted_devices
-        self._trusted_parameter_name = trusted_parameter_name
-        self._remember_me_sets_trusted = remember_me_sets_trusted
+        self._badges = PassportBadges(
+            post_only=post_only,
+            trusted_devices=trusted_devices,
+            trusted_parameter_name=trusted_parameter_name,
+            remember_me_sets_trusted=remember_me_sets_trusted,
+            csrf_parameter=csrf_parameter,
+            csrf_token_id=csrf_token_id if enable_csrf else None,
+        )
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
-        self._proven: _ProvenCode | None = None
+        self._proven: ProvenCode | None = None
 
     @override
     def supports(self, request: ServerRequestInterface) -> bool:
@@ -276,17 +271,8 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
             UserBadge(pending.get_user_identifier(), pending_user),
             TwoFactorCodeCredentials(pending, code if code is not None else ""),
         )
-        if pending.has_attribute(TwoFactorTokenAttributes.USE_REMEMBER_ME):
-            _ = passport.add_badge(RememberMeBadge().enable())
-        if self._trusted_devices and await self._asks_to_trust(request, pending):
-            _ = passport.add_badge(TrustedDeviceBadge())
-        if self._enable_csrf:
-            csrf_token = await submitted_value(
-                request,
-                self._csrf_parameter,
-                post_only=self._post_only,
-            )
-            _ = passport.add_badge(CsrfTokenBadge(self._csrf_token_id, csrf_token))
+        for badge in await self._badges.of(request, pending):
+            _ = passport.add_badge(badge)
         return passport
 
     @override
@@ -314,7 +300,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         token: TokenInterface = pending
         if not (self._multi_factor and len(pending.get_two_factor_providers()) > 1):
             token = pending.get_authenticated_token()
-        self._proven = _ProvenCode(
+        self._proven = ProvenCode(
             token,
             pending,
             in_place_of_the_provider=credentials.is_resolved_in_place_of_the_provider(),
@@ -341,7 +327,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         )
         proven, self._proven = self._proven, None
         if proven is not None and proven.token is token:
-            _complete_current_provider(
+            complete_current_provider(
                 proven.pending,
                 in_place_of_the_provider=proven.in_place_of_the_provider,
             )
@@ -383,60 +369,3 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     def is_interactive(self) -> bool:
         """Announce the sign-in as the user's own act: a code typed in by hand."""
         return True
-
-    async def _asks_to_trust(
-        self,
-        request: ServerRequestInterface,
-        pending: TwoFactorTokenInterface,
-    ) -> bool:
-        """Tell whether the submission asks to trust the browser.
-
-        The form's own field says so, or — where a remembered login trusts
-        the browser too — the first factor's login having asked to be
-        remembered.
-        """
-        if self._remember_me_sets_trusted and pending.has_attribute(
-            TwoFactorTokenAttributes.USE_REMEMBER_ME,
-        ):
-            return True
-        return await submitted_flag(
-            request,
-            self._trusted_parameter_name,
-            post_only=self._post_only,
-        )
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class _ProvenCode:
-    """What a code proved, kept from the token's creation to the login's success.
-
-    Attributes:
-        token: The token the authenticator handed back for it.
-        pending: The pending token the code was submitted for.
-        in_place_of_the_provider: Whether a code of its own kind — a backup
-            code — proved the step, rather than the provider asked for now.
-    """
-
-    token: TokenInterface
-    pending: TwoFactorTokenInterface
-    in_place_of_the_provider: bool
-
-
-def _complete_current_provider(
-    pending: TwoFactorTokenInterface,
-    *,
-    in_place_of_the_provider: bool,
-) -> None:
-    """Take the provider ``pending`` asks for now off it: a login proved it.
-
-    A code proving the step in place of the provider — a backup code — never
-    went through the provider, so whatever the provider sends before its own
-    check was never needed: it is counted prepared, then proven.
-    """
-    provider_name = pending.get_current_two_factor_provider()
-    if provider_name is None:
-        return
-    if in_place_of_the_provider:
-        pending.set_two_factor_provider_prepared(provider_name)
-    pending.set_two_factor_provider_complete(provider_name)
