@@ -9,6 +9,8 @@ from xtr_dependency_injection import configure, when
 from tests.fixtures.persistence.services import (
     RegisteredBackupCodeStore,
     RegisteredCredentialsRevoker,
+    RegisteredEmailAuthCodeStore,
+    RegisteredEmailCredentialStore,
     RegisteredTotpCredentialStore,
     RegisteredTrustedDeviceStore,
 )
@@ -19,6 +21,7 @@ from tests.support.custom_repositories import (
 from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
     CustomPersistenceConfig,
+    EmailConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
     TrustedDeviceConfig,
@@ -67,6 +70,9 @@ _BACKUP_CODES: Final = BackupCodesConfig(enabled=True)
 #: Trusted browsers, switched on.
 _TRUSTED_DEVICE: Final = TrustedDeviceConfig(enabled=True)
 
+#: Codes sent by email, switched on.
+_EMAIL: Final = EmailConfig(enabled=True)
+
 
 @configure
 @when(NOWHERE_ENV)
@@ -76,6 +82,7 @@ def nowhere() -> TwoFactorConfig:
         totp=_TOTP,
         backup_codes=_BACKUP_CODES,
         trusted_device=_TRUSTED_DEVICE,
+        email=_EMAIL,
     )
 
 
@@ -88,6 +95,7 @@ def in_this_process() -> TwoFactorConfig:
         totp=_TOTP,
         backup_codes=_BACKUP_CODES,
         trusted_device=_TRUSTED_DEVICE,
+        email=_EMAIL,
     )
 
 
@@ -100,11 +108,14 @@ def in_the_applications_own_stores() -> TwoFactorConfig:
             totp_credential_repository=RegisteredTotpCredentialStore,
             backup_code_repository=RegisteredBackupCodeStore,
             trusted_device_repository=RegisteredTrustedDeviceStore,
+            email_credential_repository=RegisteredEmailCredentialStore,
+            email_auth_code_repository=RegisteredEmailAuthCodeStore,
             credentials_revoker=RegisteredCredentialsRevoker,
         ),
         totp=_TOTP,
         backup_codes=_BACKUP_CODES,
         trusted_device=_TRUSTED_DEVICE,
+        email=_EMAIL,
     )
 
 

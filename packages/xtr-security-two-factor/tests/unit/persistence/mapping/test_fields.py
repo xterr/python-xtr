@@ -6,20 +6,25 @@ from sqlalchemy import MetaData
 
 from xtr_security_two_factor.persistence.mapping._fields import (
     BACKUP_CODE,
+    EMAIL_AUTH_CODE,
+    EMAIL_CREDENTIAL,
     TOTP_CREDENTIAL,
     TRUSTED_DEVICE,
     columns,
 )
 from xtr_security_two_factor.persistence.mapping._tables import totp_credential_table
 
+#: Where each shipped model's attributes live.
+_SHIPPED = (TOTP_CREDENTIAL, BACKUP_CODE, TRUSTED_DEVICE, EMAIL_CREDENTIAL, EMAIL_AUTH_CODE)
+
 
 def test_every_shipped_model_is_found_by_its_identifier() -> None:
-    for fields in (TOTP_CREDENTIAL, BACKUP_CODE, TRUSTED_DEVICE):
+    for fields in _SHIPPED:
         assert fields["_identifier"] == "identifier"
 
 
 def test_every_attribute_lands_on_the_column_named_after_it() -> None:
-    for fields in (TOTP_CREDENTIAL, BACKUP_CODE, TRUSTED_DEVICE):
+    for fields in _SHIPPED:
         assert all(attribute == f"_{column}" for attribute, column in fields.items())
 
 

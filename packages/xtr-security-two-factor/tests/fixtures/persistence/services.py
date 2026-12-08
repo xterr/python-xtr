@@ -9,6 +9,8 @@ from xtr_dependency_injection import as_service
 from tests.support.custom_repositories import (
     ApplicationBackupCodeStore,
     ApplicationCredentialsRevoker,
+    ApplicationEmailAuthCodeStore,
+    ApplicationEmailCredentialStore,
     ApplicationTotpCredentialStore,
     ApplicationTrustedDeviceStore,
 )
@@ -16,6 +18,8 @@ from tests.support.custom_repositories import (
 __all__ = [
     "RegisteredBackupCodeStore",
     "RegisteredCredentialsRevoker",
+    "RegisteredEmailAuthCodeStore",
+    "RegisteredEmailCredentialStore",
     "RegisteredTotpCredentialStore",
     "RegisteredTrustedDeviceStore",
 ]
@@ -37,6 +41,18 @@ class RegisteredBackupCodeStore(ApplicationBackupCodeStore):
 @as_service
 class RegisteredTrustedDeviceStore(ApplicationTrustedDeviceStore):
     """The application's trusted browsers, registered as a service."""
+
+
+@final
+@as_service
+class RegisteredEmailCredentialStore(ApplicationEmailCredentialStore):
+    """The application's email addresses, registered as a service."""
+
+
+@final
+@as_service
+class RegisteredEmailAuthCodeStore(ApplicationEmailAuthCodeStore):
+    """The application's emailed codes, registered as a service."""
 
 
 @final

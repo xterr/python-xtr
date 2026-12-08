@@ -17,6 +17,12 @@ from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
 )
@@ -42,6 +48,8 @@ def test_every_store_a_persistence_supplies_stands_in() -> None:
         TotpCredentialRepositoryInterface,
         BackupCodeRepositoryInterface,
         TrustedDeviceRepositoryInterface,
+        EmailCredentialRepositoryInterface,
+        EmailAuthCodeRepositoryInterface,
         CredentialsRevokerInterface,
     }
 
@@ -56,7 +64,7 @@ def test_each_stand_in_is_keyed_by_the_interface_it_fills() -> None:
 
 
 def test_a_factor_the_deployment_does_not_keep_has_no_stand_in() -> None:
-    kept = KeptFactors(totp_credentials=False, backup_codes=False)
+    kept = KeptFactors(totp_credentials=False, backup_codes=False, email=False)
 
     returned = [
         cast("type", factory.__annotations__["return"])

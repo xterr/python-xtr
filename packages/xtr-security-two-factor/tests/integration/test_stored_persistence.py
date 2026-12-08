@@ -28,17 +28,32 @@ from tests.fixtures.stored_persistence.config import (
     WITHOUT_ORM_BUNDLE_ENV,
 )
 from tests.support.app_models import AppBase, AppTotpCredential
-from tests.support.models import NOW, a_backup_code, a_totp_credential, a_trusted_device
+from tests.support.models import (
+    NOW,
+    a_backup_code,
+    a_totp_credential,
+    a_trusted_device,
+    an_email_auth_code,
+    an_email_credential,
+)
 from xtr_security_two_factor import (
     BackupCodeRepositoryInterface,
     CredentialsRevoker,
     CredentialsRevokerInterface,
+    EmailAuthCodeRepositoryInterface,
+    EmailCredentialRepositoryInterface,
     TotpCredentialRepositoryInterface,
     TrustedDeviceRepositoryInterface,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
 from xtr_security_two_factor.exception import InvalidConfigurationError
-from xtr_security_two_factor.model import BackupCode, TotpCredential, TrustedDevice
+from xtr_security_two_factor.model import (
+    BackupCode,
+    EmailAuthCode,
+    EmailCredential,
+    TotpCredential,
+    TrustedDevice,
+)
 from xtr_security_two_factor.repository import orm
 
 if TYPE_CHECKING:
@@ -52,7 +67,7 @@ pytestmark = pytest.mark.anyio
 _FIXTURE: Final = "tests.fixtures.stored_persistence"
 
 #: Every model a driver of this package maps.
-_SHIPPED: Final = (TotpCredential, BackupCode, TrustedDevice)
+_SHIPPED: Final = (TotpCredential, BackupCode, TrustedDevice, EmailCredential, EmailAuthCode)
 
 
 def _kernel(tmp_path: Path, env: str = "test") -> Kernel:
@@ -101,6 +116,8 @@ async def _with_tables(booted: BootedKernel) -> None:
         (TotpCredentialRepositoryInterface, orm.TotpCredentialRepository),
         (BackupCodeRepositoryInterface, orm.BackupCodeRepository),
         (TrustedDeviceRepositoryInterface, orm.TrustedDeviceRepository),
+        (EmailCredentialRepositoryInterface, orm.EmailCredentialRepository),
+        (EmailAuthCodeRepositoryInterface, orm.EmailAuthCodeRepository),
         (CredentialsRevokerInterface, CredentialsRevoker),
     ],
 )
@@ -123,6 +140,8 @@ async def test_the_tables_join_the_connections_definitions(tmp_path: Path) -> No
         "two_factor_totp_credential",
         "two_factor_backup_code",
         "two_factor_trusted_device",
+        "two_factor_email_credential",
+        "two_factor_email_auth_code",
     } <= tables
 
 
@@ -147,9 +166,13 @@ async def test_the_revoker_forgets_through_the_stored_repositories(tmp_path: Pat
             totp_credentials = await container.get(TotpCredentialRepositoryInterface)
             backup_codes = await container.get(BackupCodeRepositoryInterface)
             trusted_devices = await container.get(TrustedDeviceRepositoryInterface)
+            email_credentials = await container.get(EmailCredentialRepositoryInterface)
+            email_auth_codes = await container.get(EmailAuthCodeRepositoryInterface)
             await totp_credentials.save(a_totp_credential(confirmed_at=NOW))
             await backup_codes.replace_all("default", "ada", [a_backup_code()])
             await trusted_devices.save(a_trusted_device())
+            await email_credentials.save(an_email_credential(confirmed_at=NOW))
+            await email_auth_codes.issue(an_email_auth_code())
 
             revoker = await container.get(CredentialsRevokerInterface)
             await revoker.revoke_credentials_for_user("default", "ada")
@@ -157,6 +180,8 @@ async def test_the_revoker_forgets_through_the_stored_repositories(tmp_path: Pat
             assert await totp_credentials.find("default", "ada") is None
             assert list(await backup_codes.find_unused("default", "ada")) == []
             assert list(await trusted_devices.list("default", "ada")) == []
+            assert await email_credentials.find("default", "ada") is None
+            assert await email_auth_codes.find_last("default", "ada", "sign_in") is None
 
 
 async def test_the_applications_own_class_is_kept_and_the_shipped_table_left_out(

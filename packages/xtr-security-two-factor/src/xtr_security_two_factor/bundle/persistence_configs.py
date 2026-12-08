@@ -20,6 +20,12 @@ from xtr_security_two_factor.exception.invalid_configuration_error import (
 from xtr_security_two_factor.repository.backup_code_repository_interface import (  # noqa: TC001 -- a bundle config: its annotations are read at runtime
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (  # noqa: TC001 -- a bundle config: its annotations are read at runtime
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (  # noqa: TC001 -- a bundle config: its annotations are read at runtime
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (  # noqa: TC001 -- a bundle config: its annotations are read at runtime
     TotpCredentialRepositoryInterface,
 )
@@ -103,6 +109,9 @@ class CustomPersistenceConfig:
             kept.
         backup_code_repository: Where the backup codes are kept.
         trusted_device_repository: Where the trusted browsers are kept.
+        email_credential_repository: Where the email addresses codes are sent
+            to are kept.
+        email_auth_code_repository: Where the codes sent by email are kept.
         credentials_revoker: What forgets every second factor of a user at
             once — when left unnamed, the bundle's own, through the stores
             named beside it.
@@ -116,6 +125,8 @@ class CustomPersistenceConfig:
     totp_credential_repository: builtins.type[TotpCredentialRepositoryInterface] | None = None
     backup_code_repository: builtins.type[BackupCodeRepositoryInterface] | None = None
     trusted_device_repository: builtins.type[TrustedDeviceRepositoryInterface] | None = None
+    email_credential_repository: builtins.type[EmailCredentialRepositoryInterface] | None = None
+    email_auth_code_repository: builtins.type[EmailAuthCodeRepositoryInterface] | None = None
     credentials_revoker: builtins.type[CredentialsRevokerInterface] | None = None
     type: Literal["custom"] = "custom"
 
@@ -125,6 +136,8 @@ class CustomPersistenceConfig:
             ("totp_credential_repository", self.totp_credential_repository),
             ("backup_code_repository", self.backup_code_repository),
             ("trusted_device_repository", self.trusted_device_repository),
+            ("email_credential_repository", self.email_credential_repository),
+            ("email_auth_code_repository", self.email_auth_code_repository),
             ("credentials_revoker", self.credentials_revoker),
         ):
             # The annotations are not checked where the configuration is

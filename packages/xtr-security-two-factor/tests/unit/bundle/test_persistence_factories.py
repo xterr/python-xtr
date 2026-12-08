@@ -9,14 +9,28 @@ from xtr_clock import ClockInterface, MockClock
 from xtr_dependency_injection import ScopeFactoryInterface
 from xtr_orm import ConnectionRegistry
 
-from tests.support.app_models import AppBackupCode, AppTotpCredential, AppTrustedDevice
+from tests.support.app_models import (
+    AppBackupCode,
+    AppEmailAuthCode,
+    AppEmailCredential,
+    AppTotpCredential,
+    AppTrustedDevice,
+)
 from tests.support.models import NOW
 from xtr_security_two_factor.bundle._persistence_factories import (
     backup_code_repository_factory,
+    email_auth_code_repository_factory,
+    email_credential_repository_factory,
     totp_credential_repository_factory,
     trusted_device_repository_factory,
 )
 from xtr_security_two_factor.repository.orm.backup_code_repository import BackupCodeRepository
+from xtr_security_two_factor.repository.orm.email_auth_code_repository import (
+    EmailAuthCodeRepository,
+)
+from xtr_security_two_factor.repository.orm.email_credential_repository import (
+    EmailCredentialRepository,
+)
 from xtr_security_two_factor.repository.orm.totp_credential_repository import (
     TotpCredentialRepository,
 )
@@ -45,6 +59,8 @@ def test_each_repository_asks_for_the_units_of_work_and_the_connections() -> Non
     for factory in (
         totp_credential_repository_factory("default", AppTotpCredential),
         backup_code_repository_factory("default", AppBackupCode),
+        email_credential_repository_factory("default", AppEmailCredential),
+        email_auth_code_repository_factory("default", AppEmailAuthCode),
     ):
         assert _wanted(factory) == {
             "scope_factory": ScopeFactoryInterface,
@@ -69,6 +85,8 @@ def test_each_factory_is_named_after_what_it_builds() -> None:
             totp_credential_repository_factory("default", AppTotpCredential),
             backup_code_repository_factory("default", AppBackupCode),
             trusted_device_repository_factory("default", AppTrustedDevice),
+            email_credential_repository_factory("default", AppEmailCredential),
+            email_auth_code_repository_factory("default", AppEmailAuthCode),
         )
     ]
 
@@ -76,6 +94,8 @@ def test_each_factory_is_named_after_what_it_builds() -> None:
         "two_factor_orm_totp_credential_repository",
         "two_factor_orm_backup_code_repository",
         "two_factor_orm_trusted_device_repository",
+        "two_factor_orm_email_credential_repository",
+        "two_factor_orm_email_auth_code_repository",
     ]
 
 
@@ -93,6 +113,14 @@ def test_each_factory_builds_its_repository_on_the_connection_and_class_named() 
         connections,
         MockClock(NOW),
     )
+    email_credentials = email_credential_repository_factory("reports", AppEmailCredential)(
+        units,
+        connections,
+    )
+    email_auth_codes = email_auth_code_repository_factory("reports", AppEmailAuthCode)(
+        units,
+        connections,
+    )
 
     assert isinstance(totp_credentials, TotpCredentialRepository)
     assert totp_credentials._units.connection == "reports"
@@ -101,3 +129,8 @@ def test_each_factory_builds_its_repository_on_the_connection_and_class_named() 
     assert backup_codes._code_class is AppBackupCode
     assert isinstance(trusted_devices, TrustedDeviceRepository)
     assert trusted_devices._device_class is AppTrustedDevice
+    assert isinstance(email_credentials, EmailCredentialRepository)
+    assert email_credentials._units.connection == "reports"
+    assert email_credentials._credential_class is AppEmailCredential
+    assert isinstance(email_auth_codes, EmailAuthCodeRepository)
+    assert email_auth_codes._code_class is AppEmailAuthCode

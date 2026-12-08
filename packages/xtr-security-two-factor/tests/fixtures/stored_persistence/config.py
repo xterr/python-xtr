@@ -10,6 +10,7 @@ from xtr_orm.bundle import ConnectionConfig, OrmConfig
 from tests.support.app_models import AppTotpCredential
 from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
+    EmailConfig,
     OrmPersistenceConfig,
     TotpConfig,
     TotpCredentialConfig,
@@ -49,6 +50,7 @@ def in_a_database() -> TwoFactorConfig:
         totp=TotpConfig(enabled=True),
         backup_codes=BackupCodesConfig(enabled=True),
         trusted_device=TrustedDeviceConfig(enabled=True),
+        email=EmailConfig(enabled=True),
     )
 
 

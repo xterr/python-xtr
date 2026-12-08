@@ -14,8 +14,22 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from xtr_clock import MockClock
 
-from tests.support.app_models import AppBackupCode, AppBase, AppTotpCredential, AppTrustedDevice
-from tests.support.models import NOW, a_backup_code, a_totp_credential, a_trusted_device
+from tests.support.app_models import (
+    AppBackupCode,
+    AppBase,
+    AppEmailAuthCode,
+    AppEmailCredential,
+    AppTotpCredential,
+    AppTrustedDevice,
+)
+from tests.support.models import (
+    NOW,
+    a_backup_code,
+    a_totp_credential,
+    a_trusted_device,
+    an_email_auth_code,
+    an_email_credential,
+)
 from tests.support.orm import CONNECTION, orm_driver, stored
 from xtr_security_two_factor.repository import orm
 
@@ -29,13 +43,15 @@ pytestmark = pytest.mark.anyio
 
 
 def _application_classes(tmp_path: Path) -> AbstractAsyncContextManager[Database]:
-    """Return the database of a deployment configuring the application's three classes."""
+    """Return the database of a deployment configuring every class as the application's."""
     return stored(
         tmp_path,
         orm_driver(
             totp_credential_class=AppTotpCredential,
             backup_code_class=AppBackupCode,
             trusted_device_class=AppTrustedDevice,
+            email_credential_class=AppEmailCredential,
+            email_auth_code_class=AppEmailAuthCode,
         ),
         AppBase.metadata,
     )
@@ -67,12 +83,36 @@ async def _trusted_devices(database: Database) -> orm.TrustedDeviceRepository:
     )
 
 
+async def _email_credentials(database: Database) -> orm.EmailCredentialRepository:
+    scope_factory, connection_registry = await database.units()
+    return orm.EmailCredentialRepository(
+        scope_factory,
+        connection_registry,
+        CONNECTION,
+        AppEmailCredential,
+    )
+
+
+async def _email_auth_codes(database: Database) -> orm.EmailAuthCodeRepository:
+    scope_factory, connection_registry = await database.units()
+    return orm.EmailAuthCodeRepository(
+        scope_factory,
+        connection_registry,
+        CONNECTION,
+        AppEmailAuthCode,
+    )
+
+
 async def test_the_driver_leaves_every_shipped_table_out(tmp_path: Path) -> None:
     async with _application_classes(tmp_path) as database:
         assert not any(name.startswith("two_factor_") for name in database.metadata.tables)
-        assert {"app_totp_credential", "app_backup_code", "app_trusted_device"} <= set(
-            database.metadata.tables,
-        )
+        assert {
+            "app_totp_credential",
+            "app_backup_code",
+            "app_trusted_device",
+            "app_email_credential",
+            "app_email_auth_code",
+        } <= set(database.metadata.tables)
 
 
 async def test_an_enrolment_of_the_applications_class_keeps_its_own_column(
@@ -170,3 +210,57 @@ async def test_a_validator_of_the_applications_browser_is_changed_once(tmp_path:
 
         assert await repository.rotate(read, "hash-1", "hash-2", NOW) is True
         assert await repository.rotate(read, "hash-1", "hash-3", NOW) is False
+
+
+async def test_an_address_of_the_applications_class_keeps_its_own_column(tmp_path: Path) -> None:
+    async with _application_classes(tmp_path) as database:
+        repository = await _email_credentials(database)
+        credential = cast(
+            "AppEmailCredential",
+            an_email_credential(credential_class=AppEmailCredential, confirmed_at=NOW),
+        )
+        credential.display_name = "Ada Lovelace"
+
+        await repository.save(credential)
+        found = await repository.find("default", "ada")
+
+        assert isinstance(found, AppEmailCredential)
+        assert found.display_name == "Ada Lovelace"
+
+
+async def test_an_address_of_the_applications_class_is_confirmed_once(tmp_path: Path) -> None:
+    async with _application_classes(tmp_path) as database:
+        repository = await _email_credentials(database)
+        await repository.save(an_email_credential(credential_class=AppEmailCredential))
+        pending = await repository.find_pending("default", "ada")
+        assert pending is not None
+
+        assert await repository.confirm(pending, NOW) is True
+        assert await repository.confirm(pending, NOW) is False
+
+
+async def test_a_code_of_the_applications_class_keeps_its_own_column(tmp_path: Path) -> None:
+    async with _application_classes(tmp_path) as database:
+        repository = await _email_auth_codes(database)
+        code = cast("AppEmailAuthCode", an_email_auth_code(code_class=AppEmailAuthCode))
+        code.template = "sign-in"
+
+        await repository.issue(code)
+        found = await repository.find_active("default", "ada", "sign_in", NOW)
+
+        assert isinstance(found, AppEmailAuthCode)
+        assert found.template == "sign-in"
+
+
+async def test_a_code_of_the_applications_class_is_counted_and_spent_once(
+    tmp_path: Path,
+) -> None:
+    async with _application_classes(tmp_path) as database:
+        repository = await _email_auth_codes(database)
+        await repository.issue(an_email_auth_code(code_class=AppEmailAuthCode))
+        code = await repository.find_active("default", "ada", "sign_in", NOW)
+        assert code is not None
+
+        assert await repository.record_failure(code, 5, NOW) == 1
+        assert await repository.spend(code, NOW) is True
+        assert await repository.spend(code, NOW) is False

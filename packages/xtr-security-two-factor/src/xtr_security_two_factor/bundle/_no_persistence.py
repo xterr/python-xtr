@@ -22,6 +22,12 @@ from xtr_security_two_factor.exception.invalid_configuration_error import (
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
 )
@@ -52,6 +58,8 @@ UNCONFIGURED_STORES: Final[tuple[type, ...]] = (
     TotpCredentialRepositoryInterface,
     BackupCodeRepositoryInterface,
     TrustedDeviceRepositoryInterface,
+    EmailCredentialRepositoryInterface,
+    EmailAuthCodeRepositoryInterface,
     CredentialsRevokerInterface,
 )
 """Every store a persistence supplies, each of which has to answer for itself."""
@@ -63,6 +71,8 @@ def unconfigured_store_factories(kept: KeptFactors) -> tuple[Callable[..., objec
         TotpCredentialRepositoryInterface: kept.totp_credentials,
         BackupCodeRepositoryInterface: kept.backup_codes,
         TrustedDeviceRepositoryInterface: kept.trusted_devices,
+        EmailCredentialRepositoryInterface: kept.email,
+        EmailAuthCodeRepositoryInterface: kept.email,
     }
     return tuple(
         refusing_store_factory(interface, refuse_without_persistence)

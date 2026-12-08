@@ -10,6 +10,8 @@ import pytest
 from tests.support.custom_repositories import (
     ApplicationBackupCodeStore,
     ApplicationCredentialsRevoker,
+    ApplicationEmailAuthCodeStore,
+    ApplicationEmailCredentialStore,
     ApplicationTotpCredentialStore,
     ApplicationTrustedDeviceStore,
 )
@@ -24,6 +26,12 @@ from xtr_security_two_factor.bundle.persistence_configs import CustomPersistence
 from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
 )
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
@@ -52,17 +60,21 @@ def test_every_store_is_listed_under_its_setting_and_interface() -> None:
         ("persistence.totp_credential_repository", TotpCredentialRepositoryInterface),
         ("persistence.backup_code_repository", BackupCodeRepositoryInterface),
         ("persistence.trusted_device_repository", TrustedDeviceRepositoryInterface),
+        ("persistence.email_credential_repository", EmailCredentialRepositoryInterface),
+        ("persistence.email_auth_code_repository", EmailAuthCodeRepositoryInterface),
         ("persistence.credentials_revoker", CredentialsRevokerInterface),
     ]
 
 
 def test_each_store_says_whether_its_factor_is_kept() -> None:
-    kept = KeptFactors(totp_credentials=False)
+    kept = KeptFactors(totp_credentials=False, email=False)
 
     assert [named.kept for named in stores_of(CustomPersistenceConfig(), kept)] == [
         False,
         True,
         True,
+        False,
+        False,
         True,
     ]
 
@@ -118,6 +130,8 @@ def test_a_revoker_left_unnamed_is_left_to_the_bundle() -> None:
         TotpCredentialRepositoryInterface,
         BackupCodeRepositoryInterface,
         TrustedDeviceRepositoryInterface,
+        EmailCredentialRepositoryInterface,
+        EmailAuthCodeRepositoryInterface,
     ]
 
 
@@ -129,7 +143,12 @@ def test_an_authenticator_app_switched_on_with_no_store_is_refused_naming_both_s
 
 
 def test_a_factor_switched_off_needs_no_store() -> None:
-    kept = KeptFactors(totp_credentials=False, backup_codes=False, trusted_devices=False)
+    kept = KeptFactors(
+        totp_credentials=False,
+        backup_codes=False,
+        trusted_devices=False,
+        email=False,
+    )
 
     refuse_unnamed_stores(CustomPersistenceConfig(), kept)
 
@@ -140,6 +159,8 @@ def test_a_factor_switched_on_with_its_store_named_is_served() -> None:
             totp_credential_repository=ApplicationTotpCredentialStore,
             backup_code_repository=ApplicationBackupCodeStore,
             trusted_device_repository=ApplicationTrustedDeviceStore,
+            email_credential_repository=ApplicationEmailCredentialStore,
+            email_auth_code_repository=ApplicationEmailAuthCodeStore,
         ),
         _EVERY_FACTOR,
     )
@@ -170,3 +191,16 @@ def test_trusted_browsers_switched_on_with_no_store_are_refused_naming_both_sett
     assert "persistence.trusted_device_repository (needed by trusted_device.enabled)" in str(
         refused.value,
     )
+
+
+def test_codes_by_email_switched_on_with_no_store_are_refused_naming_both_settings() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        refuse_unnamed_stores(
+            CustomPersistenceConfig(email_credential_repository=ApplicationEmailCredentialStore),
+            KeptFactors(totp_credentials=False, backup_codes=False, trusted_devices=False),
+        )
+
+    assert "persistence.email_auth_code_repository (needed by email.enabled)" in str(
+        refused.value,
+    )
+    assert "email_credential_repository" not in str(refused.value)

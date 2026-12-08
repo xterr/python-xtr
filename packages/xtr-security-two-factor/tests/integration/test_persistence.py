@@ -26,14 +26,24 @@ from tests.fixtures.persistence.config import (
 from tests.fixtures.persistence.services import (
     RegisteredBackupCodeStore,
     RegisteredCredentialsRevoker,
+    RegisteredEmailAuthCodeStore,
+    RegisteredEmailCredentialStore,
     RegisteredTotpCredentialStore,
     RegisteredTrustedDeviceStore,
 )
-from tests.support.models import a_backup_code, a_totp_credential, a_trusted_device
+from tests.support.models import (
+    a_backup_code,
+    a_totp_credential,
+    a_trusted_device,
+    an_email_auth_code,
+    an_email_credential,
+)
 from xtr_security_two_factor import (
     BackupCodeRepositoryInterface,
     CredentialsRevoker,
     CredentialsRevokerInterface,
+    EmailAuthCodeRepositoryInterface,
+    EmailCredentialRepositoryInterface,
     TotpCredentialRepositoryInterface,
     TrustedDeviceRepositoryInterface,
 )
@@ -53,6 +63,8 @@ _STORES: Final[tuple[type[object], ...]] = (
     TotpCredentialRepositoryInterface,
     BackupCodeRepositoryInterface,
     TrustedDeviceRepositoryInterface,
+    EmailCredentialRepositoryInterface,
+    EmailAuthCodeRepositoryInterface,
     CredentialsRevokerInterface,
 )
 
@@ -103,6 +115,8 @@ async def test_a_factor_switched_off_has_no_store_at_all() -> None:
         (TotpCredentialRepositoryInterface, in_memory.TotpCredentialRepository),
         (BackupCodeRepositoryInterface, in_memory.BackupCodeRepository),
         (TrustedDeviceRepositoryInterface, in_memory.TrustedDeviceRepository),
+        (EmailCredentialRepositoryInterface, in_memory.EmailCredentialRepository),
+        (EmailAuthCodeRepositoryInterface, in_memory.EmailAuthCodeRepository),
         (CredentialsRevokerInterface, CredentialsRevoker),
     ],
 )
@@ -119,9 +133,13 @@ async def test_in_this_process_the_revoker_forgets_through_every_store() -> None
         totp_credentials = await booted.container.get(TotpCredentialRepositoryInterface)
         backup_codes = await booted.container.get(BackupCodeRepositoryInterface)
         trusted_devices = await booted.container.get(TrustedDeviceRepositoryInterface)
+        email_credentials = await booted.container.get(EmailCredentialRepositoryInterface)
+        email_auth_codes = await booted.container.get(EmailAuthCodeRepositoryInterface)
         await totp_credentials.save(a_totp_credential())
         await backup_codes.replace_all("default", "ada", [a_backup_code()])
         await trusted_devices.save(a_trusted_device())
+        await email_credentials.save(an_email_credential())
+        await email_auth_codes.issue(an_email_auth_code())
 
         revoker = await booted.container.get(CredentialsRevokerInterface)
         await revoker.revoke_credentials_for_user("default", "ada")
@@ -129,6 +147,8 @@ async def test_in_this_process_the_revoker_forgets_through_every_store() -> None
         assert await totp_credentials.find("default", "ada") is None
         assert await backup_codes.find_unused("default", "ada") == ()
         assert await trusted_devices.list("default", "ada") == ()
+        assert await email_credentials.find_pending("default", "ada") is None
+        assert await email_auth_codes.find_last("default", "ada", "sign_in") is None
 
 
 async def test_in_this_process_the_end_of_a_trust_is_read_off_the_applications_clock() -> None:
@@ -153,6 +173,8 @@ async def test_in_this_process_the_end_of_a_trust_is_read_off_the_applications_c
         (TotpCredentialRepositoryInterface, RegisteredTotpCredentialStore),
         (BackupCodeRepositoryInterface, RegisteredBackupCodeStore),
         (TrustedDeviceRepositoryInterface, RegisteredTrustedDeviceStore),
+        (EmailCredentialRepositoryInterface, RegisteredEmailCredentialStore),
+        (EmailAuthCodeRepositoryInterface, RegisteredEmailAuthCodeStore),
         (CredentialsRevokerInterface, RegisteredCredentialsRevoker),
     ],
 )

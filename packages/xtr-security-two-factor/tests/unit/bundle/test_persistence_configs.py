@@ -11,6 +11,8 @@ import pytest
 from tests.support.custom_repositories import (
     ApplicationBackupCodeStore,
     ApplicationCredentialsRevoker,
+    ApplicationEmailAuthCodeStore,
+    ApplicationEmailCredentialStore,
     ApplicationTotpCredentialStore,
     ApplicationTrustedDeviceStore,
 )
@@ -59,6 +61,8 @@ def test_the_applications_persistence_names_no_store_unless_told() -> None:
     assert named.totp_credential_repository is None
     assert named.backup_code_repository is None
     assert named.trusted_device_repository is None
+    assert named.email_credential_repository is None
+    assert named.email_auth_code_repository is None
     assert named.credentials_revoker is None
 
 
@@ -67,12 +71,16 @@ def test_the_applications_persistence_names_each_store_it_is_given() -> None:
         totp_credential_repository=ApplicationTotpCredentialStore,
         backup_code_repository=ApplicationBackupCodeStore,
         trusted_device_repository=ApplicationTrustedDeviceStore,
+        email_credential_repository=ApplicationEmailCredentialStore,
+        email_auth_code_repository=ApplicationEmailAuthCodeStore,
         credentials_revoker=ApplicationCredentialsRevoker,
     )
 
     assert named.totp_credential_repository is ApplicationTotpCredentialStore
     assert named.backup_code_repository is ApplicationBackupCodeStore
     assert named.trusted_device_repository is ApplicationTrustedDeviceStore
+    assert named.email_credential_repository is ApplicationEmailCredentialStore
+    assert named.email_auth_code_repository is ApplicationEmailAuthCodeStore
     assert named.credentials_revoker is ApplicationCredentialsRevoker
 
 
@@ -82,6 +90,8 @@ def test_the_applications_persistence_names_each_store_it_is_given() -> None:
         "totp_credential_repository",
         "backup_code_repository",
         "trusted_device_repository",
+        "email_credential_repository",
+        "email_auth_code_repository",
         "credentials_revoker",
     ],
 )

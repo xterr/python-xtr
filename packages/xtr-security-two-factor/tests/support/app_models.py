@@ -22,10 +22,18 @@ from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from xtr_security_two_factor.model.abstract_backup_code import AbstractBackupCode
+from xtr_security_two_factor.model.abstract_email_auth_code import AbstractEmailAuthCode
+from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
 from xtr_security_two_factor.model.abstract_totp_credential import AbstractTotpCredential
 from xtr_security_two_factor.model.abstract_trusted_device import AbstractTrustedDevice
 from xtr_security_two_factor.persistence.mapping.backup_code_mapping_mixin import (
     BackupCodeMappingMixin,
+)
+from xtr_security_two_factor.persistence.mapping.email_auth_code_mapping_mixin import (
+    EmailAuthCodeMappingMixin,
+)
+from xtr_security_two_factor.persistence.mapping.email_credential_mapping_mixin import (
+    EmailCredentialMappingMixin,
 )
 from xtr_security_two_factor.persistence.mapping.totp_credential_mapping_mixin import (
     TotpCredentialMappingMixin,
@@ -34,7 +42,14 @@ from xtr_security_two_factor.persistence.mapping.trusted_device_mapping_mixin im
     TrustedDeviceMappingMixin,
 )
 
-__all__ = ["AppBackupCode", "AppBase", "AppTotpCredential", "AppTrustedDevice"]
+__all__ = [
+    "AppBackupCode",
+    "AppBase",
+    "AppEmailAuthCode",
+    "AppEmailCredential",
+    "AppTotpCredential",
+    "AppTrustedDevice",
+]
 
 
 class AppBase(DeclarativeBase):
@@ -94,3 +109,40 @@ class AppTrustedDevice(  # pyright: ignore[reportUnsafeMultipleInheritance, repo
         primary_key=True,
     )
     country: Mapped[str | None] = mapped_column("country", String(2), nullable=True)
+
+
+@final
+class AppEmailCredential(  # pyright: ignore[reportUnsafeMultipleInheritance, reportIncompatibleVariableOverride]
+    EmailCredentialMappingMixin,
+    AbstractEmailCredential,
+    AppBase,
+):
+    """An application's email address, naming who the mail is addressed to."""
+
+    __tablename__ = "app_email_credential"
+    __table_args__ = (UniqueConstraint("realm", "user_identifier", "confirmed"),)  # pyright: ignore[reportAny] -- the declarative base types its table arguments loosely
+
+    _identifier: Mapped[str] = mapped_column(  # pyright: ignore[reportIncompatibleVariableOverride]
+        "identifier",
+        String(64),
+        primary_key=True,
+    )
+    display_name: Mapped[str | None] = mapped_column("display_name", String(64), nullable=True)
+
+
+@final
+class AppEmailAuthCode(  # pyright: ignore[reportUnsafeMultipleInheritance, reportIncompatibleVariableOverride]
+    EmailAuthCodeMappingMixin,
+    AbstractEmailAuthCode,
+    AppBase,
+):
+    """An application's emailed code, naming the template the email was written from."""
+
+    __tablename__ = "app_email_auth_code"
+
+    _identifier: Mapped[str] = mapped_column(  # pyright: ignore[reportIncompatibleVariableOverride]
+        "identifier",
+        String(64),
+        primary_key=True,
+    )
+    template: Mapped[str | None] = mapped_column("template", String(64), nullable=True)

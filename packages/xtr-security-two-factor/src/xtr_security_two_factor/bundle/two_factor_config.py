@@ -33,6 +33,9 @@ from xtr_security_two_factor.provider.two_factor_provider_decider_interface impo
 
 from .backup_code_config import BackupCodeConfig
 from .backup_codes_config import BackupCodesConfig
+from .email_auth_code_config import EmailAuthCodeConfig
+from .email_config import EmailConfig
+from .email_credential_config import EmailCredentialConfig
 from .persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -93,10 +96,15 @@ class TwoFactorConfig:
         totp_credential: Which class the authenticator-app enrolments are.
         backup_code: Which class the backup codes are.
         trusted_device: Which class the trusted browsers are.
+        email_credential: Which class the email addresses codes are sent to
+            are.
+        email_auth_code: Which class the codes sent by email are.
         totp: Whether users may prove the second factor with an authenticator
             app, and the shape of its codes.
         backup_codes: Whether users may finish a second step with a backup
             code, and how many they are issued.
+        email: Whether users may prove the second factor with a code sent to
+            their email address.
         encryption_keys: The keys an authenticator app's secret is encrypted
             under where it is stored — the application's to supply, never
             generated: each the base64url of 32 random bytes, the one to
@@ -133,8 +141,11 @@ class TwoFactorConfig:
     totp_credential: TotpCredentialConfig = field(default_factory=TotpCredentialConfig)
     backup_code: BackupCodeConfig = field(default_factory=BackupCodeConfig)
     trusted_device: TrustedDeviceConfig = field(default_factory=TrustedDeviceConfig)
+    email_credential: EmailCredentialConfig = field(default_factory=EmailCredentialConfig)
+    email_auth_code: EmailAuthCodeConfig = field(default_factory=EmailAuthCodeConfig)
     totp: TotpConfig = field(default_factory=TotpConfig)
     backup_codes: BackupCodesConfig = field(default_factory=BackupCodesConfig)
+    email: EmailConfig = field(default_factory=EmailConfig)
     encryption_keys: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:

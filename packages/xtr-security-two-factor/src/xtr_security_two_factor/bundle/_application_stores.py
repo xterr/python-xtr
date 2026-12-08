@@ -24,6 +24,12 @@ from xtr_security_two_factor.exception.invalid_configuration_error import (
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
 )
@@ -120,6 +126,20 @@ def stores_of(persistence: CustomPersistenceConfig, kept: KeptFactors) -> tuple[
             persistence.trusted_device_repository,
             kept=kept.trusted_devices,
             switched_on_by="trusted_device.enabled",
+        ),
+        NamedStore(
+            "persistence.email_credential_repository",
+            EmailCredentialRepositoryInterface,
+            persistence.email_credential_repository,
+            kept=kept.email,
+            switched_on_by="email.enabled",
+        ),
+        NamedStore(
+            "persistence.email_auth_code_repository",
+            EmailAuthCodeRepositoryInterface,
+            persistence.email_auth_code_repository,
+            kept=kept.email,
+            switched_on_by="email.enabled",
         ),
         NamedStore(
             "persistence.credentials_revoker",

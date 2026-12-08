@@ -35,6 +35,12 @@ from xtr_orm import (
 )
 
 from xtr_security_two_factor.repository.orm.backup_code_repository import BackupCodeRepository
+from xtr_security_two_factor.repository.orm.email_auth_code_repository import (
+    EmailAuthCodeRepository,
+)
+from xtr_security_two_factor.repository.orm.email_credential_repository import (
+    EmailCredentialRepository,
+)
 from xtr_security_two_factor.repository.orm.totp_credential_repository import (
     TotpCredentialRepository,
 )
@@ -44,11 +50,15 @@ from xtr_security_two_factor.repository.orm.trusted_device_repository import (
 
 if TYPE_CHECKING:
     from xtr_security_two_factor.model.abstract_backup_code import AbstractBackupCode
+    from xtr_security_two_factor.model.abstract_email_auth_code import AbstractEmailAuthCode
+    from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
     from xtr_security_two_factor.model.abstract_totp_credential import AbstractTotpCredential
     from xtr_security_two_factor.model.abstract_trusted_device import AbstractTrustedDevice
 
 __all__ = [
     "backup_code_repository_factory",
+    "email_auth_code_repository_factory",
+    "email_credential_repository_factory",
     "totp_credential_repository_factory",
     "trusted_device_repository_factory",
 ]
@@ -121,4 +131,49 @@ def trusted_device_repository_factory(
     return named_factory(
         two_factor_orm_trusted_device_repository,
         "two_factor_orm_trusted_device_repository",
+    )
+
+
+def email_credential_repository_factory(
+    connection: str,
+    credential_class: type[AbstractEmailCredential],
+) -> Callable[..., EmailCredentialRepository]:
+    """Return a factory building the email addresses' repository on ``connection``."""
+
+    def two_factor_orm_email_credential_repository(
+        scope_factory: ScopeFactoryInterface,
+        connection_registry: ConnectionRegistry,
+    ) -> EmailCredentialRepository:
+        return EmailCredentialRepository(
+            scope_factory,
+            connection_registry,
+            connection,
+            credential_class,
+        )
+
+    return named_factory(
+        two_factor_orm_email_credential_repository,
+        "two_factor_orm_email_credential_repository",
+    )
+
+
+def email_auth_code_repository_factory(
+    connection: str,
+    code_class: type[AbstractEmailAuthCode],
+) -> Callable[..., EmailAuthCodeRepository]:
+    """Return a factory building the emailed codes' repository on ``connection``.
+
+    It is handed no clock: every read and sweep is told the instant it reads
+    against, by the caller that read it off the application's clock.
+    """
+
+    def two_factor_orm_email_auth_code_repository(
+        scope_factory: ScopeFactoryInterface,
+        connection_registry: ConnectionRegistry,
+    ) -> EmailAuthCodeRepository:
+        return EmailAuthCodeRepository(scope_factory, connection_registry, connection, code_class)
+
+    return named_factory(
+        two_factor_orm_email_auth_code_repository,
+        "two_factor_orm_email_auth_code_repository",
     )

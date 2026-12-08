@@ -22,8 +22,20 @@ from xtr_clock import ClockInterface
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
+    EmailAuthCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
+    EmailCredentialRepository,
 )
 from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
     TotpCredentialRepository,
@@ -46,12 +58,16 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from xtr_security_two_factor.model.backup_code_interface import BackupCodeInterface
+    from xtr_security_two_factor.model.email_auth_code_interface import EmailAuthCodeInterface
+    from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
     from xtr_security_two_factor.model.totp_credential_interface import TotpCredentialInterface
     from xtr_security_two_factor.model.trusted_device_interface import TrustedDeviceInterface
 
 __all__ = [
     "ApplicationBackupCodeStore",
     "ApplicationCredentialsRevoker",
+    "ApplicationEmailAuthCodeStore",
+    "ApplicationEmailCredentialStore",
     "ApplicationTotpCredentialStore",
     "ApplicationTrustedDeviceStore",
 ]
@@ -166,6 +182,96 @@ class ApplicationTrustedDeviceStore(TrustedDeviceRepositoryInterface):
     @override
     async def list(self, realm: str, user_identifier: str) -> Sequence[TrustedDeviceInterface]:
         return await self._held.list(realm, user_identifier)
+
+
+class ApplicationEmailCredentialStore(EmailCredentialRepositoryInterface):
+    """The application's own store of the email addresses codes are sent to."""
+
+    _held: EmailCredentialRepository
+
+    def __init__(self) -> None:
+        self._held = EmailCredentialRepository()
+
+    @override
+    async def find(self, realm: str, user_identifier: str) -> EmailCredentialInterface | None:
+        return await self._held.find(realm, user_identifier)
+
+    @override
+    async def find_pending(
+        self,
+        realm: str,
+        user_identifier: str,
+    ) -> EmailCredentialInterface | None:
+        return await self._held.find_pending(realm, user_identifier)
+
+    @override
+    async def save(self, credential: EmailCredentialInterface) -> None:
+        await self._held.save(credential)
+
+    @override
+    async def confirm(self, pending: EmailCredentialInterface, confirmed_at: datetime) -> bool:
+        return await self._held.confirm(pending, confirmed_at)
+
+    @override
+    async def remove(self, credential: EmailCredentialInterface) -> None:
+        await self._held.remove(credential)
+
+    @override
+    async def remove_all(self, realm: str, user_identifier: str) -> None:
+        await self._held.remove_all(realm, user_identifier)
+
+
+class ApplicationEmailAuthCodeStore(EmailAuthCodeRepositoryInterface):
+    """The application's own store of the codes sent by email."""
+
+    _held: EmailAuthCodeRepository
+
+    def __init__(self) -> None:
+        self._held = EmailAuthCodeRepository()
+
+    @override
+    async def find_active(
+        self,
+        realm: str,
+        user_identifier: str,
+        purpose: str,
+        now: datetime,
+    ) -> EmailAuthCodeInterface | None:
+        return await self._held.find_active(realm, user_identifier, purpose, now)
+
+    @override
+    async def find_last(
+        self,
+        realm: str,
+        user_identifier: str,
+        purpose: str,
+    ) -> EmailAuthCodeInterface | None:
+        return await self._held.find_last(realm, user_identifier, purpose)
+
+    @override
+    async def issue(self, code: EmailAuthCodeInterface) -> None:
+        await self._held.issue(code)
+
+    @override
+    async def spend(self, code: EmailAuthCodeInterface, used_at: datetime) -> bool:
+        return await self._held.spend(code, used_at)
+
+    @override
+    async def record_failure(
+        self,
+        code: EmailAuthCodeInterface,
+        max_attempts: int,
+        failed_at: datetime,
+    ) -> int:
+        return await self._held.record_failure(code, max_attempts, failed_at)
+
+    @override
+    async def remove_all(self, realm: str, user_identifier: str) -> None:
+        await self._held.remove_all(realm, user_identifier)
+
+    @override
+    async def clear_expired(self, now: datetime) -> int:
+        return await self._held.clear_expired(now)
 
 
 class ApplicationCredentialsRevoker(CredentialsRevokerInterface):

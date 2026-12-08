@@ -17,7 +17,15 @@ Importing this package imports the ORM, which the ``orm`` extra installs.
 from __future__ import annotations
 
 from .backup_code_repository import BackupCodeRepository
+from .email_auth_code_repository import EmailAuthCodeRepository
+from .email_credential_repository import EmailCredentialRepository
 from .totp_credential_repository import TotpCredentialRepository
 from .trusted_device_repository import TrustedDeviceRepository
 
-__all__ = ["BackupCodeRepository", "TotpCredentialRepository", "TrustedDeviceRepository"]
+__all__ = [
+    "BackupCodeRepository",
+    "EmailAuthCodeRepository",
+    "EmailCredentialRepository",
+    "TotpCredentialRepository",
+    "TrustedDeviceRepository",
+]

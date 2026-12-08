@@ -10,10 +10,12 @@ that step lets an account try. A condition's service carries
 
 Where the users' second factors live is the configuration's ``persistence``:
 :class:`OrmPersistenceConfig`, :class:`InMemoryPersistenceConfig` or
-:class:`CustomPersistenceConfig`. Which class each stored model is — :class:`TotpCredentialConfig`,
-:class:`BackupCodeConfig`, :class:`TrustedDeviceConfig` — is a setting of its own.
-Codes from an authenticator app are offered with :class:`TotpConfig`, backup
-codes with :class:`BackupCodesConfig`.
+:class:`CustomPersistenceConfig`. Which class each stored model is —
+:class:`TotpCredentialConfig`, :class:`BackupCodeConfig`,
+:class:`TrustedDeviceConfig`, :class:`EmailCredentialConfig`,
+:class:`EmailAuthCodeConfig` — is a setting of its own. Codes from an
+authenticator app are offered with :class:`TotpConfig`, backup codes with
+:class:`BackupCodesConfig`, codes sent by email with :class:`EmailConfig`.
 """
 
 from __future__ import annotations
@@ -21,6 +23,9 @@ from __future__ import annotations
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG
 from .backup_code_config import BackupCodeConfig
 from .backup_codes_config import BackupCodesConfig
+from .email_auth_code_config import EmailAuthCodeConfig
+from .email_config import EmailConfig
+from .email_credential_config import EmailCredentialConfig
 from .persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -39,6 +44,9 @@ __all__ = [
     "BackupCodeConfig",
     "BackupCodesConfig",
     "CustomPersistenceConfig",
+    "EmailAuthCodeConfig",
+    "EmailConfig",
+    "EmailCredentialConfig",
     "InMemoryPersistenceConfig",
     "OrmPersistenceConfig",
     "TotpConfig",

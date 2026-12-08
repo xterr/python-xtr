@@ -11,10 +11,19 @@ from sqlalchemy.orm import class_mapper
 from sqlalchemy.orm.exc import UnmappedClassError
 from xtr_orm import MappingDriverInterface
 
-from tests.support.app_models import AppBackupCode, AppBase, AppTotpCredential, AppTrustedDevice
+from tests.support.app_models import (
+    AppBackupCode,
+    AppBase,
+    AppEmailAuthCode,
+    AppEmailCredential,
+    AppTotpCredential,
+    AppTrustedDevice,
+)
 from tests.support.orm import orm_driver
 from xtr_security_two_factor.exception import InvalidArgumentError
 from xtr_security_two_factor.model.backup_code import BackupCode
+from xtr_security_two_factor.model.email_auth_code import EmailAuthCode
+from xtr_security_two_factor.model.email_credential import EmailCredential
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 from xtr_security_two_factor.model.trusted_device import TrustedDevice
 from xtr_security_two_factor.persistence.mapping.driver import Driver
@@ -48,6 +57,8 @@ def test_every_table_of_a_deployment_keeping_the_shipped_classes_is_loaded() -> 
             "two_factor_totp_credential",
             "two_factor_backup_code",
             "two_factor_trusted_device",
+            "two_factor_email_credential",
+            "two_factor_email_auth_code",
         }
 
 
@@ -57,12 +68,14 @@ def test_the_prefix_names_every_table() -> None:
             "mfa_totp_credential",
             "mfa_backup_code",
             "mfa_trusted_device",
+            "mfa_email_credential",
+            "mfa_email_auth_code",
         }
 
 
 def test_every_shipped_model_is_mapped() -> None:
     with _loaded(Driver()):
-        for model in (TotpCredential, BackupCode, TrustedDevice):
+        for model in (TotpCredential, BackupCode, TrustedDevice, EmailCredential, EmailAuthCode):
             assert class_mapper(model) is not None
 
 
@@ -124,11 +137,20 @@ def test_a_model_kept_nowhere_gets_no_table() -> None:
         assert "two_factor_totp_credential" in metadata.tables
 
 
+def test_a_deployment_sending_no_code_by_email_gets_no_email_table() -> None:
+    with _loaded(orm_driver(email_credential_class=None, email_auth_code_class=None)) as metadata:
+        assert "two_factor_email_credential" not in metadata.tables
+        assert "two_factor_email_auth_code" not in metadata.tables
+        assert "two_factor_backup_code" in metadata.tables
+
+
 def test_a_deployment_mapping_every_class_itself_loads_nothing() -> None:
     driver = orm_driver(
         totp_credential_class=AppTotpCredential,
         backup_code_class=AppBackupCode,
         trusted_device_class=AppTrustedDevice,
+        email_credential_class=AppEmailCredential,
+        email_auth_code_class=AppEmailAuthCode,
     )
     try:
         assert driver.load_metadata(AppBase.metadata) == ()

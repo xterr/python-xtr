@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from ._tables import BACKUP_CODE_COLUMNS, TOTP_CREDENTIAL_COLUMNS, TRUSTED_DEVICE_COLUMNS
+from ._tables import (
+    BACKUP_CODE_COLUMNS,
+    EMAIL_AUTH_CODE_COLUMNS,
+    EMAIL_CREDENTIAL_COLUMNS,
+    TOTP_CREDENTIAL_COLUMNS,
+    TRUSTED_DEVICE_COLUMNS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -19,7 +25,14 @@ if TYPE_CHECKING:
 
     type Properties = dict[str, object]
 
-__all__ = ["BACKUP_CODE", "TOTP_CREDENTIAL", "TRUSTED_DEVICE", "columns"]
+__all__ = [
+    "BACKUP_CODE",
+    "EMAIL_AUTH_CODE",
+    "EMAIL_CREDENTIAL",
+    "TOTP_CREDENTIAL",
+    "TRUSTED_DEVICE",
+    "columns",
+]
 
 TOTP_CREDENTIAL: Final[Mapping[str, str]] = {
     "_identifier": "identifier",
@@ -38,6 +51,18 @@ TRUSTED_DEVICE: Final[Mapping[str, str]] = {
     **{column.attribute: column.name for column in TRUSTED_DEVICE_COLUMNS},
 }
 """Where a trusted browser's attributes live, in the table this package ships."""
+
+EMAIL_CREDENTIAL: Final[Mapping[str, str]] = {
+    "_identifier": "identifier",
+    **{column.attribute: column.name for column in EMAIL_CREDENTIAL_COLUMNS},
+}
+"""Where an email address's attributes live, in the table this package ships."""
+
+EMAIL_AUTH_CODE: Final[Mapping[str, str]] = {
+    "_identifier": "identifier",
+    **{column.attribute: column.name for column in EMAIL_AUTH_CODE_COLUMNS},
+}
+"""Where an emailed code's attributes live, in the table this package ships."""
 
 
 def columns(table: Table, fields: Mapping[str, str]) -> Properties:

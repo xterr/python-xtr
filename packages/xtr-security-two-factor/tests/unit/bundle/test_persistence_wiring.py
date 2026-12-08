@@ -25,6 +25,7 @@ from xtr_security_two_factor.bundle._persistence_wiring import (
     credentials_revoker_factory,
 )
 from xtr_security_two_factor.bundle.backup_codes_config import BackupCodesConfig
+from xtr_security_two_factor.bundle.email_config import EmailConfig
 from xtr_security_two_factor.bundle.persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -37,11 +38,23 @@ from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.in_memory.trusted_device_repository import (
     TrustedDeviceRepository,
 )
 from xtr_security_two_factor.repository.orm import (
     BackupCodeRepository as StoredBackupCodeRepository,
+)
+from xtr_security_two_factor.repository.orm import (
+    EmailAuthCodeRepository as StoredEmailAuthCodeRepository,
+)
+from xtr_security_two_factor.repository.orm import (
+    EmailCredentialRepository as StoredEmailCredentialRepository,
 )
 from xtr_security_two_factor.repository.orm import (
     TotpCredentialRepository as StoredTotpCredentialRepository,
@@ -77,11 +90,15 @@ _BACKUP_CODES = BackupCodesConfig(enabled=True)
 #: Trusted browsers, switched on.
 _TRUSTED_DEVICE = TrustedDeviceConfig(enabled=True)
 
+#: Codes sent by email, switched on.
+_EMAIL = EmailConfig(enabled=True)
+
 _STORED = TwoFactorConfig(
     persistence=OrmPersistenceConfig(connection="reports"),
     totp=_OFFERED,
     backup_codes=_BACKUP_CODES,
     trusted_device=_TRUSTED_DEVICE,
+    email=_EMAIL,
 )
 
 
@@ -91,6 +108,7 @@ def test_with_no_persistence_every_store_stands_in() -> None:
             totp=_OFFERED,
             backup_codes=_BACKUP_CODES,
             trusted_device=_TRUSTED_DEVICE,
+            email=_EMAIL,
         ),
     )
 
@@ -112,6 +130,12 @@ def test_with_no_persistence_a_factor_switched_off_has_no_stand_in() -> None:
     assert TrustedDeviceRepositoryInterface not in [
         definition.service_type for definition in services.definitions
     ]
+    assert EmailCredentialRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
+    assert EmailAuthCodeRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
 
 
 def test_in_this_process_every_interface_reaches_a_store() -> None:
@@ -121,6 +145,7 @@ def test_in_this_process_every_interface_reaches_a_store() -> None:
             totp=_OFFERED,
             backup_codes=_BACKUP_CODES,
             trusted_device=_TRUSTED_DEVICE,
+            email=_EMAIL,
         ),
     )
 
@@ -128,6 +153,8 @@ def test_in_this_process_every_interface_reaches_a_store() -> None:
         (TotpCredentialRepositoryInterface, None),
         (BackupCodeRepositoryInterface, None),
         (TrustedDeviceRepositoryInterface, None),
+        (EmailCredentialRepositoryInterface, None),
+        (EmailAuthCodeRepositoryInterface, None),
         (CredentialsRevokerInterface, None),
     }
 
@@ -140,9 +167,13 @@ def test_in_this_process_a_factor_switched_off_has_no_repository_and_no_revoking
     assert (TotpCredentialRepositoryInterface, None) not in services.aliases
     assert (BackupCodeRepositoryInterface, None) not in services.aliases
     assert (TrustedDeviceRepositoryInterface, None) not in services.aliases
+    assert (EmailCredentialRepositoryInterface, None) not in services.aliases
+    assert (EmailAuthCodeRepositoryInterface, None) not in services.aliases
     assert "totp_credential_repository" not in factory.__annotations__
     assert "backup_code_repository" not in factory.__annotations__
     assert "trusted_device_repository" not in factory.__annotations__
+    assert "email_credential_repository" not in factory.__annotations__
+    assert "email_auth_code_repository" not in factory.__annotations__
 
 
 def test_in_this_process_the_trusted_browsers_are_built_on_the_applications_clock() -> None:
@@ -230,6 +261,19 @@ def test_in_the_applications_stores_trusted_browsers_switched_on_with_no_store_a
         wiring.refuse_what_nothing_can_serve(builder)
 
 
+def test_in_the_applications_stores_codes_by_email_switched_on_with_no_store_are_refused() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(
+        TwoFactorConfig(persistence=CustomPersistenceConfig(), email=_EMAIL),
+        RecordingConfigurator().as_configurator(),
+        builder,
+    )
+
+    with pytest.raises(InvalidConfigurationError, match=r"email_credential_repository \(needed by"):
+        wiring.refuse_what_nothing_can_serve(builder)
+
+
 def test_in_the_applications_stores_an_app_switched_off_needs_no_store() -> None:
     wiring = PersistenceWiring()
     builder = with_peers()
@@ -247,6 +291,7 @@ def test_the_revoker_factory_names_every_repository_kept() -> None:
         totp_credentials=True,
         backup_codes=True,
         trusted_devices=True,
+        email=True,
     )
 
     assert factory.__annotations__ == {
@@ -254,6 +299,8 @@ def test_the_revoker_factory_names_every_repository_kept() -> None:
         "totp_credential_repository": TotpCredentialRepositoryInterface,
         "backup_code_repository": BackupCodeRepositoryInterface,
         "trusted_device_repository": TrustedDeviceRepositoryInterface,
+        "email_credential_repository": EmailCredentialRepositoryInterface,
+        "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
     }
 
 
@@ -262,12 +309,15 @@ def test_the_revoker_factory_leaves_a_repository_not_kept_at_its_default() -> No
         totp_credentials=False,
         backup_codes=True,
         trusted_devices=False,
+        email=False,
     )
 
     parameters = inspect.signature(factory).parameters
 
     assert "totp_credential_repository" not in factory.__annotations__
     assert cast("object", parameters["totp_credential_repository"].default) is None
+    assert "email_auth_code_repository" not in factory.__annotations__
+    assert cast("object", parameters["email_auth_code_repository"].default) is None
 
 
 def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
@@ -275,6 +325,7 @@ def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
         totp_credentials=False,
         backup_codes=False,
         trusted_devices=False,
+        email=False,
     )
 
     assert isinstance(cast("object", factory()), CredentialsRevoker)
@@ -297,6 +348,8 @@ def test_in_a_database_every_interface_reaches_a_stored_repository() -> None:
         (TotpCredentialRepositoryInterface, None): (StoredTotpCredentialRepository, None),
         (BackupCodeRepositoryInterface, None): (StoredBackupCodeRepository, None),
         (TrustedDeviceRepositoryInterface, None): (StoredTrustedDeviceRepository, None),
+        (EmailCredentialRepositoryInterface, None): (StoredEmailCredentialRepository, None),
+        (EmailAuthCodeRepositoryInterface, None): (StoredEmailAuthCodeRepository, None),
         (CredentialsRevokerInterface, None): (CredentialsRevoker, None),
     }
 
@@ -309,6 +362,8 @@ def test_in_a_database_an_app_switched_off_has_no_repository() -> None:
 
     assert (TotpCredentialRepositoryInterface, None) not in services.aliases
     assert (TrustedDeviceRepositoryInterface, None) not in services.aliases
+    assert (EmailCredentialRepositoryInterface, None) not in services.aliases
+    assert (EmailAuthCodeRepositoryInterface, None) not in services.aliases
 
 
 def test_in_a_database_the_mappings_pass_is_told_the_connection() -> None:

@@ -23,10 +23,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BACKUP_CODE_COLUMNS",
+    "EMAIL_AUTH_CODE_COLUMNS",
+    "EMAIL_CREDENTIAL_COLUMNS",
     "IDENTIFIER",
     "TOTP_CREDENTIAL_COLUMNS",
     "TRUSTED_DEVICE_COLUMNS",
     "backup_code_table",
+    "email_auth_code_table",
+    "email_credential_table",
     "totp_credential_table",
     "trusted_device_table",
 ]
@@ -45,6 +49,12 @@ _TEXT: Final = 255
 
 _ALGORITHM: Final = 16
 """How long the name of the hash a code is computed with may be."""
+
+_ADDRESS: Final = 254
+"""How long an email address may be: the most a mail path carries (RFC 5321)."""
+
+_PURPOSE: Final = 16
+"""How long the name of what an emailed code was sent for may be."""
 
 
 @final
@@ -165,7 +175,27 @@ LABEL_COLUMN: Final = _Described("_label", "label", String(_TEXT), nullable=True
 """What the user is shown for a trusted browser."""
 
 EXPIRES_AT_COLUMN: Final = _Described("_expires_at", "expires_at", UtcDateTime(), nullable=False)
-"""When a browser's trust ends."""
+"""When a browser's trust ends, an emailed code ends."""
+
+RECIPIENT_COLUMN: Final = _Described("_recipient", "recipient", String(_ADDRESS), nullable=False)
+"""The email address codes are sent to, normalised."""
+
+CREDENTIAL_IDENTIFIER_COLUMN: Final = _Described(
+    "_credential_identifier",
+    "credential_identifier",
+    String(IDENTIFIER),
+    nullable=False,
+)
+"""The stored address an emailed code was sent to: the only one it confirms."""
+
+PURPOSE_COLUMN: Final = _Described("_purpose", "purpose", String(_PURPOSE), nullable=False)
+"""What an emailed code was sent for: a sign-in or an enrolment."""
+
+SENT_AT_COLUMN: Final = _Described("_sent_at", "sent_at", UtcDateTime(), nullable=False)
+"""When an emailed code was sent."""
+
+ATTEMPTS_COLUMN: Final = _Described("_attempts", "attempts", Integer(), nullable=False)
+"""How many wrong codes were tried against an emailed one."""
 
 TOTP_CREDENTIAL_COLUMNS: Final = (
     REALM_COLUMN,
@@ -204,6 +234,30 @@ TRUSTED_DEVICE_COLUMNS: Final = (
     LAST_USED_AT_COLUMN,
 )
 """Every column a trusted browser is kept in but its identifier, in the order declared."""
+
+EMAIL_CREDENTIAL_COLUMNS: Final = (
+    REALM_COLUMN,
+    USER_IDENTIFIER_COLUMN,
+    RECIPIENT_COLUMN,
+    CREATED_AT_COLUMN,
+    CONFIRMED_COLUMN,
+    CONFIRMED_AT_COLUMN,
+    LAST_USED_AT_COLUMN,
+)
+"""Every column an email address is kept in but its identifier, in the order declared."""
+
+EMAIL_AUTH_CODE_COLUMNS: Final = (
+    REALM_COLUMN,
+    USER_IDENTIFIER_COLUMN,
+    CREDENTIAL_IDENTIFIER_COLUMN,
+    PURPOSE_COLUMN,
+    CODE_HASH_COLUMN,
+    SENT_AT_COLUMN,
+    EXPIRES_AT_COLUMN,
+    ATTEMPTS_COLUMN,
+    USED_AT_COLUMN,
+)
+"""Every column an emailed code is kept in but its identifier, in the order declared."""
 
 
 def totp_credential_table(metadata: MetaData, prefix: str) -> Table:
@@ -249,6 +303,38 @@ def trusted_device_table(metadata: MetaData, prefix: str) -> Table:
         *(column.for_table() for column in TRUSTED_DEVICE_COLUMNS),
         Index(f"ix_{name}_user", "realm", "user_identifier"),
         Index(f"ix_{name}_expires_at", "expires_at"),
+    )
+
+
+def email_credential_table(metadata: MetaData, prefix: str) -> Table:
+    """Return the table the email addresses codes are sent to are kept in.
+
+    One confirmed address and one begun per user and realm, held by a unique
+    key: two addresses begun at once cannot both be kept, and a new address
+    begun leaves the confirmed one in its row.
+    """
+    name = f"{prefix}email_credential"
+    return Table(
+        name,
+        metadata,
+        _identifier(),
+        *(column.for_table() for column in EMAIL_CREDENTIAL_COLUMNS),
+        UniqueConstraint("realm", "user_identifier", "confirmed", name=f"uq_{name}_user"),
+    )
+
+
+def email_auth_code_table(metadata: MetaData, prefix: str) -> Table:
+    """Return the table the codes sent by email are kept in, one row per code.
+
+    Indexed the way a code is looked for: a user's live code for a purpose.
+    """
+    name = f"{prefix}email_auth_code"
+    return Table(
+        name,
+        metadata,
+        _identifier(),
+        *(column.for_table() for column in EMAIL_AUTH_CODE_COLUMNS),
+        Index(f"ix_{name}_user", "realm", "user_identifier", "purpose", "used_at"),
     )
 
 

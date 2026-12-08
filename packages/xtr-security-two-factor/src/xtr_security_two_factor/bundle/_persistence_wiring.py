@@ -12,9 +12,9 @@ active: the mappings pass is built only then, and the stored repositories are
 registered only then — without it, the build is refused naming both.
 
 The factors are features of their own — an authenticator app, backup codes,
-trusted browsers — each switched on by its own setting (:class:`KeptFactors`),
-and a factor switched off has no repository, no table, and no part in the
-revoker.
+trusted browsers, codes by email — each switched on by its own setting
+(:class:`KeptFactors`), and a factor switched off has no repository, no table,
+and no part in the revoker.
 """
 
 from __future__ import annotations
@@ -30,8 +30,20 @@ from xtr_security_two_factor.exception.invalid_configuration_error import (
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.email_credential_repository_interface import (
+    EmailCredentialRepositoryInterface,
+)
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository as InMemoryBackupCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
+    EmailAuthCodeRepository as InMemoryEmailAuthCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
+    EmailCredentialRepository as InMemoryEmailCredentialRepository,
 )
 from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
     TotpCredentialRepository as InMemoryTotpCredentialRepository,
@@ -197,12 +209,16 @@ class PersistenceWiring:
         )
         from xtr_security_two_factor.repository.orm import (  # noqa: PLC0415 -- imported only where the factors are kept in a database
             BackupCodeRepository,
+            EmailAuthCodeRepository,
+            EmailCredentialRepository,
             TotpCredentialRepository,
             TrustedDeviceRepository,
         )
 
         from ._persistence_factories import (  # noqa: PLC0415 -- imported only where the factors are kept in a database
             backup_code_repository_factory,
+            email_auth_code_repository_factory,
+            email_credential_repository_factory,
             totp_credential_repository_factory,
             trusted_device_repository_factory,
         )
@@ -216,6 +232,8 @@ class PersistenceWiring:
         totp_credential_class = config.totp_credential.classname if kept.totp_credentials else None
         backup_code_class = config.backup_code.classname if kept.backup_codes else None
         trusted_device_class = config.trusted_device.classname if kept.trusted_devices else None
+        email_credential_class = config.email_credential.classname if kept.email else None
+        email_auth_code_class = config.email_auth_code.classname if kept.email else None
         if totp_credential_class is not None:
             _ = services.set(totp_credential_repository_factory(connection, totp_credential_class))
             services.alias(TotpCredentialRepositoryInterface, TotpCredentialRepository)
@@ -225,11 +243,19 @@ class PersistenceWiring:
         if trusted_device_class is not None:
             _ = services.set(trusted_device_repository_factory(connection, trusted_device_class))
             services.alias(TrustedDeviceRepositoryInterface, TrustedDeviceRepository)
+        if email_credential_class is not None and email_auth_code_class is not None:
+            _ = services.set(
+                email_credential_repository_factory(connection, email_credential_class),
+            )
+            services.alias(EmailCredentialRepositoryInterface, EmailCredentialRepository)
+            _ = services.set(email_auth_code_repository_factory(connection, email_auth_code_class))
+            services.alias(EmailAuthCodeRepositoryInterface, EmailAuthCodeRepository)
         _register_revoker(
             services,
             totp_credentials=kept.totp_credentials,
             backup_codes=kept.backup_codes,
             trusted_devices=kept.trusted_devices,
+            email=kept.email,
         )
         if self._mappings is not None:
             # The tables join the connection's definitions while the container
@@ -241,6 +267,8 @@ class PersistenceWiring:
                     totp_credential_class=totp_credential_class,
                     backup_code_class=backup_code_class,
                     trusted_device_class=trusted_device_class,
+                    email_credential_class=email_credential_class,
+                    email_auth_code_class=email_auth_code_class,
                 ),
             )
 
@@ -250,6 +278,7 @@ def credentials_revoker_factory(
     totp_credentials: bool,
     backup_codes: bool,
     trusted_devices: bool,
+    email: bool,
 ) -> Callable[..., CredentialsRevoker]:
     """Return the factory of the revoker over the repositories a deployment keeps.
 
@@ -261,11 +290,15 @@ def credentials_revoker_factory(
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         backup_code_repository: BackupCodeRepositoryInterface | None = None,
         trusted_device_repository: TrustedDeviceRepositoryInterface | None = None,
+        email_credential_repository: EmailCredentialRepositoryInterface | None = None,
+        email_auth_code_repository: EmailAuthCodeRepositoryInterface | None = None,
     ) -> CredentialsRevoker:
         return CredentialsRevoker(
             totp_credential_repository=totp_credential_repository,
             backup_code_repository=backup_code_repository,
             trusted_device_repository=trusted_device_repository,
+            email_credential_repository=email_credential_repository,
+            email_auth_code_repository=email_auth_code_repository,
         )
 
     annotations: dict[str, object] = {"return": CredentialsRevoker}
@@ -277,6 +310,9 @@ def credentials_revoker_factory(
         annotations["backup_code_repository"] = BackupCodeRepositoryInterface
     if trusted_devices:
         annotations["trusted_device_repository"] = TrustedDeviceRepositoryInterface
+    if email:
+        annotations["email_credential_repository"] = EmailCredentialRepositoryInterface
+        annotations["email_auth_code_repository"] = EmailAuthCodeRepositoryInterface
     two_factor_credentials_revoker.__annotations__ = annotations
 
     return two_factor_credentials_revoker
@@ -293,11 +329,17 @@ def _register_in_memory(services: ServiceConfigurator, kept: KeptFactors) -> Non
     if kept.trusted_devices:
         _ = services.set(_in_memory_trusted_device_repository)
         services.alias(TrustedDeviceRepositoryInterface, InMemoryTrustedDeviceRepository)
+    if kept.email:
+        _ = services.set(InMemoryEmailCredentialRepository)
+        services.alias(EmailCredentialRepositoryInterface, InMemoryEmailCredentialRepository)
+        _ = services.set(InMemoryEmailAuthCodeRepository)
+        services.alias(EmailAuthCodeRepositoryInterface, InMemoryEmailAuthCodeRepository)
     _register_revoker(
         services,
         totp_credentials=kept.totp_credentials,
         backup_codes=kept.backup_codes,
         trusted_devices=kept.trusted_devices,
+        email=kept.email,
     )
 
 
@@ -316,6 +358,9 @@ def _register_custom(
         and persistence.totp_credential_repository is not None,
         backup_codes=kept.backup_codes and persistence.backup_code_repository is not None,
         trusted_devices=kept.trusted_devices and persistence.trusted_device_repository is not None,
+        email=kept.email
+        and persistence.email_credential_repository is not None
+        and persistence.email_auth_code_repository is not None,
     )
 
 
@@ -325,6 +370,7 @@ def _register_revoker(
     totp_credentials: bool,
     backup_codes: bool,
     trusted_devices: bool,
+    email: bool,
 ) -> None:
     """Register the bundle's own revoker over the repositories the deployment keeps."""
     _ = services.set(
@@ -332,6 +378,7 @@ def _register_revoker(
             totp_credentials=totp_credentials,
             backup_codes=backup_codes,
             trusted_devices=trusted_devices,
+            email=email,
         ),
     )
     services.alias(CredentialsRevokerInterface, CredentialsRevoker)

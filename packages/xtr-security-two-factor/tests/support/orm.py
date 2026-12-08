@@ -30,6 +30,8 @@ from xtr_orm import ConnectionRegistry
 from xtr_orm.bundle import OrmBundle
 
 from xtr_security_two_factor.model.backup_code import BackupCode
+from xtr_security_two_factor.model.email_auth_code import EmailAuthCode
+from xtr_security_two_factor.model.email_credential import EmailCredential
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 from xtr_security_two_factor.model.trusted_device import TrustedDevice
 from xtr_security_two_factor.persistence.mapping.driver import Driver
@@ -44,6 +46,8 @@ if TYPE_CHECKING:
     from xtr_dependency_injection.kernel.booted_kernel import BootedKernel
 
     from xtr_security_two_factor.model.abstract_backup_code import AbstractBackupCode
+    from xtr_security_two_factor.model.abstract_email_auth_code import AbstractEmailAuthCode
+    from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
     from xtr_security_two_factor.model.abstract_totp_credential import AbstractTotpCredential
     from xtr_security_two_factor.model.abstract_trusted_device import AbstractTrustedDevice
 
@@ -59,6 +63,8 @@ def orm_driver(
     totp_credential_class: type[AbstractTotpCredential] | None = TotpCredential,
     backup_code_class: type[AbstractBackupCode] | None = BackupCode,
     trusted_device_class: type[AbstractTrustedDevice] | None = TrustedDevice,
+    email_credential_class: type[AbstractEmailCredential] | None = EmailCredential,
+    email_auth_code_class: type[AbstractEmailAuthCode] | None = EmailAuthCode,
 ) -> Driver:
     """Return a driver with every shipped model mapped, unless told otherwise."""
     return Driver(
@@ -66,6 +72,8 @@ def orm_driver(
         totp_credential_class=totp_credential_class,
         backup_code_class=backup_code_class,
         trusted_device_class=trusted_device_class,
+        email_credential_class=email_credential_class,
+        email_auth_code_class=email_auth_code_class,
     )
 
 

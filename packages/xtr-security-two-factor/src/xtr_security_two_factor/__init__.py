@@ -67,9 +67,13 @@ prepares it as the response is decided. The page rendering the form takes a
 What the second step keeps about a user's factors are its stored models — an
 authenticator-app enrolment (:class:`TotpCredentialInterface`), a backup code
 (:class:`BackupCodeInterface`), a trusted browser (:class:`TrustedDeviceInterface`),
-each with its abstract base and its shipped class — read and written through
-one repository each (:class:`TotpCredentialRepositoryInterface`,
-:class:`BackupCodeRepositoryInterface`, :class:`TrustedDeviceRepositoryInterface`).
+an email address codes are sent to (:class:`EmailCredentialInterface`) and a
+code sent there (:class:`EmailAuthCodeInterface`, sent for an
+:class:`EmailAuthCodePurpose`), each with its abstract base and its shipped
+class — read and written through one repository each
+(:class:`TotpCredentialRepositoryInterface`, :class:`BackupCodeRepositoryInterface`,
+:class:`TrustedDeviceRepositoryInterface`, :class:`EmailCredentialRepositoryInterface`,
+:class:`EmailAuthCodeRepositoryInterface`).
 :class:`CredentialsRevoker` forgets every factor of a user at once
 (:class:`CredentialsRevokerInterface`).
 
@@ -175,10 +179,17 @@ from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
 from .model import (
     AbstractBackupCode,
+    AbstractEmailAuthCode,
+    AbstractEmailCredential,
     AbstractTotpCredential,
     AbstractTrustedDevice,
     BackupCode,
     BackupCodeInterface,
+    EmailAuthCode,
+    EmailAuthCodeInterface,
+    EmailAuthCodePurpose,
+    EmailCredential,
+    EmailCredentialInterface,
     PreferredProviderInterface,
     TotpCredential,
     TotpCredentialInterface,
@@ -198,6 +209,8 @@ from .provider import (
 )
 from .repository import (
     BackupCodeRepositoryInterface,
+    EmailAuthCodeRepositoryInterface,
+    EmailCredentialRepositoryInterface,
     TotpCredentialRepositoryInterface,
     TrustedDeviceRepositoryInterface,
 )
@@ -221,6 +234,8 @@ from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
     "AbstractBackupCode",
+    "AbstractEmailAuthCode",
+    "AbstractEmailCredential",
     "AbstractTotpCredential",
     "AbstractTrustedDevice",
     "AesGcmSecretEncrypter",
@@ -246,6 +261,13 @@ __all__ = [
     "DefaultAuthenticationRequiredHandler",
     "DefaultAuthenticationSuccessHandler",
     "DefaultIpWhitelistProvider",
+    "EmailAuthCode",
+    "EmailAuthCodeInterface",
+    "EmailAuthCodePurpose",
+    "EmailAuthCodeRepositoryInterface",
+    "EmailCredential",
+    "EmailCredentialInterface",
+    "EmailCredentialRepositoryInterface",
     "FactorGeneration",
     "IpWhitelistCondition",
     "IpWhitelistProviderInterface",
