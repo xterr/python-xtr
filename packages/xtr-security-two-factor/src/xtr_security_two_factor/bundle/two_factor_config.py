@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import final
 
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.token.token_interface import (
     TokenInterface,  # noqa: TC002 -- read by the kernel at runtime
 )
@@ -92,7 +93,8 @@ class TwoFactorConfig:
             app and codes by email, and for a provider of the application's
             own the ``method`` it is declared or tagged with. Named, they
             must hold every method a registered provider declares, or the
-            bundle refuses to build.
+            bundle refuses to build — and never ``pwd``, the method a
+            password records.
         persistence: Where the users' second factors live: in a database, in
             this process, or in stores the application answers for. Left
             unset, every store refuses when first asked for, naming this
@@ -128,7 +130,8 @@ class TwoFactorConfig:
             something that is not a class; when both ``ip_whitelist`` and
             ``ip_whitelist_provider`` are set; when a setting naming the
             application's own class names something that is not a class; when
-            ``second_factor_methods`` names no method, or an empty one; or
+            ``second_factor_methods`` names no method, an empty one, or
+            ``pwd`` — the method a password records; or
             when ``persistence`` is none of the places a deployment can keep
             its users' second factors; or when ``encryption_keys`` is one
             string rather than a tuple of keys; or when ``enrollment`` is
@@ -197,6 +200,12 @@ class TwoFactorConfig:
             raise InvalidConfigurationError(
                 'The second step\'s "second_factor_methods" must name every method a proof of '
                 "the second factor is recorded under, none of them empty.",
+            )
+        if methods is not None and AuthenticationMethod.PASSWORD in methods:
+            raise InvalidConfigurationError(
+                'The second step\'s "second_factor_methods" names '
+                f'"{AuthenticationMethod.PASSWORD}", the method a password records: a sign-in '
+                "proven by its password alone would count as having proved a second factor.",
             )
         _refuse_unless_a_persistence(self.persistence)
         # A key read from the environment is a string placeholder: one handed

@@ -6,6 +6,7 @@ from dataclasses import FrozenInstanceError, replace
 from typing import cast
 
 import pytest
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.token.token_interface import TokenInterface
 from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
 from xtr_security_http.authenticator.token.post_authentication_token import (
@@ -87,6 +88,15 @@ def test_second_factor_methods_naming_none_or_an_empty_one_are_refused(
 ) -> None:
     with pytest.raises(InvalidConfigurationError, match='"second_factor_methods"'):
         _ = TwoFactorConfig(second_factor_methods=methods)
+
+
+def test_second_factor_methods_naming_the_method_a_password_records_are_refused() -> None:
+    methods = (AuthenticationMethod.ONE_TIME_PASSWORD, AuthenticationMethod.PASSWORD)
+
+    with pytest.raises(InvalidConfigurationError, match='"second_factor_methods"') as refused:
+        _ = TwoFactorConfig(second_factor_methods=methods)
+
+    assert '"pwd"' in str(refused.value)
 
 
 def test_a_persistence_is_kept() -> None:

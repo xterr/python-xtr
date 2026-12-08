@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.exception import InvalidArgumentError
 
 from xtr_security_two_factor.decorator.as_two_factor_provider import (
@@ -108,6 +110,13 @@ def test_an_empty_alias_is_refused() -> None:
 def test_an_empty_method_is_refused() -> None:
     with pytest.raises(InvalidArgumentError, match="non-empty method"):
         _ = as_two_factor_provider("sms", method="")
+
+
+def test_the_method_a_password_records_is_refused_naming_it() -> None:
+    with pytest.raises(InvalidArgumentError, match=re.escape('"pwd"')) as refused:
+        _ = as_two_factor_provider("sms", method=AuthenticationMethod.PASSWORD)
+
+    assert '"sms"' in str(refused.value)
 
 
 def test_the_tag_a_declared_provider_carries_is_the_two_factor_providers() -> None:

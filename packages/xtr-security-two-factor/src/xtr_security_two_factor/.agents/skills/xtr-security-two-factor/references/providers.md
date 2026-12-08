@@ -40,6 +40,9 @@ class SmsTwoFactorProvider:
   step as its code is checked: `TwoFactorProviderMethodMismatchError` (an
   `AuthenticationError`), the code not checked. By hand, hand the registry the declared methods:
   `TwoFactorProviderRegistry({"sms": provider}, declared_methods={"sms": "sms"})`.
+- Never `pwd` (`AuthenticationMethod.PASSWORD`): refused as a provider's method — declared or
+  tagged — and in `second_factor_methods`, naming it. Nor any method a first factor of the
+  application records: a provider sharing it makes that first factor alone pass for both.
 - Providers are singletons: keep no per-request state. Read the user's factor through a
   repository, per realm.
 - `needs_preparation` true: `prepare_authentication` runs once per pending sign-in, when the form

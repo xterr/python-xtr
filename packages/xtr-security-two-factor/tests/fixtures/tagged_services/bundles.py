@@ -16,6 +16,7 @@ __all__ = [
     "MethodNamingProviderBundle",
     "MethodlessProviderBundle",
     "NamelessProviderBundle",
+    "PasswordMethodProviderBundle",
     "TwiceTaggedProviderBundle",
 ]
 
@@ -86,3 +87,19 @@ class MethodlessProviderBundle(Bundle[NoConfig]):
     ) -> None:
         del config, builder
         _ = services.set(SilentProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms")
+
+
+@final
+@as_bundle("password_method_provider")
+class PasswordMethodProviderBundle(Bundle[NoConfig]):
+    """Tags a provider as recording its proof under the method a password records."""
+
+    @override
+    def load_extension(
+        self,
+        config: NoConfig,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+    ) -> None:
+        del config, builder
+        _ = services.set(SilentProvider).add_tag(TWO_FACTOR_PROVIDER_TAG, alias="sms", method="pwd")

@@ -337,7 +337,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `two_factor_provider_decider` | `None` | The application's own class picking the provider asked for first |
 | `two_factor_token_factory` | `None` | The application's own class creating the pending token |
 | `recency_requires_second_factor` | `False` | A sign-in is recent only while its second factor's proof is |
-| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers); set, it must hold every one of them or the build is refused, naming the provider and its method |
+| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers); set, it must hold every one of them or the build is refused, naming the provider and its method — and never `pwd`, the method a password records |
 | `persistence` | `None` | Where the users' factors live ([Storage](#storage)); unset, every store refuses when first asked for |
 | `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
@@ -527,6 +527,12 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   and the proof of a code is recorded under it: a provider whose `get_authentication_method`
   returns another fails the step with `TwoFactorProviderMethodMismatchError` — an
   `AuthenticationError` naming the provider and both methods — before its code is checked.
+- **Never a first factor's method.** `pwd`, the method a password records
+  (`AuthenticationMethod.PASSWORD`), is refused as a provider's method — declared or tagged — and
+  in `second_factor_methods`, the refusal naming it: a sign-in proven by its password alone would
+  count as one that proved a second factor. The same holds for any method a first factor of the
+  application records and a provider declares too, which the step cannot tell for you: it
+  collapses the two factors into one, so give each provider a method no first factor records.
 - **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
   and `email`, a code sent to the user's confirmed address
   ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each

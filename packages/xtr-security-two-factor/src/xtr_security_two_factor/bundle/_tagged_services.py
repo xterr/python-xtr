@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
+
 from xtr_security_two_factor.condition.two_factor_condition_interface import (
     TwoFactorConditionInterface,
 )
@@ -79,7 +81,8 @@ def offer_providers(builder: ContainerBuilder) -> dict[str, str]:
 
     Raises:
         InvalidConfigurationError: When a tag names no provider, or no method
-            its proof is recorded under, or two providers answer to one name.
+            its proof is recorded under, or ``pwd`` — the method a password
+            records — or two providers answer to one name.
     """
     offered: dict[str, ServiceKey] = {}
     recorded: dict[str, str] = {}
@@ -159,7 +162,8 @@ def _provider_method(key: ServiceKey, name: str, attributes: dict[str, object]) 
 
     Raises:
         InvalidConfigurationError: When the tag names none, naming the
-            service and the provider's name.
+            service and the provider's name; or names ``pwd``, the method a
+            password records.
     """
     method = attributes.get("method")
     if not isinstance(method, str) or method == "":
@@ -168,6 +172,13 @@ def _provider_method(key: ServiceKey, name: str, attributes: dict[str, object]) 
             "its proof is recorded under; tag it with method=<method>, the one its "
             "get_authentication_method returns — or declare its class with "
             f'@as_two_factor_provider("{name}", method=<method>).',
+        )
+    if method == AuthenticationMethod.PASSWORD:
+        raise InvalidConfigurationError(
+            f'{_described(key)} is tagged "{TWO_FACTOR_PROVIDER_TAG}" as "{name}" with the method '
+            f'"{method}", the one a password records: a sign-in proven by its password alone '
+            "would pass for one that proved its second factor too. Tag it with the method its "
+            "get_authentication_method returns, one no first factor records.",
         )
     return method
 

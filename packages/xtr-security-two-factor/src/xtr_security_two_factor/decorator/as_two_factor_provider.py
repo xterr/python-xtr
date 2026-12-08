@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, cast
 
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.exception import InvalidArgumentError
 
 from .two_factor_provider_declaration import TwoFactorProviderDeclaration
@@ -63,12 +64,21 @@ def as_two_factor_provider[ProviderT: "type[TwoFactorProviderInterface]"](
             token names the providers it waits on, and a proof is recorded
             under its method, and an empty one names nothing. Refused where the
             declaration is written rather than when the first sign-in needs it.
+            Or when ``method`` is ``pwd``, the method a password records: a
+            sign-in proven by its password alone would pass for one that
+            proved its second factor too.
     """
     if not alias:
         raise InvalidArgumentError("A two-factor provider is registered under a non-empty alias.")
     if not method:
         raise InvalidArgumentError(
             "A two-factor provider records its proof under a non-empty method.",
+        )
+    if method == AuthenticationMethod.PASSWORD:
+        raise InvalidArgumentError(
+            f'The two-factor provider "{alias}" is declared with the method "{method}", the one a '
+            "password records: a sign-in proven by its password alone would pass for one that "
+            "proved its second factor too.",
         )
     declaration = TwoFactorProviderDeclaration(alias, method)
 

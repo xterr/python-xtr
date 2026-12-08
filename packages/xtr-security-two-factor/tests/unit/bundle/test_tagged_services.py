@@ -10,6 +10,7 @@ from xtr_dependency_injection import Kernel
 from tests.fixtures.tagged_services.bundles import (
     MethodlessProviderBundle,
     NamelessProviderBundle,
+    PasswordMethodProviderBundle,
     TwiceTaggedProviderBundle,
 )
 from tests.fixtures.tagged_services.decorated_condition import (
@@ -57,6 +58,14 @@ def test_a_provider_tagged_with_no_method_is_refused_naming_its_service_and_name
 
     assert '"sms"' in str(refused.value)
     assert "method=<method>" in str(refused.value)
+
+
+def test_a_provider_tagged_with_the_method_a_password_records_is_refused_naming_it() -> None:
+    with pytest.raises(InvalidConfigurationError, match="SilentProvider") as refused:
+        _ = _kernel(bundles=(PasswordMethodProviderBundle,)).build()
+
+    assert '"sms"' in str(refused.value)
+    assert '"pwd"' in str(refused.value)
 
 
 def test_two_providers_answering_to_one_name_are_refused_both_named() -> None:
