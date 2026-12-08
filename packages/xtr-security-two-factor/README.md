@@ -21,9 +21,8 @@ comes out of the first step holding a *pending* token: it grants no role, it is 
 session between the two steps, and only the second factor turns it back into the token the first
 factor created.
 
-The package is being built in steps; [Layout](#layout) lists what is in place. The firewall step,
-the shipped providers — authenticator apps, backup codes —, trusted devices, throttling, storage
-and the bundle follow.
+The package is being built in steps; [Layout](#layout) lists what is in place. The shipped
+providers — authenticator apps, backup codes —, trusted devices, storage and the bundle follow.
 
 ## Install
 
@@ -37,7 +36,8 @@ Requires Python 3.14.4+. It depends on the security family's [core](../xtr-secur
 [event dispatcher](../xtr-event-dispatcher) and its [contracts](../xtr-event-dispatcher-contracts),
 the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
-[HTTP foundation](../xtr-http-foundation) and the [clock](../xtr-clock) — all come with it.
+[HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel) and the
+[clock](../xtr-clock) — all come with it, FastAPI with the kernel.
 
 ## Quick start
 
@@ -147,8 +147,9 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   (`TwoFactorProviderDeciderInterface`) reads the preference from wherever it keeps it.
 - **Prepared once.** A provider with nothing to send is counted prepared as the step starts, so a
   client speaking JSON submits its code at once. One that sends something is prepared when its
-  form is first shown, and `TokenPreparationRecorder` records that on the pending token: the form
-  shown again sends nothing twice, and a sign-in that starts over prepares afresh.
+  firewall asks for it ([The firewall step](#the-firewall-step)), and `TokenPreparationRecorder`
+  records that on the pending token: the form shown again sends nothing twice, and a sign-in that
+  starts over prepares afresh.
 - **Declared on the class.** `as_two_factor_provider` only records the name on the class; the
   bundle reads it back with `two_factor_providers_declared_on` and tags the class's service
   `two_factor.provider` (`TWO_FACTOR_PROVIDER_TAG`) under that name, once it follows. A subclass
@@ -257,9 +258,10 @@ FirewallConfig(
 ```
 
 `TwoFactorFactory`, the security bundle's `two_factor` authenticator factory, builds what the step
-needs on that firewall alone: the authenticator, its three answers and the listeners above. The
-package's bundle registers the factory once it follows; until then a bundle of the application's
-prepends it from its `prepend_extension` hook:
+needs on that firewall alone: the authenticator, its three answers, the listeners above, and the
+step of its chain with the listeners of the lifecycle around it
+([The firewall step](#the-firewall-step)). The package's bundle registers the factory once it
+follows; until then a bundle of the application's prepends it from its `prepend_extension` hook:
 
 ```python
 from xtr_security.bundle import add_authenticator_factory
@@ -274,6 +276,9 @@ builder.prepend_extension_config("security", add_authenticator_factory(TwoFactor
   body. It proves the user the pending sign-in carries, as the firewall reloaded it: an account
   disabled between the two steps is refused by the account check. A submission with no pending
   sign-in of the firewall is refused.
+- **A pending sign-in kept too long.** One older than `pending_lifetime` seconds — 600 unless told
+  otherwise — is dropped, and its code refused with `ExpiredTwoFactorAuthenticationError`: the
+  sign-in starts again from its first factor.
 - **The check.** `CheckTwoFactorCodeListener`, on the passport check at 48 — after every check of
   the security family — proves the code with the provider asked for now. The provider must still be
   registered, and prepared; a wrong code fails with `InvalidTwoFactorCodeError`. A proven provider
@@ -345,16 +350,71 @@ The container decorates the class the security bundle registers the resolver und
 `AuthenticationTrustResolver`, not the interface its readers ask for: the interface is an alias, and
 a decoration's target is found before any alias is. A decoration of the class is what the
 interface then resolves to, and the decorator derives from that class, because the container
-holds a decoration of a class to be one. The bundle registers the decoration, the voter and the
-decider once it follows.
+holds a decoration of a class to be one. The bundle registers the decoration and the voter once it
+follows; the factory builds each firewall's decider over that firewall's rules.
+
+## The firewall step
+
+A firewall listing the second step gains a step in its chain, `TwoFactorAccessListener`, at -220:
+once the token is known, just ahead of the access rules at -255. It takes part only while the
+request carries a pending sign-in of that firewall, and leaves every other request alone:
+
+| The request | What happens |
+|---|---|
+| a pending sign-in older than `pending_lifetime` | the token is dropped, and `ExpiredTwoFactorAuthenticationError` has the firewall start its entry point: the login page, the page asked for kept to return to |
+| the check path | goes on to the authenticator |
+| the code form's path | goes on, once `TwoFactorAuthenticationFormEvent` is announced |
+| a path the firewall's rules open to a pending sign-in, or its logout path | goes on |
+| any other path | `TwoFactorAuthenticationRequiredEvent` is announced, and the required handler answers |
+
+- **The rules are the firewall's own.** `TwoFactorAccessDecider` decides with the access rules the
+  firewall's access step decides with, gathered from the security configuration the same way. The
+  paths a pending sign-in uses need a rule: the code form and the check path
+  `IS_AUTHENTICATED_2FA_IN_PROGRESS`, the login page `PUBLIC_ACCESS`.
+- **A denial sends to the code form.** A route refusing a pending sign-in more than its rule —
+  a role, a finished sign-in — would have the firewall start its entry point, the login page, for a
+  user who already proved the first factor. `TwoFactorExceptionListener` answers first, on the main
+  dispatcher at 2 — the firewall answers at 1 — with the required handler.
+- **Prepared when asked.** `TwoFactorProviderPreparationListener` hears the moments that ask for a
+  provider to be prepared: the code form shown, always; the first factor's success, with
+  `prepare_on_login`; a pending sign-in sent to the form, with `prepare_on_access_denied` — the way
+  a client speaking JSON, never shown a form, has its code sent. `prepare_two_factor_provider`, a
+  listener of the response at 16 the container fills per call, prepares it once the response is
+  decided, before the session keeps the token, and records it prepared on the pending token.
+
+The page rendering the form takes what it shows through the `TwoFactorForm` route marker:
+
+```python
+from typing import Annotated
+
+from xtr_security_two_factor import TwoFactorForm, TwoFactorFormContext
+
+
+@app.get("/2fa")
+async def two_factor_form(
+    form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+) -> dict[str, object]:
+    return {
+        "provider": form.provider_name,
+        "error": None if form.error is None else form.error.get_message_key(),
+        "code_field": form.auth_code_parameter_name,
+        "action": form.check_path,
+    }
+```
+
+`TwoFactorFormContext` names the provider a code is asked for and the others still pending, the
+error the last code failed with — shown once, forgotten as it is read —, the fields the form
+submits the code, the wish to trust the browser and its forgery token under, the forgery token's
+id when the form carries one, where the form is submitted, and the firewall's logout path. A
+request no pending sign-in made is refused with `AccessDeniedError`.
 
 ## Events
 
 Every moment of the second step is announced as an event of its own class, naming the firewall it
 happened on; a listener subscribes to the class, or to the name `TwoFactorAuthenticationEvents`
 holds for it. The conditions announce a skipped step, the authenticator every submitted code and
-what came of it, and the code check the code's own moments; the firewall step and the providers
-announcing the rest follow.
+what came of it, the code check the code's own moments, and the firewall step a form shown and a
+sign-in sent to it; the providers announcing the rest follow.
 
 | Event | Name | Carries | Announced when |
 |---|---|---|---|
@@ -419,16 +479,19 @@ xtr_security_two_factor/
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
 ├── bundle/                        the configuration of a firewall's second step
 ├── condition/                     what keeps a second step from starting, and the registry asking
-├── decorator/                     as_two_factor_provider: a provider declared under its name
+├── decorator/                     as_two_factor_provider: a provider declared under its name, and
+│                                  TwoFactorForm: what a route rendering the code form is handed
 ├── event/                         the events the second step announces
 ├── event_listener/                the listeners starting the step on a firewall's login, checking
 │                                  its codes, and keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
 ├── factory/                       the factory wiring a firewall's second step into the security bundle
+├── firewall/                      the chain's step holding a pending sign-in to its paths, and the
+│                                  answer to an access denied to it
 ├── ip_whitelist/                  the allow list of addresses a sign-in may skip the step from
 ├── model/                         what a user class implements: the provider it prefers
 ├── provider/                      the provider contract, the registry, the initiator, the decider
-│                                  and the preparation recorder
+│                                  and the preparation: what asks for it, what does it, what records it
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```

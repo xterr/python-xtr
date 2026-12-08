@@ -1,0 +1,179 @@
+"""Registering the chain step a firewall's second step adds to its firewall."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated, cast
+
+import pytest
+from xtr_clock import ClockInterface, MockClock
+from xtr_dependency_injection import Target
+from xtr_event_dispatcher import EventDispatcher
+from xtr_http_kernel import RequestEvent
+from xtr_http_kernel.bridge import StarletteHttpFactory
+from xtr_http_message.factory import HttpFactory
+from xtr_security.bundle import AccessControlConfig, FirewallConfig, LogoutConfig, SecurityConfig
+from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
+from xtr_security_http.firewall.firewall_listener_interface import FirewallListenerInterface
+from xtr_security_http.http_utils import HttpUtils
+
+from tests.support.answers import Answers
+from tests.support.decisions import a_decision_manager
+from tests.support.sign_in import a_first_factor_token, a_request
+from tests.support.wiring import RecordingConfigurator, with_security
+from xtr_security_two_factor._parked_sign_in import parked_sign_in
+from xtr_security_two_factor.authentication.default_authentication_required_handler import (
+    DefaultAuthenticationRequiredHandler,
+)
+from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
+from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
+    TwoFactorAuthenticatorConfig,
+)
+from xtr_security_two_factor.factory._access_listener_wiring import register_access_listener
+from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+
+pytestmark = pytest.mark.anyio
+
+_NOW = 1_700_000_000
+
+#: Two firewalls a second step runs on: ``main`` opens the inbox to anyone
+#: signed in and logs out on ``/bye``; ``plain`` keeps the inbox to admins
+#: and has no logout.
+_SECURITY = SecurityConfig(
+    firewalls={
+        "main": FirewallConfig(
+            authenticators=(TwoFactorAuthenticatorConfig(),),
+            logout=LogoutConfig(path="/bye"),
+        ),
+        "plain": FirewallConfig(authenticators=(TwoFactorAuthenticatorConfig(),)),
+    },
+    access_control=(
+        AccessControlConfig(path="^/inbox", attribute="IS_AUTHENTICATED", firewall="main"),
+        AccessControlConfig(path="^/inbox", attribute="ROLE_ADMIN", firewall="plain"),
+        AccessControlConfig(path="^/", attribute="IS_AUTHENTICATED_FULLY"),
+    ),
+)
+
+
+def _registered(
+    firewall_name: str = "main",
+    settings: TwoFactorAuthenticatorConfig | None = None,
+) -> tuple[RecordingConfigurator, str]:
+    configurator = RecordingConfigurator()
+    qualifier = register_access_listener(
+        configurator.as_configurator(),
+        with_security(_SECURITY),
+        firewall_name,
+        settings if settings is not None else TwoFactorAuthenticatorConfig(),
+    )
+    return configurator, qualifier
+
+
+def _built(
+    firewall_name: str = "main",
+    settings: TwoFactorAuthenticatorConfig | None = None,
+) -> TwoFactorAccessListener:
+    """Return the step of ``firewall_name``, holding a pending sign-in of it."""
+    configurator, qualifier = _registered(firewall_name, settings)
+    storage = TokenStorage()
+    first_factor = a_first_factor_token(firewall_name=firewall_name)
+    storage.set_token(TwoFactorToken(first_factor, firewall_name, ["totp"], _NOW))
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+    http_utils = HttpUtils(HttpFactory())
+    return cast(
+        "TwoFactorAccessListener",
+        build(
+            token_storage=storage,
+            access_decision_manager=a_decision_manager(_NOW),
+            authentication_required_handler=Answers(),
+            event_dispatcher=EventDispatcher(),
+            http_utils=http_utils,
+            bridge=StarletteHttpFactory(),
+            clock=MockClock(datetime.fromtimestamp(_NOW, tz=UTC)),
+        ),
+    )
+
+
+async def _requested(listener: TwoFactorAccessListener, path: str) -> RequestEvent:
+    event = RequestEvent(a_request(path), {})
+    await listener.authenticate(event)
+    return event
+
+
+def test_the_step_is_built_per_request_under_its_firewalls_name() -> None:
+    configurator, qualifier = _registered()
+
+    assert qualifier == "main#two_factor_access_listener"
+    assert configurator.registered(TwoFactorAccessListener, qualifier).lifetime == "scoped"
+
+
+def test_the_step_joins_the_firewalls_chain_through_its_contract() -> None:
+    configurator, qualifier = _registered()
+
+    assert configurator.aliases == {
+        (FirewallListenerInterface, qualifier): (TwoFactorAccessListener, qualifier),
+    }
+
+
+@pytest.mark.parametrize(
+    ("firewall_name", "waits"),
+    [("main", False), ("plain", True)],
+)
+async def test_the_step_decides_with_its_firewalls_own_rules(
+    firewall_name: str,
+    waits: bool,
+) -> None:
+    event = await _requested(_built(firewall_name), "/inbox")
+
+    assert (event.response is not None) is waits
+
+
+@pytest.mark.parametrize(
+    ("firewall_name", "waits"),
+    [("main", False), ("plain", True)],
+)
+async def test_the_firewalls_logout_path_is_open_to_a_pending_sign_in(
+    firewall_name: str,
+    waits: bool,
+) -> None:
+    event = await _requested(_built(firewall_name), "/bye")
+
+    assert (event.response is not None) is waits
+
+
+async def test_the_step_reads_its_paths_from_the_settings() -> None:
+    listener = _built(settings=TwoFactorAuthenticatorConfig(check_path="/verify"))
+
+    event = await _requested(listener, "/verify")
+
+    assert event.response is None
+
+
+async def test_the_form_names_its_forgery_token_only_when_it_carries_one() -> None:
+    listener = _built(settings=TwoFactorAuthenticatorConfig(enable_csrf=True))
+
+    event = await _requested(listener, "/2fa")
+
+    parked = parked_sign_in(event.state)
+    assert parked is not None
+    assert (parked.form.csrf_token_id, parked.form.logout_path) == ("two_factor", "/bye")
+
+
+def test_the_step_answers_with_the_firewalls_required_handler() -> None:
+    configurator, qualifier = _registered()
+
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+
+    expected = Annotated[
+        DefaultAuthenticationRequiredHandler,
+        Target("main#two_factor_authentication_required_handler"),
+    ]
+    assert build.__annotations__["authentication_required_handler"] == expected
+
+
+def test_the_step_reads_the_applications_clock_when_it_has_one() -> None:
+    configurator, qualifier = _registered()
+
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+
+    assert build.__annotations__["clock"] == ClockInterface | None

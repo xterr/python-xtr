@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final, override
 
+from xtr_clock import SystemClock
 from xtr_security_core.exception import AuthenticationServiceError
 from xtr_security_http.authenticator.abstract_authenticator import AbstractAuthenticator
 from xtr_security_http.authenticator.debug.unsupported_reasons import UnsupportedReasons
@@ -16,6 +17,7 @@ from xtr_security_http.authenticator.passport.badge.user_badge import UserBadge
 from xtr_security_http.authenticator.passport.passport import Passport
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
+from xtr_security_two_factor._pending_lifetime import has_expired
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
 )
@@ -37,11 +39,15 @@ from xtr_security_two_factor.event.two_factor_authentication_required_event impo
 from xtr_security_two_factor.event.two_factor_authentication_success_event import (
     TwoFactorAuthenticationSuccessEvent,
 )
+from xtr_security_two_factor.exception.expired_two_factor_authentication_error import (
+    ExpiredTwoFactorAuthenticationError,
+)
 
 from ._submitted_parameters import submitted_value
 from .passport.credentials.two_factor_code_credentials import TwoFactorCodeCredentials
 
 if TYPE_CHECKING:
+    from xtr_clock import ClockInterface
     from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_security_core.authentication.token.storage.token_storage_interface import (
@@ -74,7 +80,9 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     firewall: a submission with none to prove, or with another firewall's, is
     refused as the machinery failing rather than the user — a firewall whose
     rules open the check path to pending sign-ins alone lets no such request
-    through. The passport names the pending sign-in's user and loads that very
+    through. A pending sign-in that outlived its lifetime is dropped from the
+    storage, and the submission refused: the sign-in starts again from its
+    first factor. The passport names the pending sign-in's user and loads that very
     user, carries the code, asks again for the remember-me cookie the first
     factor's login asked for and the step held back, and carries the form's
     forgery token when the form has one. The listeners of the passport check
@@ -99,6 +107,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_auth_code_parameter_name",
         "_authentication_required_handler",
         "_check_path",
+        "_clock",
         "_completed",
         "_csrf_parameter",
         "_csrf_token_id",
@@ -108,6 +117,7 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_firewall_name",
         "_http_utils",
         "_multi_factor",
+        "_pending_lifetime",
         "_post_only",
         "_success_handler",
         "_token_storage",
@@ -127,9 +137,11 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         post_only: bool,
         auth_code_parameter_name: str,
         multi_factor: bool,
+        pending_lifetime: int,
         enable_csrf: bool,
         csrf_parameter: str,
         csrf_token_id: str,
+        clock: ClockInterface | None = None,
     ) -> None:
         """Record the storage, the dispatcher, the answers and the form's settings.
 
@@ -148,9 +160,12 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
             auth_code_parameter_name: The field the form carries the code under.
             multi_factor: Whether the user proves every factor they enrolled,
                 rather than any one.
+            pending_lifetime: How many seconds a pending sign-in lasts.
             enable_csrf: Whether the form carries a forgery token.
             csrf_parameter: The field the form carries the forgery token under.
             csrf_token_id: The id the forgery token is stored under.
+            clock: The reader of the current instant a pending sign-in's age
+                is measured against; the system clock when left out.
         """
         self._token_storage = token_storage
         self._event_dispatcher = event_dispatcher
@@ -163,9 +178,11 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         self._post_only = post_only
         self._auth_code_parameter_name = auth_code_parameter_name
         self._multi_factor = multi_factor
+        self._pending_lifetime = pending_lifetime
         self._enable_csrf = enable_csrf
         self._csrf_parameter = csrf_parameter
         self._csrf_token_id = csrf_token_id
+        self._clock: ClockInterface = clock if clock is not None else SystemClock()
         self._completed: tuple[TokenInterface, TwoFactorTokenInterface] | None = None
 
     @override
@@ -202,12 +219,20 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         Raises:
             AuthenticationServiceError: When the storage holds no pending
                 sign-in of this firewall to prove.
+            ExpiredTwoFactorAuthenticationError: When the pending sign-in
+                outlived its lifetime; it is dropped from the storage.
         """
         pending = self._pending_token()
         if pending is None:
             raise AuthenticationServiceError(
                 "A two-factor code was submitted, but no two-factor authentication is in "
                 f'progress on the firewall "{self._firewall_name}".',
+            )
+        if has_expired(pending, self._pending_lifetime, self._clock):
+            self._token_storage.set_token(None)
+            raise ExpiredTwoFactorAuthenticationError(
+                f'The pending two-factor sign-in on the firewall "{self._firewall_name}" '
+                f"outlived its {self._pending_lifetime} seconds.",
             )
         _ = await self._event_dispatcher.dispatch(
             TwoFactorAuthenticationAttemptEvent(request, pending, self._firewall_name),

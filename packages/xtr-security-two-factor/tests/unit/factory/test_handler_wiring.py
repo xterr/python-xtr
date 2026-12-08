@@ -35,7 +35,7 @@ from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
 )
 from xtr_security_two_factor.exception import InvalidTwoFactorCodeError
-from xtr_security_two_factor.factory._handler_wiring import register_handlers
+from xtr_security_two_factor.factory._handler_wiring import handler_annotations, register_handlers
 
 pytestmark = pytest.mark.anyio
 
@@ -186,3 +186,30 @@ def test_the_json_answers_are_built_over_the_response_factory(
     build = configurator.registered(handler_class, f"main#two_factor_{role}").provider
 
     assert isinstance(build(response_factory=HttpFactory()), handler_class)
+
+
+@pytest.mark.parametrize("json", [False, True], ids=["redirecting", "speaking-json"])
+def test_each_answer_is_asked_for_as_the_registration_answers(json: bool) -> None:
+    settings = TwoFactorAuthenticatorConfig(json=json)
+
+    _, annotations = _registered(settings)
+
+    assert handler_annotations("main", settings) == annotations
+
+
+@pytest.mark.parametrize("json", [False, True], ids=["redirecting", "speaking-json"])
+def test_each_default_answer_is_asked_for_as_the_service_registered(json: bool) -> None:
+    configurator, annotations = _registered(TwoFactorAuthenticatorConfig(json=json))
+
+    registered = {
+        Annotated[definition.key[0], Target(definition.key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
+        for definition in configurator.definitions
+    }
+
+    assert set(annotations.values()) == registered
+
+
+def test_an_answer_the_application_names_is_asked_for_without_a_registration() -> None:
+    settings = TwoFactorAuthenticatorConfig(success_handler=_OwnSuccessHandler)
+
+    assert handler_annotations("main", settings)["success_handler"] is _OwnSuccessHandler

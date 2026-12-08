@@ -41,6 +41,13 @@ dependencies = [
     # The public message a code that failed answers a client speaking JSON
     # with, written in or translated.
     "xtr-translation-contracts>=7.7,<8",
+    # The firewall step holding a pending sign-in to its paths, and the
+    # listeners answering a request's failure and its response: the kernel's
+    # lifecycle events, and the bridge a response is sent through.
+    "xtr-http-kernel>=7.7,<8",
+    # The route marker injecting the code form's context is a dependency of
+    # the web framework the kernel serves on; the floor is the kernel's.
+    "fastapi>=0.143.1",
 ]
 
 [dependency-groups]

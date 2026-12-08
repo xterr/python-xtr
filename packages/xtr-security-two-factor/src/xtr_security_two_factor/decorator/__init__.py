@@ -1,9 +1,13 @@
-"""The decorators the second step reads off an application's classes.
+"""The decorators the second step reads off an application's classes and routes.
 
 :func:`as_two_factor_provider` declares a provider class under the name a
 pending token waits on it by; :func:`two_factor_providers_declared_on` reads
 the declaration back, and :data:`TWO_FACTOR_PROVIDER_TAG` is the tag a
 declared provider's service carries.
+
+:class:`TwoFactorForm` is the route marker injecting the
+:class:`TwoFactorFormContext` the code form of a pending sign-in is rendered
+from; :func:`two_factor_form_context_of` reads it off a request.
 """
 
 from __future__ import annotations
@@ -13,5 +17,14 @@ from .as_two_factor_provider import (
     as_two_factor_provider,
     two_factor_providers_declared_on,
 )
+from .two_factor_form import TwoFactorForm, two_factor_form_context_of
+from .two_factor_form_context import TwoFactorFormContext
 
-__all__ = ["TWO_FACTOR_PROVIDER_TAG", "as_two_factor_provider", "two_factor_providers_declared_on"]
+__all__ = [
+    "TWO_FACTOR_PROVIDER_TAG",
+    "TwoFactorForm",
+    "TwoFactorFormContext",
+    "as_two_factor_provider",
+    "two_factor_form_context_of",
+    "two_factor_providers_declared_on",
+]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast, final, override
 
+from xtr_clock import ClockInterface
 from xtr_dependency_injection import bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
@@ -17,7 +18,9 @@ from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
 )
 
+from ._access_listener_wiring import register_access_listener
 from ._handler_wiring import register_handlers
+from ._kernel_listener_wiring import register_kernel_listeners
 from ._listener_wiring import register_listeners
 
 if TYPE_CHECKING:
@@ -53,8 +56,11 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
     registers, all of them the firewall's own: the step's three answers — the
     application's, or the defaults, redirecting or speaking JSON — the
     listeners the firewall's login runs the step through, on the firewall's
-    own dispatcher, and the authenticator checking a submitted code, built
-    per request over the request's storage.
+    own dispatcher, the listeners of the lifecycle answering a denied pending
+    sign-in and preparing its providers, on the main one, the authenticator
+    checking a submitted code, built per request over the request's storage,
+    and the step of the firewall's chain holding a pending sign-in to the
+    paths of its second step.
 
     The authenticator never answers a request nothing authenticated: it is
     no entry point. Beside a first factor that is one — a form login — the
@@ -109,6 +115,12 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             translated=bundle_active(builder, "translation"),
         )
         register_listeners(services, firewall_name)
+        register_kernel_listeners(
+            services,
+            firewall_name,
+            settings,
+            authentication_required_handler=handlers["authentication_required_handler"],
+        )
         return (_register_authenticator(services, firewall_name, settings, handlers),)
 
     @override
@@ -119,14 +131,17 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
         firewall_name: str,
         config: object,
     ) -> Sequence[str]:
-        """Return the firewall listeners the step adds to the chain: none of its own yet.
+        """Register the chain's step holding a pending sign-in to the second step's paths.
 
-        The chain's step holding a pending sign-in to the second step's paths
-        is the one this registers, once it exists; until then the step adds
-        no firewall listener.
+        It decides with the firewall's own access rules, read from the
+        security configuration, and answers with the firewall's required
+        handler — the one :meth:`create_authenticator` registered.
+
+        Returns:
+            The qualifier the step runs under in the firewall's chain.
         """
-        del services, builder, firewall_name, config
-        return ()
+        settings = cast("TwoFactorAuthenticatorConfig", config)
+        return (register_access_listener(services, builder, firewall_name, settings),)
 
 
 def _register_authenticator(
@@ -147,6 +162,7 @@ def _register_authenticator(
         success_handler: object,
         failure_handler: object,
         authentication_required_handler: object,
+        clock: ClockInterface | None = None,
     ) -> TwoFactorAuthenticator:
         return TwoFactorAuthenticator(
             token_storage,
@@ -163,9 +179,11 @@ def _register_authenticator(
             post_only=settings.post_only,
             auth_code_parameter_name=settings.auth_code_parameter_name,
             multi_factor=settings.multi_factor,
+            pending_lifetime=settings.pending_lifetime,
             enable_csrf=settings.enable_csrf,
             csrf_parameter=settings.csrf_parameter,
             csrf_token_id=settings.csrf_token_id,
+            clock=clock,
         )
 
     two_factor_authenticator.__annotations__ = {
@@ -173,6 +191,7 @@ def _register_authenticator(
         "event_dispatcher": EventDispatcherInterface,
         "http_utils": HttpUtils,
         **handlers,
+        "clock": ClockInterface | None,
         "return": TwoFactorAuthenticator,
     }
     return services.set(

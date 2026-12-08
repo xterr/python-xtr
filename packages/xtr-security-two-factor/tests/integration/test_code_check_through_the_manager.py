@@ -9,9 +9,11 @@ they enrolled is asked for each in turn.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_clock import MockClock
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message.factory import HttpFactory
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
@@ -50,10 +52,13 @@ _TOTP_CODE, _EMAIL_CODE = "111111", "222222"
 #: The priority the account's post-check runs at on the authentication success.
 _ACCOUNT_POST_CHECK = 256
 
+#: When the pending sign-ins of these tests started, and the clock's reading.
+_NOW = 1_700_000_000
+
 
 def _pending(provider_names: Sequence[str] = ("totp",)) -> TwoFactorToken:
     """Return a pending sign-in on ``main`` whose providers were all prepared."""
-    pending = TwoFactorToken(a_first_factor_token(), "main", provider_names, 1_700_000_000)
+    pending = TwoFactorToken(a_first_factor_token(), "main", provider_names, _NOW)
     for provider_name in provider_names:
         pending.set_two_factor_provider_prepared(provider_name)
     return pending
@@ -95,9 +100,11 @@ async def _submit(
         post_only=True,
         auth_code_parameter_name="_auth_code",
         multi_factor=multi_factor,
+        pending_lifetime=600,
         enable_csrf=enable_csrf,
         csrf_parameter="_csrf_token",
         csrf_token_id="two_factor",
+        clock=MockClock(datetime.fromtimestamp(_NOW, tz=UTC)),
     )
     manager = AuthenticatorManager([authenticator], storage, dispatcher, "main")
     return await manager.execute_authenticators(

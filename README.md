@@ -259,6 +259,7 @@ graph LR
     twofactor --> security
     twofactor --> di
     twofactor --> translationcon
+    twofactor --> httpkernel
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console

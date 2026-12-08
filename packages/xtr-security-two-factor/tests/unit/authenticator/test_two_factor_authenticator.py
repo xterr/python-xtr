@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_clock import MockClock
 from xtr_http_message.factory import HttpFactory
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
 from xtr_security_core.exception import AuthenticationServiceError
@@ -36,7 +38,10 @@ from xtr_security_two_factor.event import (
     TwoFactorAuthenticationRequiredEvent,
     TwoFactorAuthenticationSuccessEvent,
 )
-from xtr_security_two_factor.exception import InvalidTwoFactorCodeError
+from xtr_security_two_factor.exception import (
+    ExpiredTwoFactorAuthenticationError,
+    InvalidTwoFactorCodeError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -49,6 +54,9 @@ pytestmark = pytest.mark.anyio
 
 #: When the pending steps of these tests started.
 _NOW = 1_700_000_000
+
+#: How many seconds the pending steps of these tests last.
+_LIFETIME = 600
 
 
 def _announcements() -> Announcements:
@@ -86,6 +94,7 @@ def _authenticator(
     post_only: bool = True,
     multi_factor: bool = False,
     enable_csrf: bool = False,
+    seconds_later: int = 0,
 ) -> TwoFactorAuthenticator:
     answering = answers if answers is not None else Answers()
     return TwoFactorAuthenticator(
@@ -100,9 +109,11 @@ def _authenticator(
         post_only=post_only,
         auth_code_parameter_name="_auth_code",
         multi_factor=multi_factor,
+        pending_lifetime=_LIFETIME,
         enable_csrf=enable_csrf,
         csrf_parameter="_csrf_token",
         csrf_token_id="two_factor",
+        clock=MockClock(datetime.fromtimestamp(_NOW + seconds_later, tz=UTC)),
     )
 
 
@@ -180,6 +191,30 @@ async def test_a_submission_for_another_firewalls_pending_sign_in_is_refused() -
 
     with pytest.raises(AuthenticationServiceError, match="no two-factor authentication"):
         _ = await authenticator.authenticate(a_submission())
+
+
+async def test_a_submission_within_the_pending_lifetime_is_read() -> None:
+    authenticator = _authenticator(seconds_later=_LIFETIME - 1)
+
+    passport = await authenticator.authenticate(a_submission(fields={"_auth_code": "123456"}))
+
+    assert _credentials_of(passport).get_code() == "123456"
+
+
+async def test_a_submission_for_a_pending_sign_in_past_its_lifetime_is_refused() -> None:
+    authenticator = _authenticator(seconds_later=_LIFETIME)
+
+    with pytest.raises(ExpiredTwoFactorAuthenticationError):
+        _ = await authenticator.authenticate(a_submission(fields={"_auth_code": "123456"}))
+
+
+async def test_a_pending_sign_in_past_its_lifetime_is_dropped() -> None:
+    storage = _storing(_pending())
+
+    with pytest.raises(ExpiredTwoFactorAuthenticationError):
+        _ = await _authenticator(storage, seconds_later=_LIFETIME).authenticate(a_submission())
+
+    assert storage.get_token() is None
 
 
 async def test_the_attempt_is_announced_before_anything_checks_it() -> None:

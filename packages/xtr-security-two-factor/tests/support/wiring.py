@@ -4,12 +4,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast, final
 
+from xtr_security.bundle import SecurityConfig
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable
 
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
-__all__ = ["NO_PEERS", "RecordedDefinition", "RecordingConfigurator", "with_peers"]
+__all__ = [
+    "NO_PEERS",
+    "RecordedDefinition",
+    "RecordingConfigurator",
+    "with_peers",
+    "with_security",
+]
 
 
 @final
@@ -48,11 +56,13 @@ class RecordedDefinition:
 
 @final
 class RecordingConfigurator:
-    """Takes every service registered, keeping each one in order; builds nothing."""
+    """Takes every service, alias and module registered, keeping each in order; builds nothing."""
 
     def __init__(self) -> None:
-        """Start with no service registered."""
+        """Start with nothing registered."""
         self.definitions: list[RecordedDefinition] = []
+        self.aliases: dict[tuple[type, Hashable | None], tuple[type, Hashable | None]] = {}
+        self.loaded: list[str] = []
 
     def set(
         self,
@@ -66,6 +76,22 @@ class RecordingConfigurator:
         definition = RecordedDefinition(target, qualifier, lifetime)
         self.definitions.append(definition)
         return definition
+
+    def alias(
+        self,
+        alias: type,
+        target: type,
+        /,
+        *,
+        alias_qualifier: Hashable | None = None,
+        target_qualifier: Hashable | None = None,
+    ) -> None:
+        """Record ``alias`` under ``alias_qualifier`` as reaching ``target``."""
+        self.aliases[(alias, alias_qualifier)] = (target, target_qualifier)
+
+    def load(self, *resources: str) -> None:
+        """Record the modules asked to be scanned, in order."""
+        self.loaded.extend(resources)
 
     def registered(self, service_type: type, qualifier: Hashable | None) -> RecordedDefinition:
         """Return the service registered as ``service_type`` under ``qualifier``.
@@ -85,11 +111,16 @@ class RecordingConfigurator:
 
 
 @final
-class _Peers:
-    """Answers ``kernel.bundles`` as the names given, which is all ``bundle_active`` reads."""
+class _Builder:
+    """Answers ``kernel.bundles`` as the names given, and the security configuration.
 
-    def __init__(self, names: tuple[str, ...]) -> None:
+    The bundles are all ``bundle_active`` reads; the configuration is what
+    a factory reads the firewall it builds from.
+    """
+
+    def __init__(self, names: tuple[str, ...], security: SecurityConfig) -> None:
         self._bundles = dict.fromkeys(names, True)
+        self._security = security
 
     def has_parameter(self, name: str) -> bool:
         return name == "kernel.bundles" and bool(self._bundles)
@@ -98,10 +129,21 @@ class _Peers:
         del name
         return self._bundles
 
+    def get_extension_config(self, bundle: object) -> object:
+        if bundle not in (SecurityConfig, "security"):
+            message = f"Only the security configuration is known here, not {bundle!r}."
+            raise LookupError(message)
+        return self._security
+
 
 def with_peers(*names: str) -> ContainerBuilder:
-    """Return a builder on which exactly the bundles ``names`` are active."""
-    return cast("ContainerBuilder", cast("object", _Peers(names)))
+    """Return a builder on which exactly the bundles ``names`` are active, configuring nothing."""
+    return with_security(SecurityConfig(), *names)
+
+
+def with_security(security: SecurityConfig, *names: str) -> ContainerBuilder:
+    """Return a builder configuring ``security``, with exactly the bundles ``names`` active."""
+    return cast("ContainerBuilder", cast("object", _Builder(names, security)))
 
 
 NO_PEERS = with_peers()

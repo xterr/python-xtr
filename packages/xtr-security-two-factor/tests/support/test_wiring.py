@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 from xtr_dependency_injection import bundle_active
+from xtr_security.bundle import FirewallConfig, SecurityConfig
 
-from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers
+from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers, with_security
 
 
 class _Service:
@@ -60,6 +61,23 @@ def test_a_service_never_registered_is_not_found() -> None:
         _ = RecordingConfigurator().registered(_Service, "main")
 
 
+def test_an_alias_is_kept_with_the_service_it_reaches() -> None:
+    configurator = RecordingConfigurator()
+
+    configurator.alias(object, _Service, alias_qualifier="step", target_qualifier="main")
+
+    assert configurator.aliases == {(object, "step"): (_Service, "main")}
+
+
+def test_the_modules_asked_to_be_scanned_are_kept_in_order() -> None:
+    configurator = RecordingConfigurator()
+
+    configurator.load("first")
+    configurator.load("second")
+
+    assert configurator.loaded == ["first", "second"]
+
+
 def test_a_builder_with_peers_reports_them_active() -> None:
     builder = with_peers("translation")
 
@@ -69,3 +87,14 @@ def test_a_builder_with_peers_reports_them_active() -> None:
 
 def test_a_builder_with_no_peers_reports_none_active() -> None:
     assert not bundle_active(NO_PEERS, "translation")
+
+
+def test_a_builder_answers_the_security_configuration_it_was_given() -> None:
+    security = SecurityConfig(firewalls={"main": FirewallConfig(security=False)})
+
+    assert with_security(security).get_extension_config(SecurityConfig) is security
+
+
+def test_a_builder_knows_no_other_configuration() -> None:
+    with pytest.raises(LookupError, match="security"):
+        _ = with_peers().get_extension_config("translation")

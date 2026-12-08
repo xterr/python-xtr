@@ -53,6 +53,14 @@ every reader of the trust resolver that the sign-in is not finished,
 :class:`TwoFactorInProgressVoter` grants the step's own paths, and
 :class:`TwoFactorAccessDecider` tells which other paths the firewall's rules
 already open to it.
+
+In the firewall's chain, :class:`TwoFactorAccessListener` holds a pending
+sign-in to those paths, sending it to its code form from any other, and
+:class:`TwoFactorExceptionListener` answers an access a route denies it with
+that form too. :class:`TwoFactorProviderPreparationListener` hears the moments
+that ask for a provider to be prepared, and :func:`prepare_two_factor_provider`
+prepares it as the response is decided. The page rendering the form takes a
+:class:`TwoFactorFormContext` through the :class:`TwoFactorForm` route marker.
 """
 
 from __future__ import annotations
@@ -91,7 +99,12 @@ from .condition import (
     TwoFactorConditionInterface,
     TwoFactorConditionRegistry,
 )
-from .decorator import as_two_factor_provider
+from .decorator import (
+    TwoFactorForm,
+    TwoFactorFormContext,
+    as_two_factor_provider,
+    two_factor_form_context_of,
+)
 from .event import (
     BackupCodeConsumedEvent,
     TrustedDeviceAddedEvent,
@@ -117,6 +130,7 @@ from .event_listener import (
     PendingTokenRefreshListener,
     SuppressRememberMeListener,
 )
+from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
 from .model import PreferredProviderInterface
 from .provider import (
@@ -126,7 +140,9 @@ from .provider import (
     TwoFactorProviderDeciderInterface,
     TwoFactorProviderInitiator,
     TwoFactorProviderInterface,
+    TwoFactorProviderPreparationListener,
     TwoFactorProviderRegistry,
+    prepare_two_factor_provider,
 )
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
@@ -159,6 +175,7 @@ __all__ = [
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
     "TwoFactorAccessDecider",
+    "TwoFactorAccessListener",
     "TwoFactorAuthenticationAttemptEvent",
     "TwoFactorAuthenticationCompleteEvent",
     "TwoFactorAuthenticationEvent",
@@ -178,11 +195,15 @@ __all__ = [
     "TwoFactorCodeValidEvent",
     "TwoFactorConditionInterface",
     "TwoFactorConditionRegistry",
+    "TwoFactorExceptionListener",
+    "TwoFactorForm",
+    "TwoFactorFormContext",
     "TwoFactorInProgressVoter",
     "TwoFactorProviderDecider",
     "TwoFactorProviderDeciderInterface",
     "TwoFactorProviderInitiator",
     "TwoFactorProviderInterface",
+    "TwoFactorProviderPreparationListener",
     "TwoFactorProviderRegistry",
     "TwoFactorToken",
     "TwoFactorTokenAttributes",
@@ -191,6 +212,8 @@ __all__ = [
     "TwoFactorTokenInterface",
     "__version__",
     "as_two_factor_provider",
+    "prepare_two_factor_provider",
+    "two_factor_form_context_of",
 ]
 
 try:

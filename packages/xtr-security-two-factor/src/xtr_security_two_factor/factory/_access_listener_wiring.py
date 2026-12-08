@@ -1,0 +1,122 @@
+"""Registering the chain step a firewall's second step adds to its firewall."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+from xtr_clock import ClockInterface
+from xtr_dependency_injection import named_factory
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
+from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
+from xtr_security.bundle import SecurityConfig
+from xtr_security_core.authentication.token.storage.token_storage_interface import (
+    TokenStorageInterface,
+)
+from xtr_security_core.authorization.access_decision_manager_interface import (
+    AccessDecisionManagerInterface,
+)
+from xtr_security_http.access_map import AccessMap
+from xtr_security_http.firewall.firewall_listener_interface import FirewallListenerInterface
+from xtr_security_http.http_utils import HttpUtils
+
+from xtr_security_two_factor.authorization.two_factor_access_decider import (
+    TwoFactorAccessDecider,
+)
+from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+
+from ._handler_wiring import handler_annotations
+
+if TYPE_CHECKING:
+    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
+
+    from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
+        AuthenticationRequiredHandlerInterface,
+    )
+    from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
+        TwoFactorAuthenticatorConfig,
+    )
+
+__all__ = ["register_access_listener"]
+
+
+def register_access_listener(
+    services: ServiceConfigurator,
+    builder: ContainerBuilder,
+    firewall_name: str,
+    settings: TwoFactorAuthenticatorConfig,
+) -> str:
+    """Register the step holding a pending sign-in to its firewall's paths; return its qualifier.
+
+    The step decides with the firewall's own access rules — the ones its access
+    step decides with, gathered here the same way from the security
+    configuration — and lets the firewall's logout path through whatever they
+    ask. It answers a path that waits for the second factor with the
+    firewall's required handler, the very service the authenticator is handed.
+    Built per request: it reads the pending sign-in off the request's storage.
+    """
+    security = builder.get_extension_config(SecurityConfig)
+    access_map = AccessMap()
+    for rule in security.access_control:
+        if rule.firewall in (None, firewall_name):
+            access_map.add(rule.to_matcher(), rule.attribute, rule.channel)
+    logout = security.firewalls[firewall_name].logout
+    logout_path = logout.path if logout is not None else None
+    qualifier = f"{firewall_name}#two_factor_access_listener"
+
+    def two_factor_access_listener(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
+        token_storage: TokenStorageInterface,
+        access_decision_manager: AccessDecisionManagerInterface,
+        authentication_required_handler: object,
+        event_dispatcher: EventDispatcherInterface,
+        http_utils: HttpUtils,
+        bridge: StarletteHttpFactoryInterface,
+        clock: ClockInterface | None = None,
+    ) -> TwoFactorAccessListener:
+        return TwoFactorAccessListener(
+            token_storage,
+            TwoFactorAccessDecider(
+                access_map,
+                access_decision_manager,
+                http_utils,
+                logout_path=logout_path,
+            ),
+            cast("AuthenticationRequiredHandlerInterface", authentication_required_handler),
+            event_dispatcher,
+            http_utils=http_utils,
+            bridge=bridge,
+            firewall_name=firewall_name,
+            check_path=settings.check_path,
+            auth_form_path=settings.auth_form_path,
+            pending_lifetime=settings.pending_lifetime,
+            auth_code_parameter_name=settings.auth_code_parameter_name,
+            trusted_parameter_name=settings.trusted_parameter_name,
+            csrf_parameter=settings.csrf_parameter,
+            csrf_token_id=settings.csrf_token_id if settings.enable_csrf else None,
+            logout_path=logout_path,
+            clock=clock,
+        )
+
+    two_factor_access_listener.__annotations__ = {
+        "token_storage": TokenStorageInterface,
+        "access_decision_manager": AccessDecisionManagerInterface,
+        "authentication_required_handler": handler_annotations(firewall_name, settings)[
+            "authentication_required_handler"
+        ],
+        "event_dispatcher": EventDispatcherInterface,
+        "http_utils": HttpUtils,
+        "bridge": StarletteHttpFactoryInterface,
+        "clock": ClockInterface | None,
+        "return": TwoFactorAccessListener,
+    }
+    _ = services.set(
+        named_factory(two_factor_access_listener, f"two_factor_access_listener_{firewall_name}"),
+        qualifier=qualifier,
+        lifetime="scoped",
+    )
+    services.alias(
+        FirewallListenerInterface,
+        TwoFactorAccessListener,
+        alias_qualifier=qualifier,
+        target_qualifier=qualifier,
+    )
+    return qualifier

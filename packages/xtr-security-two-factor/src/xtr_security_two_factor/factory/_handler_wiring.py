@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated, Final, cast
 
 from xtr_dependency_injection import Target, named_factory
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
@@ -29,7 +29,7 @@ from xtr_security_two_factor.authentication.json_authentication_success_handler 
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from xtr_dependency_injection import ServiceConfigurator
 
@@ -37,7 +37,18 @@ if TYPE_CHECKING:
         TwoFactorAuthenticatorConfig,
     )
 
-__all__ = ["register_handlers"]
+__all__ = ["handler_annotations", "register_handlers"]
+
+#: The class of each default answer, by the authenticator's parameter it
+#: fills: the one redirecting to the code form, then the one speaking JSON.
+_DEFAULTS: Final[Mapping[str, tuple[type, type]]] = {
+    "success_handler": (DefaultAuthenticationSuccessHandler, JsonAuthenticationSuccessHandler),
+    "failure_handler": (DefaultAuthenticationFailureHandler, JsonAuthenticationFailureHandler),
+    "authentication_required_handler": (
+        DefaultAuthenticationRequiredHandler,
+        JsonAuthenticationRequiredHandler,
+    ),
+}
 
 
 def register_handlers(
@@ -57,40 +68,60 @@ def register_handlers(
 
     Returns:
         The annotation of each of the authenticator's answer parameters, by
-        the parameter's name.
+        the parameter's name: :func:`handler_annotations`.
     """
-    answers: dict[str, tuple[type | None, Callable[..., object]]] = {
-        "success_handler": (
-            settings.success_handler,
-            _success_handler(firewall_name, settings),
-        ),
-        "failure_handler": (
-            settings.failure_handler,
-            _failure_handler(settings, translated=translated),
-        ),
-        "authentication_required_handler": (
-            settings.authentication_required_handler,
-            _required_handler(firewall_name, settings),
-        ),
+    defaults: dict[str, Callable[..., object]] = {
+        "success_handler": _success_handler(firewall_name, settings),
+        "failure_handler": _failure_handler(settings, translated=translated),
+        "authentication_required_handler": _required_handler(firewall_name, settings),
     }
-    return {
-        role: own if own is not None else _registered(services, firewall_name, role, default)
-        for role, (own, default) in answers.items()
-    }
+    owned = _owned(settings)
+    for role, factory in defaults.items():
+        if owned[role] is None:
+            _ = services.set(
+                named_factory(factory, f"two_factor_{role}_{firewall_name}"),
+                qualifier=_qualifier(firewall_name, role),
+            )
+    return handler_annotations(firewall_name, settings)
 
 
-def _registered(
-    services: ServiceConfigurator,
+def handler_annotations(
     firewall_name: str,
-    role: str,
-    factory: Callable[..., object],
-) -> object:
-    """Register ``factory`` as the firewall's ``role`` answer, and return how it is asked for."""
-    key = services.set(
-        named_factory(factory, f"two_factor_{role}_{firewall_name}"),
-        qualifier=f"{firewall_name}#two_factor_{role}",
-    ).key
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
+    settings: TwoFactorAuthenticatorConfig,
+) -> dict[str, object]:
+    """Return how each of the firewall's answers is asked for, by the parameter it fills.
+
+    An answer the application names is asked for by its type; a default one
+    by the class :func:`register_handlers` registers it as, under the
+    qualifier carrying the firewall's name. A listener of the step asks for
+    an answer this way, and gets the very service the authenticator is
+    handed: each answer is registered once.
+    """
+    owned = _owned(settings)
+    annotations: dict[str, object] = {}
+    for role, (redirecting, speaking_json) in _DEFAULTS.items():
+        own = owned[role]
+        if own is not None:
+            annotations[role] = own
+            continue
+        default = speaking_json if settings.json else redirecting
+        qualified = Target(_qualifier(firewall_name, role))
+        annotations[role] = Annotated[default, qualified]  # ty: ignore[invalid-type-form] -- runtime marker
+    return annotations
+
+
+def _owned(settings: TwoFactorAuthenticatorConfig) -> dict[str, type | None]:
+    """Return the application's own answer of each kind, ``None`` where it names none."""
+    return {
+        "success_handler": settings.success_handler,
+        "failure_handler": settings.failure_handler,
+        "authentication_required_handler": settings.authentication_required_handler,
+    }
+
+
+def _qualifier(firewall_name: str, role: str) -> str:
+    """Return the qualifier the firewall's default ``role`` answer is registered under."""
+    return f"{firewall_name}#two_factor_{role}"
 
 
 def _success_handler(

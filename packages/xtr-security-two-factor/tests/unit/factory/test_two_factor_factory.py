@@ -8,12 +8,17 @@ import pytest
 from xtr_dependency_injection import Target
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message.factory import HttpFactory
-from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
+from xtr_security.bundle import (
+    AuthenticatorFactoryInterface,
+    FirewallConfig,
+    FirewallListenerFactoryInterface,
+    SecurityConfig,
+)
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
 from xtr_security_http.http_utils import HttpUtils
 
 from tests.support.submissions import a_submission
-from tests.support.wiring import NO_PEERS, RecordingConfigurator
+from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_security
 from xtr_security_two_factor.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
 )
@@ -31,6 +36,13 @@ from xtr_security_two_factor.event_listener.authentication_token_listener import
     AuthenticationTokenListener,
 )
 from xtr_security_two_factor.factory.two_factor_factory import TwoFactorFactory
+from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+from xtr_security_two_factor.firewall.two_factor_exception_listener import (
+    TwoFactorExceptionListener,
+)
+from xtr_security_two_factor.provider.two_factor_provider_preparation_listener import (
+    TwoFactorProviderPreparationListener,
+)
 
 
 def _created(
@@ -69,15 +81,21 @@ def test_its_authenticator_is_no_entry_point() -> None:
     assert TwoFactorFactory().entry_point_kind(TwoFactorAuthenticatorConfig()) == "none"
 
 
-def test_it_adds_no_step_to_the_firewalls_chain_yet() -> None:
+def test_it_adds_the_step_holding_a_pending_sign_in_to_the_firewalls_chain() -> None:
+    configurator = RecordingConfigurator()
+    security = SecurityConfig(
+        firewalls={"main": FirewallConfig(authenticators=(TwoFactorAuthenticatorConfig(),))},
+    )
+
     listeners = TwoFactorFactory().create_listeners(
-        RecordingConfigurator().as_configurator(),
-        NO_PEERS,
+        configurator.as_configurator(),
+        with_security(security),
         "main",
         TwoFactorAuthenticatorConfig(),
     )
 
-    assert listeners == ()
+    assert listeners == ("main#two_factor_access_listener",)
+    assert configurator.registered(TwoFactorAccessListener, listeners[0]).lifetime == "scoped"
 
 
 def test_the_authenticator_is_registered_under_the_firewalls_name() -> None:
@@ -128,6 +146,11 @@ def test_the_answers_and_the_listeners_are_registered_with_the_authenticator() -
     keys = [definition.key for definition in configurator.definitions]
     assert (DefaultAuthenticationSuccessHandler, "main#two_factor_success_handler") in keys
     assert (AuthenticationTokenListener, "security.event_dispatcher.main") in keys
+    assert (TwoFactorExceptionListener, "main#two_factor_exception_listener") in keys
+    assert (
+        TwoFactorProviderPreparationListener,
+        "main#two_factor_provider_preparation_listener",
+    ) in keys
 
 
 @pytest.mark.parametrize(
