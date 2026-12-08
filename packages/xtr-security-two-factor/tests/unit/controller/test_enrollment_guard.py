@@ -18,11 +18,11 @@ from tests.support.models import EARLIER, a_totp_credential, an_email_credential
 from tests.support.submissions import FORM
 from tests.support.translators import DomainNamingTranslator
 from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
-from xtr_security_two_factor.controller._enrollment_guard import (
+from xtr_security_two_factor.controller._admitted import Admitted
+from xtr_security_two_factor.controller._standings import (
     REAUTHENTICATION_REQUIRED,
     RECENT,
     SECOND_FACTOR_REQUIRED,
-    Admitted,
 )
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,

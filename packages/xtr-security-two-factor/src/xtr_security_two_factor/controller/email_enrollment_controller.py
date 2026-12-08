@@ -18,8 +18,8 @@ from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnr
 from xtr_security_two_factor.event.two_factor_removed_event import TwoFactorRemovedEvent
 from xtr_security_two_factor.exception.invalid_recipient_error import InvalidRecipientError
 
+from ._admitted import Admitted
 from ._answers import not_found
-from ._enrollment_guard import Admitted
 from ._messages import (
     INVALID_ADDRESS,
     INVALID_CODE,

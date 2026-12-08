@@ -18,8 +18,8 @@ from xtr_security_two_factor.totp.totp_authenticator_two_factor_provider import 
     TotpAuthenticatorTwoFactorProvider,
 )
 
+from ._admitted import Admitted
 from ._answers import not_found
-from ._enrollment_guard import Admitted
 from ._messages import INVALID_CODE, NOT_ENROLLED, TOO_MANY_CODES
 
 if TYPE_CHECKING:

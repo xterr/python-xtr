@@ -18,7 +18,7 @@ from xtr_security_two_factor.decorator.two_factor_enrollment_context import (
 )
 from xtr_security_two_factor.enrollment._enrollment_results import take_result
 
-from ._enrollment_guard import RECENT, SECOND_FACTOR_REQUIRED
+from ._standings import RECENT, SECOND_FACTOR_REQUIRED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

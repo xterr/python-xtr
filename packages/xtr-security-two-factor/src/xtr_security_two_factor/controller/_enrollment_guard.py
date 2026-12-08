@@ -24,19 +24,12 @@ and the form sent back to it (:mod:`._answers`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final, final, override
+from typing import TYPE_CHECKING, final, override
 
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
-from xtr_security_core.authorization.access_decision import AccessDecision
-from xtr_security_core.authorization.voter.access import Access
-from xtr_security_core.authorization.voter.authenticated_voter import AuthenticatedVoter
-from xtr_security_core.authorization.voter.vote import Vote
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
-from xtr_security_http.security_request_attributes import SecurityRequestAttributes
-from xtr_security_http.util.target_path import save_target_path
 
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
@@ -47,16 +40,18 @@ from xtr_security_two_factor.enrollment._enrollment_results import (
     keep_result,
 )
 
+from ._admitted import Admitted
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
 from ._forgery import is_unforged
-from ._messages import FORGED, SECOND_FACTOR_NOT_PROVEN, SIGN_IN_AGAIN
+from ._messages import FORGED, SECOND_FACTOR_NOT_PROVEN
+from ._re_authentication import sign_in_again
+from ._standings import REAUTHENTICATION_REQUIRED, RECENT, SECOND_FACTOR_REQUIRED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceLocator
-    from xtr_http_foundation.session import SessionInterface
     from xtr_http_kernel.bridge import Response
     from xtr_http_message_contracts import ServerRequestInterface
     from xtr_security_core.authentication.authentication_trust_resolver_interface import (
@@ -77,70 +72,9 @@ if TYPE_CHECKING:
         TwoFactorThrottlingListener,
     )
 
-__all__ = [
-    "REAUTHENTICATION_REQUIRED",
-    "RECENT",
-    "SECOND_FACTOR_REQUIRED",
-    "Admitted",
-    "EnrollmentGuard",
-    "EnrollmentSettings",
-]
+    from ._enrollment_settings import EnrollmentSettings
 
-RECENT: Final = "recent"
-"""A sign-in that may change the factors now."""
-
-SECOND_FACTOR_REQUIRED: Final = "second_factor_required"
-"""A sign-in that proved no second factor while the user holds one."""
-
-REAUTHENTICATION_REQUIRED: Final = "reauthentication_required"
-"""A sign-in too old — or one a trusted browser let past the step — to change the factors."""
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class EnrollmentSettings:
-    """What the deployment configured the enrolment routes with.
-
-    Attributes:
-        page: Where a form posted to a route is sent back to.
-        csrf_token_id: The id a form's forgery token is minted under.
-        csrf_parameter: The form field the forgery token is posted under.
-        csrf_header: The header a script sends the forgery token in.
-        second_factor_methods: The methods a proof of the second factor is
-            recorded under.
-        result_lifetime: How many seconds an outcome carrying backup codes
-            waits in the session.
-        secret_display_lifetime: How many seconds after an authenticator
-            app's enrolment began its secret is still shown.
-    """
-
-    page: str
-    csrf_token_id: str
-    csrf_parameter: str
-    csrf_header: str
-    second_factor_methods: frozenset[str]
-    result_lifetime: int
-    secret_display_lifetime: int
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Admitted:
-    """A request an enrolment action may act on, and what it acts for.
-
-    Attributes:
-        user: The user signed in.
-        token: The finished sign-in.
-        firewall: The firewall serving the request, running the step.
-        as_json: Whether the answer is JSON rather than a redirect.
-        session: The request's session, or ``None`` when it keeps none.
-    """
-
-    user: UserInterface
-    token: TokenInterface
-    firewall: TwoFactorFirewall
-    as_json: bool
-    session: SessionInterface | None
+__all__ = ["EnrollmentGuard"]
 
 
 @final
@@ -307,7 +241,12 @@ class EnrollmentGuard:
                 message=SECOND_FACTOR_NOT_PROVEN,
             )
         if standing == REAUTHENTICATION_REQUIRED:
-            return await self._sign_in_again(admitted, response)
+            return await sign_in_again(
+                admitted,
+                response,
+                page=self._settings.page,
+                translator=self._translator,
+            )
         return admitted
 
     async def standing(
@@ -417,41 +356,3 @@ class EnrollmentGuard:
                 EnrollmentResult(action, error=error, retry_after=retry_after or 0),
             )
         return see_other(response, self._settings.page)
-
-    async def _sign_in_again(self, admitted: Admitted, response: Response) -> Response:
-        """Ask the sign-in to be made again: told in JSON, the firewall's denial for a form.
-
-        Either way the session is marked as asked to re-authenticate, as the
-        firewall's entry point marks it for a form: the next login of the
-        session proves its second factor even on a browser trusted to skip it.
-
-        Raises:
-            AccessDeniedError: For a form: the denial an
-                ``IS_AUTHENTICATED_RECENTLY`` rule makes, the enrolment page
-                kept as the path to come back to.
-        """
-        recency = AuthenticatedVoter.IS_AUTHENTICATED_RECENTLY
-        if admitted.as_json:
-            if admitted.session is not None:
-                await admitted.session.set(
-                    SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE,
-                    recency,
-                )
-            return await error_answer(
-                response,
-                HTTPStatus.FORBIDDEN,
-                REAUTHENTICATION_REQUIRED,
-                SIGN_IN_AGAIN,
-                self._translator,
-            )
-        if admitted.session is not None:
-            # The firewall keeps the path it was heading for only for a GET:
-            # a form's POST has no page to come back to, so the page is kept.
-            await save_target_path(admitted.session, admitted.firewall.name, self._settings.page)
-        vote = Vote(result=Access.DENIED)
-        vote.request_re_authentication(recency)
-        raise AccessDeniedError(
-            "Managing second factors needs a recent sign-in.",
-            attributes=(recency,),
-            access_decision=AccessDecision(is_granted=False, votes=[vote]),
-        )

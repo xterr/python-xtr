@@ -38,10 +38,8 @@ from xtr_security_two_factor.authentication.token.two_factor_token_attributes im
 from xtr_security_two_factor.authentication.two_factor_authentication_trust_resolver import (
     TwoFactorAuthenticationTrustResolver,
 )
-from xtr_security_two_factor.controller._enrollment_guard import (
-    EnrollmentGuard,
-    EnrollmentSettings,
-)
+from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
+from xtr_security_two_factor.controller._enrollment_settings import EnrollmentSettings
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,

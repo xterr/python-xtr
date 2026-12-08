@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Final, final, override
 from xtr_security_two_factor._endpoint_paths import BACKUP_CODES_PATH, ROUTE_NAMES
 from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
 
+from ._admitted import Admitted
 from ._answers import not_found
-from ._enrollment_guard import Admitted
 
 if TYPE_CHECKING:
     from xtr_dependency_injection import ServiceLocator
