@@ -12,10 +12,10 @@ given to, and one may carry a secret.
 
 from __future__ import annotations
 
-import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 
+from xtr_security_two_factor.authentication._json_response import uncached, written_as_json
 from xtr_security_two_factor.exception.two_factor_error import TwoFactorError
 
 if TYPE_CHECKING:
@@ -39,10 +39,6 @@ _JSON: Final = "application/json"
 
 _JSON_SUFFIX: Final = "+json"
 """What the name of a media type built on JSON ends with."""
-
-_UNCACHED: Final = {"cache-control": "no-store", "pragma": "no-cache"}
-"""The headers keeping an answer out of a shared cache and the browser's: ``no-store``
-for HTTP/1.1, ``no-cache`` for an older intermediary."""
 
 
 def media_type_of(request: ServerRequestInterface) -> str:
@@ -89,11 +85,7 @@ async def json_answer(
     document: Mapping[str, object],
 ) -> Response:
     """Return ``response`` answering with ``status`` and ``document`` as its JSON body."""
-    answered = response.with_status(status).with_header("content-type", _JSON)
-    for name, value in _UNCACHED.items():
-        answered = answered.with_header(name, value)
-    _ = await answered.get_body().write(json.dumps(document, separators=(",", ":")).encode())
-    return answered
+    return await written_as_json(response.with_status(status), document)
 
 
 async def error_answer(  # noqa: PLR0913 -- the status, the error, its message, how it is translated, and the wait
@@ -127,10 +119,7 @@ async def error_answer(  # noqa: PLR0913 -- the status, the error, its message, 
 
 def see_other(response: Response, location: str) -> Response:
     """Return ``response`` sending the browser on to ``location`` with a ``303``."""
-    answered = response.with_status(HTTPStatus.SEE_OTHER).with_header("location", location)
-    for name, value in _UNCACHED.items():
-        answered = answered.with_header(name, value)
-    return answered
+    return uncached(response.with_status(HTTPStatus.SEE_OTHER).with_header("location", location))
 
 
 def not_found(response: Response) -> Response:

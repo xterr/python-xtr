@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, ClassVar, Final, final, override
 
 from xtr_clock import SystemClock
@@ -16,6 +15,8 @@ from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
 )
 
+from ._codes import confirmed_credential, normalised_code
+
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
     from xtr_security_core.user.user_interface import UserInterface
@@ -23,7 +24,6 @@ if TYPE_CHECKING:
     from xtr_security_two_factor.authentication_context_interface import (
         AuthenticationContextInterface,
     )
-    from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
     from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
         EmailAuthCodeRepositoryInterface,
     )
@@ -35,9 +35,6 @@ if TYPE_CHECKING:
     from .email_code_hasher import EmailCodeHasher
 
 __all__ = ["EmailTwoFactorProvider"]
-
-_SEPARATORS: Final = re.compile(r"[\s-]+")
-"""What a user may type between the digits of a code: dashes and any kind of space."""
 
 _SIGN_IN: Final = EmailAuthCodePurpose.SIGN_IN
 """The purpose of every code this provider sends and checks."""
@@ -119,7 +116,8 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
     @override
     async def begin_authentication(self, context: AuthenticationContextInterface) -> bool:
         """Tell whether the user confirmed an address in the context's realm."""
-        credential = await self._confirmed(
+        credential = await confirmed_credential(
+            self._email_credential_repository,
             context.get_realm(),
             context.get_user().get_user_identifier(),
         )
@@ -138,7 +136,11 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
             InvalidConfigurationError: When ``email.secret`` or
                 ``email.sender`` is missing or unusable.
         """
-        credential = await self._confirmed(realm, user.get_user_identifier())
+        credential = await confirmed_credential(
+            self._email_credential_repository,
+            realm,
+            user.get_user_identifier(),
+        )
         if credential is None:
             return
         # A wait is answered by sending nothing: the code sent before keeps
@@ -161,7 +163,11 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
                 unusable.
         """
         user_identifier = user.get_user_identifier()
-        credential = await self._confirmed(realm, user_identifier)
+        credential = await confirmed_credential(
+            self._email_credential_repository,
+            realm,
+            user_identifier,
+        )
         if credential is None:
             return False
         now = self._clock.now()
@@ -175,7 +181,7 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
             return False
         if not self._email_code_hasher.verify(
             live.get_code_hash(),
-            _SEPARATORS.sub("", authentication_code),
+            normalised_code(authentication_code),
             purpose=_SIGN_IN,
             realm=realm,
             user_identifier=user_identifier,
@@ -198,9 +204,3 @@ class EmailTwoFactorProvider(TwoFactorProviderInterface):
     def get_authentication_method(self) -> str:
         """Return ``otp``: an emailed code is a one-time password."""
         return AuthenticationMethod.ONE_TIME_PASSWORD
-
-    async def _confirmed(self, realm: str, user_identifier: str) -> EmailCredentialInterface | None:
-        """Return the user's address in ``realm`` when it is confirmed, ``None`` otherwise."""
-        credential = await self._email_credential_repository.find(realm, user_identifier)
-
-        return credential if credential is not None and credential.is_confirmed() else None

@@ -7,13 +7,22 @@ import pytest
 from tests.support.emails import sending
 from tests.support.models import EARLIER, an_email_credential
 from tests.support.sign_in import a_user
-from xtr_security_two_factor.email._codes import confirmed_credential, resend_result_of
+from xtr_security_two_factor.email._codes import (
+    confirmed_credential,
+    normalised_code,
+    resend_result_of,
+)
 from xtr_security_two_factor.email.email_resend_result import EmailResendResult
 from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
     EmailCredentialRepository,
 )
 
 pytestmark = pytest.mark.anyio
+
+
+@pytest.mark.parametrize("typed", ["123456", "123 456", "123-456", " 12\u00a034-56 "])
+def test_a_code_is_read_without_the_dashes_and_spaces_typed_in_it(typed: str) -> None:
+    assert normalised_code(typed) == "123456"
 
 
 async def test_a_confirmed_address_is_found() -> None:

@@ -22,6 +22,7 @@ from xtr_security_http.authentication.authentication_utils import Authentication
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
+from xtr_security_two_factor._state_bag import with_state_bag
 
 if TYPE_CHECKING:
     from .two_factor_form_context import TwoFactorFormContext
@@ -65,13 +66,7 @@ class TwoFactorForm(DependsParam):
         Raises:
             AccessDeniedError: When the request carries no pending sign-in.
         """
-        state = request.scope.get("state")
-        bag: MutableMapping[str, object] = (
-            cast("MutableMapping[str, object]", state) if isinstance(state, MutableMapping) else {}
-        )
-        return await two_factor_form_context_of(
-            served.with_attribute(SecurityRequestAttributes.STATE_BAG, bag),
-        )
+        return await two_factor_form_context_of(with_state_bag(served, request))
 
 
 async def two_factor_form_context_of(request: ServerRequestInterface) -> TwoFactorFormContext:

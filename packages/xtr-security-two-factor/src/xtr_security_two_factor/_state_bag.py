@@ -1,10 +1,11 @@
-"""Handing an endpoint's request the state bag the firewall parked what it learned on.
+"""Handing a served request the state bag the firewall parked what it learned on.
 
 The firewall's steps park what they learn about a request — the pending
 sign-in, the session — on the request's state bag, the mapping the framework's
-own request wraps. The request the container hands an endpoint is a message
-built off the wire, without it; this hands it on, so a controller reads the bag
-through the message as every step of the firewall does.
+own request wraps on its connection's scope. The request the container hands an
+endpoint or a route marker is a message built off the wire, without it; this
+hands it on, so the step's routes and the markers of the application's pages
+read the bag through the message as every step of the firewall does.
 """
 
 from __future__ import annotations

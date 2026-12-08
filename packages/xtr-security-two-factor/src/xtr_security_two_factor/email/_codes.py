@@ -1,14 +1,17 @@
-"""What every user of the emailed codes shares: the address a code goes to, and what came of it.
+"""What every user of the step's codes shares: how one is typed, where it goes, what came of it.
 
-A sign-in code is sent to a confirmed address alone — one begun and never
-proven starts no second step and is sent none — and whatever asks for a code
-answers the same four ways: sent, held back for so many seconds, refused by
-the mailer, or no address to send one to.
+A user may type dashes and spaces between the characters of a code, an emailed
+one or a backup code alike, and each is weighed without them. A sign-in code is
+sent to a confirmed address alone — one begun and never proven starts no second
+step and is sent none — and whatever asks for a code answers the same four ways:
+sent, held back for so many seconds, refused by the mailer, or no address to
+send one to.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, Final
 
 from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 
@@ -24,7 +27,15 @@ if TYPE_CHECKING:
 
     from .code_generator_interface import CodeGeneratorInterface
 
-__all__ = ["confirmed_credential", "resend_result_of"]
+__all__ = ["confirmed_credential", "normalised_code", "resend_result_of"]
+
+_SEPARATORS: Final = re.compile(r"[\s-]+")
+"""What a user may type between the characters of a code: dashes and any kind of space."""
+
+
+def normalised_code(typed: str) -> str:
+    """Return the code ``typed`` without the dashes and spaces typed between its characters."""
+    return _SEPARATORS.sub("", typed)
 
 
 async def confirmed_credential(

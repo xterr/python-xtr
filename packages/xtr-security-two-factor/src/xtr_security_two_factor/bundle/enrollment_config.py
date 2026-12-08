@@ -36,7 +36,11 @@ class EnrollmentConfig:
         page: Where a form posted to a route is sent back to.
         csrf_token_id: The id a form's forgery token is minted under.
         csrf_parameter: The form field the forgery token is posted under.
-        csrf_header: The header a script sends the forgery token in.
+        csrf_header: The header a script sends the forgery token in — to the
+            enrolment routes and, whether they serve or not, to the code
+            form's route sending an emailed code again: one header for every
+            route of the step. The resend's token is the code form's own, its
+            id and field the firewall's step's.
         result_lifetime: How many seconds an outcome carrying a secret —
             fresh backup codes — waits in the session for the page to show it.
         secret_display_lifetime: How many seconds after an authenticator app's

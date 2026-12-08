@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_clock import SystemClock
 
+from xtr_security_two_factor.email._codes import normalised_code
 from xtr_security_two_factor.exception.invalid_argument_error import InvalidArgumentError
 from xtr_security_two_factor.model.backup_code import BackupCode
 
@@ -38,9 +39,6 @@ _GROUP: Final = 4
 
 _SHAPE: Final = re.compile(r"[A-Z2-7]{16}")
 """What a code is once separators and spaces are taken out and it is upper-cased: base32."""
-
-_SEPARATORS: Final = re.compile(r"[\s-]+")
-"""What a user may type between the groups: dashes and any kind of space."""
 
 
 @final
@@ -180,7 +178,7 @@ class BackupCodeManager(BackupCodeManagerInterface):
 
 def _normalised(code: str) -> str:
     """Return ``code`` as it is hashed: separators and spaces taken out, upper-cased."""
-    return _SEPARATORS.sub("", code).upper()
+    return normalised_code(code).upper()
 
 
 def _shown(code: str) -> str:

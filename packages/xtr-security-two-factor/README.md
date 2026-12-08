@@ -392,7 +392,7 @@ excepted, which are the application's own services.
 | | `interval` | `"1 hour"` | The window, in any span the rate limiter reads |
 | `EnrollmentConfig` | `enabled` | `False` | The enrolment routes serve |
 | | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page, served beside the routes; a path of this host, never `//…` or `/\…` |
-| | `csrf_token_id`, `csrf_parameter`, `csrf_header` | `"two_factor_enrollment"`, `"_csrf_token"`, `"X-CSRF-Token"` | The forgery token a form carries: its id, its field, its header |
+| | `csrf_token_id`, `csrf_parameter`, `csrf_header` | `"two_factor_enrollment"`, `"_csrf_token"`, `"X-CSRF-Token"` | The forgery token a form carries: its id, its field, its header — the header serving the code form's resend route too, whose token is the code form's own |
 | | `result_lifetime` | `60` | Seconds fresh backup codes wait in the session for the page to show them |
 | | `secret_display_lifetime` | `600` | Seconds an app begun still shows its secret, to a recent sign-in |
 

@@ -7,11 +7,13 @@ the very functions below.
 
 Each endpoint asks the container for the controller answering it, for the
 request being served as an HTTP message, and for the response to answer with,
-and hands all three on — the request carrying the state bag the firewall
-parked what it learned on, read off the framework's own request. Each
-controller is built per request: it reads the request's session and token
-through the firewall's own per-request services. A route whose feature the
-deployment turned off answers 404, as a server that never had it would.
+and hands all three on. It asks for the framework's own request besides: only
+that carries the state bag the firewall parked the session and the sign-in on,
+which the message the container builds lacks, so the bag is put on the message
+before the controller reads it. Each controller is built per request: it reads
+the request's session and token through the firewall's own per-request
+services. A route whose feature the deployment turned off answers 404, as a
+server that never had it would.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from xtr_security_two_factor._endpoint_paths import (
     TOTP_CONFIRM_PATH,
     TOTP_REMOVE_PATH,
 )
+from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.controller.backup_code_enrollment_controller import (  # noqa: TC001 -- the container reads these endpoint annotations at runtime
     BackupCodeEnrollmentController,
 )
@@ -63,8 +66,6 @@ from xtr_security_two_factor.controller.enrollment_status_controller import (  #
 from xtr_security_two_factor.controller.totp_enrollment_controller import (  # noqa: TC001 -- the container reads these endpoint annotations at runtime
     TotpEnrollmentController,
 )
-
-from ._state_bag import with_state_bag
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -91,13 +92,7 @@ async def email_resend(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Send a pending sign-in's emailed code again.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Send a pending sign-in's emailed code again."""
     return await controller.index_action(with_state_bag(request, connection), response)
 
 
@@ -107,13 +102,7 @@ async def enrollment_status(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Tell which second factors the signed-in user holds and began.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Tell which second factors the signed-in user holds and began."""
     return await controller.index_action(with_state_bag(request, connection), response)
 
 
@@ -123,13 +112,7 @@ async def totp_begin(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Begin enrolling an authenticator app.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Begin enrolling an authenticator app."""
     return await controller.begin_action(with_state_bag(request, connection), response)
 
 
@@ -139,13 +122,7 @@ async def totp_confirm(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Confirm the authenticator app begun with its first code.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Confirm the authenticator app begun with its first code."""
     return await controller.confirm_action(with_state_bag(request, connection), response)
 
 
@@ -155,13 +132,7 @@ async def totp_remove(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Remove the authenticator app.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Remove the authenticator app."""
     return await controller.remove_action(with_state_bag(request, connection), response)
 
 
@@ -171,13 +142,7 @@ async def backup_codes_generate(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Issue a fresh set of backup codes.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Issue a fresh set of backup codes."""
     return await controller.generate_action(with_state_bag(request, connection), response)
 
 
@@ -187,13 +152,7 @@ async def email_begin(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Begin enrolling an email address, and send it a code.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Begin enrolling an email address, and send it a code."""
     return await controller.begin_action(with_state_bag(request, connection), response)
 
 
@@ -203,13 +162,7 @@ async def email_confirm(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Confirm the address begun with the code sent there.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Confirm the address begun with the code sent there."""
     return await controller.confirm_action(with_state_bag(request, connection), response)
 
 
@@ -219,13 +172,7 @@ async def email_enrollment_resend(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Send the address begun its code again.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Send the address begun its code again."""
     return await controller.resend_action(with_state_bag(request, connection), response)
 
 
@@ -235,13 +182,7 @@ async def email_remove(
     response: Injected[Response],
     connection: Request,
 ) -> Response:
-    """Remove the email address.
-
-    The framework's own request is asked for besides the message: only it
-    carries the state bag the firewall parked the session and the sign-in
-    on, which the message the container builds lacks, so the bag is put on
-    the message before the controller reads it.
-    """
+    """Remove the email address."""
     return await controller.remove_action(with_state_bag(request, connection), response)
 
 

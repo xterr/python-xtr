@@ -1,4 +1,4 @@
-"""Handing an endpoint's request the state bag the firewall parked what it learned on."""
+"""Handing a served request the state bag the firewall parked what it learned on."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from starlette.requests import Request
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from tests.support.sign_in import a_request
-from xtr_security_two_factor.routing._state_bag import with_state_bag
+from xtr_security_two_factor._state_bag import with_state_bag
 
 
 def test_the_connections_state_bag_is_handed_on() -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, cast, final
 
@@ -21,7 +20,6 @@ from xtr_http_kernel.routing import paths_by_endpoint
 from xtr_http_message_contracts import (
     ServerRequestInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
 )
-from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._endpoint_paths import (
     BACKUP_CODES_PATH,
@@ -35,6 +33,7 @@ from xtr_security_two_factor._endpoint_paths import (
     TOTP_CONFIRM_PATH,
     TOTP_REMOVE_PATH,
 )
+from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.controller._enrollment_page import (
     EnrollmentPage,  # noqa: TC001 -- the framework and the container read this annotation at runtime
 )
@@ -118,14 +117,10 @@ class TwoFactorEnrollmentForm(DependsParam):
         Raises:
             AccessDeniedError: When the sign-in is not finished.
         """
-        state = request.scope.get("state")
-        bag: MutableMapping[str, object] = (
-            cast("MutableMapping[str, object]", state) if isinstance(state, MutableMapping) else {}
-        )
         routes = cast("Sequence[BaseRoute]", getattr(request.scope.get("app"), "routes", ()))
         mounted = paths_by_endpoint(routes)
         context = await page.context_of(
-            served.with_attribute(SecurityRequestAttributes.STATE_BAG, bag),
+            with_state_bag(served, request),
             {name: mounted.get(endpoint) for name, endpoint in _ENDPOINTS.items()},
         )
         if context.backup_codes or context.totp_secret is not None:

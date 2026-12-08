@@ -23,6 +23,7 @@ from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
+from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.email._send_notices import SendNotice, read_send_notice
 from xtr_security_two_factor.email.email_code_resender import (
     EmailCodeResender,  # noqa: TC001 -- the framework and the container read this annotation at runtime
@@ -80,13 +81,9 @@ class EmailResendForm(DependsParam):
         Raises:
             AccessDeniedError: When the request carries no pending sign-in.
         """
-        state = request.scope.get("state")
-        bag: MutableMapping[str, object] = (
-            cast("MutableMapping[str, object]", state) if isinstance(state, MutableMapping) else {}
-        )
         routes = cast("Sequence[BaseRoute]", getattr(request.scope.get("app"), "routes", ()))
         return await email_resend_context_of(
-            served.with_attribute(SecurityRequestAttributes.STATE_BAG, bag),
+            with_state_bag(served, request),
             await email_code_resenders.get(None) if None in email_code_resenders else None,
             resend_path=paths_by_endpoint(routes).get(email_resend),
         )

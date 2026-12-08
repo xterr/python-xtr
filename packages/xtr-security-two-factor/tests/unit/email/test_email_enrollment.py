@@ -113,11 +113,25 @@ async def test_a_code_sent_to_one_address_never_confirms_another_begun_since() -
     assert await enrollment.confirm(a_user(), _code_to(sent, "second@example.com")) is True
 
 
-async def test_beginning_again_spends_the_enrolment_code_sent_before() -> None:
+async def test_beginning_again_too_soon_leaves_the_code_before_confirming_nothing() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    enrollment = _enrollment(sent, credentials)
+    _ = await enrollment.begin(a_user(), "first@example.com")
+    first = _code_to(sent, "first@example.com")
+
+    held_back = await enrollment.begin(a_user(), "second@example.com")
+
+    assert held_back == EmailResendResult(sent=False, retry_after=60)
+    assert await enrollment.confirm(a_user(), first) is False
+    assert await credentials.find("default", "ada") is None
+
+
+async def test_beginning_again_once_the_wait_is_over_spends_the_code_sent_before() -> None:
     sent, credentials = sending(), EmailCredentialRepository()
     enrollment = _enrollment(sent, credentials)
     _ = await enrollment.begin(a_user(), "first@example.com")
     before = await sent.codes.find_last("default", "ada", "enrollment")
+    sent.clock.sleep(60)
 
     _ = await enrollment.begin(a_user(), "second@example.com")
 

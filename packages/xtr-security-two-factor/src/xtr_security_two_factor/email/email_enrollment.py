@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-import re
 import secrets
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_clock import SystemClock
 
-from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.model.email_auth_code_purpose import EmailAuthCodePurpose
 from xtr_security_two_factor.model.email_credential import EmailCredential
 
+from ._codes import normalised_code, resend_result_of
 from ._enrolled_address import enrolled_address
-from .email_resend_result import EmailResendResult
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
     from xtr_security_core.user.user_interface import UserInterface
 
     from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
-    from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
     from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
         EmailAuthCodeRepositoryInterface,
     )
@@ -30,14 +27,12 @@ if TYPE_CHECKING:
 
     from .code_generator_interface import CodeGeneratorInterface
     from .email_code_hasher import EmailCodeHasher
+    from .email_resend_result import EmailResendResult
 
 __all__ = ["EmailEnrollment"]
 
 _ENROLLMENT: Final = EmailAuthCodePurpose.ENROLLMENT
 """The purpose of every code this sends and checks."""
-
-_SEPARATORS: Final = re.compile(r"[\s-]+")
-"""What a user may type between the digits of a code: dashes and any kind of space."""
 
 
 @final
@@ -47,8 +42,10 @@ class EmailEnrollment:
     :meth:`begin` checks the address, keeps it as the one the user began —
     replacing one begun before and never confirmed, never the one confirmed —
     and sends an enrolment code to it, bound to that very address: a code
-    sent to one address never confirms another begun since. The enrolment
-    code sent before is spent first. :meth:`confirm` takes the code back:
+    sent to one address never confirms another begun since, so the code sent
+    to an address begun before proves nothing once this one is — the code
+    sent now spends it, and one held back leaves it bound to an address no
+    longer begun. :meth:`confirm` takes the code back:
     right, the address is confirmed, it replaces the one confirmed before, and
     from the next sign-in on the codes go there. An address begun starts no
     second step, so a user who never finished enrolling is not locked out by
@@ -140,24 +137,15 @@ class EmailEnrollment:
         """
         address = enrolled_address(recipient)
         user_identifier = user.get_user_identifier()
-        now = self._clock.now()
-        before = await self._email_auth_code_repository.find_active(
-            realm,
-            user_identifier,
-            _ENROLLMENT,
-            now,
-        )
-        if before is not None:
-            _ = await self._email_auth_code_repository.spend(before, now)
         pending = self._credential_class(
             secrets.token_hex(16),
             realm,
             user_identifier,
             recipient=address,
-            created_at=now,
+            created_at=self._clock.now(),
         )
         await self._email_credential_repository.save(pending)
-        return await self._sent_to(user, pending)
+        return await resend_result_of(self._code_generator, user, pending, _ENROLLMENT)
 
     async def resend(self, user: UserInterface, *, realm: str = "default") -> EmailResendResult:
         """Send the address ``user`` began in ``realm`` a fresh enrolment code.
@@ -169,9 +157,7 @@ class EmailEnrollment:
             realm,
             user.get_user_identifier(),
         )
-        if pending is None:
-            return EmailResendResult(sent=False)
-        return await self._sent_to(user, pending)
+        return await resend_result_of(self._code_generator, user, pending, _ENROLLMENT)
 
     async def confirm(self, user: UserInterface, code: str, *, realm: str = "default") -> bool:
         """Confirm the address ``user`` began in ``realm`` with ``code``, and say whether it did.
@@ -201,7 +187,7 @@ class EmailEnrollment:
             return False
         if not self._email_code_hasher.verify(
             live.get_code_hash(),
-            _SEPARATORS.sub("", code),
+            normalised_code(code),
             purpose=_ENROLLMENT,
             realm=realm,
             user_identifier=user_identifier,
@@ -233,15 +219,3 @@ class EmailEnrollment:
         await self._email_auth_code_repository.remove_all(realm, user_identifier)
         await self._email_credential_repository.remove_all(realm, user_identifier)
         return confirmed is not None or begun is not None
-
-    async def _sent_to(
-        self,
-        user: UserInterface,
-        pending: EmailCredentialInterface,
-    ) -> EmailResendResult:
-        """Send an enrolment code to the begun address ``pending``, and say what came of it."""
-        try:
-            waited = await self._code_generator.generate_and_send(user, pending, _ENROLLMENT)
-        except AuthCodeNotSentError:
-            return EmailResendResult(sent=False, send_failed=True)
-        return EmailResendResult(sent=waited == 0, retry_after=waited)
