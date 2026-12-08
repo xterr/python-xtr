@@ -37,6 +37,7 @@ from .persistence_configs import (
     InMemoryPersistenceConfig,
     OrmPersistenceConfig,
 )
+from .totp_config import TotpConfig
 from .totp_credential_config import TotpCredentialConfig
 from .trusted_device_config import TrustedDeviceConfig
 
@@ -91,6 +92,8 @@ class TwoFactorConfig:
         totp_credential: Which class the authenticator-app enrolments are.
         backup_code: Which class the backup codes are.
         trusted_device: Which class the trusted browsers are.
+        totp: Whether users may prove the second factor with an authenticator
+            app, and the shape of its codes.
         encryption_keys: The keys an authenticator app's secret is encrypted
             under where it is stored — the application's to supply, never
             generated: each the base64url of 32 random bytes, the one to
@@ -127,6 +130,7 @@ class TwoFactorConfig:
     totp_credential: TotpCredentialConfig = field(default_factory=TotpCredentialConfig)
     backup_code: BackupCodeConfig = field(default_factory=BackupCodeConfig)
     trusted_device: TrustedDeviceConfig = field(default_factory=TrustedDeviceConfig)
+    totp: TotpConfig = field(default_factory=TotpConfig)
     encryption_keys: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:

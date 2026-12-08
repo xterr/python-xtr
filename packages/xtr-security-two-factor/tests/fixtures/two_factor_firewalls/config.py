@@ -8,7 +8,9 @@ to a pending sign-in, and every other path to a finished sign-in alone — but
 for the pages under ``/signed-in``, open to anyone signed in.
 
 Each environment other than the default changes one thing, so a test serves
-exactly the deployment it is about.
+exactly the deployment it is about. Every one but :data:`REAL_FACTORS_ENV` asks
+for the fixture's own providers; that one offers the package's, users enrolling
+in them as they would in an application.
 """
 
 from __future__ import annotations
@@ -31,7 +33,14 @@ from xtr_security.bundle import (
 )
 from xtr_security_core import InMemoryUser
 
-from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig, TwoFactorThrottlingConfig
+from tests.support.encryption import KEY
+from xtr_security_two_factor.bundle import (
+    InMemoryPersistenceConfig,
+    TotpConfig,
+    TwoFactorAuthenticatorConfig,
+    TwoFactorConfig,
+    TwoFactorThrottlingConfig,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -45,8 +54,11 @@ __all__ = [
     "PENDING_LIFETIME",
     "PREPARE_ON_ACCESS_DENIED_ENV",
     "PREPARE_ON_LOGIN_ENV",
+    "REAL_FACTORS_ENV",
+    "TOTP_ISSUER",
     "USERS",
     "carrying_forgery_tokens",
+    "offering_real_factors",
     "preparing_on_access_denied",
     "preparing_on_login",
     "proving_every_factor",
@@ -83,6 +95,12 @@ CSRF_ENV: Final = "csrf"
 
 #: A firewall of its own signs a client speaking JSON in, its second step in JSON too.
 JSON_ENV: Final = "json"
+
+#: The package's own factors are offered, kept in this process; no fixture provider is.
+REAL_FACTORS_ENV: Final = "real_factors"
+
+#: The application's name, as an authenticator app shows it.
+TOTP_ISSUER: Final = "Fixture Shop"
 
 
 @configure
@@ -221,4 +239,15 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
             *config.access_control,
         ),
         firewalls={"api": api, **config.firewalls},
+    )
+
+
+@configure
+@when(REAL_FACTORS_ENV)
+def offering_real_factors() -> TwoFactorConfig:
+    """Offer an authenticator app, kept in this process, its secrets under the test key."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        totp=TotpConfig(enabled=True, issuer=TOTP_ISSUER),
+        encryption_keys=(KEY,),
     )

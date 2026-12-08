@@ -34,6 +34,7 @@ from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
 from ._shared_services import register_shared_services
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, offer_conditions, offer_providers
+from ._totp_wiring import register_totp
 from .two_factor_config import TwoFactorConfig
 
 if TYPE_CHECKING:
@@ -138,6 +139,7 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     ) -> None:
         """Register what every firewall's second step is built over, and where it keeps factors."""
         register_shared_services(services, config)
+        register_totp(services, config)
         self._persistence.register(config, services, builder)
 
     @override

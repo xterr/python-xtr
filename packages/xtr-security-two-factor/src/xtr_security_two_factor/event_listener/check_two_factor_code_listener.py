@@ -16,9 +16,13 @@ from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_
 )
 from xtr_security_two_factor.event.two_factor_code_check_event import TwoFactorCodeCheckEvent
 from xtr_security_two_factor.event.two_factor_code_invalid_event import TwoFactorCodeInvalidEvent
+from xtr_security_two_factor.event.two_factor_code_reused_event import TwoFactorCodeReusedEvent
 from xtr_security_two_factor.event.two_factor_code_valid_event import TwoFactorCodeValidEvent
 from xtr_security_two_factor.exception.invalid_two_factor_code_error import (
     InvalidTwoFactorCodeError,
+)
+from xtr_security_two_factor.exception.reused_two_factor_code_error import (
+    ReusedTwoFactorCodeError,
 )
 from xtr_security_two_factor.exception.two_factor_provider_not_found_error import (
     TwoFactorProviderNotFoundError,
@@ -66,6 +70,9 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
     accepted, the code is resolved and the passport states the method its
     proof is recorded under; refused, the sign-in fails with
     :class:`~xtr_security_two_factor.exception.invalid_two_factor_code_error.InvalidTwoFactorCodeError`.
+    A code the provider refuses for having been accepted before — raising
+    :class:`~xtr_security_two_factor.exception.reused_two_factor_code_error.ReusedTwoFactorCodeError`
+    — is announced as reused, and fails the sign-in with that error.
     A code another listener already proved is left alone.
 
     The pending sign-in is left as it is, even for a right code: the login
@@ -116,6 +123,8 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
             TwoFactorProviderNotFoundError: When no provider is registered
                 under the name the pending sign-in waits on.
             InvalidTwoFactorCodeError: When the provider refuses the code.
+            ReusedTwoFactorCodeError: When the provider refuses it for having
+                been accepted before.
         """
         passport = event.get_passport()
         credentials = passport.get_badge(TwoFactorCodeCredentials)
@@ -137,7 +146,14 @@ class CheckTwoFactorCodeListener(EventSubscriberInterface):
         _ = await self._event_dispatcher.dispatch(
             TwoFactorCodeCheckEvent(user, code, firewall_name),
         )
-        if not await provider.validate_authentication_code(user, code, self._realm):
+        try:
+            valid = await provider.validate_authentication_code(user, code, self._realm)
+        except ReusedTwoFactorCodeError:
+            _ = await self._event_dispatcher.dispatch(
+                TwoFactorCodeReusedEvent(user, code, firewall_name),
+            )
+            raise
+        if not valid:
             _ = await self._event_dispatcher.dispatch(
                 TwoFactorCodeInvalidEvent(user, code, firewall_name),
             )

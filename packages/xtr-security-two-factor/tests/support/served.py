@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Final, cast
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from xtr_dependency_injection import Injected, Kernel
 from xtr_http_kernel import setup
 from xtr_http_kernel.testing import override_services
@@ -35,9 +35,9 @@ from xtr_security_http import (
 )
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
-from tests.fixtures.two_factor_firewalls.config import PASSWORD
+from tests.fixtures.two_factor_firewalls.config import PASSWORD, REAL_FACTORS_ENV
 from tests.support.providers import CODE
-from xtr_security_two_factor import TwoFactorForm, TwoFactorFormContext
+from xtr_security_two_factor import TotpEnrollment, TwoFactorForm, TwoFactorFormContext
 from xtr_security_two_factor.bundle import TwoFactorBundle
 
 if TYPE_CHECKING:
@@ -72,7 +72,10 @@ def fixture_kernel(env: str = "test") -> Kernel:
         # The fixture's environments include ones the kernel does not name,
         # where debug would otherwise default to off with a warning.
         debug=True,
-        bundles={TwoFactorBundle: {"all": True}, FakeProvidersBundle: {"all": True}},
+        bundles={
+            TwoFactorBundle: {"all": True},
+            FakeProvidersBundle: {"all": True, REAL_FACTORS_ENV: False},
+        },
         concurrent_scoped_access=True,
     )
 
@@ -81,11 +84,14 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
     """Return the fixture's application, built in ``env``.
 
     With ``csrf``, the login page and the code form mint the forgery token
-    their forms carry.
+    their forms carry. Where the package's own factors are offered, the pages
+    a signed-in user enrols in them through are routed too.
     """
     app = FastAPI()
     _route_the_forms(app, csrf=csrf)
     _route_the_pages(app)
+    if env == REAL_FACTORS_ENV:
+        _route_the_enrolments(app)
     setup(app, fixture_kernel(env))
     return app
 
@@ -271,3 +277,23 @@ def _route_the_pages(app: FastAPI) -> None:
     @app.get("/api/me")
     async def api_me(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
         return _signed_in_as(token)
+
+
+def _route_the_enrolments(app: FastAPI) -> None:
+    """Route the pages a fully signed-in user enrols an authenticator app through."""
+
+    @app.post("/account/totp")
+    async def begin_totp(
+        user: Annotated[UserInterface, CurrentUser()],
+        enrollment: Injected[TotpEnrollment],
+    ) -> dict[str, object]:
+        state = await enrollment.begin(user)
+        return {"uri": state.provisioning_uri, "secret": state.secret}
+
+    @app.post("/account/totp/confirm")
+    async def confirm_totp(
+        user: Annotated[UserInterface, CurrentUser()],
+        enrollment: Injected[TotpEnrollment],
+        code: Annotated[str, Body(embed=True)],
+    ) -> dict[str, object]:
+        return {"confirmed": await enrollment.confirm(user, code)}

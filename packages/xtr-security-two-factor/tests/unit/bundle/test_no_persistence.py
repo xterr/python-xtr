@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 
 import pytest
 
+from xtr_security_two_factor.bundle._kept_factors import KeptFactors
 from xtr_security_two_factor.bundle._no_persistence import (
     UNCONFIGURED_STORES,
     refuse_without_persistence,
@@ -48,21 +49,35 @@ def test_every_store_a_persistence_supplies_stands_in() -> None:
 def test_each_stand_in_is_keyed_by_the_interface_it_fills() -> None:
     returned = [
         cast("type", factory.__annotations__["return"])
-        for factory in unconfigured_store_factories()
+        for factory in unconfigured_store_factories(KeptFactors())
     ]
 
     assert returned == list(UNCONFIGURED_STORES)
 
 
+def test_a_factor_the_deployment_does_not_keep_has_no_stand_in() -> None:
+    kept = KeptFactors(totp_credentials=False, backup_codes=False)
+
+    returned = [
+        cast("type", factory.__annotations__["return"])
+        for factory in unconfigured_store_factories(kept)
+    ]
+
+    assert returned == [TrustedDeviceRepositoryInterface, CredentialsRevokerInterface]
+
+
 def test_each_stand_in_is_named_after_the_interface_it_fills() -> None:
-    names = [cast("FunctionType", factory).__name__ for factory in unconfigured_store_factories()]
+    names = [
+        cast("FunctionType", factory).__name__
+        for factory in unconfigured_store_factories(KeptFactors())
+    ]
 
     assert names == [f"two_factor_unconfigured_{store.__name__}" for store in UNCONFIGURED_STORES]
 
 
 @pytest.mark.parametrize("index", range(len(UNCONFIGURED_STORES)))
 def test_each_stand_in_refuses_naming_the_setting(index: int) -> None:
-    factory = unconfigured_store_factories()[index]
+    factory = unconfigured_store_factories(KeptFactors())[index]
 
     with pytest.raises(InvalidConfigurationError, match='"persistence" is not configured'):
         _ = _built(factory)

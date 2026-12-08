@@ -3,15 +3,20 @@
 The bundle registers no store of its own then: it points each repository
 interface at the service the application named, and has every store it left
 unnamed refuse, naming the setting, when it is asked for. Which setting names
-which interface is written once, here, because three readers need it — the
-aliasing, the refusal of a store nothing registered, and the revoker the bundle
-builds over the stores named.
+which interface is written once, here, because four readers need it — the
+aliasing, the refusal of a store nothing registered, the refusal of a factor
+switched on with no store, and the revoker the bundle builds over the stores
+named.
+
+A factor the deployment does not keep has no store at all: a store named for
+it is left alone, and nothing refuses in its place.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, final
 
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
@@ -34,50 +39,91 @@ from ._no_persistence import CONFIG_FILE, refusing_store_factory
 if TYPE_CHECKING:
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
+    from ._kept_factors import KeptFactors
     from .persistence_configs import CustomPersistenceConfig
 
-__all__ = ["refuse_unregistered_stores", "register_custom", "stores_of"]
+__all__ = [
+    "NamedStore",
+    "refuse_unnamed_stores",
+    "refuse_unregistered_stores",
+    "register_custom",
+    "stores_of",
+]
 
 
-def register_custom(persistence: CustomPersistenceConfig, services: ServiceConfigurator) -> None:
-    """Point every repository interface at the store named, and have the others refuse.
+@final
+@dataclass(frozen=True, slots=True)
+class NamedStore:
+    """One store a custom persistence names or leaves out.
+
+    Attributes:
+        setting: The setting naming it, as an error names it.
+        interface: The interface the store fills.
+        store: The class the application named, or ``None``.
+        kept: Whether the deployment keeps the factor the store holds.
+        switched_on_by: The setting switching the factor on, when one does: a
+            factor switched on with no store is refused as the application is
+            built.
+    """
+
+    setting: str
+    interface: type
+    store: type | None
+    kept: bool
+    switched_on_by: str | None = None
+
+
+def register_custom(
+    persistence: CustomPersistenceConfig,
+    services: ServiceConfigurator,
+    kept: KeptFactors,
+) -> None:
+    """Point every kept factor's interface at the store named, and have the others refuse.
 
     The revoker is left to the caller when none is named: the bundle builds
     its own over the stores that were.
     """
-    for setting, interface, store in stores_of(persistence):
-        if store is not None:
-            services.alias(interface, store)
-        elif interface is not CredentialsRevokerInterface:
+    for named in stores_of(persistence, kept):
+        if not named.kept:
+            continue
+        if named.store is not None:
+            services.alias(named.interface, named.store)
+        elif named.interface is not CredentialsRevokerInterface:
             _ = services.set(
-                refusing_store_factory(interface, partial(_refuse_an_unnamed_store, setting)),
+                refusing_store_factory(
+                    named.interface,
+                    partial(_refuse_an_unnamed_store, named.setting),
+                ),
             )
 
 
-def stores_of(
-    persistence: CustomPersistenceConfig,
-) -> tuple[tuple[str, type, type | None], ...]:
-    """Return every store a custom persistence names or leaves out: setting, interface, class."""
+def stores_of(persistence: CustomPersistenceConfig, kept: KeptFactors) -> tuple[NamedStore, ...]:
+    """Return every store a custom persistence names or leaves out, and whether it is kept."""
     return (
-        (
+        NamedStore(
             "persistence.totp_credential_repository",
             TotpCredentialRepositoryInterface,
             persistence.totp_credential_repository,
+            kept=kept.totp_credentials,
+            switched_on_by="totp.enabled",
         ),
-        (
+        NamedStore(
             "persistence.backup_code_repository",
             BackupCodeRepositoryInterface,
             persistence.backup_code_repository,
+            kept=kept.backup_codes,
         ),
-        (
+        NamedStore(
             "persistence.trusted_device_repository",
             TrustedDeviceRepositoryInterface,
             persistence.trusted_device_repository,
+            kept=kept.trusted_devices,
         ),
-        (
+        NamedStore(
             "persistence.credentials_revoker",
             CredentialsRevokerInterface,
             persistence.credentials_revoker,
+            kept=True,
         ),
     )
 
@@ -85,6 +131,7 @@ def stores_of(
 def refuse_unregistered_stores(
     persistence: CustomPersistenceConfig,
     builder: ContainerBuilder,
+    kept: KeptFactors,
 ) -> None:
     """Refuse a named store nothing registered, naming every one that is missing.
 
@@ -97,18 +144,42 @@ def refuse_unregistered_stores(
             is not a service of this container.
     """
     missing = [
-        f"{setting} = {store.__qualname__}"
-        for setting, _interface, store in stores_of(persistence)
-        if store is not None and not (builder.has_definition(store) or builder.has_alias(store))
+        f"{named.setting} = {named.store.__qualname__}"
+        for named in stores_of(persistence, kept)
+        if named.store is not None
+        and not (builder.has_definition(named.store) or builder.has_alias(named.store))
     ]
     if not missing:
         return
-    named = "\n".join(f"  - {entry}" for entry in missing)
+    listed = "\n".join(f"  - {entry}" for entry in missing)
     raise InvalidConfigurationError(
         "This deployment keeps its users' second factors in stores of its own, and "
-        f"persistence names {len(missing)} that this container does not hold:\n{named}\n"
+        f"persistence names {len(missing)} that this container does not hold:\n{listed}\n"
         "Register each of them as a service — an application's own bundle's load_extension, "
         "or a scanned @service class — or choose another persistence.",
+    )
+
+
+def refuse_unnamed_stores(persistence: CustomPersistenceConfig, kept: KeptFactors) -> None:
+    """Refuse a factor switched on whose store the application's own persistence leaves out.
+
+    Raises:
+        InvalidConfigurationError: When a factor a setting switches on has no
+            store named, naming both settings.
+    """
+    missing = [
+        f"{named.setting} (needed by {named.switched_on_by})"
+        for named in stores_of(persistence, kept)
+        if named.kept and named.store is None and named.switched_on_by is not None
+    ]
+    if not missing:
+        return
+    listed = "\n".join(f"  - {entry}" for entry in missing)
+    raise InvalidConfigurationError(
+        "This deployment keeps its users' second factors in stores of its own, and names none "
+        f"for {len(missing)} it switches on:\n{listed}\n"
+        f"Name each store in CustomPersistenceConfig in {CONFIG_FILE}, registered as a service, "
+        "or switch the factor off.",
     )
 
 

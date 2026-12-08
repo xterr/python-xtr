@@ -29,6 +29,7 @@ from xtr_security_two_factor.bundle.persistence_configs import (
     InMemoryPersistenceConfig,
     OrmPersistenceConfig,
 )
+from xtr_security_two_factor.bundle.totp_config import TotpConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
@@ -65,11 +66,14 @@ def _registered(config: TwoFactorConfig) -> RecordingConfigurator:
     return services
 
 
-_STORED = TwoFactorConfig(persistence=OrmPersistenceConfig(connection="reports"))
+#: Every factor switched on.
+_OFFERED = TotpConfig(enabled=True)
+
+_STORED = TwoFactorConfig(persistence=OrmPersistenceConfig(connection="reports"), totp=_OFFERED)
 
 
 def test_with_no_persistence_every_store_stands_in() -> None:
-    services = _registered(TwoFactorConfig())
+    services = _registered(TwoFactorConfig(totp=_OFFERED))
 
     assert [definition.service_type for definition in services.definitions] == list(
         UNCONFIGURED_STORES,
@@ -77,8 +81,16 @@ def test_with_no_persistence_every_store_stands_in() -> None:
     assert services.aliases == {}
 
 
+def test_with_no_persistence_a_factor_switched_off_has_no_stand_in() -> None:
+    services = _registered(TwoFactorConfig())
+
+    assert TotpCredentialRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
+
+
 def test_in_this_process_every_interface_reaches_a_store() -> None:
-    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig()))
+    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig(), totp=_OFFERED))
 
     assert set(services.aliases) == {
         (TotpCredentialRepositoryInterface, None),
@@ -86,6 +98,15 @@ def test_in_this_process_every_interface_reaches_a_store() -> None:
         (TrustedDeviceRepositoryInterface, None),
         (CredentialsRevokerInterface, None),
     }
+
+
+def test_in_this_process_a_factor_switched_off_has_no_repository_and_no_revoking() -> None:
+    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig()))
+
+    factory = services.registered(CredentialsRevoker, None).provider
+
+    assert (TotpCredentialRepositoryInterface, None) not in services.aliases
+    assert "totp_credential_repository" not in factory.__annotations__
 
 
 def test_in_this_process_the_trusted_browsers_are_built_on_the_applications_clock() -> None:
@@ -121,12 +142,38 @@ def test_in_the_applications_stores_the_bundles_revoker_names_only_the_stores_na
             persistence=CustomPersistenceConfig(
                 totp_credential_repository=ApplicationTotpCredentialStore,
             ),
+            totp=_OFFERED,
         ),
     )
 
     factory = services.registered(CredentialsRevoker, None).provider
 
     assert set(factory.__annotations__) == {"totp_credential_repository", "return"}
+
+
+def test_in_the_applications_stores_an_app_switched_on_with_no_store_is_refused() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(
+        TwoFactorConfig(persistence=CustomPersistenceConfig(), totp=_OFFERED),
+        RecordingConfigurator().as_configurator(),
+        builder,
+    )
+
+    with pytest.raises(InvalidConfigurationError, match=r"totp_credential_repository \(needed by"):
+        wiring.refuse_what_nothing_can_serve(builder)
+
+
+def test_in_the_applications_stores_an_app_switched_off_needs_no_store() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(
+        TwoFactorConfig(persistence=CustomPersistenceConfig()),
+        RecordingConfigurator().as_configurator(),
+        builder,
+    )
+
+    wiring.refuse_what_nothing_can_serve(builder)
 
 
 def test_the_revoker_factory_names_every_repository_kept() -> None:
@@ -186,6 +233,15 @@ def test_in_a_database_every_interface_reaches_a_stored_repository() -> None:
         (TrustedDeviceRepositoryInterface, None): (StoredTrustedDeviceRepository, None),
         (CredentialsRevokerInterface, None): (CredentialsRevoker, None),
     }
+
+
+def test_in_a_database_an_app_switched_off_has_no_repository() -> None:
+    services = RecordingConfigurator()
+    config = TwoFactorConfig(persistence=OrmPersistenceConfig(connection="reports"))
+
+    PersistenceWiring().register(config, services.as_configurator(), with_peers("orm"))
+
+    assert (TotpCredentialRepositoryInterface, None) not in services.aliases
 
 
 def test_in_a_database_the_mappings_pass_is_told_the_connection() -> None:

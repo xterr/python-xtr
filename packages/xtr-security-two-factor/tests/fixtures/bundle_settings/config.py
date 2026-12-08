@@ -19,17 +19,20 @@ from tests.fixtures.bundle_settings.services import (
     OfficeNetworks,
     SkipsGrace,
 )
-from xtr_security_two_factor.bundle import TwoFactorConfig
+from xtr_security_two_factor.bundle import InMemoryPersistenceConfig, TotpConfig, TwoFactorConfig
 
 __all__ = [
     "ALLOW_LIST",
     "ALLOW_LIST_ENV",
     "ENCRYPTED_ENV",
     "ENCRYPTION_KEY_VARIABLE",
+    "ISSUER",
     "OWN_SERVICES_ENV",
+    "TOTP_ENV",
     "TRANSLATED_ENV",
     "translated_in_memory",
     "with_an_allow_list",
+    "with_an_authenticator_app",
     "with_encryption_keys",
     "with_the_applications_own_services",
 ]
@@ -51,6 +54,12 @@ ENCRYPTED_ENV: Final = "encrypted"
 
 #: The variable the encryption key is read from.
 ENCRYPTION_KEY_VARIABLE: Final = "TWO_FACTOR_ENCRYPTION_KEY"
+
+#: The environment offering codes from an authenticator app, kept in this process.
+TOTP_ENV: Final = "totp"
+
+#: The application's name, as an authenticator app shows it.
+ISSUER: Final = "Fixture Shop"
 
 
 @configure
@@ -84,5 +93,19 @@ def translated_in_memory() -> TranslationConfig:
 @configure
 @when(ENCRYPTED_ENV)
 def with_encryption_keys() -> TwoFactorConfig:
-    """Encrypt the secrets under the key the environment holds."""
-    return TwoFactorConfig(encryption_keys=(env(ENCRYPTION_KEY_VARIABLE),))
+    """Offer an authenticator app, its secrets encrypted under the key the environment holds."""
+    return TwoFactorConfig(
+        totp=TotpConfig(enabled=True),
+        persistence=InMemoryPersistenceConfig(),
+        encryption_keys=(env(ENCRYPTION_KEY_VARIABLE),),
+    )
+
+
+@configure
+@when(TOTP_ENV)
+def with_an_authenticator_app() -> TwoFactorConfig:
+    """Offer an authenticator app with eight-digit codes, naming no key to encrypt with."""
+    return TwoFactorConfig(
+        totp=TotpConfig(enabled=True, issuer=ISSUER, digits=8, leeway_steps=2),
+        persistence=InMemoryPersistenceConfig(),
+    )

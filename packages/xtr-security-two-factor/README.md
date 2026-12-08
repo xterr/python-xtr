@@ -22,8 +22,8 @@ session between the two steps, and only the second factor turns it back into the
 factor created.
 
 The package is being built in steps; [Layout](#layout) lists what is in place. Where a user's
-factors are kept is settled ([Storage](#storage)); the shipped providers — authenticator apps,
-backup codes — and trusted devices follow.
+factors are kept is settled ([Storage](#storage)), and authenticator apps are offered
+([Authenticator apps](#authenticator-apps)); backup codes and trusted devices follow.
 
 ## Install
 
@@ -637,6 +637,82 @@ def two_factor() -> TwoFactorConfig:
 - **Kept out of the text form.** `TwoFactorConfig` leaves `encryption_keys` out of its `repr`, and
   the encrypter says how many keys it holds, never which.
 
+## Authenticator apps
+
+An authenticator app shows a code computed from a secret and the time — a time-based one-time
+password, RFC 6238. The bundle offers it once switched on:
+
+```python
+from xtr_dependency_injection import configure, env
+
+from xtr_security_two_factor.bundle import InMemoryPersistenceConfig, TotpConfig, TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        totp=TotpConfig(enabled=True, issuer="Shop"),
+        encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),),
+    )
+```
+
+A user enrols an app through pages the application writes, with `TotpEnrollment`: beginning draws a
+secret, stores it encrypted as an enrolment not yet confirmed, and hands back — once — what the app
+is given; the first code the app shows confirms it.
+
+```python
+from typing import Annotated
+
+from fastapi import Body
+from xtr_dependency_injection import Injected
+from xtr_security_core.user.user_interface import UserInterface
+from xtr_security_http import CurrentUser
+
+from xtr_security_two_factor import TotpEnrollment
+
+
+@app.post("/account/totp")
+async def begin(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[TotpEnrollment],
+) -> dict[str, str]:
+    state = await enrollment.begin(user)  # realm="default" unless the firewall names another
+    return {"uri": state.provisioning_uri, "secret": state.secret}  # draw the URI as a QR code
+
+
+@app.post("/account/totp/confirm")
+async def confirm(
+    user: Annotated[UserInterface, CurrentUser()],
+    enrollment: Injected[TotpEnrollment],
+    code: Annotated[str, Body(embed=True)],
+) -> dict[str, bool]:
+    return {"confirmed": await enrollment.confirm(user, code)}
+```
+
+- **Confirmed, then asked for.** `TotpAuthenticatorTwoFactorProvider`, the provider `totp`, asks a
+  user for a code only once the enrolment is confirmed: one never finished locks nobody out. Its
+  proof is recorded as `otp`. Beginning again replaces the app the user had — until the new one is
+  confirmed, the user signs in without it — so put both pages behind `IS_AUTHENTICATED_FULLY`.
+- **Each code good once.** `TotpAuthenticator` weighs a code against the current time step and
+  `leeway_steps` either side — one by default, so a phone whose clock is a little off still signs
+  in — comparing in constant time, every step of the window. The step a code was accepted in is
+  claimed in the store, in one step only one sign-in can win: the same code, or one of an earlier
+  step, is refused afterwards with `ReusedTwoFactorCodeError`, and `TwoFactorCodeReusedEvent` is
+  announced. The code confirming an enrolment is spent the same way.
+- **The URI, not the picture.** `TotpEnrollmentState.provisioning_uri` is the `otpauth://totp/` URI
+  an app scans: the label `issuer:account` — `account@server_name` with a `server_name` — the
+  secret in base32, unpadded, and the issuer. The hash, the digits and the period are written only
+  when they are not the defaults, which several apps ignore. Drawing the QR code is the
+  application's; `provisioning_uri()` writes the URI for a `TotpConfiguration` of its own.
+- **The shape of the codes.** SHA-1, six digits, thirty seconds unless `TotpConfig` says otherwise;
+  each enrolment keeps the shape it was begun with.
+- **A secret that cannot be read.** A stored secret that does not decrypt fails the sign-in with the
+  family's `AuthenticationServiceError` — refused like any failed login, never a server error.
+- **Keys at first use.** Switched on with no `encryption_keys`, the step builds and boots; the
+  providers refuse to be built — at the first sign-in through a firewall's step, or the first
+  enrolment — naming the setting.
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -676,6 +752,7 @@ def two_factor() -> TwoFactorConfig:
 | `totp_credential` | `TotpCredentialConfig()` | the class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
 | `trusted_device` | `TrustedDeviceConfig()` | the class the trusted browsers are |
+| `totp` | `TotpConfig()` | whether authenticator apps are offered, and the shape of their codes ([Authenticator apps](#authenticator-apps)) |
 | `encryption_keys` | `()` | the keys an authenticator app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
 
 A class a setting names is the bundle's to register: the container builds it from its
@@ -689,16 +766,20 @@ constructor, and the application does not register it itself — the stores a
   which a service whose class derives from `TwoFactorConditionInterface` carries without being told.
 - **Shared by every firewall:** the initiator, the pending token's factory, the decider, the factory
   of a first factor's context, `TwoFactorInProgressVoter`, the decoration of the trust resolver, and
-  `PendingTokenRefreshListener` on the main dispatcher; and the encrypter of the secrets stored,
-  `SecretEncrypterInterface`, refusing when first asked for without `encryption_keys`.
-- **The stores** the `persistence` names, under their interfaces, and `CredentialsRevokerInterface`;
-  with no `persistence`, stand-ins refusing when first asked for.
+  `PendingTokenRefreshListener` on the main dispatcher.
+- **Each factor switched on, and only then:** with `totp`, the provider `totp`, `TotpEnrollment`,
+  `TotpAuthenticatorInterface` and the encrypter of the secrets stored, `SecretEncrypterInterface`,
+  refusing when first asked for without `encryption_keys`.
+- **The stores** the `persistence` names for the factors switched on, under their interfaces, and
+  `CredentialsRevokerInterface` over them; with no `persistence`, stand-ins refusing when first
+  asked for. A factor switched off has no store, no table, and no part in the revoker.
 - **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
   one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
   registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
   firewall carries — the security bundle checks a passport's forgery token only there; a store
-  named under `persistence` that is not a registered service; and a database `persistence` with
-  the orm bundle inactive.
+  named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
+  no store for a factor switched on — `totp_credential_repository` with `totp`; and a database
+  `persistence` with the orm bundle inactive.
 - **The orm bundle is never brought along**, only probed: keeping the factors in a database is the
   application's choice, and listing the bundle would register connections for an application
   keeping them in memory. With it active, the tables of a database `persistence` join its
@@ -727,7 +808,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `UnexpectedTokenError` | `TwoFactorError` | A token that is not pending, where a pending one was expected |
 | `InvalidConfigurationError` | `TwoFactorError`, `ValueError` | A setting only the application can supply, missing or unusable — the message names it |
 | `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's, an instant with no time zone, a shipped model mapped by a second deployment of the process |
-| `SecretDecryptionError` | `TwoFactorError` | A stored secret that does not decrypt: altered, cut short, or written under a key `encryption_keys` no longer holds — the message says which |
+| `SecretDecryptionError` | `TwoFactorError` | A stored secret that does not decrypt: altered, cut short, or written under a key `encryption_keys` no longer holds — the message says which. While a code is checked it surfaces as the family's `AuthenticationServiceError` instead |
 
 ## Layout
 
@@ -770,6 +851,8 @@ xtr_security_two_factor/
 │   ├── in_memory/                 the repositories keeping everything in this process
 │   └── orm/                       the repositories keeping it in a database, with the orm extra
 ├── service/                       the revoker forgetting every factor of a user at once
+├── totp/                          authenticator apps: the shape of their codes, the check of a code,
+│                                  the otpauth:// URI, the enrolment and the provider totp
 ├── translations/                  the step's messages, in the two_factor domain
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under

@@ -76,6 +76,13 @@ one repository each (:class:`TotpCredentialRepositoryInterface`,
 An authenticator app's secret is stored encrypted by a
 :class:`SecretEncrypterInterface` — :class:`AesGcmSecretEncrypter`, under keys
 the application supplies.
+
+Codes from an authenticator app are checked by a :class:`TotpAuthenticator`
+(:class:`TotpAuthenticatorInterface`) for the :class:`TotpConfiguration` of an
+enrolment, which :class:`TotpEnrollment` begins — handing the
+:class:`TotpEnrollmentState` to show back once — and confirms;
+:class:`TotpAuthenticatorTwoFactorProvider` is their provider, ``totp``, and
+:mod:`xtr_security_two_factor.totp` writes the ``otpauth://`` URI.
 """
 
 from __future__ import annotations
@@ -178,6 +185,14 @@ from .repository import (
     TrustedDeviceRepositoryInterface,
 )
 from .service import CredentialsRevoker, CredentialsRevokerInterface
+from .totp import (
+    TotpAuthenticator,
+    TotpAuthenticatorInterface,
+    TotpAuthenticatorTwoFactorProvider,
+    TotpConfiguration,
+    TotpEnrollment,
+    TotpEnrollmentState,
+)
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
@@ -216,9 +231,15 @@ __all__ = [
     "SecretEncrypterInterface",
     "SuppressRememberMeListener",
     "TokenPreparationRecorder",
+    "TotpAuthenticator",
+    "TotpAuthenticatorInterface",
+    "TotpAuthenticatorTwoFactorProvider",
+    "TotpConfiguration",
     "TotpCredential",
     "TotpCredentialInterface",
     "TotpCredentialRepositoryInterface",
+    "TotpEnrollment",
+    "TotpEnrollmentState",
     "TrustedDevice",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceInterface",

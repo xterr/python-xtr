@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final, override
 
 import pytest
 from xtr_security_core.exception import AuthenticationError
@@ -22,6 +22,7 @@ from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_
 from xtr_security_two_factor.event import (
     TwoFactorCodeCheckEvent,
     TwoFactorCodeInvalidEvent,
+    TwoFactorCodeReusedEvent,
     TwoFactorCodeValidEvent,
 )
 from xtr_security_two_factor.event_listener.check_two_factor_code_listener import (
@@ -29,6 +30,7 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
 )
 from xtr_security_two_factor.exception import (
     InvalidTwoFactorCodeError,
+    ReusedTwoFactorCodeError,
     TwoFactorProviderNotFoundError,
 )
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
@@ -38,6 +40,7 @@ from xtr_security_two_factor.provider.two_factor_provider_registry import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from xtr_security_core.user.user_interface import UserInterface
     from xtr_security_http.authenticator.passport.passport import Passport
 
     from xtr_security_two_factor.provider.two_factor_provider_interface import (
@@ -47,11 +50,43 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 
+@final
+class _SpentCodes:
+    """A provider every code of which was accepted before."""
+
+    async def begin_authentication(self, context: object) -> bool:
+        del context
+        return True
+
+    def needs_preparation(self) -> bool:
+        return False
+
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None:
+        del user, realm
+
+    async def validate_authentication_code(
+        self,
+        user: UserInterface,
+        authentication_code: str,
+        realm: str,
+    ) -> bool:
+        del user, authentication_code, realm
+        raise ReusedTwoFactorCodeError("spent")
+
+    def get_authentication_method(self) -> str:
+        return "otp"
+
+    @override
+    def __repr__(self) -> str:
+        return "_SpentCodes()"
+
+
 def _announcements() -> Announcements:
     return Announcements(
         TwoFactorCodeCheckEvent,
         TwoFactorCodeValidEvent,
         TwoFactorCodeInvalidEvent,
+        TwoFactorCodeReusedEvent,
     )
 
 
@@ -189,6 +224,29 @@ async def test_a_wrong_code_is_announced_checked_then_invalid() -> None:
         await _listener(announcements=announcements).check_passport(event)
 
     assert announcements.kinds() == [TwoFactorCodeCheckEvent, TwoFactorCodeInvalidEvent]
+
+
+async def test_a_code_accepted_before_fails_the_sign_in_as_reused() -> None:
+    _, event = _submitted(_pending())
+
+    with pytest.raises(ReusedTwoFactorCodeError):
+        await _listener({"totp": _SpentCodes()}).check_passport(event)
+
+
+async def test_a_code_accepted_before_is_announced_checked_then_reused() -> None:
+    announcements = _announcements()
+    pending = _pending()
+    _, event = _submitted(pending)
+
+    with pytest.raises(ReusedTwoFactorCodeError):
+        await _listener({"totp": _SpentCodes()}, announcements).check_passport(event)
+
+    user = pending.get_user()
+    assert user is not None
+    assert announcements.events == [
+        TwoFactorCodeCheckEvent(user, CODE, "main"),
+        TwoFactorCodeReusedEvent(user, CODE, "main"),
+    ]
 
 
 async def test_a_provider_no_longer_registered_fails_the_sign_in_naming_it() -> None:

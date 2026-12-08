@@ -12,6 +12,7 @@ Where the users' second factors live is the configuration's ``persistence``:
 :class:`OrmPersistenceConfig`, :class:`InMemoryPersistenceConfig` or
 :class:`CustomPersistenceConfig`. Which class each stored model is — :class:`TotpCredentialConfig`,
 :class:`BackupCodeConfig`, :class:`TrustedDeviceConfig` — is a setting of its own.
+Codes from an authenticator app are offered with :class:`TotpConfig`.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from .persistence_configs import (
     InMemoryPersistenceConfig,
     OrmPersistenceConfig,
 )
+from .totp_config import TotpConfig
 from .totp_credential_config import TotpCredentialConfig
 from .trusted_device_config import TrustedDeviceConfig
 from .two_factor_authenticator_config import TwoFactorAuthenticatorConfig
@@ -36,6 +38,7 @@ __all__ = [
     "CustomPersistenceConfig",
     "InMemoryPersistenceConfig",
     "OrmPersistenceConfig",
+    "TotpConfig",
     "TotpCredentialConfig",
     "TrustedDeviceConfig",
     "TwoFactorAuthenticatorConfig",

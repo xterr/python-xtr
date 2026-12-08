@@ -13,7 +13,12 @@ from tests.support.custom_repositories import (
     ApplicationTotpCredentialStore,
 )
 from tests.support.wiring import RecordingConfigurator
-from xtr_security_two_factor.bundle._application_stores import register_custom, stores_of
+from xtr_security_two_factor.bundle._application_stores import (
+    refuse_unnamed_stores,
+    register_custom,
+    stores_of,
+)
+from xtr_security_two_factor.bundle._kept_factors import KeptFactors
 from xtr_security_two_factor.bundle.persistence_configs import CustomPersistenceConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
@@ -32,10 +37,14 @@ from xtr_security_two_factor.service.credentials_revoker_interface import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+#: Every factor kept.
+_EVERY_FACTOR = KeptFactors()
+
 
 def test_every_store_is_listed_under_its_setting_and_interface() -> None:
     listed = [
-        (setting, interface) for setting, interface, _ in stores_of(CustomPersistenceConfig())
+        (named.setting, named.interface)
+        for named in stores_of(CustomPersistenceConfig(), _EVERY_FACTOR)
     ]
 
     assert listed == [
@@ -43,6 +52,17 @@ def test_every_store_is_listed_under_its_setting_and_interface() -> None:
         ("persistence.backup_code_repository", BackupCodeRepositoryInterface),
         ("persistence.trusted_device_repository", TrustedDeviceRepositoryInterface),
         ("persistence.credentials_revoker", CredentialsRevokerInterface),
+    ]
+
+
+def test_each_store_says_whether_its_factor_is_kept() -> None:
+    kept = KeptFactors(totp_credentials=False)
+
+    assert [named.kept for named in stores_of(CustomPersistenceConfig(), kept)] == [
+        False,
+        True,
+        True,
+        True,
     ]
 
 
@@ -54,7 +74,7 @@ def test_every_store_named_is_what_its_interface_reaches() -> None:
         credentials_revoker=ApplicationCredentialsRevoker,
     )
 
-    register_custom(persistence, services.as_configurator())
+    register_custom(persistence, services.as_configurator(), _EVERY_FACTOR)
 
     assert services.aliases == {
         (TotpCredentialRepositoryInterface, None): (ApplicationTotpCredentialStore, None),
@@ -63,10 +83,22 @@ def test_every_store_named_is_what_its_interface_reaches() -> None:
     }
 
 
+def test_a_store_of_a_factor_not_kept_is_left_alone() -> None:
+    services = RecordingConfigurator()
+    persistence = CustomPersistenceConfig(totp_credential_repository=ApplicationTotpCredentialStore)
+
+    register_custom(persistence, services.as_configurator(), KeptFactors(totp_credentials=False))
+
+    assert (TotpCredentialRepositoryInterface, None) not in services.aliases
+    assert TotpCredentialRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
+
+
 def test_a_repository_left_unnamed_refuses_naming_its_setting() -> None:
     services = RecordingConfigurator()
 
-    register_custom(CustomPersistenceConfig(), services.as_configurator())
+    register_custom(CustomPersistenceConfig(), services.as_configurator(), _EVERY_FACTOR)
     refusing = services.registered(TrustedDeviceRepositoryInterface, None)
 
     with pytest.raises(
@@ -79,10 +111,28 @@ def test_a_repository_left_unnamed_refuses_naming_its_setting() -> None:
 def test_a_revoker_left_unnamed_is_left_to_the_bundle() -> None:
     services = RecordingConfigurator()
 
-    register_custom(CustomPersistenceConfig(), services.as_configurator())
+    register_custom(CustomPersistenceConfig(), services.as_configurator(), _EVERY_FACTOR)
 
     assert [definition.service_type for definition in services.definitions] == [
         TotpCredentialRepositoryInterface,
         BackupCodeRepositoryInterface,
         TrustedDeviceRepositoryInterface,
     ]
+
+
+def test_an_authenticator_app_switched_on_with_no_store_is_refused_naming_both_settings() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        refuse_unnamed_stores(CustomPersistenceConfig(), _EVERY_FACTOR)
+
+    assert "persistence.totp_credential_repository (needed by totp.enabled)" in str(refused.value)
+
+
+def test_a_factor_switched_off_needs_no_store() -> None:
+    refuse_unnamed_stores(CustomPersistenceConfig(), KeptFactors(totp_credentials=False))
+
+
+def test_a_factor_switched_on_with_its_store_named_is_served() -> None:
+    refuse_unnamed_stores(
+        CustomPersistenceConfig(totp_credential_repository=ApplicationTotpCredentialStore),
+        _EVERY_FACTOR,
+    )

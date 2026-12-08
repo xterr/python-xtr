@@ -12,12 +12,13 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from xtr_clock import Clock, MockClock
 from xtr_dependency_injection import Kernel
-from xtr_dependency_injection.exception import ServiceResolutionError
+from xtr_dependency_injection.exception import ServiceNotFoundError, ServiceResolutionError
 from xtr_dependency_injection.testing import boot_for_test
 
 from tests.fixtures.persistence.config import (
     CUSTOM_ENV,
     IN_MEMORY_ENV,
+    NOWHERE_ENV,
     PARTLY_CUSTOM_ENV,
     UNREGISTERED_ENV,
 )
@@ -82,11 +83,17 @@ async def _refused(
 async def test_with_no_persistence_asking_for_a_store_names_the_setting(
     store: type[object],
 ) -> None:
-    async with await _kernel().boot() as booted:
+    async with await _kernel(NOWHERE_ENV).boot() as booted:
         refusal = await _refused(booted.container, store)
 
     assert '"persistence" is not configured' in str(refusal)
     assert "config/packages/two_factor.py" in str(refusal)
+
+
+async def test_a_factor_switched_off_has_no_store_at_all() -> None:
+    async with await _kernel().boot() as booted:
+        with pytest.raises(ServiceNotFoundError):
+            _ = await booted.container.get(TotpCredentialRepositoryInterface)
 
 
 @pytest.mark.parametrize(

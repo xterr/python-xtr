@@ -11,10 +11,10 @@ and the orm bundle serves. Nothing here imports it unless that bundle is
 active: the mappings pass is built only then, and the stored repositories are
 registered only then — without it, the build is refused naming both.
 
-Every repository is wired whenever a persistence is chosen. The factors become
-features of their own — an authenticator app, backup codes, trusted browsers —
-each switched on by its own setting, and a factor switched off then has no
-repository, no table, and no part in the revoker.
+The factors are features of their own — an authenticator app, backup codes,
+trusted browsers — each switched on by its own setting (:class:`KeptFactors`),
+and a factor switched off has no repository, no table, and no part in the
+revoker.
 """
 
 from __future__ import annotations
@@ -50,7 +50,12 @@ from xtr_security_two_factor.service.credentials_revoker_interface import (
     CredentialsRevokerInterface,
 )
 
-from ._application_stores import refuse_unregistered_stores, register_custom
+from ._application_stores import (
+    refuse_unnamed_stores,
+    refuse_unregistered_stores,
+    register_custom,
+)
+from ._kept_factors import KeptFactors
 from ._no_persistence import unconfigured_store_factories
 from .persistence_configs import (
     CustomPersistenceConfig,
@@ -99,13 +104,14 @@ class PersistenceWiring:
     bundle has loaded and every scan has been read.
     """
 
-    __slots__ = ("_custom", "_mappings", "_orm")
+    __slots__ = ("_custom", "_kept", "_mappings", "_orm")
 
     def __init__(self) -> None:
         """Hold nothing yet: the pass arrives in ``build``, the stores in ``load_extension``."""
         self._mappings: OrmMappingsPass | None = None
         self._custom: CustomPersistenceConfig | None = None
         self._orm: OrmPersistenceConfig | None = None
+        self._kept = KeptFactors()
 
     def mappings_pass(self, builder: ContainerBuilder) -> OrmMappingsPass | None:
         """Return the pass loading this package's tables, when the orm bundle is active.
@@ -134,21 +140,23 @@ class PersistenceWiring:
     ) -> None:
         """Register where this deployment's second factors live."""
         persistence = config.persistence
+        kept = KeptFactors.of(config)
+        self._kept = kept
         self._custom = None
         self._orm = None
         if isinstance(persistence, OrmPersistenceConfig):
             self._orm = persistence
-            self._register_orm(config, persistence, services, builder)
+            self._register_orm(config, persistence, services, builder, kept)
         elif isinstance(persistence, InMemoryPersistenceConfig):
-            _register_in_memory(services)
+            _register_in_memory(services, kept)
         elif isinstance(persistence, CustomPersistenceConfig):
             self._custom = persistence
-            _register_custom(persistence, services)
+            _register_custom(persistence, services, kept)
         else:
             # Nothing was chosen. Every store refuses when it is first asked
             # for, naming the setting — rather than the container reporting an
             # unknown service, which says nothing about what is missing.
-            for factory in unconfigured_store_factories():
+            for factory in unconfigured_store_factories(kept):
                 _ = services.set(factory)
 
     def refuse_what_nothing_can_serve(self, builder: ContainerBuilder) -> None:
@@ -158,10 +166,12 @@ class PersistenceWiring:
             InvalidConfigurationError: When this deployment keeps its factors
                 in a database and the orm bundle is not active, so nothing
                 would build the connection they live on; or when it named
-                stores of its own and one of them is not a registered service.
+                stores of its own and one of them is not a registered service,
+                or a factor it switches on has none.
         """
         if self._custom is not None:
-            refuse_unregistered_stores(self._custom, builder)
+            refuse_unregistered_stores(self._custom, builder, self._kept)
+            refuse_unnamed_stores(self._custom, self._kept)
         if self._orm is not None and not bundle_active(builder, "orm"):
             raise InvalidConfigurationError(_NO_ORM_BUNDLE)
 
@@ -171,12 +181,14 @@ class PersistenceWiring:
         persistence: OrmPersistenceConfig,
         services: ServiceConfigurator,
         builder: ContainerBuilder,
+        kept: KeptFactors,
     ) -> None:
         """Keep everything in the named connection's tables.
 
         Registers nothing without the orm bundle: the refusal follows in
         ``process``, and importing the stored repositories would fail first
-        where the extra is not installed.
+        where the extra is not installed. A factor switched off has neither a
+        repository nor a table.
         """
         if not bundle_active(builder, "orm"):
             return
@@ -201,16 +213,24 @@ class PersistenceWiring:
         wanted = True
         builder.set_parameter(PERSISTENCE_ORM_ENABLED, wanted)
         builder.set_parameter(PERSISTENCE_ORM_CONNECTION, connection)
-        totp_credential_class = config.totp_credential.classname
-        backup_code_class = config.backup_code.classname
-        trusted_device_class = config.trusted_device.classname
-        _ = services.set(totp_credential_repository_factory(connection, totp_credential_class))
-        services.alias(TotpCredentialRepositoryInterface, TotpCredentialRepository)
-        _ = services.set(backup_code_repository_factory(connection, backup_code_class))
-        services.alias(BackupCodeRepositoryInterface, BackupCodeRepository)
-        _ = services.set(trusted_device_repository_factory(connection, trusted_device_class))
-        services.alias(TrustedDeviceRepositoryInterface, TrustedDeviceRepository)
-        _register_revoker(services, totp_credentials=True, backup_codes=True, trusted_devices=True)
+        totp_credential_class = config.totp_credential.classname if kept.totp_credentials else None
+        backup_code_class = config.backup_code.classname if kept.backup_codes else None
+        trusted_device_class = config.trusted_device.classname if kept.trusted_devices else None
+        if totp_credential_class is not None:
+            _ = services.set(totp_credential_repository_factory(connection, totp_credential_class))
+            services.alias(TotpCredentialRepositoryInterface, TotpCredentialRepository)
+        if backup_code_class is not None:
+            _ = services.set(backup_code_repository_factory(connection, backup_code_class))
+            services.alias(BackupCodeRepositoryInterface, BackupCodeRepository)
+        if trusted_device_class is not None:
+            _ = services.set(trusted_device_repository_factory(connection, trusted_device_class))
+            services.alias(TrustedDeviceRepositoryInterface, TrustedDeviceRepository)
+        _register_revoker(
+            services,
+            totp_credentials=kept.totp_credentials,
+            backup_codes=kept.backup_codes,
+            trusted_devices=kept.trusted_devices,
+        )
         if self._mappings is not None:
             # The tables join the connection's definitions while the container
             # is compiled, which is early enough for a revision to be diffed
@@ -262,27 +282,40 @@ def credentials_revoker_factory(
     return two_factor_credentials_revoker
 
 
-def _register_in_memory(services: ServiceConfigurator) -> None:
-    """Keep everything in this process, forgotten when it ends."""
-    _ = services.set(InMemoryTotpCredentialRepository)
-    services.alias(TotpCredentialRepositoryInterface, InMemoryTotpCredentialRepository)
-    _ = services.set(InMemoryBackupCodeRepository)
-    services.alias(BackupCodeRepositoryInterface, InMemoryBackupCodeRepository)
-    _ = services.set(_in_memory_trusted_device_repository)
-    services.alias(TrustedDeviceRepositoryInterface, InMemoryTrustedDeviceRepository)
-    _register_revoker(services, totp_credentials=True, backup_codes=True, trusted_devices=True)
+def _register_in_memory(services: ServiceConfigurator, kept: KeptFactors) -> None:
+    """Keep every factor the deployment keeps in this process, forgotten when it ends."""
+    if kept.totp_credentials:
+        _ = services.set(InMemoryTotpCredentialRepository)
+        services.alias(TotpCredentialRepositoryInterface, InMemoryTotpCredentialRepository)
+    if kept.backup_codes:
+        _ = services.set(InMemoryBackupCodeRepository)
+        services.alias(BackupCodeRepositoryInterface, InMemoryBackupCodeRepository)
+    if kept.trusted_devices:
+        _ = services.set(_in_memory_trusted_device_repository)
+        services.alias(TrustedDeviceRepositoryInterface, InMemoryTrustedDeviceRepository)
+    _register_revoker(
+        services,
+        totp_credentials=kept.totp_credentials,
+        backup_codes=kept.backup_codes,
+        trusted_devices=kept.trusted_devices,
+    )
 
 
-def _register_custom(persistence: CustomPersistenceConfig, services: ServiceConfigurator) -> None:
-    """Keep everything in the application's own stores, and revoke through them."""
-    register_custom(persistence, services)
+def _register_custom(
+    persistence: CustomPersistenceConfig,
+    services: ServiceConfigurator,
+    kept: KeptFactors,
+) -> None:
+    """Keep the factors the deployment keeps in the application's stores; revoke through them."""
+    register_custom(persistence, services, kept)
     if persistence.credentials_revoker is not None:
         return
     _register_revoker(
         services,
-        totp_credentials=persistence.totp_credential_repository is not None,
-        backup_codes=persistence.backup_code_repository is not None,
-        trusted_devices=persistence.trusted_device_repository is not None,
+        totp_credentials=kept.totp_credentials
+        and persistence.totp_credential_repository is not None,
+        backup_codes=kept.backup_codes and persistence.backup_code_repository is not None,
+        trusted_devices=kept.trusted_devices and persistence.trusted_device_repository is not None,
     )
 
 

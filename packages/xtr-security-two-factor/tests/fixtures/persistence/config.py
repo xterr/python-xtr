@@ -19,19 +19,25 @@ from tests.support.custom_repositories import (
 from xtr_security_two_factor.bundle import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
+    TotpConfig,
     TwoFactorConfig,
 )
 
 __all__ = [
     "CUSTOM_ENV",
     "IN_MEMORY_ENV",
+    "NOWHERE_ENV",
     "PARTLY_CUSTOM_ENV",
     "UNREGISTERED_ENV",
     "in_the_applications_own_stores",
     "in_this_process",
     "in_unregistered_stores",
+    "nowhere",
     "partly_in_the_applications_own_stores",
 ]
+
+#: Every factor offered, and no persistence named.
+NOWHERE_ENV: Final = "nowhere"
 
 #: Everything in this process.
 IN_MEMORY_ENV: Final = "in_memory"
@@ -45,12 +51,22 @@ PARTLY_CUSTOM_ENV: Final = "partly_custom"
 #: Stores named that nothing registers.
 UNREGISTERED_ENV: Final = "unregistered"
 
+#: Every factor a setting switches on, switched on.
+_EVERY_FACTOR: Final = TotpConfig(enabled=True)
+
+
+@configure
+@when(NOWHERE_ENV)
+def nowhere() -> TwoFactorConfig:
+    """Offer every factor, and name nowhere to keep them."""
+    return TwoFactorConfig(totp=_EVERY_FACTOR)
+
 
 @configure
 @when(IN_MEMORY_ENV)
 def in_this_process() -> TwoFactorConfig:
     """Keep everything in this process."""
-    return TwoFactorConfig(persistence=InMemoryPersistenceConfig())
+    return TwoFactorConfig(persistence=InMemoryPersistenceConfig(), totp=_EVERY_FACTOR)
 
 
 @configure
@@ -64,6 +80,7 @@ def in_the_applications_own_stores() -> TwoFactorConfig:
             trusted_device_repository=RegisteredTrustedDeviceStore,
             credentials_revoker=RegisteredCredentialsRevoker,
         ),
+        totp=_EVERY_FACTOR,
     )
 
 
@@ -75,6 +92,7 @@ def partly_in_the_applications_own_stores() -> TwoFactorConfig:
         persistence=CustomPersistenceConfig(
             totp_credential_repository=RegisteredTotpCredentialStore,
         ),
+        totp=_EVERY_FACTOR,
     )
 
 

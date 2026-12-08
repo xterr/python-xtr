@@ -10,6 +10,7 @@ from xtr_orm.bundle import ConnectionConfig, OrmConfig
 from tests.support.app_models import AppTotpCredential
 from xtr_security_two_factor.bundle import (
     OrmPersistenceConfig,
+    TotpConfig,
     TotpCredentialConfig,
     TwoFactorConfig,
 )
@@ -41,7 +42,7 @@ WITHOUT_ORM_BUNDLE_ENV: Final = "without_orm_bundle"
 @when_not(APPLICATION_CLASS_ENV)
 def in_a_database() -> TwoFactorConfig:
     """Keep everything in the default connection's tables."""
-    return TwoFactorConfig(persistence=OrmPersistenceConfig())
+    return TwoFactorConfig(persistence=OrmPersistenceConfig(), totp=TotpConfig(enabled=True))
 
 
 @configure
@@ -51,6 +52,7 @@ def in_a_database_with_the_applications_enrolments() -> TwoFactorConfig:
     return TwoFactorConfig(
         persistence=OrmPersistenceConfig(table_prefix="mfa_"),
         totp_credential=TotpCredentialConfig(classname=AppTotpCredential),
+        totp=TotpConfig(enabled=True),
     )
 
 

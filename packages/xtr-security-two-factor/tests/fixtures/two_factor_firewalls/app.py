@@ -5,6 +5,7 @@ from __future__ import annotations
 from xtr_dependency_injection import Kernel
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
+from tests.fixtures.two_factor_firewalls.config import REAL_FACTORS_ENV
 from xtr_security_two_factor.bundle import TwoFactorBundle
 
 __all__ = ["kernel"]
@@ -12,6 +13,9 @@ __all__ = ["kernel"]
 kernel = Kernel(
     "tests.fixtures.two_factor_firewalls",
     env="test",
-    bundles={TwoFactorBundle: {"all": True}, FakeProvidersBundle: {"all": True}},
+    bundles={
+        TwoFactorBundle: {"all": True},
+        FakeProvidersBundle: {"all": True, REAL_FACTORS_ENV: False},
+    },
     concurrent_scoped_access=True,
 )
