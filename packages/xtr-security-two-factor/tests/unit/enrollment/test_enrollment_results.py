@@ -8,6 +8,7 @@ from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,
     drop_expired_result,
+    forget_send_failure,
     keep_result,
     take_result,
 )
@@ -42,6 +43,33 @@ async def test_an_outcome_kept_is_read_once() -> None:
 
     assert await take_result(session, 0) == kept
     assert await take_result(session, 0) is None
+
+
+async def test_a_send_failure_kept_is_forgotten_once_a_code_went_out() -> None:
+    session = Session(MemorySessionStorage())
+    await keep_result(session, EnrollmentResult("resend", error="send_failed"))
+
+    await forget_send_failure(session)
+
+    assert await take_result(session, 0) is None
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        EnrollmentResult("resend", error="too_soon", retry_after=30),
+        EnrollmentResult("b", outcome="generated"),
+    ],
+)
+async def test_an_outcome_other_than_a_send_failure_is_kept_once_a_code_went_out(
+    kept: EnrollmentResult,
+) -> None:
+    session = Session(MemorySessionStorage())
+    await keep_result(session, kept)
+
+    await forget_send_failure(session)
+
+    assert await take_result(session, 0) == kept
 
 
 async def test_backup_codes_are_read_until_their_outcome_ends() -> None:

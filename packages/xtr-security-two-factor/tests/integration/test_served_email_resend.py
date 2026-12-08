@@ -433,3 +433,30 @@ async def test_a_client_speaking_json_is_told_the_code_could_not_be_sent(
     assert answered.status_code == 503
     assert answered.json()["error"] == "send_failed"
     assert path_of(finished) == "/"
+
+
+@pytest.mark.parametrize("asked_by", ["json", "form"])
+async def test_a_code_that_went_out_ends_the_failure_the_form_was_telling(
+    clock: MockClock,
+    asked_by: str,
+) -> None:
+    mailer = RecordingAuthCodeMailer()
+    mailer.refusing = True
+    app = served_application(EMAIL_CSRF_ENV, csrf=True)
+
+    async with serving(app, await _overrides(clock, mailer=mailer)) as served:
+        form = await _pending_with_tokens(served)
+        mailer.refusing = False
+        clock.sleep(61)
+        answered = (
+            await served.post(_RESEND, json={})
+            if asked_by == "json"
+            else await _resend_form(served, form)
+        )
+        shown = _resend_of(await _code_form(served))
+        again = _resend_of(await _code_form(served))
+
+    assert _resend_of(form)["send_failed"] is True
+    assert answered.status_code == (202 if asked_by == "json" else 303)
+    assert len(mailer.sent) == 1
+    assert (shown["send_failed"], again["send_failed"]) == (False, False)

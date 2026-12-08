@@ -18,10 +18,19 @@ from typing import TYPE_CHECKING, Final, cast, final
 if TYPE_CHECKING:
     from xtr_http_foundation.session import SessionInterface
 
-__all__ = ["EnrollmentResult", "drop_expired_result", "keep_result", "take_result"]
+__all__ = [
+    "EnrollmentResult",
+    "drop_expired_result",
+    "forget_send_failure",
+    "keep_result",
+    "take_result",
+]
 
 _KEY: Final = "_two_factor.enrollment_result"
 """The session key the outcome is kept under."""
+
+_SEND_FAILED: Final = "send_failed"
+"""The refusal of a code the mailer could not send."""
 
 
 @final
@@ -107,6 +116,21 @@ async def drop_expired_result(session: SessionInterface, now: int) -> None:
     """
     kept = await session.get(_KEY)
     if isinstance(kept, Mapping) and _has_ended(cast("Mapping[str, object]", kept), now):
+        _ = await session.remove(_KEY)
+
+
+async def forget_send_failure(session: SessionInterface) -> None:
+    """Forget a kept refusal of a code the mailer could not send: a code went out since.
+
+    A client speaking JSON is told in the answer and keeps nothing for the
+    page, so a failure a form was told before would otherwise still be shown
+    after a code reached the address. Any other outcome kept is left alone.
+    """
+    kept = await session.get(_KEY)
+    if (
+        isinstance(kept, Mapping)
+        and cast("Mapping[str, object]", kept).get("error") == _SEND_FAILED
+    ):
         _ = await session.remove(_KEY)
 
 

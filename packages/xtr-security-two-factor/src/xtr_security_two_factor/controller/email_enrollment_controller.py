@@ -14,6 +14,7 @@ from xtr_security_two_factor._endpoint_paths import (
 )
 from xtr_security_two_factor.authenticator._submitted_parameters import submitted_value
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
+from xtr_security_two_factor.enrollment._enrollment_results import forget_send_failure
 from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
 from xtr_security_two_factor.event.two_factor_removed_event import TwoFactorRemovedEvent
 from xtr_security_two_factor.exception.invalid_recipient_error import InvalidRecipientError
@@ -271,6 +272,9 @@ class EmailEnrollmentController:
     ) -> Response:
         """Answer what came of a code sent to the address begun."""
         if result.sent:
+            if admitted.session is not None:
+                # A failure a form was told before is over, whoever asked now.
+                await forget_send_failure(admitted.session)
             return await self._guard.done(
                 admitted,
                 response,

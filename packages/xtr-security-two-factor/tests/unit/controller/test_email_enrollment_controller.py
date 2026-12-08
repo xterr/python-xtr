@@ -101,6 +101,27 @@ async def test_a_code_the_mailer_could_not_send_is_told() -> None:
     assert (await _document(refused))["error"] == "send_failed"
 
 
+async def test_a_code_that_went_out_by_json_ends_the_failure_a_form_was_told() -> None:
+    enrolling, sent = _enrolling()
+    controller = _controller(enrolling, sent)
+    sent.mailer.refusing = True
+    _ = await controller.begin_action(
+        await enrolling.request(
+            media_type=FORM,
+            fields={"email": "jane@example.com"},
+            with_token=True,
+        ),
+        a_response(),
+    )
+    sent.mailer.refusing = False
+    sent.clock.sleep(60)
+
+    resent = await controller.resend_action(await enrolling.request(), a_response())
+
+    assert resent.get_status_code() == 202
+    assert await take_result(enrolling.session, 0) is None
+
+
 async def test_the_code_sent_again_too_soon_is_told_the_wait() -> None:
     enrolling, sent = _enrolling()
     controller = _controller(enrolling, sent)

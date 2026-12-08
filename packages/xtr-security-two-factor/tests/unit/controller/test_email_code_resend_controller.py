@@ -24,7 +24,11 @@ from xtr_security_two_factor.controller.email_code_resend_controller import (
     EmailCodeResendController,
 )
 from xtr_security_two_factor.decorator.two_factor_form_context import TwoFactorFormContext
-from xtr_security_two_factor.email._send_notices import SendNotice, read_send_notice
+from xtr_security_two_factor.email._send_notices import (
+    SendNotice,
+    note_send_failed,
+    read_send_notice,
+)
 from xtr_security_two_factor.email.email_code_resender import EmailCodeResender
 from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
     EmailCredentialRepository,
@@ -188,6 +192,30 @@ async def test_a_client_speaking_json_is_answered_accepted() -> None:
     assert answered.get_status_code() == 202
     assert await _document(answered) == {"status": "sent"}
     assert answered.get_header_line("Cache-Control") == "no-store"
+
+
+async def test_a_client_speaking_json_sent_a_code_ends_the_failure_the_form_was_telling() -> None:
+    sent, served = sending(), _Served(media_type=JSON)
+    await note_send_failed(served.session)
+    controller = await _controller(sent, None)
+
+    answered = await controller.index_action(served.request, _response())
+
+    assert answered.get_status_code() == 202
+    assert await _notice(served.session) == SendNotice()
+
+
+async def test_a_client_speaking_json_whose_code_was_held_back_leaves_the_failure_told() -> None:
+    sent, served = sending(), _Served(media_type=JSON)
+    controller = await _controller(sent, None)
+    _ = await controller.index_action(served.request, _response())
+    await note_send_failed(served.session)
+    sent.clock.sleep(15)
+
+    answered = await controller.index_action(served.request, _response())
+
+    assert answered.get_status_code() == 429
+    assert await _notice(served.session) == SendNotice(send_failed=True)
 
 
 async def test_a_client_speaking_json_too_soon_is_told_when_to_ask_again() -> None:

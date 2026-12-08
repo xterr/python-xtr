@@ -11,7 +11,11 @@ from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
-from xtr_security_two_factor.email._send_notices import note_resent, note_send_failed
+from xtr_security_two_factor.email._send_notices import (
+    forget_send_notice,
+    note_resent,
+    note_send_failed,
+)
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
@@ -49,7 +53,9 @@ class EmailCodeResendController:
     when the mailer could not send it. A form is answered with a ``303`` back
     to the code form, the outcome kept for the page to tell — through
     :class:`~xtr_security_two_factor.decorator.EmailResendContext`, which
-    reads how long to wait from the sender itself.
+    reads how long to wait from the sender itself. A code that went out ends
+    a failure the page was telling, whichever asked for it: the answer to a
+    client speaking JSON says it went out, and the page says nothing more.
 
     It answers ``404`` when the deployment sends no code by email. The route
     exists either way, because the route loader contributing it is built
@@ -133,9 +139,9 @@ class EmailCodeResendController:
             return response.with_status(HTTPStatus.FORBIDDEN)
         resender = await self._email_code_resenders.get(None)
         result = await resender.resend(user, parked.realm)
+        await self._noted(request, result, told_in_the_answer=as_json)
         if as_json:
             return await self._answered_in_json(response, result)
-        await self._noted(request, result)
         return see_other(response, parked.auth_form_path)
 
     async def _answered_in_json(self, response: Response, result: EmailResendResult) -> Response:
@@ -167,17 +173,27 @@ class EmailCodeResendController:
             self._translator,
         )
 
-    async def _noted(self, request: ServerRequestInterface, result: EmailResendResult) -> None:
+    async def _noted(
+        self,
+        request: ServerRequestInterface,
+        result: EmailResendResult,
+        *,
+        told_in_the_answer: bool,
+    ) -> None:
         """Keep what came of the code sent again in the session, for the code form to tell.
 
-        A wait is not kept: the page reads it from the sender.
+        A wait is not kept: the page reads it from the sender. What the answer
+        itself tells — to a client speaking JSON — is not kept either, but a
+        code that went out still ends a failure kept before.
         """
         session = parked_session_of(request)
         if session is None:
             return
-        if result.sent:
+        if result.sent and told_in_the_answer:
+            await forget_send_notice(session)
+        elif result.sent:
             await note_resent(session)
-        elif result.send_failed:
+        elif result.send_failed and not told_in_the_answer:
             await note_send_failed(session)
 
 

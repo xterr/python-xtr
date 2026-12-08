@@ -24,7 +24,8 @@
    is sent, unless one went out within `resend_interval` or a send limit is reached (nothing
    sent, the live code still works) — so the first display shows the wait and any failure. Once
    per sign-in: a transport refusing the email still counts as prepared (no retry on reload), and
-   the form says `send_failed` until a code goes out, offering the other providers.
+   the form says `send_failed` until a code goes out — sent again by the form or in JSON —
+   offering the other providers.
 3. `POST /2fa/email/resend` (JSON, or the form with its token), for a sign-in asked for its
    emailed code now, sends a fresh code once the wait is over, ending the one before: `202`,
    `429` with `retry_after`, `503 send_failed`, `409 no_address`; a form is sent back `303` to
