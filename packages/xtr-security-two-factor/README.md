@@ -603,9 +603,10 @@ firewall_dispatcher.add_subscriber(ReAuthenticationListener())
   `USE_REMEMBER_ME` on a pending token whose login asked to be remembered, `COMPLETE` on the first
   factor's token the second step hands back finished, `RE_AUTHENTICATION` on a pending token whose
   password answered a re-authentication — what was asked for.
-- **No request, no step.** Every condition and provider reads the request the first factor arrived
-  with, so a token announced without one — an event built by hand, outside a firewall's login —
-  starts no second step.
+- **No request, no sign-in.** Every condition and provider reads the request the first factor
+  arrived with, so a token announced without one — an event built by hand, outside a firewall's
+  login — is refused with an `InvalidArgumentError` rather than signed in on its first factor
+  alone. The authenticator manager announces every token with its request.
 
 ## Checking the code
 

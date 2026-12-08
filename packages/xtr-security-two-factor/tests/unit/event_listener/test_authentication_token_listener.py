@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, final, override
 import pytest
 from xtr_clock import MockClock
 from xtr_event_dispatcher import EventDispatcher
+from xtr_security_core.exception import InvalidArgumentError
 from xtr_security_http.event.authentication_token_created_event import (
     AuthenticationTokenCreatedEvent,
 )
@@ -247,14 +248,15 @@ async def test_a_token_the_second_steps_own_code_created_is_left_alone() -> None
     assert condition.asked == []
 
 
-async def test_a_token_announced_without_its_request_starts_no_step() -> None:
+async def test_a_token_announced_without_its_request_is_refused_rather_than_signed_in() -> None:
+    """No condition or provider can be weighed without the request: the login fails closed."""
     condition = _Condition()
     first_factor = a_first_factor_token()
     event = AuthenticationTokenCreatedEvent(first_factor, a_passport(first_factor.get_user()))
 
-    await _listener(condition).on_authentication_token_created(event)
+    with pytest.raises(InvalidArgumentError, match="carries no request"):
+        await _listener(condition).on_authentication_token_created(event)
 
-    assert event.get_authenticated_token() is first_factor
     assert condition.asked == []
 
 
