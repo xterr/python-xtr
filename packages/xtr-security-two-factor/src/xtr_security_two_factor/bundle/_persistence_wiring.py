@@ -14,7 +14,8 @@ registered only then — without it, the build is refused naming both.
 The factors are features of their own — an authenticator app, backup codes,
 trusted browsers, codes by email — each switched on by its own setting
 (:class:`KeptFactors`), and a factor switched off has no repository, no table,
-and no part in the revoker.
+and no part in the revoker. The two stores of codes by email are registered
+apart, in ``_email_persistence_wiring``, called from here.
 """
 
 from __future__ import annotations
@@ -39,12 +40,6 @@ from xtr_security_two_factor.repository.email_credential_repository_interface im
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository as InMemoryBackupCodeRepository,
 )
-from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
-    EmailAuthCodeRepository as InMemoryEmailAuthCodeRepository,
-)
-from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
-    EmailCredentialRepository as InMemoryEmailCredentialRepository,
-)
 from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
     TotpCredentialRepository as InMemoryTotpCredentialRepository,
 )
@@ -66,6 +61,10 @@ from ._application_stores import (
     refuse_unnamed_stores,
     refuse_unregistered_stores,
     register_custom,
+)
+from ._email_persistence_wiring import (
+    register_email_stores_in_database,
+    register_email_stores_in_memory,
 )
 from ._kept_factors import KeptFactors
 from ._no_persistence import unconfigured_store_factories
@@ -209,16 +208,12 @@ class PersistenceWiring:
         )
         from xtr_security_two_factor.repository.orm import (  # noqa: PLC0415 -- imported only where the factors are kept in a database
             BackupCodeRepository,
-            EmailAuthCodeRepository,
-            EmailCredentialRepository,
             TotpCredentialRepository,
             TrustedDeviceRepository,
         )
 
         from ._persistence_factories import (  # noqa: PLC0415 -- imported only where the factors are kept in a database
             backup_code_repository_factory,
-            email_auth_code_repository_factory,
-            email_credential_repository_factory,
             totp_credential_repository_factory,
             trusted_device_repository_factory,
         )
@@ -232,8 +227,6 @@ class PersistenceWiring:
         totp_credential_class = config.totp_credential.classname if kept.totp_credentials else None
         backup_code_class = config.backup_code.classname if kept.backup_codes else None
         trusted_device_class = config.trusted_device.classname if kept.trusted_devices else None
-        email_credential_class = config.email_credential.classname if kept.email else None
-        email_auth_code_class = config.email_auth_code.classname if kept.email else None
         if totp_credential_class is not None:
             _ = services.set(totp_credential_repository_factory(connection, totp_credential_class))
             services.alias(TotpCredentialRepositoryInterface, TotpCredentialRepository)
@@ -243,13 +236,11 @@ class PersistenceWiring:
         if trusted_device_class is not None:
             _ = services.set(trusted_device_repository_factory(connection, trusted_device_class))
             services.alias(TrustedDeviceRepositoryInterface, TrustedDeviceRepository)
-        if email_credential_class is not None and email_auth_code_class is not None:
-            _ = services.set(
-                email_credential_repository_factory(connection, email_credential_class),
-            )
-            services.alias(EmailCredentialRepositoryInterface, EmailCredentialRepository)
-            _ = services.set(email_auth_code_repository_factory(connection, email_auth_code_class))
-            services.alias(EmailAuthCodeRepositoryInterface, EmailAuthCodeRepository)
+        email_credential_class, email_auth_code_class = (
+            register_email_stores_in_database(config, connection, services)
+            if kept.email
+            else (None, None)
+        )
         _register_revoker(
             services,
             totp_credentials=kept.totp_credentials,
@@ -330,10 +321,7 @@ def _register_in_memory(services: ServiceConfigurator, kept: KeptFactors) -> Non
         _ = services.set(_in_memory_trusted_device_repository)
         services.alias(TrustedDeviceRepositoryInterface, InMemoryTrustedDeviceRepository)
     if kept.email:
-        _ = services.set(InMemoryEmailCredentialRepository)
-        services.alias(EmailCredentialRepositoryInterface, InMemoryEmailCredentialRepository)
-        _ = services.set(InMemoryEmailAuthCodeRepository)
-        services.alias(EmailAuthCodeRepositoryInterface, InMemoryEmailAuthCodeRepository)
+        register_email_stores_in_memory(services)
     _register_revoker(
         services,
         totp_credentials=kept.totp_credentials,
