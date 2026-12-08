@@ -35,6 +35,7 @@ from ._command_wiring import register_commands
 from ._email_wiring import refuse_what_email_cannot_serve, register_email
 from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
+from ._route_wiring import register_routes
 from ._shared_services import register_shared_services
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, offer_conditions, offer_providers
 from ._totp_wiring import register_totp
@@ -149,8 +150,10 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     ) -> None:
         """Register what every firewall's second step is built over, and where it keeps factors.
 
-        With the console bundle active, the commands of the factors offered
-        join them.
+        The controllers of the step's own routes are registered whatever is
+        offered, and the routes loaded for ``setup()`` to hand the
+        application's routes files. With the console bundle active, the
+        commands of the factors offered join them.
         """
         register_shared_services(services, config)
         register_totp(services, config)
@@ -158,6 +161,7 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         register_trusted_devices(services, config)
         register_email(services, config, builder)
         self._persistence.register(config, services, builder)
+        register_routes(services, config, builder)
         if bundle_active(builder, "console"):
             register_commands(services, config)
 

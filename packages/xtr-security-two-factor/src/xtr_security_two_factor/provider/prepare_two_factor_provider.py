@@ -20,7 +20,11 @@ from xtr_http_kernel import ResponseEvent
 from xtr_security_core.authentication.token.storage.token_storage_interface import (  # noqa: TC002
     TokenStorageInterface,
 )
+from xtr_security_http.parked_session import parked_session_of
+from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
+from xtr_security_two_factor.email._send_notices import note_send_failed
+from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.exception.unexpected_token_error import UnexpectedTokenError
 from xtr_security_two_factor.exception.unknown_two_factor_provider_error import (
     UnknownTwoFactorProviderError,
@@ -53,6 +57,12 @@ async def prepare_two_factor_provider(
     from the storage by the time the response is decided — a logout, the
     sign-in finished — prepares nothing, and neither does a provider the
     application no longer registers: its code would never be checked.
+
+    A provider whose message could not be sent — the mailer refusing the
+    email of a code — fails neither the response nor the sign-in: the page
+    showing the form is told once, through the session, that the code could
+    not be sent, and the provider is left unprepared, so the form shown again
+    tries again. The sign-in may prove another factor meanwhile.
     """
     asked = take_asked_preparation(event.state)
     if asked is None:
@@ -70,5 +80,13 @@ async def prepare_two_factor_provider(
         provider = provider_registry.get_provider(provider_name)
     except UnexpectedTokenError, UnknownTwoFactorProviderError:
         return
-    await provider.prepare_authentication(user, asked.realm)
+    try:
+        await provider.prepare_authentication(user, asked.realm)
+    except AuthCodeNotSentError:
+        session = parked_session_of(
+            event.request.with_attribute(SecurityRequestAttributes.STATE_BAG, event.state),
+        )
+        if session is not None:
+            await note_send_failed(session)
+        return
     preparation_recorder.set_two_factor_provider_prepared(firewall_name, provider_name)

@@ -1259,7 +1259,8 @@ it undoes.
   and the part of *Configure* a file can hold, and no other: it lists `TwoFactorBundle`, writes a
   starting `config/packages/two_factor.py` — an authenticator app and backup codes, kept in this
   process, the app's secret encrypted under `TWO_FACTOR_ENCRYPTION_KEY`, trusted browsers in
-  comments — and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and
+  comments — writes `config/routes/two_factor.py`, which serves the step's own routes at their
+  default paths, and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and
   `TWO_FACTOR_THROTTLING_SECRET` to `.env` with no value, never generated. It prints what a
   recipe cannot make for you: the secrets' values, the firewall's step, the access rules, the
   rate-limiter storage, a JSON login's entry point, the forgery token on both forms and on the

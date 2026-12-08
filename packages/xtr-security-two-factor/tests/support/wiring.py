@@ -16,6 +16,7 @@ __all__ = [
     "OneServiceLocator",
     "RecordedDefinition",
     "RecordingConfigurator",
+    "an_empty_locator",
     "with_peers",
     "with_security",
 ]
@@ -136,6 +137,10 @@ class OneServiceLocator[T]:
         self._service = service
         self.asked = 0
 
+    def __contains__(self, key: object) -> bool:
+        """Tell whether ``key`` names the service held: only ``None`` does."""
+        return key is None
+
     async def get(self, key: Hashable | None) -> T:
         """Return the service held under ``key``, counting the ask.
 
@@ -151,6 +156,31 @@ class OneServiceLocator[T]:
     def as_locator(self) -> ServiceLocator[T]:
         """Return this fake where wiring code asks for a locator."""
         return cast("ServiceLocator[T]", cast("object", self))
+
+
+@final
+class _EmptyServiceLocator:
+    """Holds no service, as a locator over a type nothing registered does."""
+
+    def __contains__(self, key: object) -> bool:
+        """Tell that no key names a service here."""
+        del key
+        return False
+
+    async def get(self, key: Hashable | None) -> object:
+        """Refuse every key.
+
+        Raises:
+            LookupError: Always.
+        """
+        message = f"No service is held under {key!r}."
+        raise LookupError(message)
+
+
+def an_empty_locator[T](held: type[T]) -> ServiceLocator[T]:
+    """Return a locator over ``held`` holding no service: one over a type nothing registered."""
+    del held
+    return cast("ServiceLocator[T]", cast("object", _EmptyServiceLocator()))
 
 
 @final

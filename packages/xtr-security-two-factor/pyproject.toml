@@ -56,6 +56,12 @@ dependencies = [
     # A backup code is kept as a hash only, made by the family's password
     # hasher: argon2id.
     "xtr-password-hasher>=7.7,<8",
+    # The forgery token a form posted to the step's routes carries, checked by
+    # the family's manager.
+    "xtr-security-csrf>=7.7,<8",
+    # An email the mailer could not send is reported to the application's
+    # logger, whichever one it configures.
+    "xtr-logging-contracts>=7.7,<8",
 ]
 
 [project.optional-dependencies]
@@ -98,8 +104,6 @@ dev = [
     "xtr-translation[xliff]>=7.7,<8",
     # The served tests drive the application over ASGI, as a browser does.
     "httpx>=0.27",
-    # The code form's forgery token is minted by the csrf package's manager.
-    "xtr-security-csrf>=7.7,<8",
     # debug:firewall lists the step in the chain of the firewall that runs it.
     "xtr-console>=7.7,<8",
     # The authorization endpoint, alone and with the OpenID Connect provider,
@@ -159,6 +163,9 @@ ignore = [
     "COM812", "ISC001", "D203", "D213", "CPY001", "FBT001", "FBT002", "TD002", "TD003", "FIX002",
     # Errors compose their message from typed fields; the string at a raise site is a reason.
     "TRY003", "EM101", "EM102",
+    # The logging contract's LoggerInterface takes a context mapping, not the standard
+    # library's format arguments; PLE1205 reads one as the other.
+    "PLE1205",
 ]
 fixable = ["ALL"]
 unfixable = []

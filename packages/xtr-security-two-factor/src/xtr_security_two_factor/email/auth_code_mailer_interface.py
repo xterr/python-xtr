@@ -40,5 +40,10 @@ class AuthCodeMailerInterface(Protocol):
             user: The user the code is sent for.
             realm: The realm the user's second factors are kept under.
             purpose: What the code was sent for: ``sign_in`` or ``enrollment``.
+
+        Raises:
+            AuthCodeNotSentError: When the email could not be handed over — a
+                mail server down, a provider refusing it. Nothing is kept of
+                the code then, and the code sent before stays the live one.
         """
         ...

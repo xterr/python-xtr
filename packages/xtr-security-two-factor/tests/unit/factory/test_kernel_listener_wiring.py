@@ -119,6 +119,8 @@ async def test_the_answer_to_a_denial_is_the_firewalls_own() -> None:
                 check_path="/2fa_check",
                 logout_path=None,
             ),
+            realm="default",
+            auth_form_path="/2fa",
         ),
     )
     event = ExceptionEvent(a_request("/admin"), bag, AccessDeniedError())

@@ -47,7 +47,7 @@ _FORM = TwoFactorFormContext(
 
 def _parked_on(bag: MutableMapping[str, object]) -> None:
     pending = TwoFactorToken(a_first_factor_token(), "main", ["totp", "backup_code"], 1_700_000_000)
-    park_sign_in(bag, ParkedSignIn(pending, _FORM))
+    park_sign_in(bag, ParkedSignIn(pending, _FORM, realm="default", auth_form_path="/2fa"))
 
 
 def _bag_of(request: ServerRequestInterface) -> MutableMapping[str, object]:

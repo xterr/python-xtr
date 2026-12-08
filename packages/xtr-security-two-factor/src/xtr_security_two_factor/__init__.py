@@ -97,7 +97,12 @@ a :class:`CodeGenerator` (:class:`CodeGeneratorInterface`) makes each, keeps it
 as the keyed hash an :class:`EmailCodeHasher` makes, counts it under the limits
 an :class:`EmailSendLimiter` keeps, hands it to an
 :class:`AuthCodeMailerInterface` and announces it with an
-:class:`EmailCodeSentEvent`.
+:class:`EmailCodeSentEvent`. :class:`EmailCodeResender` sends a pending sign-in's
+code again on the user's asking, answering with an :class:`EmailResendResult`;
+the code page offers it through the :class:`EmailResendForm` route marker,
+which injects an :class:`EmailResendContext`. The step's own routes live in
+:mod:`xtr_security_two_factor.routing`, their controllers in
+:mod:`xtr_security_two_factor.controller`.
 
 A browser the user trusted skips the second step: a
 :class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it
@@ -147,9 +152,12 @@ from .condition import (
     TwoFactorConditionRegistry,
 )
 from .decorator import (
+    EmailResendContext,
+    EmailResendForm,
     TwoFactorForm,
     TwoFactorFormContext,
     as_two_factor_provider,
+    email_resend_context_of,
     two_factor_form_context_of,
 )
 from .email import (
@@ -157,6 +165,8 @@ from .email import (
     CodeGenerator,
     CodeGeneratorInterface,
     EmailCodeHasher,
+    EmailCodeResender,
+    EmailResendResult,
     EmailSendLimiter,
     EmailTwoFactorProvider,
 )
@@ -285,10 +295,14 @@ __all__ = [
     "EmailAuthCodePurpose",
     "EmailAuthCodeRepositoryInterface",
     "EmailCodeHasher",
+    "EmailCodeResender",
     "EmailCodeSentEvent",
     "EmailCredential",
     "EmailCredentialInterface",
     "EmailCredentialRepositoryInterface",
+    "EmailResendContext",
+    "EmailResendForm",
+    "EmailResendResult",
     "EmailSendLimiter",
     "EmailTwoFactorProvider",
     "FactorGeneration",
@@ -365,6 +379,7 @@ __all__ = [
     "TwoFactorTokenInterface",
     "__version__",
     "as_two_factor_provider",
+    "email_resend_context_of",
     "prepare_two_factor_provider",
     "two_factor_form_context_of",
 ]

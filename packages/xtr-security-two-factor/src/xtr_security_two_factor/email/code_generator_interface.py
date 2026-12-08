@@ -37,5 +37,9 @@ class CodeGeneratorInterface(Protocol):
         Returns:
             ``0`` when the code was sent; otherwise how many seconds must
             pass before one may be.
+
+        Raises:
+            AuthCodeNotSentError: When the mailer could not send the email:
+                nothing is kept, and the code sent before stays the live one.
         """
         ...

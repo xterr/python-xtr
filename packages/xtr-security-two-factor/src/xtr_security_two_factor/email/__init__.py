@@ -8,6 +8,9 @@ as the keyed hash :class:`EmailCodeHasher` makes, counts it under the limits
 :class:`AuthCodeMailerInterface` — the one shipped, sending through xtr-mailer,
 lives in :mod:`xtr_security_two_factor.email.mailer`, which needs the
 ``mailer`` extra.
+
+:class:`EmailCodeResender` sends a pending sign-in's code again on the user's
+asking, answering with an :class:`EmailResendResult`.
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ from .auth_code_mailer_interface import AuthCodeMailerInterface
 from .code_generator import CodeGenerator
 from .code_generator_interface import CodeGeneratorInterface
 from .email_code_hasher import EmailCodeHasher
+from .email_code_resender import EmailCodeResender
+from .email_resend_result import EmailResendResult
 from .email_send_limiter import EmailSendLimiter
 from .email_two_factor_provider import EmailTwoFactorProvider
 
@@ -24,6 +29,8 @@ __all__ = [
     "CodeGenerator",
     "CodeGeneratorInterface",
     "EmailCodeHasher",
+    "EmailCodeResender",
+    "EmailResendResult",
     "EmailSendLimiter",
     "EmailTwoFactorProvider",
 ]

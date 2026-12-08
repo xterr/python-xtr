@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Final, cast
 from xtr_clock import ClockInterface
 from xtr_dependency_injection import ServiceLocator, bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
+from xtr_logging_contracts import LoggerInterface
 from xtr_rate_limiter import LimiterConfig, RateLimiterFactory
 from xtr_rate_limiter.storage.storage_interface import StorageInterface
 from xtr_security.bundle import SecurityConfig
@@ -41,6 +42,7 @@ from xtr_security_two_factor.email.auth_code_mailer_interface import AuthCodeMai
 from xtr_security_two_factor.email.code_generator import CodeGenerator
 from xtr_security_two_factor.email.code_generator_interface import CodeGeneratorInterface
 from xtr_security_two_factor.email.email_code_hasher import EmailCodeHasher
+from xtr_security_two_factor.email.email_code_resender import EmailCodeResender
 from xtr_security_two_factor.email.email_send_limiter import EmailSendLimiter
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
 from xtr_security_two_factor.exception.invalid_configuration_error import (
@@ -115,13 +117,14 @@ def register_email(
             email,
             translated=bundle_active(builder, "translation"),
         )
-    _ = services.set(_code_generator(config))
+    _ = services.set(_code_generator(config, logging_active=bundle_active(builder, "logging")))
     services.alias(CodeGeneratorInterface, CodeGenerator)
     # A singleton, as every provider is: the registry holding it is one.
     _ = services.set(_email_provider(config)).add_tag(
         TWO_FACTOR_PROVIDER_TAG,
         alias=EmailTwoFactorProvider.ALIAS,
     )
+    _ = services.set(_email_code_resender(config))
 
 
 def refuse_what_email_cannot_serve(builder: ContainerBuilder) -> None:
@@ -328,18 +331,27 @@ def _register_mailer_auth_code_mailer(
     services.alias(AuthCodeMailerInterface, MailerAuthCodeMailer)
 
 
-def _code_generator(config: TwoFactorConfig) -> Callable[..., CodeGenerator]:
-    """Return the factory of the sender of the codes, sending codes of the configured shape."""
+def _code_generator(
+    config: TwoFactorConfig,
+    *,
+    logging_active: bool,
+) -> Callable[..., CodeGenerator]:
+    """Return the factory of the sender of the codes, sending codes of the configured shape.
+
+    With the logging bundle active, an email the mailer could not send is
+    reported to the application's logger.
+    """
     email = config.email
     code_class = config.email_auth_code.classname
 
-    def two_factor_email_code_generator(  # noqa: PLR0913, PLR0917 -- the container fills each, by name: what keeps, hashes, sends, counts and announces a code
+    def two_factor_email_code_generator(  # noqa: PLR0913, PLR0917 -- the container fills each, by name: what keeps, hashes, sends, counts, announces and logs a code
         email_auth_code_repository: EmailAuthCodeRepositoryInterface,
         email_code_hasher: EmailCodeHasher,
         auth_code_mailer: AuthCodeMailerInterface,
         email_send_limiter: EmailSendLimiter,
         event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
+        logger: LoggerInterface | None = None,
     ) -> CodeGenerator:
         return CodeGenerator(
             email_auth_code_repository,
@@ -352,9 +364,10 @@ def _code_generator(config: TwoFactorConfig) -> Callable[..., CodeGenerator]:
             resend_interval=email.resend_interval,
             code_class=code_class,
             clock=clock,
+            logger=logger,
         )
 
-    two_factor_email_code_generator.__annotations__ = {
+    annotations: dict[str, object] = {
         "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
         "email_code_hasher": EmailCodeHasher,
         "auth_code_mailer": AuthCodeMailerInterface,
@@ -363,6 +376,11 @@ def _code_generator(config: TwoFactorConfig) -> Callable[..., CodeGenerator]:
         "clock": ClockInterface,
         "return": CodeGenerator,
     }
+    # Named only when its bundle is active, and never as an optional: the
+    # container leaves a parameter annotated ``T | None`` to its default.
+    if logging_active:
+        annotations["logger"] = LoggerInterface
+    two_factor_email_code_generator.__annotations__ = annotations
     return named_factory(two_factor_email_code_generator, "two_factor_email_code_generator")
 
 
@@ -400,3 +418,37 @@ def _email_provider(config: TwoFactorConfig) -> Callable[..., EmailTwoFactorProv
         "return": EmailTwoFactorProvider,
     }
     return named_factory(two_factor_email_provider, "two_factor_email_provider")
+
+
+def _email_code_resender(config: TwoFactorConfig) -> Callable[..., EmailCodeResender]:
+    """Return the factory of the service sending a pending sign-in's code again.
+
+    The sender is reached through a locator, the first time a code is sent
+    again: the page showing the code form reads where the code went and how
+    long until another, and a mailer the deployment misconfigured must not
+    keep it from being shown.
+    """
+    resend_interval = config.email.resend_interval
+
+    def two_factor_email_code_resender(
+        email_credential_repository: EmailCredentialRepositoryInterface,
+        email_auth_code_repository: EmailAuthCodeRepositoryInterface,
+        code_generators: ServiceLocator[CodeGeneratorInterface],
+        clock: ClockInterface,
+    ) -> EmailCodeResender:
+        return EmailCodeResender(
+            email_credential_repository,
+            email_auth_code_repository,
+            code_generator_on_first_use(code_generators),
+            resend_interval=resend_interval,
+            clock=clock,
+        )
+
+    two_factor_email_code_resender.__annotations__ = {
+        "email_credential_repository": EmailCredentialRepositoryInterface,
+        "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
+        "code_generators": ServiceLocator[CodeGeneratorInterface],
+        "clock": ClockInterface,
+        "return": EmailCodeResender,
+    }
+    return named_factory(two_factor_email_code_resender, "two_factor_email_code_resender")

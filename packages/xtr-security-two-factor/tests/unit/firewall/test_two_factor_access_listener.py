@@ -118,6 +118,7 @@ def _listener(
         csrf_parameter="_csrf_token",
         csrf_token_id=csrf_token_id,
         logout_path="/logout",
+        realm="staff",
         multi_factor=multi_factor,
         trusted_device_manager=trusted_device_manager,
         clock=MockClock(datetime.fromtimestamp(_NOW + seconds_later, tz=UTC)),
@@ -255,6 +256,14 @@ async def test_the_pending_sign_in_is_parked_on_the_request() -> None:
     parked = parked_sign_in(event.state)
     assert parked is not None
     assert parked.token is pending
+
+
+async def test_the_realm_and_the_form_path_are_parked_with_it() -> None:
+    event = await _requested(_listener(_storing(_pending())), "/login")
+
+    parked = parked_sign_in(event.state)
+    assert parked is not None
+    assert (parked.realm, parked.auth_form_path) == ("staff", "/2fa")
 
 
 async def test_the_form_it_is_asked_for_a_code_on_is_parked_with_it() -> None:

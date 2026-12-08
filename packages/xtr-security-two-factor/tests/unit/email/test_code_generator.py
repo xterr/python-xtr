@@ -5,11 +5,14 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from xtr_logging_contracts import EXCEPTION_KEY, Level
 
 from tests.support.emails import SECRET, sending
 from tests.support.models import NOW, an_email_credential
+from tests.support.recording_logger import RecordingLogger
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.event.email_code_sent_event import EmailCodeSentEvent
+from xtr_security_two_factor.exception import AuthCodeNotSentError
 
 pytestmark = pytest.mark.anyio
 
@@ -155,6 +158,58 @@ async def test_a_code_past_the_send_limit_is_not_sent_and_the_live_code_is_kept(
 
 def test_its_reading_names_the_shape_of_the_codes() -> None:
     assert repr(sending().generator(digits=8)) == "CodeGenerator(digits=8, lifetime=600)"
+
+
+async def test_a_code_the_mailer_could_not_send_is_not_kept_and_the_live_one_works() -> None:
+    sent = sending()
+    generator = sent.generator(resend_interval=0)
+    credential = an_email_credential(confirmed_at=NOW)
+    _ = await generator.generate_and_send(a_user(), credential, "sign_in")
+    live = await sent.codes.find_active("default", "ada", "sign_in", NOW)
+    sent.mailer.refusing = True
+
+    with pytest.raises(AuthCodeNotSentError):
+        _ = await generator.generate_and_send(a_user(), credential, "sign_in")
+
+    assert live is not None
+    assert live.is_used() is False
+    assert await sent.codes.find_active("default", "ada", "sign_in", NOW) is live
+
+
+async def test_a_code_the_mailer_could_not_send_is_announced_as_nothing() -> None:
+    sent = sending()
+    sent.mailer.refusing = True
+
+    with pytest.raises(AuthCodeNotSentError):
+        _ = await sent.generator().generate_and_send(
+            a_user(),
+            an_email_credential(confirmed_at=NOW),
+            "sign_in",
+        )
+
+    assert sent.announcements.events == []
+    assert await sent.codes.find_last("default", "ada", "sign_in") is None
+
+
+async def test_a_code_the_mailer_could_not_send_is_logged_with_its_cause() -> None:
+    sent = sending()
+    sent.mailer.refusing = True
+    logger = RecordingLogger()
+
+    with pytest.raises(AuthCodeNotSentError) as refused:
+        _ = await sent.generator(logger=logger).generate_and_send(
+            a_user(),
+            an_email_credential(confirmed_at=NOW),
+            "enrollment",
+        )
+
+    [record] = logger.records
+    assert record.level == Level.ERROR
+    assert record.context == {
+        "realm": "default",
+        "purpose": "enrollment",
+        EXCEPTION_KEY: refused.value,
+    }
 
 
 def test_the_secret_of_these_tests_is_long_enough() -> None:

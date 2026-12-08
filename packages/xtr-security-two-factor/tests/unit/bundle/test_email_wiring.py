@@ -31,6 +31,7 @@ from xtr_security_two_factor import (
     CodeGenerator,
     CodeGeneratorInterface,
     EmailCodeHasher,
+    EmailCodeResender,
     EmailCredentialRepositoryInterface,
     EmailTwoFactorProvider,
     TwoFactorProviderRegistry,
@@ -62,7 +63,10 @@ def _kernel(env: str, environ: dict[str, str] | None = None) -> Kernel:
     )
 
 
-@pytest.mark.parametrize("service", [CodeGeneratorInterface, AuthCodeMailerInterface])
+@pytest.mark.parametrize(
+    "service",
+    [CodeGeneratorInterface, AuthCodeMailerInterface, EmailCodeResender],
+)
 async def test_an_application_sending_no_code_by_email_registers_none_of_it(
     service: type[object],
 ) -> None:
@@ -83,6 +87,23 @@ async def test_an_application_sending_codes_by_email_has_the_email_provider() ->
         registry = await booted.container.get(TwoFactorProviderRegistry)
 
     assert isinstance(registry.get_provider("email"), EmailTwoFactorProvider)
+
+
+async def test_an_application_sending_codes_by_email_sends_them_again_on_asking() -> None:
+    async with await _kernel(EMAIL_ENV).boot() as booted:
+        resender = await booted.container.get(EmailCodeResender)
+
+    assert repr(resender) == "EmailCodeResender(resend_interval=60)"
+
+
+async def test_sending_a_code_again_builds_no_mailer_before_a_code_is_sent() -> None:
+    async with await _kernel(OWN_MAILER_ENV).boot() as booted:
+        resender = await booted.container.get(EmailCodeResender)
+        credentials = await booted.container.get(EmailCredentialRepositoryInterface)
+        await credentials.save(an_email_credential(confirmed_at=NOW))
+
+        assert await resender.masked_recipient(a_user(), "default") == "a***@e***.com"
+        assert await resender.available_in(a_user(), "default") == 0
 
 
 async def test_the_codes_are_sent_through_the_mailer_bundle() -> None:

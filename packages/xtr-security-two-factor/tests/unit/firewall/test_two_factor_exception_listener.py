@@ -72,6 +72,8 @@ def _parked(token: TwoFactorToken, parked_by: str | None = None) -> dict[str, ob
                 check_path="/2fa_check",
                 logout_path=None,
             ),
+            realm="default",
+            auth_form_path="/2fa",
         ),
     )
     return bag

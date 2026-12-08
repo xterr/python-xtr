@@ -15,6 +15,10 @@
 # in this process until the database takes them over, and shows the lines that
 # let users trust a browser.
 "config/packages/two_factor.py" = "files/config/two_factor.py.tmpl"
+# What registers the step's own routes — routing is never imported
+# automatically: every one at its default path, with the lines that move them
+# or leave some out written beside it.
+"config/routes/two_factor.py" = "files/config/routes/two_factor.py.tmpl"
 
 [env]
 # Written commented out, with no value: each is a secret only the application
@@ -46,6 +50,7 @@ steps = [
   "On a firewall whose first factor is a JSON login, name the firewall's entry_point: neither the JSON login nor the step answers a request nothing authenticated, and the build is refused when an access rule needs authentication.",
   "Set enable_csrf=True on the TwoFactorAuthenticatorConfig and on the firewall's FormLoginConfig both, so each form carries a forgery token: a code form carrying a token no form login of the firewall carries is refused. The page mints the token under TwoFactorFormContext.csrf_token_id.",
   "Write the code form page at /2fa, reading what it shows through Annotated[TwoFactorFormContext, TwoFactorForm()], and the enrolment pages through TotpEnrollment and BackupCodeManagerInterface, behind IS_AUTHENTICATED_FULLY. Render the logout through LogoutUrlGenerator.get_logout_form(): LogoutConfig() on a stateful firewall refuses a logout carrying no forgery token.",
+  "Call setup(app, kernel): the written config/routes/two_factor.py registers the step's own routes — asking for an emailed code again at /2fa/email/resend, under the code form's IS_AUTHENTICATED_2FA_IN_PROGRESS rule (^/2fa). Move them under a prefix or leave some out there, and delete the file and none is served. The code page offers the button through Annotated[EmailResendContext, EmailResendForm()].",
   "When the factors must outlive a restart, swap InMemoryPersistenceConfig() for OrmPersistenceConfig() in config/packages/two_factor.py — the orm extra, with the orm bundle active — then generate the revision with 'orm:migrations:diff' and apply it.",
   "With trusted browsers switched on, run '<script> two-factor:clear-expired' on a schedule, so a trust that ended does not outstay its lifetime in the store.",
 ]

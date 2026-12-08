@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
 from xtr_mailer import MailerInterface
+from xtr_mailer.exception import TransportError
 from xtr_mime import Email
 from xtr_translation_contracts import TranslatorInterface
 
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.email.auth_code_mailer_interface import AuthCodeMailerInterface
 from xtr_security_two_factor.email.mailer import MailerAuthCodeMailer
-from xtr_security_two_factor.exception import InvalidConfigurationError
+from xtr_security_two_factor.exception import AuthCodeNotSentError, InvalidConfigurationError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,10 +31,13 @@ class _Mailer(MailerInterface):
 
     def __init__(self) -> None:
         self.sent: list[Email] = []
+        self.refusing = False
 
     @override
     async def send(self, message: RawMessage, envelope: Envelope | None = None) -> None:
         del envelope
+        if self.refusing:
+            raise TransportError("Connection refused.")
         self.sent.append(cast("Email", message))
 
 
@@ -142,6 +146,16 @@ async def test_with_no_sender_the_first_email_names_the_setting(sender: str | No
 
 def test_its_reading_names_the_sender() -> None:
     assert repr(_mailer_of_codes(_Mailer())) == "MailerAuthCodeMailer(sender='shop@example.com')"
+
+
+async def test_a_transport_refusing_the_email_is_told_as_a_code_not_sent() -> None:
+    mailer = _Mailer()
+    mailer.refusing = True
+
+    with pytest.raises(AuthCodeNotSentError) as refused:
+        await _send(_mailer_of_codes(mailer))
+
+    assert isinstance(refused.value.__cause__, TransportError)
 
 
 def email_text(mailer: _Mailer) -> object:

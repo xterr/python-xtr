@@ -22,6 +22,8 @@ def _parked() -> ParkedSignIn:
             check_path="/2fa_check",
             logout_path=None,
         ),
+        realm="staff",
+        auth_form_path="/2fa",
     )
 
 
@@ -32,6 +34,12 @@ def test_a_parked_sign_in_is_read_back_from_the_requests_state() -> None:
     park_sign_in(bag, parked)
 
     assert parked_sign_in(bag) is parked
+
+
+def test_a_parked_sign_in_carries_its_firewalls_realm_and_form_path() -> None:
+    parked = _parked()
+
+    assert (parked.realm, parked.auth_form_path) == ("staff", "/2fa")
 
 
 def test_a_request_nothing_was_parked_on_reads_no_sign_in() -> None:

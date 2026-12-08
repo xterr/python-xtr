@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Body, FastAPI, Request
-from xtr_dependency_injection import Injected, Kernel
+from xtr_dependency_injection import Injected, Kernel, ServiceLocator
 from xtr_http_kernel import setup
 from xtr_http_kernel.testing import override_services
 from xtr_http_message_contracts import ServerRequestInterface
@@ -38,7 +38,9 @@ from xtr_security_http.parked_session import parked_session_of
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.fixtures.two_factor_firewalls.config import (
+    EMAIL_CSRF_ENV,
     EMAIL_ENV,
+    EMAIL_WITHOUT_RESEND_ENV,
     JSON_BACKUP_CODES_ENV,
     PASSWORD,
     REAL_FACTORS_ENV,
@@ -49,6 +51,8 @@ from tests.fixtures.two_factor_firewalls.config import (
 from tests.support.providers import CODE
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
+    EmailResendContext,
+    EmailResendForm,
     TotpEnrollment,
     TwoFactorForm,
     TwoFactorFormContext,
@@ -82,6 +86,9 @@ _FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
 #: The environments offering the package's own factors rather than the fixture's.
 _REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV, TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
 
+#: The environments sending codes by email, through the mailer bundle.
+_EMAIL_ENVS: Final = (EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV)
+
 
 def fixture_kernel(env: str = "test") -> Kernel:
     """Return a kernel of the fixture's application, built in ``env``."""
@@ -95,9 +102,9 @@ def fixture_kernel(env: str = "test") -> Kernel:
             TwoFactorBundle: {"all": True},
             FakeProvidersBundle: {
                 "all": True,
-                **dict.fromkeys((*_REAL_FACTOR_ENVS, EMAIL_ENV), False),
+                **dict.fromkeys((*_REAL_FACTOR_ENVS, *_EMAIL_ENVS), False),
             },
-            MailerBundle: {EMAIL_ENV: True},
+            MailerBundle: dict.fromkeys(_EMAIL_ENVS, True),
         },
         concurrent_scoped_access=True,
     )
@@ -112,10 +119,11 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
     trust a browser, so are the pages telling whether a sign-in skipped its
     step and asking for a re-authentication; where two firewalls share one
     security context, so are the second firewall's code form and the page it
-    opens to anyone signed in.
+    opens to anyone signed in. Where codes are sent by email, the code form
+    tells what it offers to send the code again.
     """
     app = FastAPI()
-    _route_the_forms(app, csrf=csrf)
+    _route_the_forms(app, csrf=csrf, email=env in _EMAIL_ENVS)
     _route_the_pages(app)
     if env in _REAL_FACTOR_ENVS:
         _route_the_enrolments(app)
@@ -230,7 +238,48 @@ def route_the_sign_in_forms(app: FastAPI) -> None:
         return _form_fields(form)
 
 
-def _route_the_forms(app: FastAPI, *, csrf: bool) -> None:
+def _resend_fields(resend: EmailResendContext) -> dict[str, object]:
+    """Return what the code form shows of sending the code again."""
+    return {
+        "path": resend.path,
+        "available_in": resend.available_in,
+        "resent": resend.resent,
+        "send_failed": resend.send_failed,
+        "recipient": resend.recipient,
+        "csrf_token_id": resend.csrf_token_id,
+        "csrf_parameter": resend.csrf_parameter_name,
+    }
+
+
+def _route_the_email_forms(app: FastAPI, *, csrf: bool) -> None:
+    """Route the login page and a code form offering to send the code again."""
+
+    @app.get(LOGIN_PATH)
+    async def login_page_of_codes_by_email(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+        csrf_token_managers: Injected[ServiceLocator[CsrfTokenManagerInterface]],
+    ) -> dict[str, object]:
+        page: dict[str, object] = {"error": await _last_error(request, served)}
+        if csrf:
+            manager = await csrf_token_managers.get(None)
+            page["csrf_token"] = (await manager.get_token("authenticate")).get_value()
+        return page
+
+    @app.get(TWO_FACTOR_FORM_PATH)
+    async def code_form_offering_to_send_again(
+        form: Annotated[TwoFactorFormContext, TwoFactorForm()],
+        resend: Annotated[EmailResendContext, EmailResendForm()],
+        csrf_token_managers: Injected[ServiceLocator[CsrfTokenManagerInterface]],
+    ) -> dict[str, object]:
+        page = {**_form_fields(form), "resend": _resend_fields(resend)}
+        if form.csrf_token_id is not None:
+            manager = await csrf_token_managers.get(None)
+            page["csrf_token"] = (await manager.get_token(form.csrf_token_id)).get_value()
+        return page
+
+
+def _route_the_forms(app: FastAPI, *, csrf: bool, email: bool = False) -> None:
     """Route the login pages and the code form, minting their forgery tokens when told to."""
 
     @app.get("/other/login")
@@ -240,6 +289,9 @@ def _route_the_forms(app: FastAPI, *, csrf: bool) -> None:
     ) -> dict[str, object]:
         return {"error": await _last_error(request, served)}
 
+    if email:
+        _route_the_email_forms(app, csrf=csrf)
+        return
     if not csrf:
         route_the_sign_in_forms(app)
         return

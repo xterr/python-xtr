@@ -105,6 +105,7 @@ def register_access_listener(
             csrf_parameter=settings.csrf_parameter,
             csrf_token_id=settings.csrf_token_id if settings.enable_csrf else None,
             logout_path=logout_path,
+            realm=settings.realm,
             multi_factor=settings.multi_factor,
             trusted_device_manager=trusted_device_manager,
             clock=clock,

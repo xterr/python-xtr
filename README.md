@@ -262,6 +262,8 @@ graph LR
     twofactor --> httpkernel
     twofactor --> ratelimiter
     twofactor --> passwordhasher
+    twofactor --> securitycsrf
+    twofactor --> logcon
     twofactor -. optional .-> orm
     twofactor -. optional .-> mailer
     twofactor -. optional .-> mime

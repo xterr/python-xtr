@@ -8,6 +8,10 @@ declared provider's service carries.
 :class:`TwoFactorForm` is the route marker injecting the
 :class:`TwoFactorFormContext` the code form of a pending sign-in is rendered
 from; :func:`two_factor_form_context_of` reads it off a request.
+
+:class:`EmailResendForm` is the route marker injecting the
+:class:`EmailResendContext` a code page offers the emailed code again from;
+:func:`email_resend_context_of` reads it off a request.
 """
 
 from __future__ import annotations
@@ -17,14 +21,19 @@ from .as_two_factor_provider import (
     as_two_factor_provider,
     two_factor_providers_declared_on,
 )
+from .email_resend_context import EmailResendContext
+from .email_resend_form import EmailResendForm, email_resend_context_of
 from .two_factor_form import TwoFactorForm, two_factor_form_context_of
 from .two_factor_form_context import TwoFactorFormContext
 
 __all__ = [
     "TWO_FACTOR_PROVIDER_TAG",
+    "EmailResendContext",
+    "EmailResendForm",
     "TwoFactorForm",
     "TwoFactorFormContext",
     "as_two_factor_provider",
+    "email_resend_context_of",
     "two_factor_form_context_of",
     "two_factor_providers_declared_on",
 ]

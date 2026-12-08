@@ -83,9 +83,10 @@ class TwoFactorAccessListener(AbstractListener):
       for a client speaking JSON.
 
     Whatever it lets through, the pending sign-in is parked on the request's
-    state bag, with the form it is asked for a code on: the listener turning a
-    later denial into the code form, and the page rendering that form, read it
-    back from there. The form offers to trust the browser only where a manager
+    state bag, with the form it is asked for a code on, the firewall's realm
+    and the form's path: the listener turning a later denial into the code
+    form, the page rendering that form and the endpoint sending a code again
+    read it back from there. The form offers to trust the browser only where a manager
     of the trusted browsers is handed in, it lets the user trust one, and the
     code asked for is the last the sign-in owes — any one, unless every
     factor is proven in turn. The bundle hands in a manager built only once
@@ -112,6 +113,7 @@ class TwoFactorAccessListener(AbstractListener):
         "_logout_path",
         "_multi_factor",
         "_pending_lifetime",
+        "_realm",
         "_token_storage",
         "_trusted_device_manager",
         "_trusted_parameter_name",
@@ -135,6 +137,7 @@ class TwoFactorAccessListener(AbstractListener):
         csrf_parameter: str,
         csrf_token_id: str | None,
         logout_path: str | None,
+        realm: str = "default",
         multi_factor: bool = False,
         trusted_device_manager: TrustedDeviceManagerInterface | None = None,
         clock: ClockInterface | None = None,
@@ -164,6 +167,8 @@ class TwoFactorAccessListener(AbstractListener):
             csrf_token_id: The id the form's forgery token is minted under, or
                 ``None`` when the form carries none.
             logout_path: The path the firewall logs out on, or ``None``.
+            realm: The realm the firewall keeps its users' second factors
+                under, parked with the sign-in.
             multi_factor: Whether the user proves every factor they enrolled,
                 in turn, rather than any one.
             trusted_device_manager: Tells whether the user may trust the
@@ -186,6 +191,7 @@ class TwoFactorAccessListener(AbstractListener):
         self._csrf_parameter = csrf_parameter
         self._csrf_token_id = csrf_token_id
         self._logout_path = logout_path
+        self._realm = realm
         self._multi_factor = multi_factor
         self._trusted_device_manager = trusted_device_manager
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
@@ -219,7 +225,15 @@ class TwoFactorAccessListener(AbstractListener):
             SecurityRequestAttributes.STATE_BAG,
             request_event.state,
         )
-        park_sign_in(request_event.state, ParkedSignIn(token, await self._form_of(token, request)))
+        park_sign_in(
+            request_event.state,
+            ParkedSignIn(
+                token,
+                await self._form_of(token, request),
+                realm=self._realm,
+                auth_form_path=self._auth_form_path,
+            ),
+        )
         if self._http_utils.check_request_path(request, self._check_path):
             return
         if self._http_utils.check_request_path(request, self._auth_form_path):

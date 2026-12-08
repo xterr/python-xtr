@@ -53,8 +53,10 @@ __all__ = [
     "CODE_LIMIT",
     "CSRF_ENV",
     "EMAIL_CODE_LIFETIME",
+    "EMAIL_CSRF_ENV",
     "EMAIL_ENV",
     "EMAIL_SENDER",
+    "EMAIL_WITHOUT_RESEND_ENV",
     "JSON_BACKUP_CODES_ENV",
     "JSON_ENV",
     "MULTI_FACTOR_ENV",
@@ -151,6 +153,12 @@ EMAIL_SENDER: Final = "shop@example.com"
 #: How many seconds an emailed code lasts there: less than a pending sign-in.
 EMAIL_CODE_LIFETIME: Final = 120
 
+#: As :data:`EMAIL_ENV`, the login form and the code form carrying a forgery token.
+EMAIL_CSRF_ENV: Final = "email_csrf"
+
+#: As :data:`EMAIL_ENV`, the routes file leaving the route sending a code again out.
+EMAIL_WITHOUT_RESEND_ENV: Final = "email_without_resend"
+
 
 @configure
 def security() -> SecurityConfig:
@@ -237,7 +245,7 @@ def preparing_on_access_denied(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(CSRF_ENV)
+@when(CSRF_ENV, EMAIL_CSRF_ENV)
 def carrying_forgery_tokens(config: SecurityConfig) -> SecurityConfig:
     """Have the login form and the code form carry a forgery token."""
     changed = _with_main(config, enable_csrf=True)
@@ -347,7 +355,7 @@ def offering_backup_codes() -> TwoFactorConfig:
 
 
 @configure
-@when(EMAIL_ENV)
+@when(EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV)
 def offering_email() -> TwoFactorConfig:
     """Send codes by email, kept in this process, each lasting :data:`EMAIL_CODE_LIFETIME`."""
     return TwoFactorConfig(
@@ -362,7 +370,7 @@ def offering_email() -> TwoFactorConfig:
 
 
 @configure
-@when(EMAIL_ENV)
+@when(EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV)
 def counting_more_codes(config: SecurityConfig) -> SecurityConfig:
     """Let an account submit enough codes for an emailed one to be spent by its wrong tries."""
     return _with_main(

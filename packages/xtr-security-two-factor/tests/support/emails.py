@@ -20,11 +20,13 @@ from xtr_security_two_factor.email.code_generator import CodeGenerator
 from xtr_security_two_factor.email.email_code_hasher import EmailCodeHasher
 from xtr_security_two_factor.email.email_send_limiter import EmailSendLimiter
 from xtr_security_two_factor.event.email_code_sent_event import EmailCodeSentEvent
+from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
     EmailAuthCodeRepository,
 )
 
 if TYPE_CHECKING:
+    from xtr_logging_contracts import LoggerInterface
     from xtr_security_core.user.user_interface import UserInterface
 
     from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
@@ -63,10 +65,15 @@ class EmailedCode:
 
 @final
 class RecordingAuthCodeMailer(AuthCodeMailerInterface):
-    """Writes down every code it is asked to email, in order, rather than mailing it."""
+    """Writes down every code it is asked to email, in order, rather than mailing it.
+
+    Told to refuse, it raises what a transport refusing the email makes a
+    mailer raise, and writes nothing down.
+    """
 
     def __init__(self) -> None:
         self.sent: list[EmailedCode] = []
+        self.refusing = False
 
     @override
     async def send_auth_code(
@@ -79,6 +86,8 @@ class RecordingAuthCodeMailer(AuthCodeMailerInterface):
         realm: str,
         purpose: str,
     ) -> None:
+        if self.refusing:
+            raise AuthCodeNotSentError("The transport refused the email.")
         self.sent.append(
             EmailedCode(recipient, code, lifetime, user.get_user_identifier(), realm, purpose),
         )
@@ -123,7 +132,13 @@ class Sending:
     announcements: Announcements = field(default_factory=lambda: Announcements(EmailCodeSentEvent))
     send_limit: int = 5
 
-    def generator(self, *, digits: int = 6, resend_interval: int = 60) -> CodeGenerator:
+    def generator(
+        self,
+        *,
+        digits: int = 6,
+        resend_interval: int = 60,
+        logger: LoggerInterface | None = None,
+    ) -> CodeGenerator:
         """Return the sender of codes over this, sending codes of ``digits`` digits."""
         return CodeGenerator(
             self.codes,
@@ -134,6 +149,7 @@ class Sending:
             digits=digits,
             resend_interval=resend_interval,
             clock=self.clock,
+            logger=logger,
         )
 
 

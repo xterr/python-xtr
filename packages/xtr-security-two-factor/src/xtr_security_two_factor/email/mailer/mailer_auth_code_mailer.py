@@ -5,10 +5,12 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Final, final, override
 
+from xtr_mailer.exception import TransportError
 from xtr_mime import Email
 from xtr_translation_contracts import replace_parameters
 
 from xtr_security_two_factor.email.auth_code_mailer_interface import AuthCodeMailerInterface
+from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
@@ -39,7 +41,10 @@ class MailerAuthCodeMailer(AuthCodeMailerInterface):
     The email is handed to the mailer, which sends it now or queues it — the
     application's routing decides. The sender is a setting only the
     application can supply, checked where it is used: the first email sent
-    names ``email.sender``.
+    names ``email.sender``. A transport refusing the email is reported as
+    :class:`~xtr_security_two_factor.exception.AuthCodeNotSentError`, so the
+    step answers that the code could not be sent rather than failing the
+    request.
     """
 
     __slots__ = (
@@ -100,6 +105,8 @@ class MailerAuthCodeMailer(AuthCodeMailerInterface):
 
         Raises:
             InvalidConfigurationError: When ``email.sender`` is unset.
+            AuthCodeNotSentError: When the mailer's transport refused the
+                email.
         """
         del user, realm, purpose
         sender = self._sender
@@ -119,7 +126,13 @@ class MailerAuthCodeMailer(AuthCodeMailerInterface):
         )
         if self._html_template is not None:
             email = email.html(self._written(self._html_template, parameters))
-        await self._mailer.send(email)
+        try:
+            await self._mailer.send(email)
+        except TransportError as error:
+            raise AuthCodeNotSentError(
+                "The email carrying a second-factor code could not be sent: the mailer's "
+                "transport refused it.",
+            ) from error
 
     def _written(self, template: str, parameters: dict[str, str]) -> str:
         """Return ``template`` translated when possible, ``parameters`` written in."""

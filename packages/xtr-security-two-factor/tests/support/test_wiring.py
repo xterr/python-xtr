@@ -10,6 +10,7 @@ from tests.support.wiring import (
     NO_PEERS,
     OneServiceLocator,
     RecordingConfigurator,
+    an_empty_locator,
     with_peers,
     with_security,
 )
@@ -151,3 +152,19 @@ async def test_a_locator_holds_nothing_under_a_key() -> None:
 
 def test_a_locator_nobody_asked_counts_nothing() -> None:
     assert OneServiceLocator(_Service()).asked == 0
+
+
+def test_a_locator_holds_its_service_under_no_key_alone() -> None:
+    locator = OneServiceLocator(_Service())
+
+    assert None in locator
+    assert "main" not in locator
+
+
+@pytest.mark.anyio
+async def test_an_empty_locator_holds_nothing() -> None:
+    locator = an_empty_locator(_Service)
+
+    assert None not in locator
+    with pytest.raises(LookupError, match="None"):
+        _ = await locator.get(None)
