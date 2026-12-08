@@ -29,6 +29,17 @@ async def test_it_hands_back_the_very_browser_it_was_given() -> None:
     assert await repository.find("device-1") is device
 
 
+async def test_rotating_a_copy_rotates_the_held_browser_too() -> None:
+    repository = TrustedDeviceRepository(MockClock(NOW))
+    held = a_trusted_device(token_hash="hash-1")
+    copy = a_trusted_device(token_hash="hash-1")
+    await repository.save(held)
+
+    assert await repository.rotate(copy, "hash-1", "hash-2", NOW) is True
+    assert held.get_token_hash() == "hash-2"
+    assert copy.get_token_hash() == "hash-2"
+
+
 async def test_it_reads_the_end_of_a_trust_off_the_clock_it_was_given() -> None:
     clock = MockClock(NOW)
     repository = TrustedDeviceRepository(clock)

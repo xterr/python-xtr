@@ -35,6 +35,17 @@ async def test_a_claim_through_the_held_enrolment_records_the_step_once() -> Non
     assert credential.get_last_used_time_step() == 100
 
 
+async def test_a_claim_through_a_copy_records_the_step_on_the_held_enrolment_too() -> None:
+    repository = TotpCredentialRepository()
+    held = a_totp_credential()
+    copy = a_totp_credential()
+    await repository.save(held)
+
+    assert await repository.claim_time_step(copy, 100, NOW) is True
+    assert held.get_last_used_time_step() == 100
+    assert copy.get_last_used_time_step() == 100
+
+
 async def test_its_reading_names_how_many_enrolments_it_holds_and_never_whose() -> None:
     repository = TotpCredentialRepository()
     await repository.save(a_totp_credential(user_identifier="grace"))

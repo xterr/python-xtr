@@ -124,6 +124,11 @@ def test_text_that_is_no_base64url_is_refused() -> None:
         _ = AesGcmSecretEncrypter([KEY]).decrypt("not a token!")
 
 
+def test_text_of_a_length_base64url_never_has_is_refused() -> None:
+    with pytest.raises(SecretDecryptionError, match="not one this encrypter wrote"):
+        _ = AesGcmSecretEncrypter([KEY]).decrypt("A")
+
+
 def test_a_refusal_never_quotes_the_stored_text() -> None:
     token = AesGcmSecretEncrypter([KEY]).encrypt(_SECRET)
 
@@ -155,6 +160,11 @@ def test_a_key_of_another_length_is_refused_naming_its_length() -> None:
 
     with pytest.raises(InvalidConfigurationError, match="decodes to 16 bytes"):
         _ = AesGcmSecretEncrypter([short])
+
+
+def test_a_key_of_a_length_base64url_never_has_is_refused() -> None:
+    with pytest.raises(InvalidConfigurationError, match="position 0"):
+        _ = AesGcmSecretEncrypter(["A"])
 
 
 def test_a_key_that_is_no_text_is_refused() -> None:

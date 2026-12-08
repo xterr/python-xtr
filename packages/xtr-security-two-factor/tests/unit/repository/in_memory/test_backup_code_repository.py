@@ -35,6 +35,17 @@ async def test_spending_the_held_code_marks_it_once() -> None:
     assert code.get_used_at() == NOW
 
 
+async def test_spending_a_copy_marks_the_held_code_too() -> None:
+    repository = BackupCodeRepository()
+    held = a_backup_code()
+    copy = a_backup_code()
+    await repository.replace_all("default", "ada", [held])
+
+    assert await repository.spend(copy, NOW) is True
+    assert held.get_used_at() == NOW
+    assert copy.get_used_at() == NOW
+
+
 async def test_its_reading_names_how_many_users_codes_it_holds_and_never_whose() -> None:
     repository = BackupCodeRepository()
     await repository.replace_all("default", "grace", [a_backup_code(user_identifier="grace")])
