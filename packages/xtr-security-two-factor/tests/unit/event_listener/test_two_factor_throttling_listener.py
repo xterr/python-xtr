@@ -158,6 +158,28 @@ async def test_a_refused_code_is_announced_naming_no_account() -> None:
     with pytest.raises(TooManyLoginAttemptsAuthenticationError):
         await listener.check_passport(_code_for())
 
+
+async def test_a_code_checked_outside_a_sign_in_counts_in_the_same_count() -> None:
+    listener = _listener()
+    await _submit(listener, _LIMIT - 1)
+
+    counted = await listener.consume("ada")
+
+    assert counted == 0
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await listener.check_passport(_code_for())
+
+
+async def test_a_code_checked_outside_a_sign_in_past_the_limit_is_told_the_wait() -> None:
+    announcements = Announcements(RateLimitExceededEvent)
+    listener = _listener(announcements=announcements)
+    await _submit(listener, _LIMIT)
+
+    waited = await listener.consume("ada")
+
+    assert 0 < waited <= 15 * 60
+    assert announcements.kinds() == [RateLimitExceededEvent]
+
     [announced] = announcements.events
     assert isinstance(announced, RateLimitExceededEvent)
     assert announced.limiter_name == "main#two_factor_throttling"

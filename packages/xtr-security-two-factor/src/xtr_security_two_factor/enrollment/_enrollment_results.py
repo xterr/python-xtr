@@ -1,0 +1,95 @@
+"""What an enrolment page shows, once, of the last action a form posted.
+
+A form posted to an enrolment route is answered with a redirect, and the page
+it lands on is rendered on the next request. What came of the action is kept in
+the session in between and read by the page once. Backup codes are the one
+secret kept so — they are never shown again — and only for a little while: an
+outcome carrying them is kept with the instant it ends, and dropped unread
+past it. An authenticator app's secret is never kept here: the page reads it
+back from the enrolment begun.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, cast, final
+
+if TYPE_CHECKING:
+    from xtr_http_foundation.session import SessionInterface
+
+__all__ = ["EnrollmentResult", "keep_result", "take_result"]
+
+_KEY: Final = "_two_factor.enrollment_result"
+"""The session key the outcome is kept under."""
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class EnrollmentResult:
+    """What came of the last action a form posted to an enrolment route.
+
+    Attributes:
+        action: The route's name.
+        outcome: What it did — ``begun``, ``sent``, ``confirmed``,
+            ``removed``, ``generated`` — or ``None`` when it refused.
+        error: Why it refused, or ``None`` when it did not.
+        retry_after: How many seconds to wait before asking again, when that
+            is why it refused; ``0`` otherwise.
+        backup_codes: The backup codes just issued, shown this once.
+    """
+
+    action: str
+    outcome: str | None = None
+    error: str | None = None
+    retry_after: int = 0
+    backup_codes: tuple[str, ...] = ()
+
+
+async def keep_result(
+    session: SessionInterface,
+    result: EnrollmentResult,
+    *,
+    expires_at: int | None = None,
+) -> None:
+    """Keep ``result`` for the page to show once, until the Unix time ``expires_at`` if given."""
+    await session.set(
+        _KEY,
+        {
+            "action": result.action,
+            "outcome": result.outcome,
+            "error": result.error,
+            "retry_after": result.retry_after,
+            "backup_codes": list(result.backup_codes),
+            "expires_at": expires_at,
+        },
+    )
+
+
+async def take_result(session: SessionInterface, now: int) -> EnrollmentResult | None:
+    """Return the outcome the session keeps, forgetting it; ``None`` when none is, or it ended.
+
+    Args:
+        session: The session the outcome was kept in.
+        now: The current Unix time, an ended outcome is dropped at.
+    """
+    kept = await session.remove(_KEY)
+    if not isinstance(kept, Mapping):
+        return None
+    result = cast("Mapping[str, object]", kept)
+    expires_at = result.get("expires_at")
+    if isinstance(expires_at, int) and expires_at <= now:
+        return None
+    action, outcome, error = result.get("action"), result.get("outcome"), result.get("error")
+    retry_after, codes = result.get("retry_after"), result.get("backup_codes")
+    if not isinstance(action, str):
+        return None
+    return EnrollmentResult(
+        action=action,
+        outcome=outcome if isinstance(outcome, str) else None,
+        error=error if isinstance(error, str) else None,
+        retry_after=retry_after if isinstance(retry_after, int) else 0,
+        backup_codes=tuple(code for code in codes if isinstance(code, str))
+        if isinstance(codes, Sequence) and not isinstance(codes, str)
+        else (),
+    )

@@ -11,6 +11,8 @@ lives in :mod:`xtr_security_two_factor.email.mailer`, which needs the
 
 :class:`EmailCodeResender` sends a pending sign-in's code again on the user's
 asking, answering with an :class:`EmailResendResult`.
+:class:`EmailEnrollment` enrols a user's address: begun, sent a code, confirmed
+with it, and removed.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from .code_generator import CodeGenerator
 from .code_generator_interface import CodeGeneratorInterface
 from .email_code_hasher import EmailCodeHasher
 from .email_code_resender import EmailCodeResender
+from .email_enrollment import EmailEnrollment
 from .email_resend_result import EmailResendResult
 from .email_send_limiter import EmailSendLimiter
 from .email_two_factor_provider import EmailTwoFactorProvider
@@ -30,6 +33,7 @@ __all__ = [
     "CodeGeneratorInterface",
     "EmailCodeHasher",
     "EmailCodeResender",
+    "EmailEnrollment",
     "EmailResendResult",
     "EmailSendLimiter",
     "EmailTwoFactorProvider",

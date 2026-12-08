@@ -22,6 +22,8 @@ from xtr_security_two_factor.event import (
     TwoFactorCodeInvalidEvent,
     TwoFactorCodeReusedEvent,
     TwoFactorCodeValidEvent,
+    TwoFactorEnrolledEvent,
+    TwoFactorRemovedEvent,
 )
 from xtr_security_two_factor.two_factor_authentication_events import (
     TwoFactorAuthenticationEvents,
@@ -43,6 +45,8 @@ _NAMED: list[tuple[str, type[Event]]] = [
     (TwoFactorAuthenticationEvents.TRUSTED_DEVICE_ADDED, TrustedDeviceAddedEvent),
     (TwoFactorAuthenticationEvents.TRUSTED_DEVICE_THEFT, TrustedDeviceTheftEvent),
     (TwoFactorAuthenticationEvents.EMAIL_CODE_SENT, EmailCodeSentEvent),
+    (TwoFactorAuthenticationEvents.ENROLLED, TwoFactorEnrolledEvent),
+    (TwoFactorAuthenticationEvents.REMOVED, TwoFactorRemovedEvent),
 ]
 
 

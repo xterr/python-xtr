@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from xtr_clock import ClockInterface
 from xtr_dependency_injection import ServiceLocator, bundle_active, named_factory
+from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_logging_contracts import LoggerInterface
 from xtr_rate_limiter import LimiterConfig, RateLimiterFactory
@@ -43,8 +44,12 @@ from xtr_security_two_factor.email.code_generator import CodeGenerator
 from xtr_security_two_factor.email.code_generator_interface import CodeGeneratorInterface
 from xtr_security_two_factor.email.email_code_hasher import EmailCodeHasher
 from xtr_security_two_factor.email.email_code_resender import EmailCodeResender
+from xtr_security_two_factor.email.email_enrollment import EmailEnrollment
 from xtr_security_two_factor.email.email_send_limiter import EmailSendLimiter
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
+from xtr_security_two_factor.event_listener.factor_change_notice_listener import (
+    FactorChangeNoticeListener,
+)
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
@@ -117,7 +122,8 @@ def register_email(
             email,
             translated=bundle_active(builder, "translation"),
         )
-    _ = services.set(_code_generator(config, logging_active=bundle_active(builder, "logging")))
+    logging_active = bundle_active(builder, "logging")
+    _ = services.set(_code_generator(config, logging_active=logging_active))
     services.alias(CodeGeneratorInterface, CodeGenerator)
     # A singleton, as every provider is: the registry holding it is one.
     _ = services.set(_email_provider(config)).add_tag(
@@ -125,6 +131,13 @@ def register_email(
         alias=EmailTwoFactorProvider.ALIAS,
     )
     _ = services.set(_email_code_resender(config))
+    _ = services.set(_email_enrollment(config))
+    if email.notify_factor_changes:
+        # On the main dispatcher, where the enrolment routes announce a change;
+        # built the first time one is announced.
+        _ = services.set(
+            _factor_change_notice_listener(logging_active=logging_active),
+        ).add_tag(SUBSCRIBER_TAG)
 
 
 def refuse_what_email_cannot_serve(builder: ContainerBuilder) -> None:
@@ -314,6 +327,9 @@ def _register_mailer_auth_code_mailer(
             subject=email.subject,
             text_template=email.text_template,
             html_template=email.html_template,
+            notice_subject=email.notice_subject,
+            notice_text_template=email.notice_text_template,
+            notice_html_template=email.notice_html_template,
             translator=cast("TranslatorInterface | None", translator),
         )
 
@@ -452,3 +468,73 @@ def _email_code_resender(config: TwoFactorConfig) -> Callable[..., EmailCodeRese
         "return": EmailCodeResender,
     }
     return named_factory(two_factor_email_code_resender, "two_factor_email_code_resender")
+
+
+def _email_enrollment(config: TwoFactorConfig) -> Callable[..., EmailEnrollment]:
+    """Return the factory of the enrolment of an address, of the configured class.
+
+    The sender is reached through a locator, the first time a code is sent,
+    as the provider's is.
+    """
+    max_attempts = config.email.max_attempts
+    credential_class = config.email_credential.classname
+
+    def two_factor_email_enrollment(
+        email_credential_repository: EmailCredentialRepositoryInterface,
+        email_auth_code_repository: EmailAuthCodeRepositoryInterface,
+        email_code_hasher: EmailCodeHasher,
+        code_generators: ServiceLocator[CodeGeneratorInterface],
+        clock: ClockInterface,
+    ) -> EmailEnrollment:
+        return EmailEnrollment(
+            email_credential_repository,
+            email_auth_code_repository,
+            email_code_hasher,
+            code_generator_on_first_use(code_generators),
+            max_attempts=max_attempts,
+            credential_class=credential_class,
+            clock=clock,
+        )
+
+    two_factor_email_enrollment.__annotations__ = {
+        "email_credential_repository": EmailCredentialRepositoryInterface,
+        "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
+        "email_code_hasher": EmailCodeHasher,
+        "code_generators": ServiceLocator[CodeGeneratorInterface],
+        "clock": ClockInterface,
+        "return": EmailEnrollment,
+    }
+    return named_factory(two_factor_email_enrollment, "two_factor_email_enrollment")
+
+
+def _factor_change_notice_listener(
+    *,
+    logging_active: bool,
+) -> Callable[..., FactorChangeNoticeListener]:
+    """Return the factory of the listener telling a user's address that their factors changed.
+
+    With the logging bundle active, a notice the mailer could not send is
+    reported to the application's logger.
+    """
+
+    def two_factor_factor_change_notice_listener(
+        email_credential_repository: EmailCredentialRepositoryInterface,
+        auth_code_mailer: AuthCodeMailerInterface,
+        logger: LoggerInterface | None = None,
+    ) -> FactorChangeNoticeListener:
+        return FactorChangeNoticeListener(email_credential_repository, auth_code_mailer, logger)
+
+    annotations: dict[str, object] = {
+        "email_credential_repository": EmailCredentialRepositoryInterface,
+        "auth_code_mailer": AuthCodeMailerInterface,
+        "return": FactorChangeNoticeListener,
+    }
+    # Named only when its bundle is active, and never as an optional: the
+    # container leaves a parameter annotated ``T | None`` to its default.
+    if logging_active:
+        annotations["logger"] = LoggerInterface
+    two_factor_factor_change_notice_listener.__annotations__ = annotations
+    return named_factory(
+        two_factor_factor_change_notice_listener,
+        "two_factor_factor_change_notice_listener",
+    )

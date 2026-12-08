@@ -26,6 +26,7 @@ __all__ = ["two_factor", "two_factor_without_the_resend"]
 def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
     """Serve the step's own routes, as the recipe's routes file does."""
     app.include_router(resources["two_factor"])
+    app.include_router(resources["two_factor_enrollment"])
 
 
 @as_routes
@@ -39,3 +40,4 @@ def two_factor_without_the_resend(app: FastAPI, resources: Mapping[str, APIRoute
         if getattr(route, "name", None) != "two_factor_email_resend"
     ]
     app.include_router(sign_in)
+    app.include_router(resources["two_factor_enrollment"])

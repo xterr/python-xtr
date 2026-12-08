@@ -25,6 +25,7 @@ from tests.support.logins import FirstFactorAuthenticator
 from tests.support.sign_in import a_first_factor_token, a_passport
 from tests.support.submissions import a_submission
 from tests.support.wiring import RecordingConfigurator, with_security
+from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
 from xtr_security_two_factor.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
 )
@@ -171,6 +172,36 @@ def test_it_adds_the_step_holding_a_pending_sign_in_to_the_firewalls_chain() -> 
 
     assert listeners == ("main#two_factor_access_listener",)
     assert configurator.registered(TwoFactorAccessListener, listeners[0]).lifetime == "scoped"
+
+
+@pytest.mark.parametrize(
+    ("throttling", "counted_by"),
+    [
+        (TwoFactorThrottlingConfig(secret="s" * 32), "security.event_dispatcher.main"),
+        (None, None),
+    ],
+    ids=["counted", "uncounted"],
+)
+def test_the_firewall_is_contributed_to_the_steps_routes_with_its_realm(
+    throttling: TwoFactorThrottlingConfig | None,
+    counted_by: str | None,
+) -> None:
+    configurator = RecordingConfigurator()
+    settings = TwoFactorAuthenticatorConfig(realm="staff", throttling=throttling)
+    security = SecurityConfig(firewalls={"main": FirewallConfig(authenticators=(settings,))})
+
+    _ = TwoFactorFactory().create_listeners(
+        configurator.as_configurator(),
+        with_security(security),
+        "main",
+        settings,
+    )
+
+    assert configurator.instances[(TwoFactorFirewall, "main")] == TwoFactorFirewall(
+        "main",
+        "staff",
+        throttling=counted_by,
+    )
 
 
 def test_the_authenticator_is_registered_under_the_firewalls_name() -> None:

@@ -38,6 +38,7 @@ from tests.support.encryption import KEY
 from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
     EmailConfig,
+    EnrollmentConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
     TrustedDeviceConfig,
@@ -57,6 +58,9 @@ __all__ = [
     "EMAIL_ENV",
     "EMAIL_SENDER",
     "EMAIL_WITHOUT_RESEND_ENV",
+    "ENROLLMENT_ENV",
+    "ENROLLMENT_PAGE",
+    "ENROLLMENT_WHITELISTED_ENV",
     "JSON_BACKUP_CODES_ENV",
     "JSON_ENV",
     "MULTI_FACTOR_ENV",
@@ -75,6 +79,7 @@ __all__ = [
     "counting_more_codes",
     "offering_backup_codes",
     "offering_email",
+    "offering_enrolment",
     "offering_real_factors",
     "preparing_on_access_denied",
     "preparing_on_login",
@@ -82,6 +87,7 @@ __all__ = [
     "security",
     "sharing_one_context",
     "signing_in_over_json",
+    "skipping_the_step_from_the_test_client",
     "trusting_browsers",
     "trusting_browsers_without_a_secret",
 ]
@@ -158,6 +164,16 @@ EMAIL_CSRF_ENV: Final = "email_csrf"
 
 #: As :data:`EMAIL_ENV`, the routes file leaving the route sending a code again out.
 EMAIL_WITHOUT_RESEND_ENV: Final = "email_without_resend"
+
+#: The step's own enrolment routes serve, every factor is offered — an app, backup codes,
+#: codes by email — users may trust a browser, and both forms carry a forgery token.
+ENROLLMENT_ENV: Final = "enrollment"
+
+#: As :data:`ENROLLMENT_ENV`, a sign-in from the test client's address skipping its step.
+ENROLLMENT_WHITELISTED_ENV: Final = "enrollment_whitelisted"
+
+#: Where the application renders its enrolment page in those environments.
+ENROLLMENT_PAGE: Final = "/account/factors"
 
 
 @configure
@@ -245,7 +261,7 @@ def preparing_on_access_denied(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(CSRF_ENV, EMAIL_CSRF_ENV)
+@when(CSRF_ENV, EMAIL_CSRF_ENV, ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
 def carrying_forgery_tokens(config: SecurityConfig) -> SecurityConfig:
     """Have the login form and the code form carry a forgery token."""
     changed = _with_main(config, enable_csrf=True)
@@ -370,7 +386,13 @@ def offering_email() -> TwoFactorConfig:
 
 
 @configure
-@when(EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV)
+@when(
+    EMAIL_ENV,
+    EMAIL_CSRF_ENV,
+    EMAIL_WITHOUT_RESEND_ENV,
+    ENROLLMENT_ENV,
+    ENROLLMENT_WHITELISTED_ENV,
+)
 def counting_more_codes(config: SecurityConfig) -> SecurityConfig:
     """Let an account submit enough codes for an emailed one to be spent by its wrong tries."""
     return _with_main(
@@ -401,3 +423,34 @@ def trusting_browsers(config: TwoFactorConfig) -> TwoFactorConfig:
 def trusting_browsers_without_a_secret(config: TwoFactorConfig) -> TwoFactorConfig:
     """Let users trust a browser, with the secret left empty, as the recipe writes it."""
     return replace(config, trusted_device=TrustedDeviceConfig(enabled=True, secret=""))
+
+
+@configure
+@when(ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
+def offering_enrolment() -> TwoFactorConfig:
+    """Serve the enrolment routes, every factor offered, a recent second factor asked of them."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        recency_requires_second_factor=True,
+        totp=TotpConfig(enabled=True, issuer=TOTP_ISSUER),
+        backup_codes=BackupCodesConfig(enabled=True),
+        email=EmailConfig(
+            enabled=True,
+            secret="fixture-email-secret-of-32-bytes!",
+            sender=EMAIL_SENDER,
+            lifetime=EMAIL_CODE_LIFETIME,
+        ),
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret="fixture-trusted-device-secret-of-32-bytes",
+        ),
+        enrollment=EnrollmentConfig(enabled=True, page=ENROLLMENT_PAGE),
+        encryption_keys=(KEY,),
+    )
+
+
+@configure
+@when(ENROLLMENT_WHITELISTED_ENV)
+def skipping_the_step_from_the_test_client(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Let a sign-in from the address the test client connects from skip its second step."""
+    return replace(config, ip_whitelist=("127.0.0.1",))

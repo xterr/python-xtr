@@ -36,6 +36,7 @@ from .backup_codes_config import BackupCodesConfig
 from .email_auth_code_config import EmailAuthCodeConfig
 from .email_config import EmailConfig
 from .email_credential_config import EmailCredentialConfig
+from .enrollment_config import EnrollmentConfig
 from .persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -105,6 +106,10 @@ class TwoFactorConfig:
             code, and how many they are issued.
         email: Whether users may prove the second factor with a code sent to
             their email address.
+        enrollment: Whether users manage their factors through the step's own
+            routes. Switched on, it needs ``recency_requires_second_factor``:
+            a sign-in changes what protects an account only while a second
+            factor stands recently proven behind it.
         encryption_keys: The keys an authenticator app's secret is encrypted
             under where it is stored — the application's to supply, never
             generated: each the base64url of 32 random bytes, the one to
@@ -122,7 +127,8 @@ class TwoFactorConfig:
             ``second_factor_methods`` names no method, or an empty one; or
             when ``persistence`` is none of the places a deployment can keep
             its users' second factors; or when ``encryption_keys`` is one
-            string rather than a tuple of keys.
+            string rather than a tuple of keys; or when ``enrollment`` is
+            switched on without ``recency_requires_second_factor``.
     """
 
     security_tokens: tuple[type[TokenInterface], ...] = (
@@ -146,6 +152,7 @@ class TwoFactorConfig:
     totp: TotpConfig = field(default_factory=TotpConfig)
     backup_codes: BackupCodesConfig = field(default_factory=BackupCodesConfig)
     email: EmailConfig = field(default_factory=EmailConfig)
+    enrollment: EnrollmentConfig = field(default_factory=EnrollmentConfig)
     encryption_keys: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
@@ -192,6 +199,14 @@ class TwoFactorConfig:
             raise InvalidConfigurationError(
                 'The setting "encryption_keys" takes a tuple of keys, not one string: write '
                 'encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),).',
+            )
+        if self.enrollment.enabled and not self.recency_requires_second_factor:
+            raise InvalidConfigurationError(
+                "The step's enrolment routes are on (enrollment.enabled=True) and "
+                '"recency_requires_second_factor" is off: a sign-in whose password alone is '
+                "recent — a stolen session, a browser trusted to skip the step — could then add, "
+                "replace or remove a factor. Set recency_requires_second_factor=True, or switch "
+                "the routes off and write the enrolment pages over the public services.",
             )
 
 

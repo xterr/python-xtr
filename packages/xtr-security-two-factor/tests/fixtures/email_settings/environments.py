@@ -6,6 +6,7 @@ from typing import Final
 
 __all__ = [
     "EMAIL_ENV",
+    "ENROLLMENT_ENV",
     "OWN_MAILER_ENV",
     "SECRET_VARIABLE",
     "SENDER",
@@ -36,6 +37,9 @@ WITHOUT_STORAGE_ENV: Final = "without_storage"
 
 #: The translation bundle is listed: the emails are translated.
 TRANSLATED_ENV: Final = "translated"
+
+#: The step's own enrolment routes serve, as they ask: a recent second factor.
+ENROLLMENT_ENV: Final = "enrollment"
 
 #: The variable the email secret is read from.
 SECRET_VARIABLE: Final = "TWO_FACTOR_EMAIL_SECRET"

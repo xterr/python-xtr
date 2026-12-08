@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING, cast, final
 from xtr_security.bundle import SecurityConfig
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable
+    from collections.abc import Callable, Hashable, Mapping
 
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceLocator
 
 __all__ = [
     "NO_PEERS",
+    "KeyedServiceLocator",
     "OneServiceLocator",
     "RecordedDefinition",
     "RecordingConfigurator",
@@ -75,6 +76,7 @@ class RecordingConfigurator:
     def __init__(self) -> None:
         """Start with nothing registered."""
         self.definitions: list[RecordedDefinition] = []
+        self.instances: dict[tuple[type, Hashable | None], object] = {}
         self.aliases: dict[tuple[type, Hashable | None], tuple[type, Hashable | None]] = {}
         self.loaded: list[str] = []
 
@@ -88,6 +90,13 @@ class RecordingConfigurator:
     ) -> RecordedDefinition:
         """Record ``target`` as a service under ``qualifier``, and return its definition."""
         definition = RecordedDefinition(target, qualifier, lifetime)
+        self.definitions.append(definition)
+        return definition
+
+    def instance(self, obj: object, /, *, qualifier: Hashable | None = None) -> RecordedDefinition:
+        """Record ``obj`` itself as a service of its type under ``qualifier``."""
+        self.instances[(type(obj), qualifier)] = obj
+        definition = RecordedDefinition(type(obj), qualifier, "singleton")
         self.definitions.append(definition)
         return definition
 
@@ -152,6 +161,34 @@ class OneServiceLocator[T]:
             message = f"No service is held under {key!r}."
             raise LookupError(message)
         return self._service
+
+    def as_locator(self) -> ServiceLocator[T]:
+        """Return this fake where wiring code asks for a locator."""
+        return cast("ServiceLocator[T]", cast("object", self))
+
+
+@final
+class KeyedServiceLocator[T]:
+    """Hands out the services it holds by the key each is held under, as a locator does."""
+
+    def __init__(self, services: Mapping[Hashable | None, T]) -> None:
+        """Hold ``services``, each under its key."""
+        self._services = dict(services)
+
+    def __contains__(self, key: object) -> bool:
+        """Tell whether a service is held under ``key``."""
+        return key in self._services
+
+    async def get(self, key: Hashable | None) -> T:
+        """Return the service held under ``key``.
+
+        Raises:
+            LookupError: When none is.
+        """
+        if key not in self._services:
+            message = f"No service is held under {key!r}."
+            raise LookupError(message)
+        return self._services[key]
 
     def as_locator(self) -> ServiceLocator[T]:
         """Return this fake where wiring code asks for a locator."""

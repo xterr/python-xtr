@@ -19,12 +19,14 @@ from xtr_translation.bundle import TranslationConfig
 
 from xtr_security_two_factor.bundle import (
     EmailConfig,
+    EnrollmentConfig,
     InMemoryPersistenceConfig,
     TwoFactorAuthenticatorConfig,
     TwoFactorConfig,
 )
 
 from .environments import (
+    ENROLLMENT_ENV,
     OWN_MAILER_ENV,
     SECRET_VARIABLE,
     SENDER,
@@ -38,6 +40,7 @@ __all__ = [
     "a_firewall_counting_no_code",
     "sending_codes_by_email",
     "sending_codes_through_the_applications_mailer",
+    "serving_the_enrolment_routes",
     "sharing_the_secret_with_the_encryption_keys",
     "translating_in_memory",
 ]
@@ -95,3 +98,14 @@ def a_firewall_counting_no_code() -> SecurityConfig:
 def translating_in_memory() -> TranslationConfig:
     """Keep each locale's catalogue in memory: a test writes no cache."""
     return TranslationConfig(cache_dir=None)
+
+
+@configure
+@when(ENROLLMENT_ENV)
+def serving_the_enrolment_routes(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Serve the enrolment routes, a recent second factor asked of them."""
+    return replace(
+        config,
+        recency_requires_second_factor=True,
+        enrollment=EnrollmentConfig(enabled=True),
+    )

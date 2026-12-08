@@ -82,6 +82,10 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     refuses them otherwise — and one naming none keeps a context of its own,
     named after it.
 
+    A code checked outside a sign-in — one confirming an enrolment, which
+    spends a guess as surely — is counted in the same count, through
+    :meth:`consume`.
+
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, where its passports are checked and its logins announced.
     """
@@ -175,16 +179,29 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         credentials = event.get_passport().get_badge(TwoFactorCodeCredentials)
         if credentials is None:
             return
-        key = self._key_of(credentials.get_two_factor_token().get_user_identifier())
+        waited = await self.consume(credentials.get_two_factor_token().get_user_identifier())
+        if waited:
+            raise TooManyLoginAttemptsAuthenticationError(math.ceil(waited / 60))
+
+    async def consume(self, user_identifier: str) -> int:
+        """Count one code submitted for ``user_identifier``; say how long to wait past the limit.
+
+        A code over the limit is announced as an exceeded rate limit on the
+        dispatcher given.
+
+        Returns:
+            ``0`` when the code is counted and may be checked; otherwise how
+            many seconds must pass before another may be.
+        """
+        key = self._key_of(user_identifier)
         limit = await self._limiter_of(key).consume()
         if limit.is_accepted():
-            return
+            return 0
         if self._event_dispatcher is not None:
             _ = await self._event_dispatcher.dispatch(
                 RateLimitExceededEvent(limit, limiter_name=self._limiter_name, key=key),
             )
-        wait = math.ceil((limit.retry_after.timestamp() - self._clock.now().timestamp()) / 60)
-        raise TooManyLoginAttemptsAuthenticationError(wait)
+        return max(1, math.ceil(limit.retry_after.timestamp() - self._clock.now().timestamp()))
 
     async def on_successful_login(self, event: LoginSuccessEvent) -> None:
         """Forget the account's count once a proven code finished its sign-in."""

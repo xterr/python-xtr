@@ -20,6 +20,8 @@ class; every one of them names the firewall it happened on.
   :class:`TrustedDeviceTheftEvent` and :class:`EmailCodeSentEvent` carry what
   their moment needs — the last the realm rather than a firewall, since a code
   may be emailed outside any.
+- :class:`TwoFactorEnrolledEvent` and :class:`TwoFactorRemovedEvent` announce a
+  change of a user's factors, naming the realm too.
 
 :class:`~xtr_security_two_factor.two_factor_authentication_events.TwoFactorAuthenticationEvents`
 holds the name each one is dispatched under.
@@ -44,6 +46,8 @@ from .two_factor_code_event import TwoFactorCodeEvent
 from .two_factor_code_invalid_event import TwoFactorCodeInvalidEvent
 from .two_factor_code_reused_event import TwoFactorCodeReusedEvent
 from .two_factor_code_valid_event import TwoFactorCodeValidEvent
+from .two_factor_enrolled_event import TwoFactorEnrolledEvent
+from .two_factor_removed_event import TwoFactorRemovedEvent
 
 __all__ = [
     "BackupCodeConsumedEvent",
@@ -63,4 +67,6 @@ __all__ = [
     "TwoFactorCodeInvalidEvent",
     "TwoFactorCodeReusedEvent",
     "TwoFactorCodeValidEvent",
+    "TwoFactorEnrolledEvent",
+    "TwoFactorRemovedEvent",
 ]

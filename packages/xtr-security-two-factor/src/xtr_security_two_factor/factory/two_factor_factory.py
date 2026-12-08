@@ -11,12 +11,14 @@ from xtr_security.bundle import (
     AuthenticatorFactoryInterface,
     FirewallListenerFactoryInterface,
     SecurityConfig,
+    firewall_dispatcher_name,
 )
 from xtr_security_core.authentication.token.storage.token_storage_interface import (
     TokenStorageInterface,
 )
 from xtr_security_http.http_utils import HttpUtils
 
+from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
 from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFactorAuthenticator
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
@@ -179,12 +181,26 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
         It reads the firewall's own access rules, from the security
         configuration, for the paths open to anyone or to the step itself,
         and answers any other with the firewall's required handler — the one
-        :meth:`create_authenticator` registered.
+        :meth:`create_authenticator` registered. The firewall is contributed
+        to the step's own routes too, with its realm and the qualifier of the
+        listener counting its codes, under its name.
 
         Returns:
             The qualifier the step runs under in the firewall's chain.
         """
         settings = cast("TwoFactorAuthenticatorConfig", config)
+        _ = services.instance(
+            TwoFactorFirewall(
+                firewall_name,
+                settings.realm,
+                throttling=(
+                    firewall_dispatcher_name(firewall_name)
+                    if settings.throttling is not None
+                    else None
+                ),
+            ),
+            qualifier=firewall_name,
+        )
         return (
             register_access_listener(
                 services,

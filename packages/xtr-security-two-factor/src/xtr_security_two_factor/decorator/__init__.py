@@ -12,6 +12,9 @@ from; :func:`two_factor_form_context_of` reads it off a request.
 :class:`EmailResendForm` is the route marker injecting the
 :class:`EmailResendContext` a code page offers the emailed code again from;
 :func:`email_resend_context_of` reads it off a request.
+
+:class:`TwoFactorEnrollmentForm` is the route marker injecting the
+:class:`TwoFactorEnrollmentContext` an enrolment page is rendered from.
 """
 
 from __future__ import annotations
@@ -23,6 +26,8 @@ from .as_two_factor_provider import (
 )
 from .email_resend_context import EmailResendContext
 from .email_resend_form import EmailResendForm, email_resend_context_of
+from .two_factor_enrollment_context import TwoFactorEnrollmentContext
+from .two_factor_enrollment_form import TwoFactorEnrollmentForm
 from .two_factor_form import TwoFactorForm, two_factor_form_context_of
 from .two_factor_form_context import TwoFactorFormContext
 
@@ -30,6 +35,8 @@ __all__ = [
     "TWO_FACTOR_PROVIDER_TAG",
     "EmailResendContext",
     "EmailResendForm",
+    "TwoFactorEnrollmentContext",
+    "TwoFactorEnrollmentForm",
     "TwoFactorForm",
     "TwoFactorFormContext",
     "as_two_factor_provider",

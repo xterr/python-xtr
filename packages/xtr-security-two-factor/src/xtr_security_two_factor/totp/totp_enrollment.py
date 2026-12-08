@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import secrets
+from datetime import timedelta
 from typing import TYPE_CHECKING, final
 
 from xtr_clock import SystemClock
@@ -55,6 +56,11 @@ class TotpEnrollment:
 
     The code confirming an enrolment is spent like any other: its time step is
     claimed, so it cannot sign anyone in afterwards.
+
+    :meth:`remove` forgets the app, confirmed or begun. :meth:`pending_state`
+    reads the secret of an enrolment begun back, for a page showing it again
+    a little while after it began — to the user, on a recent sign-in, and
+    never through the session.
     """
 
     __slots__ = (
@@ -198,3 +204,66 @@ class TotpEnrollment:
         await self._totp_credential_repository.save(credential)
 
         return True
+
+    async def remove(self, user: UserInterface, *, realm: str = "default") -> bool:
+        """Forget the app ``user`` enrolled in ``realm``, confirmed or begun; say whether one was.
+
+        From the next sign-in on, the user is asked for no code of an app.
+        A browser trusted under the factors the app was part of is retired with
+        it: the generation it was bound to no longer stands.
+        """
+        user_identifier = user.get_user_identifier()
+        removed = False
+        for credential in (
+            await self._totp_credential_repository.find_pending(realm, user_identifier),
+            await self._totp_credential_repository.find(realm, user_identifier),
+        ):
+            if credential is not None:
+                await self._totp_credential_repository.remove(credential)
+                removed = True
+        return removed
+
+    async def pending_state(
+        self,
+        user: UserInterface,
+        *,
+        realm: str = "default",
+        max_age: int,
+    ) -> TotpEnrollmentState | None:
+        """Return what to show of the enrolment ``user`` began, while younger than ``max_age``.
+
+        A page rendered after the enrolment began shows its URI and secret
+        again for that long, so a form that posted the beginning lands on a
+        page that can show them without the secret ever entering the session.
+        Older, or with none begun, nothing is shown: the user begins again.
+
+        Raises:
+            SecretDecryptionError: When the stored secret does not decrypt.
+            InvalidConfigurationError: When no key to decrypt it with is
+                configured.
+        """
+        account_name = user.get_user_identifier()
+        credential = await self._totp_credential_repository.find_pending(realm, account_name)
+        if credential is None:
+            return None
+        if self._clock.now() >= credential.get_created_at() + timedelta(seconds=max_age):
+            return None
+        secret = self._secret_encrypter.decrypt(
+            credential.get_secret(),
+            associated_data=secret_binding(credential.get_identifier()),
+        )
+        configuration = TotpConfiguration(
+            secret,
+            credential.get_algorithm(),
+            credential.get_digits(),
+            credential.get_period(),
+        )
+        return TotpEnrollmentState(
+            provisioning_uri=provisioning_uri(
+                configuration,
+                account_name,
+                issuer=self._issuer,
+                server_name=self._server_name,
+            ),
+            secret=base64.b32encode(secret).decode("ascii").rstrip("="),
+        )

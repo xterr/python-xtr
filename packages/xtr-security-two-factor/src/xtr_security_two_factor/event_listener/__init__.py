@@ -18,6 +18,8 @@
   account's pending sign-in, and refuses those over the limit.
 - :class:`TrustedDeviceListener` trusts the browser a finished second step
   asked to trust.
+- :class:`FactorChangeNoticeListener` tells a user's confirmed address that
+  their second factors changed.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from .authentication_success_event_suppressor import AuthenticationSuccessEventS
 from .authentication_token_listener import AuthenticationTokenListener
 from .check_backup_code_listener import CheckBackupCodeListener
 from .check_two_factor_code_listener import CheckTwoFactorCodeListener
+from .factor_change_notice_listener import FactorChangeNoticeListener
 from .pending_token_refresh_listener import PendingTokenRefreshListener
 from .re_authentication_listener import ReAuthenticationListener
 from .suppress_remember_me_listener import SuppressRememberMeListener
@@ -37,6 +40,7 @@ __all__ = [
     "AuthenticationTokenListener",
     "CheckBackupCodeListener",
     "CheckTwoFactorCodeListener",
+    "FactorChangeNoticeListener",
     "PendingTokenRefreshListener",
     "ReAuthenticationListener",
     "SuppressRememberMeListener",

@@ -22,6 +22,7 @@ answers with the failure handler instead of a server error.
 - :class:`InvalidArgumentError` — a value the storage cannot keep as asked.
 - :class:`SecretDecryptionError` — a stored secret that does not decrypt.
 - :class:`AuthCodeNotSentError` — an email the mailer could not send.
+- :class:`InvalidRecipientError` — an address enrolled that is no email address.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from .auth_code_not_sent_error import AuthCodeNotSentError
 from .expired_two_factor_authentication_error import ExpiredTwoFactorAuthenticationError
 from .invalid_argument_error import InvalidArgumentError
 from .invalid_configuration_error import InvalidConfigurationError
+from .invalid_recipient_error import InvalidRecipientError
 from .invalid_two_factor_code_error import InvalidTwoFactorCodeError
 from .reused_two_factor_code_error import ReusedTwoFactorCodeError
 from .secret_decryption_error import SecretDecryptionError
@@ -44,6 +46,7 @@ __all__ = [
     "ExpiredTwoFactorAuthenticationError",
     "InvalidArgumentError",
     "InvalidConfigurationError",
+    "InvalidRecipientError",
     "InvalidTwoFactorCodeError",
     "ReusedTwoFactorCodeError",
     "SecretDecryptionError",

@@ -16,7 +16,8 @@ Where the users' second factors live is the configuration's ``persistence``:
 :class:`EmailAuthCodeConfig` — is a setting of its own. Codes from an
 authenticator app are offered with :class:`TotpConfig`, backup codes with
 :class:`BackupCodesConfig`, codes sent by email with :class:`EmailConfig`, how
-many of them may be sent with :class:`EmailSendLimitConfig`.
+many of them may be sent with :class:`EmailSendLimitConfig`. The step's own
+enrolment routes are switched on with :class:`EnrollmentConfig`.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .email_auth_code_config import EmailAuthCodeConfig
 from .email_config import EmailConfig
 from .email_credential_config import EmailCredentialConfig
 from .email_send_limit_config import EmailSendLimitConfig
+from .enrollment_config import EnrollmentConfig
 from .persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
@@ -50,6 +52,7 @@ __all__ = [
     "EmailConfig",
     "EmailCredentialConfig",
     "EmailSendLimitConfig",
+    "EnrollmentConfig",
     "InMemoryPersistenceConfig",
     "OrmPersistenceConfig",
     "TotpConfig",

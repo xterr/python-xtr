@@ -41,6 +41,9 @@ from tests.fixtures.two_factor_firewalls.config import (
     EMAIL_CSRF_ENV,
     EMAIL_ENV,
     EMAIL_WITHOUT_RESEND_ENV,
+    ENROLLMENT_ENV,
+    ENROLLMENT_PAGE,
+    ENROLLMENT_WHITELISTED_ENV,
     JSON_BACKUP_CODES_ENV,
     PASSWORD,
     REAL_FACTORS_ENV,
@@ -54,6 +57,8 @@ from xtr_security_two_factor import (
     EmailResendContext,
     EmailResendForm,
     TotpEnrollment,
+    TwoFactorEnrollmentContext,
+    TwoFactorEnrollmentForm,
     TwoFactorForm,
     TwoFactorFormContext,
     TwoFactorTokenAttributes,
@@ -86,8 +91,11 @@ _FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
 #: The environments offering the package's own factors rather than the fixture's.
 _REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV, TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
 
+#: The environments serving the step's own enrolment routes.
+_ENROLLMENT_ENVS: Final = (ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
+
 #: The environments sending codes by email, through the mailer bundle.
-_EMAIL_ENVS: Final = (EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV)
+_EMAIL_ENVS: Final = (EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV, *_ENROLLMENT_ENVS)
 
 
 def fixture_kernel(env: str = "test") -> Kernel:
@@ -133,6 +141,8 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
         _route_the_trust(app)
     if env == SHARED_CONTEXT_ENV:
         _route_the_other_step(app)
+    if env in _ENROLLMENT_ENVS:
+        _route_the_enrolment_page(app)
     setup(app, fixture_kernel(env))
     return app
 
@@ -444,3 +454,30 @@ def _route_the_other_step(app: FastAPI) -> None:
         user: Annotated[UserInterface, CurrentUser()],
     ) -> dict[str, object]:
         return {"user": user.get_user_identifier()}
+
+
+def _route_the_enrolment_page(app: FastAPI) -> None:
+    """Route the page a signed-in user manages their factors on, as an application renders it."""
+
+    @app.get(ENROLLMENT_PAGE)
+    async def enrolment_page(
+        page: Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()],
+        csrf_token_managers: Injected[ServiceLocator[CsrfTokenManagerInterface]],
+    ) -> dict[str, object]:
+        manager = await csrf_token_managers.get(None)
+        token = await manager.get_token(page.csrf_token_id)
+        return {
+            "status": page.status.to_document(),
+            "paths": dict(page.paths),
+            "recent": page.recent,
+            "second_factor_required": page.second_factor_required,
+            "action": page.action,
+            "outcome": page.outcome,
+            "error": page.error,
+            "retry_after": page.retry_after,
+            "backup_codes": list(page.backup_codes),
+            "totp_provisioning_uri": page.totp_provisioning_uri,
+            "totp_secret": page.totp_secret,
+            "csrf_parameter": page.csrf_parameter_name,
+            "csrf_token": token.get_value(),
+        }

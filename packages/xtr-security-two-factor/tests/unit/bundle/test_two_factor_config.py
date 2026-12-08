@@ -16,6 +16,7 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
 from tests.fixtures.bundle_settings.services import OfficeNetworks
 from xtr_security_two_factor.bundle import (
     BackupCodeConfig,
+    EnrollmentConfig,
     InMemoryPersistenceConfig,
     OrmPersistenceConfig,
     TotpCredentialConfig,
@@ -119,3 +120,24 @@ def test_the_encryption_keys_are_left_out_of_its_text_form() -> None:
 
     assert "a-key-nobody-may-read" not in reading
     assert "encryption_keys" not in reading
+
+
+def test_the_enrolment_routes_are_off_by_default() -> None:
+    assert TwoFactorConfig().enrollment == EnrollmentConfig()
+
+
+def test_the_enrolment_routes_without_a_recent_second_factor_are_refused() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        _ = TwoFactorConfig(enrollment=EnrollmentConfig(enabled=True))
+
+    assert "enrollment.enabled" in str(refused.value)
+    assert "recency_requires_second_factor" in str(refused.value)
+
+
+def test_the_enrolment_routes_asking_a_recent_second_factor_build() -> None:
+    config = TwoFactorConfig(
+        recency_requires_second_factor=True,
+        enrollment=EnrollmentConfig(enabled=True),
+    )
+
+    assert config.enrollment.enabled is True

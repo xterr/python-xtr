@@ -76,6 +76,13 @@ class EmailConfig:
             ``%%code%%``, ``%%minutes%%``.
         html_template: The HTML of the email beside the text, written in and
             translated — and escaped — as the text is; none when ``None``.
+        notice_subject: The subject of the email telling a change of the
+            user's factors, translated as the subject is.
+        notice_text_template: Its text, the factor that changed written in for
+            ``%factor%`` — ``totp``, ``email``, ``backup_codes`` — and
+            what happened to it for ``%change%`` — ``enrolled``,
+            ``removed`` — escaped as ``text_template`` is.
+        notice_html_template: Its HTML beside the text; none when ``None``.
         mailer: The application's own class sending the codes, in place of the
             shipped one — the container builds it.
 
@@ -100,6 +107,12 @@ class EmailConfig:
     subject: str = "Your verification code"
     text_template: str = "Your verification code is %%code%%. It expires in %%minutes%% minutes."
     html_template: str | None = None
+    notice_subject: str = "A change to your sign-in"
+    notice_text_template: str = (
+        "The second factors of your account changed (%%factor%%: %%change%%). If you did not "
+        "make this change, sign in and secure your account."
+    )
+    notice_html_template: str | None = None
     mailer: type[AuthCodeMailerInterface] | None = None
 
     def __post_init__(self) -> None:

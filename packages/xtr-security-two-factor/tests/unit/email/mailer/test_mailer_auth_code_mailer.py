@@ -158,6 +158,47 @@ async def test_a_transport_refusing_the_email_is_told_as_a_code_not_sent() -> No
     assert isinstance(refused.value.__cause__, TransportError)
 
 
+async def test_a_change_of_the_factors_is_told_from_its_own_templates() -> None:
+    mailer = _Mailer()
+    mailer_of_codes = MailerAuthCodeMailer(
+        mailer,
+        sender="shop@example.com",
+        subject="Your code",
+        text_template="Your code is %code%.",
+        notice_subject="Changed",
+        notice_text_template="%factor% was %change%.",
+        notice_html_template="<p>%factor% was %change%.</p>",
+    )
+
+    await mailer_of_codes.send_factor_changed(
+        "ada@example.com",
+        user=a_user(),
+        realm="default",
+        provider="totp",
+        change="removed",
+    )
+
+    email = mailer.sent[0]
+    assert [address.get_address() for address in email.get_to()] == ["ada@example.com"]
+    assert email.get_subject() == "Changed"
+    assert email.get_text_body() == "totp was removed."
+    assert email.get_html_body() == "<p>totp was removed.</p>"
+
+
+async def test_a_change_told_through_a_refusing_transport_is_told_as_not_sent() -> None:
+    mailer = _Mailer()
+    mailer.refusing = True
+
+    with pytest.raises(AuthCodeNotSentError):
+        await _mailer_of_codes(mailer).send_factor_changed(
+            "ada@example.com",
+            user=a_user(),
+            realm="default",
+            provider="email",
+            change="enrolled",
+        )
+
+
 def email_text(mailer: _Mailer) -> object:
     """Return the text of the one email ``mailer`` was handed."""
     return mailer.sent[0].get_text_body()

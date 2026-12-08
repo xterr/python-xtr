@@ -33,7 +33,9 @@ from xtr_security_two_factor import (
     EmailCodeHasher,
     EmailCodeResender,
     EmailCredentialRepositoryInterface,
+    EmailEnrollment,
     EmailTwoFactorProvider,
+    FactorChangeNoticeListener,
     TwoFactorProviderRegistry,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
@@ -65,7 +67,13 @@ def _kernel(env: str, environ: dict[str, str] | None = None) -> Kernel:
 
 @pytest.mark.parametrize(
     "service",
-    [CodeGeneratorInterface, AuthCodeMailerInterface, EmailCodeResender],
+    [
+        CodeGeneratorInterface,
+        AuthCodeMailerInterface,
+        EmailCodeResender,
+        EmailEnrollment,
+        FactorChangeNoticeListener,
+    ],
 )
 async def test_an_application_sending_no_code_by_email_registers_none_of_it(
     service: type[object],
@@ -104,6 +112,15 @@ async def test_sending_a_code_again_builds_no_mailer_before_a_code_is_sent() -> 
 
         assert await resender.masked_recipient(a_user(), "default") == "a***@e***.com"
         assert await resender.available_in(a_user(), "default") == 0
+
+
+async def test_an_application_sending_codes_by_email_enrols_addresses_and_tells_changes() -> None:
+    async with await _kernel(EMAIL_ENV).boot() as booted:
+        enrollment = await booted.container.get(EmailEnrollment)
+        listener = await booted.container.get(FactorChangeNoticeListener)
+
+    assert repr(enrollment) == "EmailEnrollment(max_attempts=5)"
+    assert repr(listener) == "FactorChangeNoticeListener()"
 
 
 async def test_the_codes_are_sent_through_the_mailer_bundle() -> None:

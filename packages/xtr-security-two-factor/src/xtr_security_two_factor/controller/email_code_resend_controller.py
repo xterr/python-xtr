@@ -20,6 +20,7 @@ from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFact
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
 from ._forgery import DEFAULT_CSRF_HEADER, is_unforged
+from ._messages import NO_ADDRESS, SEND_FAILED, TOO_SOON
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -34,15 +35,6 @@ if TYPE_CHECKING:
     from xtr_security_two_factor.email.email_resend_result import EmailResendResult
 
 __all__ = ["EmailCodeResendController"]
-
-_TOO_SOON: Final = "Wait a moment before asking for another code."
-"""What a client asking again too soon is told."""
-
-_SEND_FAILED: Final = "The code could not be sent. Try again later, or sign in another way."
-"""What a client is told when the mailer could not send the code."""
-
-_NO_ADDRESS: Final = "There is no confirmed email address to send a code to."
-"""What a client is told when the user has no confirmed address left."""
 
 _FORGED: Final = "The request could not be verified. Reload the page and try again."
 """What a client posting with neither a valid forgery token nor a JSON body is told."""
@@ -165,7 +157,7 @@ class EmailCodeResendController:
                 response,
                 HTTPStatus.SERVICE_UNAVAILABLE,
                 "send_failed",
-                _SEND_FAILED,
+                SEND_FAILED,
                 self._translator,
             )
         if result.retry_after > 0:
@@ -173,7 +165,7 @@ class EmailCodeResendController:
                 response,
                 HTTPStatus.TOO_MANY_REQUESTS,
                 "too_soon",
-                _TOO_SOON,
+                TOO_SOON,
                 self._translator,
                 retry_after=result.retry_after,
             )
@@ -181,7 +173,7 @@ class EmailCodeResendController:
             response,
             HTTPStatus.CONFLICT,
             "no_address",
-            _NO_ADDRESS,
+            NO_ADDRESS,
             self._translator,
         )
 

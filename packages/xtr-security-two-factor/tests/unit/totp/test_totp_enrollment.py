@@ -281,3 +281,47 @@ async def test_with_no_enrolment_begun_the_confirmed_apps_code_confirms_nothing(
     assert credential is not None
     assert credential.get_confirmed_at() == _NOW
     assert credential.get_last_used_time_step() == int(_NOW.timestamp()) // 30
+
+
+async def test_removing_forgets_the_app_confirmed_and_the_one_begun() -> None:
+    clock = MockClock(_NOW)
+    repository = TotpCredentialRepository()
+    enrollment = _enrollment(repository, clock)
+    _ = await _confirmed_app(enrollment, clock)
+    _ = await enrollment.begin(a_user())
+
+    removed = await enrollment.remove(a_user())
+
+    assert removed is True
+    assert await repository.find("default", "ada") is None
+    assert await repository.find_pending("default", "ada") is None
+
+
+async def test_removing_an_app_never_enrolled_says_so() -> None:
+    assert await _enrollment(TotpCredentialRepository()).remove(a_user()) is False
+
+
+async def test_the_app_begun_is_shown_again_while_young_enough() -> None:
+    clock = MockClock(_NOW)
+    enrollment = _enrollment(TotpCredentialRepository(), clock, issuer="Shop")
+    state = await enrollment.begin(a_user())
+    clock.sleep(599)
+
+    shown = await enrollment.pending_state(a_user(), max_age=600)
+
+    assert shown == state
+
+
+async def test_the_app_begun_too_long_ago_is_shown_no_more() -> None:
+    clock = MockClock(_NOW)
+    enrollment = _enrollment(TotpCredentialRepository(), clock)
+    _ = await enrollment.begin(a_user())
+    clock.sleep(600)
+
+    assert await enrollment.pending_state(a_user(), max_age=600) is None
+
+
+async def test_with_no_app_begun_nothing_is_shown() -> None:
+    enrollment = _enrollment(TotpCredentialRepository())
+
+    assert await enrollment.pending_state(a_user(), max_age=600) is None

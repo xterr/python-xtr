@@ -39,6 +39,18 @@ class OwnAuthCodeMailer(AuthCodeMailerInterface):
         del recipient, lifetime, user, realm, purpose
         self.codes.append(code)
 
+    @override
+    async def send_factor_changed(
+        self,
+        recipient: str,
+        *,
+        user: UserInterface,
+        realm: str,
+        provider: str,
+        change: str,
+    ) -> None:
+        del recipient, user, realm, provider, change
+
 
 @as_service
 def fixture_session_storage() -> SessionStorageInterface:

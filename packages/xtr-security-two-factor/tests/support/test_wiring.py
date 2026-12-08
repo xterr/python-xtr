@@ -8,6 +8,7 @@ from xtr_security.bundle import FirewallConfig, SecurityConfig
 
 from tests.support.wiring import (
     NO_PEERS,
+    KeyedServiceLocator,
     OneServiceLocator,
     RecordingConfigurator,
     an_empty_locator,
@@ -154,6 +155,16 @@ def test_a_locator_nobody_asked_counts_nothing() -> None:
     assert OneServiceLocator(_Service()).asked == 0
 
 
+def test_an_instance_registered_is_kept_under_its_type_and_qualifier() -> None:
+    configurator = RecordingConfigurator()
+    service = _Service()
+
+    _ = configurator.instance(service, qualifier="main")
+
+    assert configurator.instances[(_Service, "main")] is service
+    assert configurator.registered(_Service, "main").lifetime == "singleton"
+
+
 def test_a_locator_holds_its_service_under_no_key_alone() -> None:
     locator = OneServiceLocator(_Service())
 
@@ -168,3 +179,22 @@ async def test_an_empty_locator_holds_nothing() -> None:
     assert None not in locator
     with pytest.raises(LookupError, match="None"):
         _ = await locator.get(None)
+
+
+@pytest.mark.anyio
+async def test_a_keyed_locator_hands_out_each_service_under_its_key() -> None:
+    first, second = _Service(), _Service()
+    locator = KeyedServiceLocator({"first": first, "second": second}).as_locator()
+
+    assert await locator.get("first") is first
+    assert await locator.get("second") is second
+
+
+@pytest.mark.anyio
+async def test_a_keyed_locator_holds_nothing_under_another_key() -> None:
+    locator = KeyedServiceLocator({"first": _Service()})
+
+    assert "first" in locator
+    assert "other" not in locator
+    with pytest.raises(LookupError, match="'other'"):
+        _ = await locator.get("other")

@@ -21,6 +21,8 @@ from .event.two_factor_code_check_event import TwoFactorCodeCheckEvent
 from .event.two_factor_code_invalid_event import TwoFactorCodeInvalidEvent
 from .event.two_factor_code_reused_event import TwoFactorCodeReusedEvent
 from .event.two_factor_code_valid_event import TwoFactorCodeValidEvent
+from .event.two_factor_enrolled_event import TwoFactorEnrolledEvent
+from .event.two_factor_removed_event import TwoFactorRemovedEvent
 
 __all__ = ["TwoFactorAuthenticationEvents"]
 
@@ -80,3 +82,9 @@ class TwoFactorAuthenticationEvents:
 
     EMAIL_CODE_SENT: Final[str] = event_name_of(EmailCodeSentEvent)
     """A code was sent to the user's email address."""
+
+    ENROLLED: Final[str] = event_name_of(TwoFactorEnrolledEvent)
+    """A user enrolled a second factor, replaced one, or was issued backup codes."""
+
+    REMOVED: Final[str] = event_name_of(TwoFactorRemovedEvent)
+    """A user removed a second factor."""

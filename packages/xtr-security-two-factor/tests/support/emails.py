@@ -37,6 +37,7 @@ __all__ = [
     "OTHER_SECRET",
     "SECRET",
     "EmailedCode",
+    "FactorChangeNotice",
     "RecordingAuthCodeMailer",
     "Sending",
     "a_send_limiter",
@@ -64,6 +65,18 @@ class EmailedCode:
 
 
 @final
+@dataclass(frozen=True, slots=True)
+class FactorChangeNotice:
+    """One email telling a change of a user's factors, as the mailer was handed it."""
+
+    recipient: str
+    user_identifier: str
+    realm: str
+    provider: str
+    change: str
+
+
+@final
 class RecordingAuthCodeMailer(AuthCodeMailerInterface):
     """Writes down every code it is asked to email, in order, rather than mailing it.
 
@@ -73,6 +86,7 @@ class RecordingAuthCodeMailer(AuthCodeMailerInterface):
 
     def __init__(self) -> None:
         self.sent: list[EmailedCode] = []
+        self.notices: list[FactorChangeNotice] = []
         self.refusing = False
 
     @override
@@ -90,6 +104,22 @@ class RecordingAuthCodeMailer(AuthCodeMailerInterface):
             raise AuthCodeNotSentError("The transport refused the email.")
         self.sent.append(
             EmailedCode(recipient, code, lifetime, user.get_user_identifier(), realm, purpose),
+        )
+
+    @override
+    async def send_factor_changed(
+        self,
+        recipient: str,
+        *,
+        user: UserInterface,
+        realm: str,
+        provider: str,
+        change: str,
+    ) -> None:
+        if self.refusing:
+            raise AuthCodeNotSentError("The transport refused the email.")
+        self.notices.append(
+            FactorChangeNotice(recipient, user.get_user_identifier(), realm, provider, change),
         )
 
 

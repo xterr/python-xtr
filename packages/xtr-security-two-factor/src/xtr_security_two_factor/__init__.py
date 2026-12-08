@@ -104,6 +104,15 @@ which injects an :class:`EmailResendContext`. The step's own routes live in
 :mod:`xtr_security_two_factor.routing`, their controllers in
 :mod:`xtr_security_two_factor.controller`.
 
+A signed-in user manages their factors through the enrolment routes, or an
+application's own pages over :class:`TotpEnrollment`, :class:`EmailEnrollment`
+and :class:`BackupCodeManagerInterface`; the enrolment page reads a
+:class:`TwoFactorEnrollmentContext` — the user's
+:class:`TwoFactorEnrollmentStatus` among it — through the
+:class:`TwoFactorEnrollmentForm` route marker. A change is announced with a
+:class:`TwoFactorEnrolledEvent` or a :class:`TwoFactorRemovedEvent`, which
+:class:`FactorChangeNoticeListener` tells the user's address of.
+
 A browser the user trusted skips the second step: a
 :class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it
 on a server-side record bound to the user's :class:`FactorGeneration` and
@@ -154,6 +163,8 @@ from .condition import (
 from .decorator import (
     EmailResendContext,
     EmailResendForm,
+    TwoFactorEnrollmentContext,
+    TwoFactorEnrollmentForm,
     TwoFactorForm,
     TwoFactorFormContext,
     as_two_factor_provider,
@@ -166,11 +177,13 @@ from .email import (
     CodeGeneratorInterface,
     EmailCodeHasher,
     EmailCodeResender,
+    EmailEnrollment,
     EmailResendResult,
     EmailSendLimiter,
     EmailTwoFactorProvider,
 )
 from .encryption import AesGcmSecretEncrypter, SecretEncrypterInterface
+from .enrollment import TwoFactorEnrollmentStatus
 from .event import (
     BackupCodeConsumedEvent,
     EmailCodeSentEvent,
@@ -189,12 +202,15 @@ from .event import (
     TwoFactorCodeInvalidEvent,
     TwoFactorCodeReusedEvent,
     TwoFactorCodeValidEvent,
+    TwoFactorEnrolledEvent,
+    TwoFactorRemovedEvent,
 )
 from .event_listener import (
     AuthenticationSuccessEventSuppressor,
     AuthenticationTokenListener,
     CheckBackupCodeListener,
     CheckTwoFactorCodeListener,
+    FactorChangeNoticeListener,
     PendingTokenRefreshListener,
     ReAuthenticationListener,
     SuppressRememberMeListener,
@@ -300,11 +316,13 @@ __all__ = [
     "EmailCredential",
     "EmailCredentialInterface",
     "EmailCredentialRepositoryInterface",
+    "EmailEnrollment",
     "EmailResendContext",
     "EmailResendForm",
     "EmailResendResult",
     "EmailSendLimiter",
     "EmailTwoFactorProvider",
+    "FactorChangeNoticeListener",
     "FactorGeneration",
     "IpWhitelistCondition",
     "IpWhitelistProviderInterface",
@@ -361,6 +379,10 @@ __all__ = [
     "TwoFactorCodeValidEvent",
     "TwoFactorConditionInterface",
     "TwoFactorConditionRegistry",
+    "TwoFactorEnrolledEvent",
+    "TwoFactorEnrollmentContext",
+    "TwoFactorEnrollmentForm",
+    "TwoFactorEnrollmentStatus",
     "TwoFactorExceptionListener",
     "TwoFactorForm",
     "TwoFactorFormContext",
@@ -371,6 +393,7 @@ __all__ = [
     "TwoFactorProviderInterface",
     "TwoFactorProviderPreparationListener",
     "TwoFactorProviderRegistry",
+    "TwoFactorRemovedEvent",
     "TwoFactorThrottlingListener",
     "TwoFactorToken",
     "TwoFactorTokenAttributes",
