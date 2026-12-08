@@ -391,7 +391,7 @@ excepted, which are the application's own services.
 | `EmailSendLimitConfig` | `limit` | — | Codes sent in a window |
 | | `interval` | `"1 hour"` | The window, in any span the rate limiter reads |
 | `EnrollmentConfig` | `enabled` | `False` | The enrolment routes serve |
-| | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page |
+| | `page` | `"/account/two-factor"` | Where a form posted to a route is sent back to — the application's own page, served beside the routes |
 | | `csrf_token_id`, `csrf_parameter`, `csrf_header` | `"two_factor_enrollment"`, `"_csrf_token"`, `"X-CSRF-Token"` | The forgery token a form carries: its id, its field, its header |
 | | `result_lifetime` | `60` | Seconds fresh backup codes wait in the session for the page to show them |
 | | `secret_display_lifetime` | `600` | Seconds an app begun still shows its secret, to a recent sign-in |
@@ -1416,7 +1416,7 @@ code form's `IS_AUTHENTICATED_2FA_IN_PROGRESS` (`^/2fa`), `two_factor_enrollment
 | Resource | Route | Name | Does | Serves with |
 |---|---|---|---|---|
 | `two_factor` | `POST /2fa/email/resend` | `two_factor_email_resend` | sends a pending sign-in's code again | `email` |
-| `two_factor_enrollment` | `GET /account/two-factor` | `two_factor_enrollment` | tells the factors held, in JSON | `enrollment` |
+| `two_factor_enrollment` | `GET /account/two-factor/status` | `two_factor_enrollment_status` | tells the factors held, in JSON | `enrollment` |
 | | `POST /account/two-factor/totp` | `two_factor_totp_begin` | begins an app: its `provisioning_uri` and `secret` | and `totp` |
 | | `POST /account/two-factor/totp/confirm` | `two_factor_totp_confirm` | confirms it with its `code` | and `totp` |
 | | `POST /account/two-factor/totp/remove` | `two_factor_totp_remove` | removes the app | and `totp` |
@@ -1427,7 +1427,8 @@ code form's `IS_AUTHENTICATED_2FA_IN_PROGRESS` (`^/2fa`), `two_factor_enrollment
 | | `POST /account/two-factor/email/remove` | `two_factor_email_remove` | removes the address | and `email` |
 
 Every route is there whatever the configuration; one whose feature is off answers `404`, as a
-server that never had it would.
+server that never had it would. None is served at `/account/two-factor` itself: that path is the
+application's enrolment page, mounted beside the routes and behind the same rule.
 
 - **JSON, or a form sent back.** A request whose body is JSON, or whose `Accept` prefers it, is
   answered in JSON: `200`, `201` or `202` with the result — `{"status": "sent"}`,
@@ -1449,8 +1450,10 @@ server that never had it would.
 - **The resend, for a sign-in owing an emailed code.** Only a request carrying a pending sign-in
   that waits on `email` is served, the firewall's denial answering any other; the user and the
   realm are the pending sign-in's, never read off the body.
-- **Enrolment, for a finished and recent sign-in.** A pending or remembered sign-in is denied as
-  the firewall denies it; a firewall running no step answers `404`; the realm is the firewall's.
+- **Enrolment, for a finished and recent sign-in.** A sign-in not finished is denied as the
+  firewall answers any denial — never with an answer of the route's own: a remembered sign-in is
+  sent to sign in through the firewall's entry point, a pending one to its code form. A firewall
+  running no step answers `404`; the realm is the firewall's.
   Every action — beginning, confirming, sending again, removing, issuing backup codes, the first
   factor's included — asks `is_authenticated_recently`, with `recency_requires_second_factor=True`,
   which the bundle demands beside `enrollment.enabled`. And where the user holds a confirmed
@@ -1475,8 +1478,8 @@ The page is the application's own, at `enrollment.page`, rendered from
 the path of every route — `None` for one not served — the forgery token's id, field and header,
 whether the sign-in is recent or skipped its step, the last action's outcome or error, fresh
 backup codes, an app's URI and secret. By default `enrollment.page` is `/account/two-factor`, the
-status route's path: an application rendering its page there filters the status route out of its
-routes file, as the written file shows, or names another page.
+path the routes sit under and none is served at: the application routes its page there, beside
+them, and nothing in the routes file needs filtering for it.
 
 Everything is the application's to override:
 

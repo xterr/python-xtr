@@ -27,8 +27,9 @@ class EnrollmentConfig:
 
     A form posted to a route is answered with a ``303`` back to ``page``,
     the outcome kept for the page to show once. The page is the application's
-    own: by default the path the status route serves, which an application
-    rendering its own page there leaves out of its routes file.
+    own, by default at ``/account/two-factor``: the routes sit under it — the
+    status at ``/account/two-factor/status`` — and none at it, so the page
+    and the routes are served side by side behind one access rule.
 
     Attributes:
         enabled: Whether the routes serve.

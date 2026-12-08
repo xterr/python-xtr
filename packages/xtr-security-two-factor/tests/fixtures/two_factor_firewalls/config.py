@@ -172,8 +172,9 @@ ENROLLMENT_ENV: Final = "enrollment"
 #: As :data:`ENROLLMENT_ENV`, a sign-in from the test client's address skipping its step.
 ENROLLMENT_WHITELISTED_ENV: Final = "enrollment_whitelisted"
 
-#: Where the application renders its enrolment page in those environments.
-ENROLLMENT_PAGE: Final = "/account/factors"
+#: Where the application renders its enrolment page in those environments: the default
+#: ``enrollment.page``, beside the step's own routes.
+ENROLLMENT_PAGE: Final = "/account/two-factor"
 
 
 @configure
@@ -444,7 +445,7 @@ def offering_enrolment() -> TwoFactorConfig:
             enabled=True,
             secret="fixture-trusted-device-secret-of-32-bytes",
         ),
-        enrollment=EnrollmentConfig(enabled=True, page=ENROLLMENT_PAGE),
+        enrollment=EnrollmentConfig(enabled=True),
         encryption_keys=(KEY,),
     )
 

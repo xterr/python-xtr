@@ -7,7 +7,9 @@ route by the endpoint it calls, so it links to it wherever this file puts it.
 The routes asking for an emailed code again live under the code form's path
 (^/2fa); give them its access rule, IS_AUTHENTICATED_2FA_IN_PROGRESS.
 The enrolment routes live under /account/two-factor, behind a rule of their
-own: IS_AUTHENTICATED_FULLY, and never the code form's.
+own: IS_AUTHENTICATED_FULLY, and never the code form's. None is served at
+/account/two-factor itself — the status is at /account/two-factor/status — so
+this application's own enrolment page renders there, beside them.
 """
 
 from __future__ import annotations
@@ -35,7 +37,3 @@ def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
     # sign_in = resources["two_factor"]
     # sign_in.routes = [r for r in sign_in.routes if r.name != "two_factor_email_resend"]
     app.include_router(resources["two_factor_enrollment"])
-    # The status route answers GET /account/two-factor in JSON; a page of this
-    # application's own rendered at that path — enrollment.page — leaves it out:
-    # enrollment = resources["two_factor_enrollment"]
-    # enrollment.routes = [r for r in enrollment.routes if r.name != "two_factor_enrollment"]

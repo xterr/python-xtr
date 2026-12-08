@@ -6,7 +6,7 @@ import pytest
 
 from xtr_security_two_factor._endpoint_paths import (
     EMAIL_RESEND_PATH,
-    ENROLLMENT_PATH,
+    ENROLLMENT_STATUS_PATH,
     ROUTE_NAMES,
     TOTP_BEGIN_PATH,
 )
@@ -27,9 +27,15 @@ def test_every_name_belongs_to_the_step() -> None:
 
 
 def test_the_enrolment_routes_live_apart_from_the_code_forms_paths() -> None:
-    assert ENROLLMENT_PATH == "/account/two-factor"
-    assert TOTP_BEGIN_PATH.startswith(f"{ENROLLMENT_PATH}/")
-    assert not ENROLLMENT_PATH.startswith("/2fa")
+    assert TOTP_BEGIN_PATH.startswith("/account/two-factor/")
+    assert not TOTP_BEGIN_PATH.startswith("/2fa")
+
+
+def test_the_status_lives_beside_the_enrolment_page_never_at_it() -> None:
+    # The application renders its enrolment page at /account/two-factor.
+    assert ENROLLMENT_STATUS_PATH == "/account/two-factor/status"
+    assert ROUTE_NAMES[ENROLLMENT_STATUS_PATH] == "two_factor_enrollment_status"
+    assert "/account/two-factor" not in ROUTE_NAMES
 
 
 def test_no_two_routes_share_a_name() -> None:

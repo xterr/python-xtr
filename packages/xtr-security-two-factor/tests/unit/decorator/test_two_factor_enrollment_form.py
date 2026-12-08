@@ -68,7 +68,7 @@ async def test_every_route_is_found_wherever_the_routes_file_put_it() -> None:
     )
 
     assert context.paths["two_factor_totp_begin"] == "/me/account/two-factor/totp"
-    assert context.paths["two_factor_enrollment"] == "/me/account/two-factor"
+    assert context.paths["two_factor_enrollment_status"] == "/me/account/two-factor/status"
 
 
 async def test_a_route_no_routes_file_includes_is_found_nowhere() -> None:

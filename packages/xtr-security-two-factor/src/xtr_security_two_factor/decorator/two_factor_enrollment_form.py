@@ -25,7 +25,7 @@ from xtr_security_two_factor._endpoint_paths import (
     EMAIL_CONFIRM_PATH,
     EMAIL_ENROLLMENT_RESEND_PATH,
     EMAIL_REMOVE_PATH,
-    ENROLLMENT_PATH,
+    ENROLLMENT_STATUS_PATH,
     ROUTE_NAMES,
     TOTP_BEGIN_PATH,
     TOTP_CONFIRM_PATH,
@@ -55,7 +55,7 @@ __all__ = ["TwoFactorEnrollmentForm"]
 
 _ENDPOINTS: Final[Mapping[str, object]] = MappingProxyType(
     {
-        ROUTE_NAMES[ENROLLMENT_PATH]: enrollment_status,
+        ROUTE_NAMES[ENROLLMENT_STATUS_PATH]: enrollment_status,
         ROUTE_NAMES[TOTP_BEGIN_PATH]: totp_begin,
         ROUTE_NAMES[TOTP_CONFIRM_PATH]: totp_confirm,
         ROUTE_NAMES[TOTP_REMOVE_PATH]: totp_remove,

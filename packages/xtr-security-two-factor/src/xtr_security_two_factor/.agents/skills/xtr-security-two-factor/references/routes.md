@@ -15,16 +15,16 @@ from xtr_http_kernel.routing.decorator import as_routes
 @as_routes
 def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
     app.include_router(resources["two_factor"])
-    enrollment = resources["two_factor_enrollment"]
-    # A page of your own at /account/two-factor: leave the status route out.
-    enrollment.routes = [r for r in enrollment.routes if r.name != "two_factor_enrollment"]
-    app.include_router(enrollment)
+    app.include_router(resources["two_factor_enrollment"])
+    # To leave a route out, filter the resource by name before including it:
+    # sign_in = resources["two_factor"]
+    # sign_in.routes = [r for r in sign_in.routes if r.name != "two_factor_email_resend"]
 ```
 
 | Resource | Route | Name | Feature |
 |---|---|---|---|
 | `two_factor` | `POST /2fa/email/resend` | `two_factor_email_resend` | `email` |
-| `two_factor_enrollment` | `GET /account/two-factor` | `two_factor_enrollment` | `enrollment` |
+| `two_factor_enrollment` | `GET /account/two-factor/status` | `two_factor_enrollment_status` | `enrollment` |
 | | `POST /account/two-factor/totp` | `two_factor_totp_begin` | and `totp` |
 | | `POST /account/two-factor/totp/confirm` | `two_factor_totp_confirm` | and `totp` |
 | | `POST /account/two-factor/totp/remove` | `two_factor_totp_remove` | and `totp` |
@@ -35,6 +35,8 @@ def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
 | | `POST /account/two-factor/email/remove` | `two_factor_email_remove` | and `email` |
 
 - Every route is always mounted; a feature off answers `404`.
+- None is served at `/account/two-factor` itself: route your enrolment page there (the default
+  `enrollment.page`), beside the routes, behind the same rule.
 - Access rules: `^/2fa` `IS_AUTHENTICATED_2FA_IN_PROGRESS`, `^/account/two-factor`
   `IS_AUTHENTICATED_FULLY`.
 - Turn enrolment on with `EnrollmentConfig(enabled=True)` and
@@ -56,9 +58,11 @@ def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
   `csrf_token_id`; `enrollment.csrf_token_id`), or `Content-Type` exactly `application/json`. No
   token manager registered: JSON only. Never allow CORS with credentials on these paths.
 - Resend: a pending sign-in owing `email`; user and realm from it, never from the body.
-- Enrolment: a finished sign-in (a pending or remembered one is denied), on a firewall running the
-  step (else `404`), recent per `is_authenticated_recently`, and holding a proof of a second
-  factor where the user holds one. Confirmations count on the firewall's code throttling.
+- Enrolment: a finished sign-in — one not finished is denied as the firewall answers any denial,
+  never by the route: a remembered sign-in goes to the entry point, a pending one to its code
+  form — on a firewall running the step (else `404`), recent per `is_authenticated_recently`, and
+  holding a proof of a second factor where the user holds one. Confirmations count on the
+  firewall's code throttling.
 - Secrets: an app's secret in the JSON answer once, or on the page to a recent sign-in within
   `secret_display_lifetime`; backup codes kept for the page `result_lifetime` seconds;
   `Cache-Control: no-store` on each. Keep sessions server-side.
@@ -76,7 +80,7 @@ from xtr_security_two_factor import (
 )
 
 
-@app.get("/account/factors")  # enrollment.page
+@app.get("/account/two-factor")  # enrollment.page, beside the step's routes
 async def factors(
     page: Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()],
 ) -> dict[str, object]:

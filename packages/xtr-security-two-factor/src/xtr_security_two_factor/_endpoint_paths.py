@@ -21,7 +21,7 @@ __all__ = [
     "EMAIL_ENROLLMENT_RESEND_PATH",
     "EMAIL_REMOVE_PATH",
     "EMAIL_RESEND_PATH",
-    "ENROLLMENT_PATH",
+    "ENROLLMENT_STATUS_PATH",
     "ROUTE_NAMES",
     "TOTP_BEGIN_PATH",
     "TOTP_CONFIRM_PATH",
@@ -31,8 +31,9 @@ __all__ = [
 #: Where a pending sign-in asks for its emailed code again.
 EMAIL_RESEND_PATH: Final = "/2fa/email/resend"
 
-#: Where a signed-in user reads which factors they hold.
-ENROLLMENT_PATH: Final = "/account/two-factor"
+#: Where a signed-in user reads which factors they hold: beside the enrolment page an
+#: application renders at ``/account/two-factor``, never at it.
+ENROLLMENT_STATUS_PATH: Final = "/account/two-factor/status"
 
 #: Where an authenticator app's enrolment begins.
 TOTP_BEGIN_PATH: Final = "/account/two-factor/totp"
@@ -64,7 +65,7 @@ EMAIL_REMOVE_PATH: Final = "/account/two-factor/email/remove"
 ROUTE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         EMAIL_RESEND_PATH: "two_factor_email_resend",
-        ENROLLMENT_PATH: "two_factor_enrollment",
+        ENROLLMENT_STATUS_PATH: "two_factor_enrollment_status",
         TOTP_BEGIN_PATH: "two_factor_totp_begin",
         TOTP_CONFIRM_PATH: "two_factor_totp_confirm",
         TOTP_REMOVE_PATH: "two_factor_totp_remove",

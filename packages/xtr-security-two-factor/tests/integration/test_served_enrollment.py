@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.anyio
 
-_STATUS: Final = "/account/two-factor"
+_STATUS: Final = "/account/two-factor/status"
 _TOTP: Final = "/account/two-factor/totp"
 _TOTP_CONFIRM: Final = "/account/two-factor/totp/confirm"
 _TOTP_REMOVE: Final = "/account/two-factor/totp/remove"
@@ -188,6 +188,27 @@ async def test_the_page_finds_every_route_by_its_endpoint(client: httpx.AsyncCli
 
     assert paths["two_factor_totp_begin"] == _TOTP
     assert paths["two_factor_email_remove"] == _EMAIL_REMOVE
+    assert paths["two_factor_enrollment_status"] == _STATUS
+
+
+async def test_the_applications_page_is_served_beside_the_steps_routes(
+    client: httpx.AsyncClient,
+) -> None:
+    _ = await _signed_in(client)
+
+    page = await client.get(ENROLLMENT_PAGE)
+    status = await client.get(_STATUS)
+    posted = await _posted(client, _BACKUP_CODES)
+    shown = await _page(client)
+
+    # The default page path is the application's, and the status answers beside it.
+    assert ENROLLMENT_PAGE == "/account/two-factor"
+    assert page.status_code == 200
+    assert set(cast("dict[str, object]", page.json())) >= {"paths", "csrf_token", "status"}
+    assert status.status_code == 200
+    assert cast("dict[str, object]", status.json())["backup_codes"] == {"remaining": 0}
+    assert path_of(posted) == ENROLLMENT_PAGE
+    assert (shown["outcome"], len(cast("list[str]", shown["backup_codes"]))) == ("generated", 10)
 
 
 # An authenticator app

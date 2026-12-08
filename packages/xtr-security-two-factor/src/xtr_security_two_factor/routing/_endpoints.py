@@ -42,7 +42,7 @@ from xtr_security_two_factor._endpoint_paths import (
     EMAIL_ENROLLMENT_RESEND_PATH,
     EMAIL_REMOVE_PATH,
     EMAIL_RESEND_PATH,
-    ENROLLMENT_PATH,
+    ENROLLMENT_STATUS_PATH,
     ROUTE_NAMES,
     TOTP_BEGIN_PATH,
     TOTP_CONFIRM_PATH,
@@ -205,14 +205,15 @@ def two_factor_enrollment_routes(router: APIRouter) -> None:
     """Fill the router with the routes a signed-in user manages their factors through.
 
     They sit behind a rule of their own — a finished sign-in — apart from the
-    code form's. The status answers ``GET``; every action answers ``POST``
-    alone, as a form sends it.
+    code form's. The status answers ``GET`` at a path of its own, so the
+    application's enrolment page can be served at ``/account/two-factor``
+    beside it; every action answers ``POST`` alone, as a form sends it.
     """
     router.add_api_route(
-        ENROLLMENT_PATH,
+        ENROLLMENT_STATUS_PATH,
         enrollment_status,
         methods=["GET"],
-        name=ROUTE_NAMES[ENROLLMENT_PATH],
+        name=ROUTE_NAMES[ENROLLMENT_STATUS_PATH],
     )
     for path, endpoint in (
         (TOTP_BEGIN_PATH, totp_begin),

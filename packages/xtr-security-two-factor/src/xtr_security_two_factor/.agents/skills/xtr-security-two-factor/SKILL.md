@@ -229,12 +229,14 @@ async def issue_backup_codes(
 ## Serve the step's own routes
 
 The recipe's `config/routes/two_factor.py` mounts two route resources: `two_factor` (the resend,
-`POST /2fa/email/resend`, under `^/2fa`) and `two_factor_enrollment` (status and every factor's
-enrolment under `/account/two-factor`, behind `IS_AUTHENTICATED_FULLY`). A route whose feature is
-off answers `404`. A JSON request (`Content-Type: application/json` exactly) needs no forgery
-token; a form carries one and is sent back `303` to `enrollment.page`, rendered from
-`Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()]`. Paths, answers, guards and
-overriding: [references/routes.md](references/routes.md).
+`POST /2fa/email/resend`, under `^/2fa`) and `two_factor_enrollment` (the status at
+`GET /account/two-factor/status` and every factor's enrolment under `/account/two-factor`, behind
+`IS_AUTHENTICATED_FULLY`). A route whose feature is off answers `404`. A JSON request
+(`Content-Type: application/json` exactly) needs no forgery token; a form carries one and is sent
+back `303` to `enrollment.page` — by default `/account/two-factor`, your page beside the routes —
+rendered from `Annotated[TwoFactorEnrollmentContext, TwoFactorEnrollmentForm()]`. A sign-in not
+finished is denied as the firewall denies any request. Paths, answers, guards and overriding:
+[references/routes.md](references/routes.md).
 
 ## Write a provider or a condition of your own
 

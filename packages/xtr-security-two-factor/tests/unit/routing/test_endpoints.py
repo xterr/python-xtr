@@ -87,7 +87,7 @@ def test_the_enrolment_routes_answer_at_their_default_paths_under_their_names() 
     }
 
     assert mounted == {
-        "two_factor_enrollment": ("/account/two-factor", ("GET",)),
+        "two_factor_enrollment_status": ("/account/two-factor/status", ("GET",)),
         "two_factor_totp_begin": ("/account/two-factor/totp", ("POST",)),
         "two_factor_totp_confirm": ("/account/two-factor/totp/confirm", ("POST",)),
         "two_factor_totp_remove": ("/account/two-factor/totp/remove", ("POST",)),
