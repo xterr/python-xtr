@@ -6409,6 +6409,7 @@ name = "xtr-security-two-factor"
 version = "7.7.0"
 source = { editable = "packages/xtr-security-two-factor" }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "xtr-clock" },
     { name = "xtr-dependency-injection" },
@@ -6452,6 +6453,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.143.1" },
     { name = "xtr-clock", editable = "packages/xtr-clock" },
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },

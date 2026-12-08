@@ -55,6 +55,10 @@ from xtr_security_two_factor.condition.two_factor_condition_interface import (
 from xtr_security_two_factor.condition.two_factor_condition_registry import (
     TwoFactorConditionRegistry,
 )
+from xtr_security_two_factor.encryption.aes_gcm_secret_encrypter import AesGcmSecretEncrypter
+from xtr_security_two_factor.encryption.secret_encrypter_interface import (
+    SecretEncrypterInterface,
+)
 from xtr_security_two_factor.event_listener.pending_token_refresh_listener import (
     PRIORITY as PENDING_TOKEN_REFRESH_PRIORITY,
 )
@@ -114,6 +118,10 @@ def register_shared_services(services: ServiceConfigurator, config: TwoFactorCon
         event=CheckRefreshedUserEvent,
         priority=PENDING_TOKEN_REFRESH_PRIORITY,
     )
+    # Built the first time a secret is encrypted or read, which is where keys
+    # the application left unset are refused, naming the setting.
+    _ = services.set(_secret_encrypter(config))
+    services.alias(SecretEncrypterInterface, AesGcmSecretEncrypter)
 
 
 async def _provider_registry(
@@ -280,3 +288,18 @@ def _trust_resolver(
         "return": TwoFactorAuthenticationTrustResolver,
     }
     return two_factor_authentication_trust_resolver
+
+
+def _secret_encrypter(config: TwoFactorConfig) -> Callable[[], AesGcmSecretEncrypter]:
+    """Return the factory of the encrypter of the secrets stored, over the configured keys.
+
+    The keys travel as the deployment wrote them, placeholders and all: the
+    container reads the environment they stand for when it calls this.
+    """
+    encryption_keys = config.encryption_keys
+
+    def two_factor_secret_encrypter() -> AesGcmSecretEncrypter:
+        return AesGcmSecretEncrypter(encryption_keys)
+
+    two_factor_secret_encrypter.__annotations__ = {"return": AesGcmSecretEncrypter}
+    return two_factor_secret_encrypter

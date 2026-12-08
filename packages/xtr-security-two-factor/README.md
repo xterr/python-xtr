@@ -39,7 +39,7 @@ the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
 [HTTP foundation](../xtr-http-foundation), the [HTTP kernel](../xtr-http-kernel), the
 [rate limiter](../xtr-rate-limiter) and the [clock](../xtr-clock) — all come with it, FastAPI
-with the kernel.
+with the kernel — and on [cryptography](https://cryptography.io) for the secrets it stores.
 
 Keeping the users' second factors in a database takes the `orm` extra, which brings the
 [ORM](../xtr-orm):
@@ -601,6 +601,40 @@ def two_factor() -> TwoFactorConfig:
   )
   ```
 
+## Secrets at rest
+
+An authenticator app's secret is what every code of it is computed from: whoever reads it off a copy
+of the store makes codes as the app does. So it is stored encrypted, by a `SecretEncrypterInterface`
+— `AesGcmSecretEncrypter`, AES-256-GCM under keys the application supplies:
+
+```python
+from xtr_dependency_injection import configure, env
+
+from xtr_security_two_factor.bundle import TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),))
+```
+
+- **A key only the application supplies.** Each key is the base64url of 32 random bytes —
+  `python -c "import secrets; print(secrets.token_urlsafe(32))"` writes one. Keys are never
+  generated: the step builds and boots without them, and the encrypter refuses to be built — the
+  first time a secret is encrypted or read — naming `encryption_keys`. A key that is not the
+  base64url of 32 bytes is refused by its place in the setting, never quoted.
+- **Replaced without re-encrypting.** The first key encrypts; every key decrypts. Put the new key
+  first and keep the old one after it — `(env("TWO_FACTOR_ENCRYPTION_KEY"),
+  env("TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY"))` — until every secret is written again: each
+  encrypted secret names the key it was written under, by an identifier derived from the key and
+  telling nothing of it, never by its place in the list.
+- **What is stored.** Unpadded base64url text: a version byte, the key's identifier, a nonce drawn
+  for this encryption alone, and the ciphertext with its authentication tag — the version and the
+  identifier authenticated with it. Text that was altered, cut short, or written under a key no
+  longer configured is refused with `SecretDecryptionError`, never read as something else.
+- **Kept out of the text form.** `TwoFactorConfig` leaves `encryption_keys` out of its `repr`, and
+  the encrypter says how many keys it holds, never which.
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -640,6 +674,7 @@ def two_factor() -> TwoFactorConfig:
 | `totp_credential` | `TotpCredentialConfig()` | the class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
 | `trusted_device` | `TrustedDeviceConfig()` | the class the trusted browsers are |
+| `encryption_keys` | `()` | the keys an authenticator app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
 
 A class a setting names is the bundle's to register: the container builds it from its
 constructor, and the application does not register it itself — the stores a
@@ -652,7 +687,8 @@ constructor, and the application does not register it itself — the stores a
   which a service whose class derives from `TwoFactorConditionInterface` carries without being told.
 - **Shared by every firewall:** the initiator, the pending token's factory, the decider, the factory
   of a first factor's context, `TwoFactorInProgressVoter`, the decoration of the trust resolver, and
-  `PendingTokenRefreshListener` on the main dispatcher.
+  `PendingTokenRefreshListener` on the main dispatcher; and the encrypter of the secrets stored,
+  `SecretEncrypterInterface`, refusing when first asked for without `encryption_keys`.
 - **The stores** the `persistence` names, under their interfaces, and `CredentialsRevokerInterface`;
   with no `persistence`, stand-ins refusing when first asked for.
 - **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
@@ -689,6 +725,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `UnexpectedTokenError` | `TwoFactorError` | A token that is not pending, where a pending one was expected |
 | `InvalidConfigurationError` | `TwoFactorError`, `ValueError` | A setting only the application can supply, missing or unusable — the message names it |
 | `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's, an instant with no time zone, a shipped model mapped by a second deployment of the process |
+| `SecretDecryptionError` | `TwoFactorError` | A stored secret that does not decrypt: altered, cut short, or written under a key `encryption_keys` no longer holds — the message says which |
 
 ## Layout
 
@@ -706,6 +743,8 @@ xtr_security_two_factor/
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name, and
 │                                  TwoFactorForm: what a route rendering the code form is handed
+├── encryption/                    the encrypter keeping a second factor's secret unreadable where it
+│                                  is stored
 ├── event/                         the events the second step announces
 ├── event_listener/                the listeners starting the step on a firewall's login, checking
 │                                  and counting its codes, and keeping a pending sign-in across its

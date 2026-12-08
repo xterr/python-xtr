@@ -20,6 +20,7 @@ answers with the failure handler instead of a server error.
 - :class:`InvalidConfigurationError` — a setting the application must supply,
   missing or unusable.
 - :class:`InvalidArgumentError` — a value the storage cannot keep as asked.
+- :class:`SecretDecryptionError` — a stored secret that does not decrypt.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from .invalid_argument_error import InvalidArgumentError
 from .invalid_configuration_error import InvalidConfigurationError
 from .invalid_two_factor_code_error import InvalidTwoFactorCodeError
 from .reused_two_factor_code_error import ReusedTwoFactorCodeError
+from .secret_decryption_error import SecretDecryptionError
 from .two_factor_error import TwoFactorError
 from .two_factor_provider_logic_error import TwoFactorProviderLogicError
 from .two_factor_provider_not_found_error import TwoFactorProviderNotFoundError
@@ -41,6 +43,7 @@ __all__ = [
     "InvalidConfigurationError",
     "InvalidTwoFactorCodeError",
     "ReusedTwoFactorCodeError",
+    "SecretDecryptionError",
     "TwoFactorError",
     "TwoFactorProviderLogicError",
     "TwoFactorProviderNotFoundError",

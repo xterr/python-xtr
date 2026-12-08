@@ -91,6 +91,14 @@ class TwoFactorConfig:
         totp_credential: Which class the authenticator-app enrolments are.
         backup_code: Which class the backup codes are.
         trusted_device: Which class the trusted browsers are.
+        encryption_keys: The keys an authenticator app's secret is encrypted
+            under where it is stored — the application's to supply, never
+            generated: each the base64url of 32 random bytes, the one to
+            encrypt with first and the ones it replaced after it, which still
+            decrypt what they wrote. Checked where they are used: the step
+            builds and boots without them, and the encrypter fails naming
+            ``encryption_keys`` the first time it is asked for. Left out of
+            the configuration's text form.
 
     Raises:
         InvalidConfigurationError: When ``security_tokens`` names no class, or
@@ -99,7 +107,8 @@ class TwoFactorConfig:
             application's own class names something that is not a class; when
             ``second_factor_methods`` names no method, or an empty one; or
             when ``persistence`` is none of the places a deployment can keep
-            its users' second factors.
+            its users' second factors; or when ``encryption_keys`` is one
+            string rather than a tuple of keys.
     """
 
     security_tokens: tuple[type[TokenInterface], ...] = (
@@ -118,6 +127,7 @@ class TwoFactorConfig:
     totp_credential: TotpCredentialConfig = field(default_factory=TotpCredentialConfig)
     backup_code: BackupCodeConfig = field(default_factory=BackupCodeConfig)
     trusted_device: TrustedDeviceConfig = field(default_factory=TrustedDeviceConfig)
+    encryption_keys: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         """Refuse a setting the second step could not be built from."""
@@ -157,6 +167,13 @@ class TwoFactorConfig:
                 "the second factor is recorded under, none of them empty.",
             )
         _refuse_unless_a_persistence(self.persistence)
+        # A key read from the environment is a string placeholder: one handed
+        # in bare, rather than in a tuple, would be read one character a key.
+        if isinstance(self.encryption_keys, str):
+            raise InvalidConfigurationError(
+                'The setting "encryption_keys" takes a tuple of keys, not one string: write '
+                'encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),).',
+            )
 
 
 def _refuse_unless_a_persistence(configured: object) -> None:

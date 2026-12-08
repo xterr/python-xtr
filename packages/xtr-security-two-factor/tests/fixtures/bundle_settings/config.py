@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from xtr_dependency_injection import configure, when
+from xtr_dependency_injection import configure, env, when
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
 from xtr_translation.bundle import TranslationConfig
@@ -24,10 +24,13 @@ from xtr_security_two_factor.bundle import TwoFactorConfig
 __all__ = [
     "ALLOW_LIST",
     "ALLOW_LIST_ENV",
+    "ENCRYPTED_ENV",
+    "ENCRYPTION_KEY_VARIABLE",
     "OWN_SERVICES_ENV",
     "TRANSLATED_ENV",
     "translated_in_memory",
     "with_an_allow_list",
+    "with_encryption_keys",
     "with_the_applications_own_services",
 ]
 
@@ -42,6 +45,12 @@ ALLOW_LIST: Final = ("10.0.0.0/8",)
 
 #: The environment the translation bundle is listed in.
 TRANSLATED_ENV: Final = "translated"
+
+#: The environment the secrets are encrypted in, under a key read from the environment.
+ENCRYPTED_ENV: Final = "encrypted"
+
+#: The variable the encryption key is read from.
+ENCRYPTION_KEY_VARIABLE: Final = "TWO_FACTOR_ENCRYPTION_KEY"
 
 
 @configure
@@ -70,3 +79,10 @@ def with_an_allow_list() -> TwoFactorConfig:
 def translated_in_memory() -> TranslationConfig:
     """Keep each locale's catalogue in memory: a test writes no cache."""
     return TranslationConfig(cache_dir=None)
+
+
+@configure
+@when(ENCRYPTED_ENV)
+def with_encryption_keys() -> TwoFactorConfig:
+    """Encrypt the secrets under the key the environment holds."""
+    return TwoFactorConfig(encryption_keys=(env(ENCRYPTION_KEY_VARIABLE),))

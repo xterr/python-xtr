@@ -72,6 +72,10 @@ one repository each (:class:`TotpCredentialRepositoryInterface`,
 :class:`BackupCodeRepositoryInterface`, :class:`TrustedDeviceRepositoryInterface`).
 :class:`CredentialsRevoker` forgets every factor of a user at once
 (:class:`CredentialsRevokerInterface`).
+
+An authenticator app's secret is stored encrypted by a
+:class:`SecretEncrypterInterface` — :class:`AesGcmSecretEncrypter`, under keys
+the application supplies.
 """
 
 from __future__ import annotations
@@ -116,6 +120,7 @@ from .decorator import (
     as_two_factor_provider,
     two_factor_form_context_of,
 )
+from .encryption import AesGcmSecretEncrypter, SecretEncrypterInterface
 from .event import (
     BackupCodeConsumedEvent,
     TrustedDeviceAddedEvent,
@@ -179,6 +184,7 @@ __all__ = [
     "AbstractBackupCode",
     "AbstractTotpCredential",
     "AbstractTrustedDevice",
+    "AesGcmSecretEncrypter",
     "AuthenticatedTokenCondition",
     "AuthenticationContext",
     "AuthenticationContextFactory",
@@ -207,6 +213,7 @@ __all__ = [
     "PendingTokenRefreshListener",
     "PreferredProviderInterface",
     "PreparationRecorderInterface",
+    "SecretEncrypterInterface",
     "SuppressRememberMeListener",
     "TokenPreparationRecorder",
     "TotpCredential",

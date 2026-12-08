@@ -40,6 +40,7 @@ def test_it_builds_with_no_arguments() -> None:
     assert config.totp_credential == TotpCredentialConfig()
     assert config.backup_code == BackupCodeConfig()
     assert config.trusted_device == TrustedDeviceConfig()
+    assert config.encryption_keys == ()
 
 
 def test_it_is_frozen() -> None:
@@ -98,3 +99,23 @@ def test_a_persistence_that_is_none_of_the_places_is_refused() -> None:
 
     with pytest.raises(InvalidConfigurationError, match='"persistence"'):
         _ = TwoFactorConfig(persistence=named)
+
+
+def test_the_encryption_keys_are_kept_in_order() -> None:
+    config = TwoFactorConfig(encryption_keys=("new-key", "old-key"))
+
+    assert config.encryption_keys == ("new-key", "old-key")
+
+
+def test_one_string_for_every_encryption_key_is_refused() -> None:
+    named = cast("tuple[str, ...]", cast("object", "new-key"))
+
+    with pytest.raises(InvalidConfigurationError, match='"encryption_keys" takes a tuple'):
+        _ = TwoFactorConfig(encryption_keys=named)
+
+
+def test_the_encryption_keys_are_left_out_of_its_text_form() -> None:
+    reading = repr(TwoFactorConfig(encryption_keys=("a-key-nobody-may-read",)))
+
+    assert "a-key-nobody-may-read" not in reading
+    assert "encryption_keys" not in reading

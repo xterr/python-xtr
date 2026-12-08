@@ -51,6 +51,8 @@ dependencies = [
     # The limit the codes submitted for an account count under, kept over
     # the application's own storage.
     "xtr-rate-limiter>=7.7,<8",
+    # An authenticator app's secret, encrypted where it is stored: AES-GCM.
+    "cryptography>=46",
 ]
 
 [project.optional-dependencies]

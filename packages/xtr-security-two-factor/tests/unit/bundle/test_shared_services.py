@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from xtr_clock import Clock, MockClock
 from xtr_dependency_injection import Kernel, unit_of_work
+from xtr_dependency_injection.exception import ServiceResolutionError
 from xtr_dependency_injection.testing import boot_for_test
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.authentication.authentication_trust_resolver_interface import (
@@ -25,7 +26,12 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
     PostAuthenticationToken,
 )
 
-from tests.fixtures.bundle_settings.config import ALLOW_LIST_ENV, OWN_SERVICES_ENV
+from tests.fixtures.bundle_settings.config import (
+    ALLOW_LIST_ENV,
+    ENCRYPTED_ENV,
+    ENCRYPTION_KEY_VARIABLE,
+    OWN_SERVICES_ENV,
+)
 from tests.fixtures.bundle_settings.services import (
     MARKED,
     LastProviderFirst,
@@ -33,12 +39,15 @@ from tests.fixtures.bundle_settings.services import (
     OfficeNetworks,
     SkipsHenry,
 )
+from tests.support.encryption import KEY
 from tests.support.sign_in import a_context, a_first_factor_token, a_passport, a_request, a_user
 from xtr_security_two_factor import (
+    AesGcmSecretEncrypter,
     AuthenticationContextFactory,
     AuthenticationContextFactoryInterface,
     DefaultIpWhitelistProvider,
     IpWhitelistProviderInterface,
+    SecretEncrypterInterface,
     TwoFactorAuthenticationTrustResolver,
     TwoFactorConditionRegistry,
     TwoFactorInProgressVoter,
@@ -50,6 +59,7 @@ from xtr_security_two_factor import (
     TwoFactorTokenFactoryInterface,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
+from xtr_security_two_factor.exception import InvalidConfigurationError
 
 if TYPE_CHECKING:
     from xtr_dependency_injection import BootedKernel
@@ -258,3 +268,30 @@ async def test_recency_is_the_second_factors_when_the_settings_say_so() -> None:
 
         assert not resolver.is_authenticated_recently(_proven(_LONG_AGO))
         assert resolver.is_authenticated_recently(_proven(60))
+
+
+async def test_with_no_encryption_key_asking_for_the_encrypter_names_the_setting() -> None:
+    async with await _kernel().boot() as booted:
+        with pytest.raises(ServiceResolutionError) as reported:
+            _ = await booted.container.get(SecretEncrypterInterface)
+
+    cause = reported.value.__cause__
+    assert isinstance(cause, InvalidConfigurationError)
+    assert '"encryption_keys" is not configured' in str(cause)
+
+
+async def test_the_secrets_are_encrypted_under_the_key_the_environment_holds() -> None:
+    kernel = Kernel(
+        _FIXTURE,
+        env=ENCRYPTED_ENV,
+        debug=True,
+        bundles={TwoFactorBundle: {"all": True}},
+        environ={ENCRYPTION_KEY_VARIABLE: KEY},
+    )
+
+    async with await kernel.boot() as booted:
+        encrypter = await booted.container.get(SecretEncrypterInterface)
+
+    written = AesGcmSecretEncrypter([KEY]).encrypt(b"sealed")
+    assert isinstance(encrypter, AesGcmSecretEncrypter)
+    assert encrypter.decrypt(written) == b"sealed"
