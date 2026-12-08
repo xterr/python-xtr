@@ -31,7 +31,8 @@ class TwoFactorConditionRegistry:
     A sign-in that went through without its second step is worth an audit
     line, so the no is announced: a
     :class:`~xtr_security_two_factor.event.two_factor_authentication_skipped_event.TwoFactorAuthenticationSkippedEvent`
-    carrying the request, the first factor's token and the firewall.
+    carrying the request, the first factor's token, the firewall and the
+    condition that said no.
     """
 
     __slots__ = ("_conditions", "_event_dispatcher")
@@ -63,6 +64,7 @@ class TwoFactorConditionRegistry:
                         request=context.get_request(),
                         token=context.get_token(),
                         firewall_name=context.get_firewall_name(),
+                        condition=condition,
                     ),
                 )
                 return False

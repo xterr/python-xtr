@@ -525,8 +525,10 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
 Before any provider is asked, the conditions of a `TwoFactorConditionRegistry` decide whether a
 second step starts at all, for reasons that have nothing to do with what the user enrolled. They
 are asked in order, and the first to say no settles it: the conditions after it are not asked, and
-a `TwoFactorAuthenticationSkippedEvent` is dispatched with the request, the first factor's token and
-the firewall.
+a `TwoFactorAuthenticationSkippedEvent` is dispatched with the request, the first factor's token,
+the firewall and the condition that said no (`get_condition()`), so an audit line says why the step
+was skipped. It is announced before any provider is asked, so the user may hold no second factor at
+all — a remembered sign-in announces one too.
 
 ```python
 from xtr_event_dispatcher import EventDispatcher
@@ -867,7 +869,7 @@ enrolment routes announce the rest, naming the realm.
 | `TwoFactorAuthenticationSuccessEvent` | `SUCCESS` | request, the token the code earned, firewall | a code proved one provider |
 | `TwoFactorAuthenticationFailureEvent` | `FAILURE` | request, pending token, firewall | a code did not prove the current provider |
 | `TwoFactorAuthenticationCompleteEvent` | `COMPLETE` | request, the first factor's token, firewall | the step asks for no other provider: the user is fully signed in |
-| `TwoFactorAuthenticationSkippedEvent` | `SKIPPED` | request, the first factor's token, firewall | a condition kept the step from starting |
+| `TwoFactorAuthenticationSkippedEvent` | `SKIPPED` | request, the first factor's token, firewall, the condition that said no | a condition kept the step from starting |
 | `TwoFactorCodeCheckEvent` | `CHECK` | user, code, firewall | a code is about to be checked |
 | `TwoFactorCodeValidEvent` | `CODE_VALID` | user, code, firewall | the provider accepted the code |
 | `TwoFactorCodeInvalidEvent` | `CODE_INVALID` | user, code, firewall | the provider refused the code |

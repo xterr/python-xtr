@@ -96,7 +96,8 @@ providers are `TwoFactorFormContext.other_provider_names`.
 ## Conditions
 
 Before any provider is asked, the conditions decide whether a step starts; the first to say no
-skips it and announces `TwoFactorAuthenticationSkippedEvent`.
+skips it and announces `TwoFactorAuthenticationSkippedEvent`, naming that condition
+(`get_condition()`) — the user may hold no factor at all.
 
 | Condition | Skips the step when |
 |---|---|

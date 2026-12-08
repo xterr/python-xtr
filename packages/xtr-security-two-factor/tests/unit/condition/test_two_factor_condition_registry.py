@@ -103,10 +103,14 @@ async def test_every_condition_is_asked_about_the_first_factor() -> None:
     assert second.asked == [context]
 
 
-async def test_a_skipped_step_is_announced_with_the_request_the_token_and_the_firewall() -> None:
+async def test_a_skipped_step_is_announced_with_the_condition_that_said_no() -> None:
     announcements = _Announcements()
     context = a_context(firewall_name="admin")
-    registry = TwoFactorConditionRegistry([_Condition(answer=False)], announcements.dispatcher)
+    refusing = _Condition(answer=False)
+    registry = TwoFactorConditionRegistry(
+        [_Condition(answer=True), refusing],
+        announcements.dispatcher,
+    )
 
     _ = await registry.should_perform_two_factor_authentication(context)
 
@@ -115,6 +119,7 @@ async def test_a_skipped_step_is_announced_with_the_request_the_token_and_the_fi
             request=context.get_request(),
             token=context.get_token(),
             firewall_name="admin",
+            condition=refusing,
         ),
     ]
 
