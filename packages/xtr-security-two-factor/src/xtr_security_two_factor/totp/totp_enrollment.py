@@ -10,6 +10,7 @@ from xtr_clock import SystemClock
 
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 
+from ._secret_binding import secret_binding
 from .provisioning_uri import provisioning_uri
 from .totp_configuration import TotpConfiguration
 from .totp_enrollment_state import TotpEnrollmentState
@@ -129,11 +130,15 @@ class TotpEnrollment:
             issuer=self._issuer,
             server_name=self._server_name,
         )
+        identifier = secrets.token_hex(16)
         credential = self._credential_class(
-            secrets.token_hex(16),
+            identifier,
             realm,
             account_name,
-            secret=self._secret_encrypter.encrypt(secret),
+            secret=self._secret_encrypter.encrypt(
+                secret,
+                associated_data=secret_binding(identifier),
+            ),
             created_at=self._clock.now(),
             algorithm=self._algorithm,
             digits=self._digits,
@@ -167,7 +172,10 @@ class TotpEnrollment:
         if credential is None:
             return False
         configuration = TotpConfiguration(
-            self._secret_encrypter.decrypt(credential.get_secret()),
+            self._secret_encrypter.decrypt(
+                credential.get_secret(),
+                associated_data=secret_binding(credential.get_identifier()),
+            ),
             credential.get_algorithm(),
             credential.get_digits(),
             credential.get_period(),

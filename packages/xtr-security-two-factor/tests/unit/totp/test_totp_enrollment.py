@@ -11,10 +11,11 @@ import pytest
 from xtr_clock import MockClock
 
 from tests.support.app_models import AppTotpCredential
-from tests.support.encryption import KEY
+from tests.support.encryption import KEY, opened
 from tests.support.sign_in import a_user
 from tests.support.totp import code_at
 from xtr_security_two_factor.encryption.aes_gcm_secret_encrypter import AesGcmSecretEncrypter
+from xtr_security_two_factor.exception import SecretDecryptionError
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
     TotpCredentialRepository,
@@ -88,9 +89,18 @@ async def test_the_secret_is_stored_encrypted_never_in_the_clear() -> None:
     credential = await repository.find_pending("default", "ada")
     assert credential is not None
     assert state.secret not in credential.get_secret()
-    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == _secret_of(
-        state.secret,
-    )
+    assert opened(credential) == _secret_of(state.secret)
+
+
+async def test_the_secret_is_bound_to_the_enrolment_it_was_drawn_for() -> None:
+    repository = TotpCredentialRepository()
+
+    _ = await _enrollment(repository).begin(a_user())
+
+    credential = await repository.find_pending("default", "ada")
+    assert credential is not None
+    with pytest.raises(SecretDecryptionError):
+        _ = AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret())
 
 
 async def test_the_uri_carries_the_secret_and_the_configured_label() -> None:
@@ -144,9 +154,7 @@ async def test_beginning_again_replaces_the_enrolment_begun() -> None:
     credential = await repository.find_pending("default", "ada")
     assert credential is not None
     assert first.secret != second.secret
-    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == _secret_of(
-        second.secret,
-    )
+    assert opened(credential) == _secret_of(second.secret)
 
 
 async def _confirmed_app(enrollment: TotpEnrollment, clock: MockClock) -> bytes:
@@ -169,7 +177,7 @@ async def test_beginning_again_leaves_the_confirmed_app_the_one_a_sign_in_checks
     credential = await repository.find("default", "ada")
     assert credential is not None
     assert credential.is_confirmed()
-    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == working
+    assert opened(credential) == working
 
 
 async def test_confirming_the_new_app_replaces_the_one_confirmed_before() -> None:
@@ -185,7 +193,7 @@ async def test_confirming_the_new_app_replaces_the_one_confirmed_before() -> Non
     credential = await repository.find("default", "ada")
     assert confirmed
     assert credential is not None
-    assert AesGcmSecretEncrypter([KEY]).decrypt(credential.get_secret()) == new
+    assert opened(credential) == new
     assert await repository.find_pending("default", "ada") is None
 
 

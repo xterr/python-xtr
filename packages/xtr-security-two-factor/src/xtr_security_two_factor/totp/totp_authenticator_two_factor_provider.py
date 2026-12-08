@@ -17,6 +17,7 @@ from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
 )
 
+from ._secret_binding import secret_binding
 from .totp_configuration import TotpConfiguration
 
 if TYPE_CHECKING:
@@ -169,7 +170,10 @@ class TotpAuthenticatorTwoFactorProvider(TwoFactorProviderInterface):
         """
         try:
             return TotpConfiguration(
-                self._secret_encrypter.decrypt(credential.get_secret()),
+                self._secret_encrypter.decrypt(
+                    credential.get_secret(),
+                    associated_data=secret_binding(credential.get_identifier()),
+                ),
                 credential.get_algorithm(),
                 credential.get_digits(),
                 credential.get_period(),

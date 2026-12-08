@@ -948,6 +948,15 @@ def two_factor() -> TwoFactorConfig:
   for this encryption alone, and the ciphertext with its authentication tag — the version and the
   identifier authenticated with it. Text that was altered, cut short, or written under a key no
   longer configured is refused with `SecretDecryptionError`, never read as something else.
+- **Bound to its enrolment.** Each secret is encrypted with its enrolment's identifier as
+  associated data — authenticated with it, never written in the text — so a secret copied into
+  another user's enrolment by someone who can write the store, but holds no key, reads back for
+  neither: the sign-in fails as a service error rather than asking for the codes of an app that
+  person holds. The identifier binds it because it is drawn with the secret and never changes; the
+  realm and the user an enrolment belongs to can, so they bind nothing — a migration renaming a
+  user keeps the app working.
+  A `SecretEncrypterInterface` of the application's own takes the same `associated_data` and
+  refuses text read back without it.
 - **Kept out of the text form.** `TwoFactorConfig` leaves `encryption_keys` out of its `repr`, and
   the encrypter says how many keys it holds, never which.
 

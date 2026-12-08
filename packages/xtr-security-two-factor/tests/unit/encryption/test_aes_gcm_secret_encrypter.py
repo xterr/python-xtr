@@ -184,3 +184,28 @@ def test_its_reading_says_how_many_keys_it_holds_never_which() -> None:
     reading = repr(AesGcmSecretEncrypter([KEY, OTHER_KEY]))
 
     assert reading == "AesGcmSecretEncrypter(keys=2)"
+
+
+def test_a_secret_bound_to_what_it_belongs_to_reads_back_with_it() -> None:
+    encrypter = AesGcmSecretEncrypter([KEY])
+
+    written = encrypter.encrypt(_SECRET, associated_data=b"totp-1")
+
+    assert encrypter.decrypt(written, associated_data=b"totp-1") == _SECRET
+
+
+@pytest.mark.parametrize("associated_data", [b"", b"totp-2"])
+def test_a_secret_bound_to_what_it_belongs_to_reads_back_with_nothing_else(
+    associated_data: bytes,
+) -> None:
+    encrypter = AesGcmSecretEncrypter([KEY])
+    written = encrypter.encrypt(_SECRET, associated_data=b"totp-1")
+
+    with pytest.raises(SecretDecryptionError, match="altered"):
+        _ = encrypter.decrypt(written, associated_data=associated_data)
+
+
+def test_what_a_secret_is_bound_to_is_never_written_with_it() -> None:
+    written = AesGcmSecretEncrypter([KEY]).encrypt(_SECRET, associated_data=b"totp-1")
+
+    assert b"totp-1" not in _raw(written)

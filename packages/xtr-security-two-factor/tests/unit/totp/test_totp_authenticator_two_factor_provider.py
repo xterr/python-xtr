@@ -10,7 +10,7 @@ import pytest
 from xtr_clock import MockClock
 from xtr_security_core.exception import AuthenticationError, AuthenticationServiceError
 
-from tests.support.encryption import KEY, OTHER_KEY
+from tests.support.encryption import KEY, OTHER_KEY, sealed
 from tests.support.models import a_totp_credential
 from tests.support.sign_in import a_context, a_user
 from tests.support.totp import SECRET, code_at
@@ -46,7 +46,7 @@ async def _enrolled(
     repository = TotpCredentialRepository()
     credential = a_totp_credential(
         realm=realm,
-        secret=AesGcmSecretEncrypter([key]).encrypt(SECRET),
+        secret=sealed(SECRET, key=key),
     )
     if confirmed:
         _ = credential.confirm(_NOW)
@@ -203,10 +203,27 @@ async def test_a_secret_that_does_not_decrypt_fails_the_sign_in_as_a_service_err
 
 async def test_a_stored_shape_no_app_computes_fails_the_sign_in_as_a_service_error() -> None:
     repository = TotpCredentialRepository()
-    credential = a_totp_credential(secret=AesGcmSecretEncrypter([KEY]).encrypt(b"short"))
+    credential = a_totp_credential(secret=sealed(b"short"))
     await repository.save(credential.confirm(_NOW))
 
     with pytest.raises(AuthenticationServiceError):
+        _ = await _provider(repository).validate_authentication_code(
+            a_user(),
+            code_at(_NOW),
+            "default",
+        )
+
+
+async def test_a_secret_copied_from_another_enrolment_fails_the_sign_in_as_a_service_error() -> (
+    None
+):
+    # Whoever can write the store, but holds no key, copies the secret of an
+    # app they hold into another user's enrolment: it reads back for none.
+    repository = TotpCredentialRepository()
+    credential = a_totp_credential("totp-1", secret=sealed(SECRET, "totp-2"))
+    await repository.save(credential.confirm(_NOW))
+
+    with pytest.raises(AuthenticationServiceError, match="cannot be read"):
         _ = await _provider(repository).validate_authentication_code(
             a_user(),
             code_at(_NOW),

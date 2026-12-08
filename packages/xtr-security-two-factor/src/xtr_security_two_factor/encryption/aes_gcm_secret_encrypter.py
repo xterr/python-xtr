@@ -71,7 +71,8 @@ class AesGcmSecretEncrypter(SecretEncrypterInterface):
     the key that wrote it, a nonce drawn at random for this encryption alone,
     and the ciphertext with its authentication tag. The version and the key's
     identifier are authenticated with the secret, so a token whose header was
-    changed is refused like one whose ciphertext was.
+    changed is refused like one whose ciphertext was; so is whatever the caller
+    binds the secret to, which the token never carries.
 
     Keys are replaced without re-encrypting anything: put the new key first,
     keep the old ones after it, and every token reads back under the key it
@@ -124,23 +125,24 @@ class AesGcmSecretEncrypter(SecretEncrypterInterface):
         return f"{type(self).__name__}(keys={len(self._keys)})"
 
     @override
-    def encrypt(self, plaintext: bytes) -> str:
+    def encrypt(self, plaintext: bytes, *, associated_data: bytes = b"") -> str:
         """Return ``plaintext`` encrypted under the first key, as base64url text."""
         key = self._keys[0]
         header = bytes((_VERSION,)) + key.identifier
         nonce = secrets.token_bytes(_NONCE_LENGTH)
-        sealed = key.cipher.encrypt(nonce, plaintext, header)
+        sealed = key.cipher.encrypt(nonce, plaintext, header + associated_data)
 
         return base64.urlsafe_b64encode(header + nonce + sealed).rstrip(b"=").decode("ascii")
 
     @override
-    def decrypt(self, token: str) -> bytes:
+    def decrypt(self, token: str, *, associated_data: bytes = b"") -> bytes:
         """Return the secret ``token`` was encrypted from, under the key it names.
 
         Raises:
             SecretDecryptionError: When ``token`` is not text this encrypter
                 wrote, names a key no longer held, or does not decrypt under
-                the one it names — it was altered.
+                the one it names — it was altered, or bound to something other
+                than ``associated_data``.
         """
         raw = _token_bytes(token)
         if len(raw) < _HEADER_LENGTH + _NONCE_LENGTH + _TAG_LENGTH or raw[0] != _VERSION:
@@ -159,11 +161,12 @@ class AesGcmSecretEncrypter(SecretEncrypterInterface):
             )
         for key in named:
             try:
-                return key.cipher.decrypt(nonce, sealed, header)
+                return key.cipher.decrypt(nonce, sealed, header + associated_data)
             except InvalidTag:
                 continue
         raise SecretDecryptionError(
-            "The stored secret does not decrypt under the key it names: it was altered.",
+            "The stored secret does not decrypt under the key it names: it was altered, or "
+            "copied from another record.",
         )
 
 

@@ -76,7 +76,10 @@ once). A repository of the application's own must keep that guarantee.
 
 An app's secret is stored encrypted by `AesGcmSecretEncrypter` under `encryption_keys`: the
 first key encrypts, every key decrypts, and each ciphertext names its key by an identifier. A
-secret that does not decrypt raises `SecretDecryptionError`.
+secret that does not decrypt raises `SecretDecryptionError`. Each secret is bound to its
+enrolment's identifier as associated data, so one copied into another enrolment does not decrypt;
+an encrypter of your own must honour `encrypt(..., associated_data=...)` and
+`decrypt(..., associated_data=...)` the same way.
 
 ## Forgetting a user
 
