@@ -11,8 +11,9 @@ through the security family's factory seam, the authenticator keyed
 
 It builds and boots with no configuration at all: no firewall asks for a second
 step until the application lists one, and a setting only the application can
-supply — the throttling's secret — is checked where it is used, the first time
-a code is counted.
+supply — the throttling's secret, where the users' second factors live — is
+checked where it is used: the first time a code is counted, the first time a
+store is asked for.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from xtr_security_two_factor.decorator.as_two_factor_provider import (
     two_factor_providers_declared_on,
 )
 
+from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
 from ._shared_services import register_shared_services
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, offer_conditions, offer_providers
@@ -62,7 +64,11 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     installed is reported by name as the kernel resolves the bundles.
     """
 
-    __slots__ = ()
+    __slots__ = ("_persistence",)
+
+    def __init__(self) -> None:
+        """Hold the persistence wiring, which spans two of the hooks below."""
+        self._persistence = PersistenceWiring()
 
     @override
     def build(self, builder: ContainerBuilder) -> None:
@@ -113,25 +119,29 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         services: ServiceConfigurator,
         builder: ContainerBuilder,
     ) -> None:
-        """Register what every firewall's second step is built over."""
+        """Register what every firewall's second step is built over, and where it keeps factors."""
         del builder
         register_shared_services(services, config)
+        self._persistence.register(config, services)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:
-        """Refuse a firewall its second step cannot serve, then hand the registries their members.
+        """Refuse what the second step cannot serve, then hand the registries their members.
 
         Runs once every bundle and the application registered their services,
-        so a storage, a provider or a condition the application registers
-        itself counts.
+        so a storage, a store, a provider or a condition the application
+        registers itself counts.
 
         Raises:
             InvalidConfigurationError: When a firewall runs the second step
                 without a session; when its throttling has no
                 ``StorageInterface`` service to count in; when its code form
-                carries a forgery token nothing on the firewall checks; or when
-                a provider's tag names none, or two providers share a name.
+                carries a forgery token nothing on the firewall checks; when a
+                store the application named under ``persistence`` is not a
+                registered service; or when a provider's tag names none, or two
+                providers share a name.
         """
         refuse_unservable_firewalls(builder)
+        self._persistence.refuse_what_nothing_can_serve(builder)
         offer_providers(builder)
         offer_conditions(builder)

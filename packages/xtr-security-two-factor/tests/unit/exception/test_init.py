@@ -5,6 +5,7 @@ from __future__ import annotations
 import xtr_security_two_factor.exception as exception_package
 from xtr_security_two_factor.exception import (
     ExpiredTwoFactorAuthenticationError,
+    InvalidArgumentError,
     InvalidConfigurationError,
     InvalidTwoFactorCodeError,
     ReusedTwoFactorCodeError,
@@ -17,6 +18,7 @@ from xtr_security_two_factor.exception import (
 
 _ERRORS: tuple[type[Exception], ...] = (
     ExpiredTwoFactorAuthenticationError,
+    InvalidArgumentError,
     InvalidConfigurationError,
     InvalidTwoFactorCodeError,
     ReusedTwoFactorCodeError,

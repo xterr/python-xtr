@@ -4,7 +4,7 @@ from __future__ import annotations
 
 # The kernel reads a bundle configuration's annotations at runtime, so none of
 # these can hide under TYPE_CHECKING.
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import final
 
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
@@ -30,6 +30,11 @@ from xtr_security_two_factor.ip_whitelist.ip_whitelist_provider_interface import
 from xtr_security_two_factor.provider.two_factor_provider_decider_interface import (
     TwoFactorProviderDeciderInterface,  # noqa: TC001 -- read by the kernel at runtime
 )
+
+from .backup_code_config import BackupCodeConfig
+from .persistence_configs import CustomPersistenceConfig, InMemoryPersistenceConfig
+from .totp_credential_config import TotpCredentialConfig
+from .trusted_device_config import TrustedDeviceConfig
 
 __all__ = ["TwoFactorConfig"]
 
@@ -74,13 +79,22 @@ class TwoFactorConfig:
         second_factor_methods: The methods a proof of the second factor is
             recorded under — the ones the providers name — weighed when
             ``recency_requires_second_factor`` is on.
+        persistence: Where the users' second factors live: in this process,
+            or in stores the application answers for. Left unset, every store
+            refuses when first asked for, naming this setting — keeping a
+            user's factors in memory only is a choice, never a default.
+        totp_credential: Which class the authenticator-app enrolments are.
+        backup_code: Which class the backup codes are.
+        trusted_device: Which class the trusted browsers are.
 
     Raises:
         InvalidConfigurationError: When ``security_tokens`` names no class, or
             something that is not a class; when both ``ip_whitelist`` and
             ``ip_whitelist_provider`` are set; when a setting naming the
-            application's own class names something that is not a class; or
-            when ``second_factor_methods`` names no method, or an empty one.
+            application's own class names something that is not a class; when
+            ``second_factor_methods`` names no method, or an empty one; or
+            when ``persistence`` is none of the places a deployment can keep
+            its users' second factors.
     """
 
     security_tokens: tuple[type[TokenInterface], ...] = (
@@ -93,6 +107,10 @@ class TwoFactorConfig:
     two_factor_token_factory: type[TwoFactorTokenFactoryInterface] | None = None
     recency_requires_second_factor: bool = False
     second_factor_methods: tuple[str, ...] = (AuthenticationMethod.ONE_TIME_PASSWORD,)
+    persistence: InMemoryPersistenceConfig | CustomPersistenceConfig | None = None
+    totp_credential: TotpCredentialConfig = field(default_factory=TotpCredentialConfig)
+    backup_code: BackupCodeConfig = field(default_factory=BackupCodeConfig)
+    trusted_device: TrustedDeviceConfig = field(default_factory=TrustedDeviceConfig)
 
     def __post_init__(self) -> None:
         """Refuse a setting the second step could not be built from."""
@@ -131,3 +149,25 @@ class TwoFactorConfig:
                 'The second step\'s "second_factor_methods" must name every method a proof of '
                 "the second factor is recorded under, none of them empty.",
             )
+        _refuse_unless_a_persistence(self.persistence)
+
+
+def _refuse_unless_a_persistence(configured: object) -> None:
+    """Refuse ``configured`` unless it is unset or one of the places factors can live.
+
+    Takes a plain object on purpose: the annotation is not checked where the
+    configuration is written, so the guard has to be a real one.
+
+    Raises:
+        InvalidConfigurationError: When ``configured`` is neither ``None`` nor
+            a persistence configuration.
+    """
+    if configured is not None and not isinstance(
+        configured,
+        InMemoryPersistenceConfig | CustomPersistenceConfig,
+    ):
+        raise InvalidConfigurationError(
+            f'The setting "persistence" is {configured!r}; name one of the places a deployment '
+            "keeps its users' second factors: InMemoryPersistenceConfig() or "
+            "CustomPersistenceConfig(...).",
+        )

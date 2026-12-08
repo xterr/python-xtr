@@ -14,7 +14,13 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
 )
 
 from tests.fixtures.bundle_settings.services import OfficeNetworks
-from xtr_security_two_factor.bundle import TwoFactorConfig
+from xtr_security_two_factor.bundle import (
+    BackupCodeConfig,
+    InMemoryPersistenceConfig,
+    TotpCredentialConfig,
+    TrustedDeviceConfig,
+    TwoFactorConfig,
+)
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
 
@@ -29,6 +35,10 @@ def test_it_builds_with_no_arguments() -> None:
     assert config.two_factor_token_factory is None
     assert config.recency_requires_second_factor is False
     assert config.second_factor_methods == (AuthenticationMethod.ONE_TIME_PASSWORD,)
+    assert config.persistence is None
+    assert config.totp_credential == TotpCredentialConfig()
+    assert config.backup_code == BackupCodeConfig()
+    assert config.trusted_device == TrustedDeviceConfig()
 
 
 def test_it_is_frozen() -> None:
@@ -75,3 +85,16 @@ def test_second_factor_methods_naming_none_or_an_empty_one_are_refused(
 ) -> None:
     with pytest.raises(InvalidConfigurationError, match='"second_factor_methods"'):
         _ = TwoFactorConfig(second_factor_methods=methods)
+
+
+def test_a_persistence_is_kept() -> None:
+    persistence = InMemoryPersistenceConfig()
+
+    assert TwoFactorConfig(persistence=persistence).persistence is persistence
+
+
+def test_a_persistence_that_is_none_of_the_places_is_refused() -> None:
+    named = cast("InMemoryPersistenceConfig", cast("object", "in_memory"))
+
+    with pytest.raises(InvalidConfigurationError, match='"persistence"'):
+        _ = TwoFactorConfig(persistence=named)

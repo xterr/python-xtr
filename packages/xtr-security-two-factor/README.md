@@ -21,8 +21,9 @@ comes out of the first step holding a *pending* token: it grants no role, it is 
 session between the two steps, and only the second factor turns it back into the token the first
 factor created.
 
-The package is being built in steps; [Layout](#layout) lists what is in place. The shipped
-providers — authenticator apps, backup codes —, trusted devices and storage follow.
+The package is being built in steps; [Layout](#layout) lists what is in place. Where a user's
+factors are kept is settled ([Storage](#storage)); the shipped providers — authenticator apps,
+backup codes — and trusted devices follow.
 
 ## Install
 
@@ -495,6 +496,60 @@ The code events keep the code out of their text form — a one-time code is a se
 spent — and a listener writing a log line leaves it out too. `TwoFactorAuthenticationCompleteEvent`,
 not the login events the first factor raised, is the moment a user is really signed in.
 
+## Storage
+
+What the second step keeps about a user's factors — an authenticator app's enrolment, the backup
+codes, the browsers trusted to skip the step — are stored models, each read and written through a
+repository of its own, and each kept per realm (a firewall's `TwoFactorAuthenticatorConfig.realm`):
+
+| Model | Repository | One per | Keeps |
+|---|---|---|---|
+| `TotpCredential` | `TotpCredentialRepositoryInterface` | user | the app's secret, encrypted; the shape of its codes; when the user proved it; the time step the last accepted code belonged to |
+| `BackupCode` | `BackupCodeRepositoryInterface` | code | its hash, never the code; when it was spent |
+| `TrustedDevice` | `TrustedDeviceRepositoryInterface` | browser | the keyed hash of its validator and of the one it replaced; the firewall and the generation of the user's factors it was trusted under; until when |
+
+Where they live is the bundle's `persistence`:
+
+```python
+from xtr_dependency_injection import configure
+
+from xtr_security_two_factor.bundle import InMemoryPersistenceConfig, TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(persistence=InMemoryPersistenceConfig())
+```
+
+| `persistence` | The factors live |
+|---|---|
+| `InMemoryPersistenceConfig()` | in this process, forgotten when it ends — for tests and demonstrations |
+| `CustomPersistenceConfig(...)` | in stores the application answers for, each a service it registers: `totp_credential_repository`, `backup_code_repository`, `trusted_device_repository`, `credentials_revoker` — each optional |
+| unset | nowhere: every store refuses when first asked for, naming `persistence` |
+
+- **Each race decided once.** A code is good once, and two sign-ins submitting it at the same time
+  must not both get in. Each repository makes the write two requests could race over a
+  compare-and-set that reports which caller won: `claim_time_step` records a time step only where
+  no code as late was accepted, `spend` marks a backup code spent only where it was not, `rotate`
+  changes a trusted browser's validator only where it is still the one expected. The in-process
+  repositories decide each without awaiting anything in between: exactly one caller wins within
+  the process, and nothing is shared across processes.
+- **A user has one authenticator app per realm.** Saving another enrolment replaces the first;
+  issuing backup codes replaces every code the user had, spent or not.
+- **The application's own stores.** A store named in `CustomPersistenceConfig` must be a
+  registered service — the build is refused naming any that is not; a store left unnamed refuses
+  when it is first asked for, naming its setting.
+- **Forgetting a user's factors.** `CredentialsRevoker` forgets the trusted browsers, the backup
+  codes and the authenticator app of a user in a realm —
+  `await revoker.revoke_credentials_for_user("default", "ada")` — through the repositories, the
+  trusted browsers first: stopped halfway, a user is asked for a factor they still hold, never let
+  past one they lost. The bundle registers it as `CredentialsRevokerInterface`; a
+  `CustomPersistenceConfig` may name the application's own instead.
+- **Classes of the application's own.** `totp_credential`, `backup_code` and `trusted_device`
+  each take a `classname`: a class deriving from `AbstractTotpCredential`, `AbstractBackupCode`
+  or `AbstractTrustedDevice`, carrying what the application adds — the shipped `TotpCredential`,
+  `BackupCode` and `TrustedDevice` add nothing.
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -530,9 +585,14 @@ def two_factor() -> TwoFactorConfig:
 | `two_factor_token_factory` | `None` | the application's own class creating the pending token |
 | `recency_requires_second_factor` | `False` | a sign-in is recent only while its second factor's proof is |
 | `second_factor_methods` | `("otp",)` | the methods a proof of the second factor is recorded under |
+| `persistence` | `None` | where the users' second factors live ([Storage](#storage)) |
+| `totp_credential` | `TotpCredentialConfig()` | the class the authenticator-app enrolments are |
+| `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
+| `trusted_device` | `TrustedDeviceConfig()` | the class the trusted browsers are |
 
 A class a setting names is the bundle's to register: the container builds it from its
-constructor, and the application does not register it itself.
+constructor, and the application does not register it itself — the stores a
+`CustomPersistenceConfig` names excepted, which are the application's own services.
 
 - **The providers** are every class declared with `as_two_factor_provider` and every service tagged
   `two_factor.provider`, in the order they were registered.
@@ -542,10 +602,13 @@ constructor, and the application does not register it itself.
 - **Shared by every firewall:** the initiator, the pending token's factory, the decider, the factory
   of a first factor's context, `TwoFactorInProgressVoter`, the decoration of the trust resolver, and
   `PendingTokenRefreshListener` on the main dispatcher.
+- **The stores** the `persistence` names, under their interfaces, and `CredentialsRevokerInterface`;
+  with no `persistence`, stand-ins refusing when first asked for.
 - **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
   one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
-  registered; and one whose code form carries a forgery token (`enable_csrf`) no form login of the
-  firewall carries — the security bundle checks a passport's forgery token only there.
+  registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
+  firewall carries — the security bundle checks a passport's forgery token only there; and a store
+  named under `persistence` that is not a registered service.
 - **Translated** when the translation bundle is active: the step's messages are read from the
   package's own catalogue, in the `two_factor` domain, and the application's translations directory
   overrides them.
@@ -569,6 +632,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `TwoFactorProviderLogicError` | `TwoFactorError` | A provider completed before it was prepared: a mistake in the code driving the step |
 | `UnexpectedTokenError` | `TwoFactorError` | A token that is not pending, where a pending one was expected |
 | `InvalidConfigurationError` | `TwoFactorError`, `ValueError` | A setting only the application can supply, missing or unusable — the message names it |
+| `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's |
 
 ## Layout
 
@@ -595,10 +659,15 @@ xtr_security_two_factor/
 ├── firewall/                      the chain's step holding a pending sign-in to its paths, and the
 │                                  answer to an access denied to it
 ├── ip_whitelist/                  the allow list of addresses a sign-in may skip the step from
-├── model/                         what a user class implements: the provider it prefers
+├── model/                         what the second step keeps about a user's factors — each as a
+│                                  contract, an abstract base and a shipped class — and what a user
+│                                  class implements: the provider it prefers
 ├── provider/                      the provider contract, the registry, the initiator, the decider
 │                                  and the preparation: what asks for it, what does it, what records it
 ├── recipe/                        what an application applying the package is given
+├── repository/                    one contract per stored model, each race decided once
+│   └── in_memory/                 the repositories keeping everything in this process
+├── service/                       the revoker forgetting every factor of a user at once
 ├── translations/                  the step's messages, in the two_factor domain
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under

@@ -1,0 +1,88 @@
+"""The stores an application answers for itself, named under ``persistence``."""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from tests.support.custom_repositories import (
+    ApplicationBackupCodeStore,
+    ApplicationCredentialsRevoker,
+    ApplicationTotpCredentialStore,
+)
+from tests.support.wiring import RecordingConfigurator
+from xtr_security_two_factor.bundle._application_stores import register_custom, stores_of
+from xtr_security_two_factor.bundle.persistence_configs import CustomPersistenceConfig
+from xtr_security_two_factor.exception import InvalidConfigurationError
+from xtr_security_two_factor.repository.backup_code_repository_interface import (
+    BackupCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.totp_credential_repository_interface import (
+    TotpCredentialRepositoryInterface,
+)
+from xtr_security_two_factor.repository.trusted_device_repository_interface import (
+    TrustedDeviceRepositoryInterface,
+)
+from xtr_security_two_factor.service.credentials_revoker_interface import (
+    CredentialsRevokerInterface,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+def test_every_store_is_listed_under_its_setting_and_interface() -> None:
+    listed = [
+        (setting, interface) for setting, interface, _ in stores_of(CustomPersistenceConfig())
+    ]
+
+    assert listed == [
+        ("persistence.totp_credential_repository", TotpCredentialRepositoryInterface),
+        ("persistence.backup_code_repository", BackupCodeRepositoryInterface),
+        ("persistence.trusted_device_repository", TrustedDeviceRepositoryInterface),
+        ("persistence.credentials_revoker", CredentialsRevokerInterface),
+    ]
+
+
+def test_every_store_named_is_what_its_interface_reaches() -> None:
+    services = RecordingConfigurator()
+    persistence = CustomPersistenceConfig(
+        totp_credential_repository=ApplicationTotpCredentialStore,
+        backup_code_repository=ApplicationBackupCodeStore,
+        credentials_revoker=ApplicationCredentialsRevoker,
+    )
+
+    register_custom(persistence, services.as_configurator())
+
+    assert services.aliases == {
+        (TotpCredentialRepositoryInterface, None): (ApplicationTotpCredentialStore, None),
+        (BackupCodeRepositoryInterface, None): (ApplicationBackupCodeStore, None),
+        (CredentialsRevokerInterface, None): (ApplicationCredentialsRevoker, None),
+    }
+
+
+def test_a_repository_left_unnamed_refuses_naming_its_setting() -> None:
+    services = RecordingConfigurator()
+
+    register_custom(CustomPersistenceConfig(), services.as_configurator())
+    refusing = services.registered(TrustedDeviceRepositoryInterface, None)
+
+    with pytest.raises(
+        InvalidConfigurationError,
+        match=re.escape('"persistence.trusted_device_repository"'),
+    ):
+        _ = cast("Callable[[], object]", refusing.provider)()
+
+
+def test_a_revoker_left_unnamed_is_left_to_the_bundle() -> None:
+    services = RecordingConfigurator()
+
+    register_custom(CustomPersistenceConfig(), services.as_configurator())
+
+    assert [definition.service_type for definition in services.definitions] == [
+        TotpCredentialRepositoryInterface,
+        BackupCodeRepositoryInterface,
+        TrustedDeviceRepositoryInterface,
+    ]

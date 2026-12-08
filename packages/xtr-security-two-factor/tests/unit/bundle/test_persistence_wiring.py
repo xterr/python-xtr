@@ -1,0 +1,148 @@
+"""Registering where a deployment keeps its users' second factors.
+
+The application-level outcome of each persistence is the integration suite's
+(``tests/integration/test_persistence.py``); this is what the wiring registers.
+"""
+
+from __future__ import annotations
+
+import inspect
+from typing import cast
+
+from tests.support.custom_repositories import (
+    ApplicationCredentialsRevoker,
+    ApplicationTotpCredentialStore,
+)
+from tests.support.wiring import RecordingConfigurator
+from xtr_security_two_factor.bundle._no_persistence import UNCONFIGURED_STORES
+from xtr_security_two_factor.bundle._persistence_wiring import (
+    PersistenceWiring,
+    credentials_revoker_factory,
+)
+from xtr_security_two_factor.bundle.persistence_configs import (
+    CustomPersistenceConfig,
+    InMemoryPersistenceConfig,
+)
+from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
+from xtr_security_two_factor.repository.backup_code_repository_interface import (
+    BackupCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.in_memory.trusted_device_repository import (
+    TrustedDeviceRepository,
+)
+from xtr_security_two_factor.repository.totp_credential_repository_interface import (
+    TotpCredentialRepositoryInterface,
+)
+from xtr_security_two_factor.repository.trusted_device_repository_interface import (
+    TrustedDeviceRepositoryInterface,
+)
+from xtr_security_two_factor.service.credentials_revoker import CredentialsRevoker
+from xtr_security_two_factor.service.credentials_revoker_interface import (
+    CredentialsRevokerInterface,
+)
+
+
+def _registered(config: TwoFactorConfig) -> RecordingConfigurator:
+    """Return what the wiring registers for ``config``."""
+    services = RecordingConfigurator()
+    PersistenceWiring().register(config, services.as_configurator())
+    return services
+
+
+def test_with_no_persistence_every_store_stands_in() -> None:
+    services = _registered(TwoFactorConfig())
+
+    assert [definition.service_type for definition in services.definitions] == list(
+        UNCONFIGURED_STORES,
+    )
+    assert services.aliases == {}
+
+
+def test_in_this_process_every_interface_reaches_a_store() -> None:
+    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig()))
+
+    assert set(services.aliases) == {
+        (TotpCredentialRepositoryInterface, None),
+        (BackupCodeRepositoryInterface, None),
+        (TrustedDeviceRepositoryInterface, None),
+        (CredentialsRevokerInterface, None),
+    }
+
+
+def test_in_this_process_the_trusted_browsers_are_built_on_the_applications_clock() -> None:
+    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig()))
+
+    factory = services.registered(TrustedDeviceRepository, None).provider
+
+    assert "clock" in factory.__annotations__
+
+
+def test_in_the_applications_stores_a_named_revoker_is_the_one_reached() -> None:
+    services = _registered(
+        TwoFactorConfig(
+            persistence=CustomPersistenceConfig(
+                totp_credential_repository=ApplicationTotpCredentialStore,
+                credentials_revoker=ApplicationCredentialsRevoker,
+            ),
+        ),
+    )
+
+    assert services.aliases[CredentialsRevokerInterface, None] == (
+        ApplicationCredentialsRevoker,
+        None,
+    )
+    assert all(
+        definition.service_type is not CredentialsRevoker for definition in services.definitions
+    )
+
+
+def test_in_the_applications_stores_the_bundles_revoker_names_only_the_stores_named() -> None:
+    services = _registered(
+        TwoFactorConfig(
+            persistence=CustomPersistenceConfig(
+                totp_credential_repository=ApplicationTotpCredentialStore,
+            ),
+        ),
+    )
+
+    factory = services.registered(CredentialsRevoker, None).provider
+
+    assert set(factory.__annotations__) == {"totp_credential_repository", "return"}
+
+
+def test_the_revoker_factory_names_every_repository_kept() -> None:
+    factory = credentials_revoker_factory(
+        totp_credentials=True,
+        backup_codes=True,
+        trusted_devices=True,
+    )
+
+    assert factory.__annotations__ == {
+        "return": CredentialsRevoker,
+        "totp_credential_repository": TotpCredentialRepositoryInterface,
+        "backup_code_repository": BackupCodeRepositoryInterface,
+        "trusted_device_repository": TrustedDeviceRepositoryInterface,
+    }
+
+
+def test_the_revoker_factory_leaves_a_repository_not_kept_at_its_default() -> None:
+    factory = credentials_revoker_factory(
+        totp_credentials=False,
+        backup_codes=True,
+        trusted_devices=False,
+    )
+
+    parameters = inspect.signature(factory).parameters
+
+    assert "totp_credential_repository" not in factory.__annotations__
+    assert cast("object", parameters["totp_credential_repository"].default) is None
+
+
+def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
+    factory = credentials_revoker_factory(
+        totp_credentials=False,
+        backup_codes=False,
+        trusted_devices=False,
+    )
+
+    assert isinstance(cast("object", factory()), CredentialsRevoker)

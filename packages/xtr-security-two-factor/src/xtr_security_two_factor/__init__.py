@@ -63,6 +63,15 @@ that form too. :class:`TwoFactorProviderPreparationListener` hears the moments
 that ask for a provider to be prepared, and :func:`prepare_two_factor_provider`
 prepares it as the response is decided. The page rendering the form takes a
 :class:`TwoFactorFormContext` through the :class:`TwoFactorForm` route marker.
+
+What the second step keeps about a user's factors are its stored models — an
+authenticator-app enrolment (:class:`TotpCredentialInterface`), a backup code
+(:class:`BackupCodeInterface`), a trusted browser (:class:`TrustedDeviceInterface`),
+each with its abstract base and its shipped class — read and written through
+one repository each (:class:`TotpCredentialRepositoryInterface`,
+:class:`BackupCodeRepositoryInterface`, :class:`TrustedDeviceRepositoryInterface`).
+:class:`CredentialsRevoker` forgets every factor of a user at once
+(:class:`CredentialsRevokerInterface`).
 """
 
 from __future__ import annotations
@@ -135,7 +144,18 @@ from .event_listener import (
 )
 from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
-from .model import PreferredProviderInterface
+from .model import (
+    AbstractBackupCode,
+    AbstractTotpCredential,
+    AbstractTrustedDevice,
+    BackupCode,
+    BackupCodeInterface,
+    PreferredProviderInterface,
+    TotpCredential,
+    TotpCredentialInterface,
+    TrustedDevice,
+    TrustedDeviceInterface,
+)
 from .provider import (
     PreparationRecorderInterface,
     TokenPreparationRecorder,
@@ -147,9 +167,18 @@ from .provider import (
     TwoFactorProviderRegistry,
     prepare_two_factor_provider,
 )
+from .repository import (
+    BackupCodeRepositoryInterface,
+    TotpCredentialRepositoryInterface,
+    TrustedDeviceRepositoryInterface,
+)
+from .service import CredentialsRevoker, CredentialsRevokerInterface
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
+    "AbstractBackupCode",
+    "AbstractTotpCredential",
+    "AbstractTrustedDevice",
     "AuthenticatedTokenCondition",
     "AuthenticationContext",
     "AuthenticationContextFactory",
@@ -158,8 +187,13 @@ __all__ = [
     "AuthenticationRequiredHandlerInterface",
     "AuthenticationSuccessEventSuppressor",
     "AuthenticationTokenListener",
+    "BackupCode",
     "BackupCodeConsumedEvent",
+    "BackupCodeInterface",
+    "BackupCodeRepositoryInterface",
     "CheckTwoFactorCodeListener",
+    "CredentialsRevoker",
+    "CredentialsRevokerInterface",
     "DefaultAuthenticationFailureHandler",
     "DefaultAuthenticationRequiredHandler",
     "DefaultAuthenticationSuccessHandler",
@@ -175,7 +209,13 @@ __all__ = [
     "PreparationRecorderInterface",
     "SuppressRememberMeListener",
     "TokenPreparationRecorder",
+    "TotpCredential",
+    "TotpCredentialInterface",
+    "TotpCredentialRepositoryInterface",
+    "TrustedDevice",
     "TrustedDeviceAddedEvent",
+    "TrustedDeviceInterface",
+    "TrustedDeviceRepositoryInterface",
     "TrustedDeviceTheftEvent",
     "TwoFactorAccessDecider",
     "TwoFactorAccessListener",

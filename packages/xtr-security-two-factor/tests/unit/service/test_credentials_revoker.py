@@ -1,0 +1,180 @@
+"""Forgetting every second factor a user holds, through the repositories that keep them."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, final, override
+
+import pytest
+from xtr_clock import MockClock
+
+from tests.support.custom_repositories import (
+    ApplicationBackupCodeStore,
+    ApplicationTotpCredentialStore,
+    ApplicationTrustedDeviceStore,
+)
+from tests.support.models import NOW, a_backup_code, a_totp_credential, a_trusted_device
+from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
+    BackupCodeRepository,
+)
+from xtr_security_two_factor.repository.in_memory.totp_credential_repository import (
+    TotpCredentialRepository,
+)
+from xtr_security_two_factor.repository.in_memory.trusted_device_repository import (
+    TrustedDeviceRepository,
+)
+from xtr_security_two_factor.service.credentials_revoker import CredentialsRevoker
+
+if TYPE_CHECKING:
+    from xtr_security_two_factor.model.totp_credential_interface import TotpCredentialInterface
+
+pytestmark = pytest.mark.anyio
+
+
+@final
+class _Stores:
+    """The three in-process repositories, holding the factors of ada, and of bob beside her."""
+
+    def __init__(self) -> None:
+        self.totp_credentials = TotpCredentialRepository()
+        self.backup_codes = BackupCodeRepository()
+        self.trusted_devices = TrustedDeviceRepository(MockClock(NOW))
+
+    async def enrol(self, user_identifier: str, realm: str = "default") -> None:
+        await self.totp_credentials.save(
+            a_totp_credential(f"totp-{user_identifier}", realm, user_identifier),
+        )
+        await self.backup_codes.replace_all(
+            realm,
+            user_identifier,
+            [a_backup_code(f"code-{user_identifier}", realm, user_identifier)],
+        )
+        await self.trusted_devices.save(
+            a_trusted_device(f"device-{user_identifier}", realm, user_identifier),
+        )
+
+    async def held_by(self, user_identifier: str, realm: str = "default") -> tuple[bool, ...]:
+        return (
+            await self.totp_credentials.find(realm, user_identifier) is not None,
+            bool(await self.backup_codes.find_unused(realm, user_identifier)),
+            bool(await self.trusted_devices.list(realm, user_identifier)),
+        )
+
+    def revoker(self) -> CredentialsRevoker:
+        return CredentialsRevoker(
+            totp_credential_repository=self.totp_credentials,
+            backup_code_repository=self.backup_codes,
+            trusted_device_repository=self.trusted_devices,
+        )
+
+
+@final
+class _RecordingTotpCredentials(ApplicationTotpCredentialStore):
+    """Writes down, in a list shared with the others, when it forgot an enrolment."""
+
+    def __init__(self, forgotten: list[str]) -> None:
+        super().__init__()
+        self.forgotten = forgotten
+
+    @override
+    async def remove(self, credential: TotpCredentialInterface) -> None:
+        self.forgotten.append("totp")
+        await super().remove(credential)
+
+
+@final
+class _RecordingBackupCodes(ApplicationBackupCodeStore):
+    """Writes down, in a list shared with the others, when it forgot a user's codes."""
+
+    def __init__(self, forgotten: list[str]) -> None:
+        super().__init__()
+        self.forgotten = forgotten
+
+    @override
+    async def remove_all(self, realm: str, user_identifier: str) -> None:
+        self.forgotten.append("backup")
+        await super().remove_all(realm, user_identifier)
+
+
+@final
+class _RecordingTrustedDevices(ApplicationTrustedDeviceStore):
+    """Writes down, in a list shared with the others, when it forgot a user's browsers."""
+
+    def __init__(self, forgotten: list[str]) -> None:
+        super().__init__(MockClock(NOW))
+        self.forgotten = forgotten
+
+    @override
+    async def remove_all(self, realm: str, user_identifier: str) -> None:
+        self.forgotten.append("device")
+        await super().remove_all(realm, user_identifier)
+
+
+async def test_every_factor_of_the_user_is_forgotten() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+
+    await stores.revoker().revoke_credentials_for_user("default", "ada")
+
+    assert await stores.held_by("ada") == (False, False, False)
+
+
+async def test_another_users_factors_are_left_alone() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+    await stores.enrol("bob")
+
+    await stores.revoker().revoke_credentials_for_user("default", "ada")
+
+    assert await stores.held_by("bob") == (True, True, True)
+
+
+async def test_the_users_factors_in_another_realm_are_left_alone() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+    await stores.enrol("ada", "admin")
+
+    await stores.revoker().revoke_credentials_for_user("default", "ada")
+
+    assert await stores.held_by("ada", "admin") == (True, True, True)
+
+
+async def test_a_user_holding_nothing_is_no_error() -> None:
+    stores = _Stores()
+
+    await stores.revoker().revoke_credentials_for_user("default", "nobody")
+
+    assert await stores.held_by("nobody") == (False, False, False)
+
+
+async def test_only_the_factors_kept_are_forgotten() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+    revoker = CredentialsRevoker(totp_credential_repository=stores.totp_credentials)
+
+    await revoker.revoke_credentials_for_user("default", "ada")
+
+    assert await stores.held_by("ada") == (False, True, True)
+
+
+async def test_a_revoker_keeping_nothing_forgets_nothing() -> None:
+    stores = _Stores()
+    await stores.enrol("ada")
+
+    await CredentialsRevoker().revoke_credentials_for_user("default", "ada")
+
+    assert await stores.held_by("ada") == (True, True, True)
+
+
+async def test_the_trusted_browsers_go_before_the_factors() -> None:
+    forgotten: list[str] = []
+    totp_credentials = _RecordingTotpCredentials(forgotten)
+    await totp_credentials.save(a_totp_credential())
+    revoker = CredentialsRevoker(
+        totp_credential_repository=totp_credentials,
+        backup_code_repository=_RecordingBackupCodes(forgotten),
+        trusted_device_repository=_RecordingTrustedDevices(forgotten),
+    )
+
+    await revoker.revoke_credentials_for_user("default", "ada")
+
+    assert forgotten == ["device", "backup", "totp"]

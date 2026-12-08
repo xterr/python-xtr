@@ -19,11 +19,13 @@ answers with the failure handler instead of a server error.
   expected.
 - :class:`InvalidConfigurationError` — a setting the application must supply,
   missing or unusable.
+- :class:`InvalidArgumentError` — a value the storage cannot keep as asked.
 """
 
 from __future__ import annotations
 
 from .expired_two_factor_authentication_error import ExpiredTwoFactorAuthenticationError
+from .invalid_argument_error import InvalidArgumentError
 from .invalid_configuration_error import InvalidConfigurationError
 from .invalid_two_factor_code_error import InvalidTwoFactorCodeError
 from .reused_two_factor_code_error import ReusedTwoFactorCodeError
@@ -35,6 +37,7 @@ from .unknown_two_factor_provider_error import UnknownTwoFactorProviderError
 
 __all__ = [
     "ExpiredTwoFactorAuthenticationError",
+    "InvalidArgumentError",
     "InvalidConfigurationError",
     "InvalidTwoFactorCodeError",
     "ReusedTwoFactorCodeError",

@@ -1,0 +1,90 @@
+"""The persistence of each environment the fixture is built in."""
+
+from __future__ import annotations
+
+from typing import Final
+
+from xtr_dependency_injection import configure, when
+
+from tests.fixtures.persistence.services import (
+    RegisteredBackupCodeStore,
+    RegisteredCredentialsRevoker,
+    RegisteredTotpCredentialStore,
+    RegisteredTrustedDeviceStore,
+)
+from tests.support.custom_repositories import (
+    ApplicationCredentialsRevoker,
+    ApplicationTotpCredentialStore,
+)
+from xtr_security_two_factor.bundle import (
+    CustomPersistenceConfig,
+    InMemoryPersistenceConfig,
+    TwoFactorConfig,
+)
+
+__all__ = [
+    "CUSTOM_ENV",
+    "IN_MEMORY_ENV",
+    "PARTLY_CUSTOM_ENV",
+    "UNREGISTERED_ENV",
+    "in_the_applications_own_stores",
+    "in_this_process",
+    "in_unregistered_stores",
+    "partly_in_the_applications_own_stores",
+]
+
+#: Everything in this process.
+IN_MEMORY_ENV: Final = "in_memory"
+
+#: Everything in the application's own stores, the revoker its own too.
+CUSTOM_ENV: Final = "custom"
+
+#: Only the enrolments in a store of the application's own; nothing else named.
+PARTLY_CUSTOM_ENV: Final = "partly_custom"
+
+#: Stores named that nothing registers.
+UNREGISTERED_ENV: Final = "unregistered"
+
+
+@configure
+@when(IN_MEMORY_ENV)
+def in_this_process() -> TwoFactorConfig:
+    """Keep everything in this process."""
+    return TwoFactorConfig(persistence=InMemoryPersistenceConfig())
+
+
+@configure
+@when(CUSTOM_ENV)
+def in_the_applications_own_stores() -> TwoFactorConfig:
+    """Keep everything in the stores the application registers."""
+    return TwoFactorConfig(
+        persistence=CustomPersistenceConfig(
+            totp_credential_repository=RegisteredTotpCredentialStore,
+            backup_code_repository=RegisteredBackupCodeStore,
+            trusted_device_repository=RegisteredTrustedDeviceStore,
+            credentials_revoker=RegisteredCredentialsRevoker,
+        ),
+    )
+
+
+@configure
+@when(PARTLY_CUSTOM_ENV)
+def partly_in_the_applications_own_stores() -> TwoFactorConfig:
+    """Keep only the enrolments, in a store the application registers."""
+    return TwoFactorConfig(
+        persistence=CustomPersistenceConfig(
+            totp_credential_repository=RegisteredTotpCredentialStore,
+        ),
+    )
+
+
+@configure
+@when(UNREGISTERED_ENV)
+def in_unregistered_stores() -> TwoFactorConfig:
+    """Name two stores nothing registers."""
+    return TwoFactorConfig(
+        persistence=CustomPersistenceConfig(
+            totp_credential_repository=ApplicationTotpCredentialStore,
+            credentials_revoker=ApplicationCredentialsRevoker,
+        ),
+    )
