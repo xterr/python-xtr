@@ -290,7 +290,7 @@ class _RefusingManager(TrustedDeviceManagerInterface):
     """A manager letting nobody trust a browser, and trusting none."""
 
     @override
-    def can_set_trusted_device(
+    async def can_set_trusted_device(
         self,
         user: UserInterface,
         request: ServerRequestInterface,

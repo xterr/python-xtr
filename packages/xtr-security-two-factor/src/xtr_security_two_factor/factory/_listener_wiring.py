@@ -15,9 +15,6 @@ from xtr_security_two_factor.authentication_context_factory_interface import (
 from xtr_security_two_factor.backup_code.backup_code_manager_interface import (
     BackupCodeManagerInterface,
 )
-from xtr_security_two_factor.bundle._trusted_device_wiring import (
-    trusted_device_manager_on_first_use,
-)
 from xtr_security_two_factor.condition.two_factor_condition_registry import (
     TwoFactorConditionRegistry,
 )
@@ -45,6 +42,9 @@ from xtr_security_two_factor.provider.two_factor_provider_initiator import (
 )
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
     TwoFactorProviderRegistry,
+)
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
+    trusted_device_manager_on_first_use,
 )
 from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
     TrustedDeviceManagerInterface,

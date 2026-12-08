@@ -29,13 +29,13 @@ from xtr_security_two_factor import (
     TwoFactorConditionRegistry,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
-from xtr_security_two_factor.bundle._trusted_device_wiring import (
-    register_trusted_devices,
-    trusted_device_manager_on_first_use,
-)
+from xtr_security_two_factor.bundle._trusted_device_wiring import register_trusted_devices
 from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
+    trusted_device_manager_on_first_use,
+)
 from xtr_security_two_factor.trusted_device._trust_token import parse_cookie_value
 from xtr_security_two_factor.trusted_device.trusted_device_cookie import TrustedDeviceCookie
 from xtr_security_two_factor.trusted_device.trusted_device_cookie_listener import (
@@ -168,10 +168,14 @@ async def test_with_no_secret_the_conditions_are_built_and_name_it_weighing_a_br
 async def test_the_manager_is_reached_on_first_use_through_its_locator() -> None:
     async with await _kernel(TRUSTED_DEVICE_ENV).boot() as booted:
         managers = await booted.container.get(ServiceLocator[TrustedDeviceManagerInterface])
-        manager = await trusted_device_manager_on_first_use(managers)()
-        expected = await booted.container.get(TrustedDeviceManagerInterface)
+        manager = trusted_device_manager_on_first_use(managers)
+        browser = Browser()
+        await manager.add_trusted_device(a_user(), browser.request(), "main")
+        _ = browser.take()
+        registered = await booted.container.get(TrustedDeviceManagerInterface)
+        trusted = await registered.is_trusted_device(a_user(), browser.request(), "main")
 
-    assert manager is expected
+    assert trusted
 
 
 async def test_the_staged_cookie_is_written_through_the_main_dispatcher() -> None:

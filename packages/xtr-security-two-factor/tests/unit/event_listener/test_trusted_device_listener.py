@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 from xtr_security_http.event.login_success_event import LoginSuccessEvent
 
 from tests.support.logins import a_login_success
 from tests.support.sign_in import a_first_factor_token, a_passport, a_user
 from tests.support.trusted_devices import Browser, TrustedDevices
+from tests.support.wiring import OneServiceLocator
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authenticator.passport.badge.trusted_device_badge import (
     TrustedDeviceBadge,
@@ -21,11 +20,12 @@ from xtr_security_two_factor.event_listener.trusted_device_listener import (
     PRIORITY,
     TrustedDeviceListener,
 )
-
-if TYPE_CHECKING:
-    from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
-        TrustedDeviceManagerInterface,
-    )
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
+    trusted_device_manager_on_first_use,
+)
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -119,9 +119,8 @@ async def test_the_browser_is_trusted_in_the_firewalls_realm() -> None:
 
 async def test_a_manager_built_on_first_use_trusts_the_browser_asked_for() -> None:
     trusted, browser = TrustedDevices(), Browser()
-
-    async def manager() -> TrustedDeviceManagerInterface:
-        return trusted.manager
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](trusted.manager)
+    manager = trusted_device_manager_on_first_use(managers.as_locator())
 
     await TrustedDeviceListener(manager).on_successful_login(_second_step_login(browser))
 
@@ -129,14 +128,11 @@ async def test_a_manager_built_on_first_use_trusts_the_browser_asked_for() -> No
 
 
 async def test_a_login_not_asking_to_trust_its_browser_never_builds_the_manager() -> None:
-    built: list[str] = []
-
-    async def manager() -> TrustedDeviceManagerInterface:
-        built.append("manager")
-        return TrustedDevices().manager
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](TrustedDevices().manager)
+    manager = trusted_device_manager_on_first_use(managers.as_locator())
 
     await TrustedDeviceListener(manager).on_successful_login(
         _second_step_login(Browser(), asked=False),
     )
 
-    assert built == []
+    assert managers.asked == 0

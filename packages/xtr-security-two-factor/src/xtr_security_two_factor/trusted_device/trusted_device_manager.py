@@ -133,7 +133,7 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
         return f"{type(self).__name__}(cookie={self._cookie.name!r})"
 
     @override
-    def can_set_trusted_device(
+    async def can_set_trusted_device(
         self,
         user: UserInterface,
         request: ServerRequestInterface,

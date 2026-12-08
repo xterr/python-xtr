@@ -11,17 +11,20 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 
 from tests.support.sign_in import a_context, a_user
 from tests.support.trusted_devices import Browser, TrustedDevices
+from tests.support.wiring import OneServiceLocator
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
 )
 from xtr_security_two_factor.condition.trusted_device_condition import TrustedDeviceCondition
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
+    trusted_device_manager_on_first_use,
+)
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
+)
 
 if TYPE_CHECKING:
     from xtr_http_message import ServerRequest
-
-    from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
-        TrustedDeviceManagerInterface,
-    )
 
 pytestmark = pytest.mark.anyio
 
@@ -123,9 +126,8 @@ async def test_a_deployment_may_honour_a_trusted_browser_on_a_re_authentication_
 async def test_a_manager_built_on_first_use_weighs_the_browser() -> None:
     trusted = TrustedDevices()
     browser = await _trusted_browser(trusted)
-
-    async def manager() -> TrustedDeviceManagerInterface:
-        return trusted.manager
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](trusted.manager)
+    manager = trusted_device_manager_on_first_use(managers.as_locator())
 
     assert not await TrustedDeviceCondition(manager).should_perform_two_factor_authentication(
         a_context(request=browser.request()),
@@ -133,15 +135,11 @@ async def test_a_manager_built_on_first_use_weighs_the_browser() -> None:
 
 
 async def test_a_re_authentication_never_builds_the_manager() -> None:
-    built: list[str] = []
-
-    async def manager() -> TrustedDeviceManagerInterface:
-        built.append("manager")
-        return TrustedDevices().manager
-
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](TrustedDevices().manager)
+    manager = trusted_device_manager_on_first_use(managers.as_locator())
     request = await _re_authenticating(Browser())
 
     assert await TrustedDeviceCondition(manager).should_perform_two_factor_authentication(
         a_context(request=request),
     )
-    assert built == []
+    assert managers.asked == 0

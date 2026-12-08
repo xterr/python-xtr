@@ -23,13 +23,18 @@ class TrustedDeviceManagerInterface(Protocol):
     response is finally sent.
     """
 
-    def can_set_trusted_device(
+    async def can_set_trusted_device(
         self,
         user: UserInterface,
         request: ServerRequestInterface,
         firewall_name: str,
     ) -> bool:
-        """Tell whether ``user`` may trust the browser of ``request`` on ``firewall_name``."""
+        """Tell whether ``user`` may trust the browser of ``request`` on ``firewall_name``.
+
+        Asynchronous, as every other question to the manager: a manager may
+        read a store to answer, and one built only when first asked is built
+        here.
+        """
         ...
 
     async def add_trusted_device(

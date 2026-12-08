@@ -70,8 +70,8 @@ def test_the_manager_is_a_manager_of_trusted_browsers() -> None:
     assert isinstance(TrustedDevices().manager, TrustedDeviceManagerInterface)
 
 
-def test_every_user_may_trust_a_browser() -> None:
-    assert TrustedDevices().manager.can_set_trusted_device(_ADA, Browser().request(), "main")
+async def test_every_user_may_trust_a_browser() -> None:
+    assert await TrustedDevices().manager.can_set_trusted_device(_ADA, Browser().request(), "main")
 
 
 @pytest.mark.parametrize("secret", [None, "", (), ("",)])

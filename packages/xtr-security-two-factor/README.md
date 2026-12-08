@@ -1174,10 +1174,11 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
 - **A secret only the application supplies.** Never generated: the step builds and boots without
   it, and the manager refuses to be built — at the first sign-in weighing a browser — naming
   `trusted_device.secret`. Nothing else waits on it: the condition, the listener trusting a
-  browser and the firewall's step reach the manager the first time they need it — or take an
-  async function building it, by hand — so the login page and every other page are served
-  meanwhile. Each secret is 32 bytes at least; a shorter one is refused by its place in the
-  setting. A tuple replaces it without forgetting a browser: the first hashes, every one verifies.
+  browser and the firewall's step are handed a manager the bundle builds the first time one of
+  them needs it, so the login page and every other page are served meanwhile; built by hand, they
+  take the manager itself. Each secret is 32 bytes at least; a shorter one is refused by its place
+  in the setting. A tuple replaces it without forgetting a browser: the first hashes, every one
+  verifies.
 - **A risk decision.** A trusted browser is a cookie, not an authenticator: whoever copies it skips
   the second factor until it is used again by its owner. A lifetime of a day or less is the only one
   compatible with reauthenticating at an assurance level of two factors; anything longer is the

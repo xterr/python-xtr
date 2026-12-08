@@ -20,11 +20,8 @@ from xtr_security_two_factor.event.two_factor_authentication_form_event import (
 from xtr_security_two_factor.event.two_factor_authentication_required_event import (
     TwoFactorAuthenticationRequiredEvent,
 )
-from xtr_security_two_factor.trusted_device._manager_provider import manager_provider
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
     from xtr_clock import ClockInterface
     from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
@@ -91,11 +88,10 @@ class TwoFactorAccessListener(AbstractListener):
     back from there. The form offers to trust the browser only where a manager
     of the trusted browsers is handed in, it lets the user trust one, and the
     code asked for is the last the sign-in owes — any one, unless every
-    factor is proven in turn. The manager may be handed in as an async
-    function building it, called only once a pending sign-in is there: the
-    step is built for every request of the firewall, and one the manager
-    cannot be built for — a secret left unset — must still serve the login
-    page.
+    factor is proven in turn. The bundle hands in a manager built only once
+    a pending sign-in asks for its form: the step is built for every request
+    of the firewall, and one the manager cannot be built for — a secret left
+    unset — must still serve the login page.
 
     Built per request: it reads the pending sign-in off the request's storage.
     """
@@ -117,7 +113,7 @@ class TwoFactorAccessListener(AbstractListener):
         "_multi_factor",
         "_pending_lifetime",
         "_token_storage",
-        "_trusted_device_manager_provider",
+        "_trusted_device_manager",
         "_trusted_parameter_name",
     )
 
@@ -140,9 +136,7 @@ class TwoFactorAccessListener(AbstractListener):
         csrf_token_id: str | None,
         logout_path: str | None,
         multi_factor: bool = False,
-        trusted_device_manager: TrustedDeviceManagerInterface
-        | Callable[[], Awaitable[TrustedDeviceManagerInterface]]
-        | None = None,
+        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
         clock: ClockInterface | None = None,
     ) -> None:
         """Record the storage, the parts the step answers through, and the form's settings.
@@ -173,8 +167,7 @@ class TwoFactorAccessListener(AbstractListener):
             multi_factor: Whether the user proves every factor they enrolled,
                 in turn, rather than any one.
             trusted_device_manager: Tells whether the user may trust the
-                browser — or an async function building it, called only for
-                a pending sign-in — or ``None`` where users may trust none.
+                browser, or ``None`` where users may trust none.
             clock: The reader of the current instant a pending sign-in's age
                 is measured against; the system clock when left out.
         """
@@ -194,9 +187,7 @@ class TwoFactorAccessListener(AbstractListener):
         self._csrf_token_id = csrf_token_id
         self._logout_path = logout_path
         self._multi_factor = multi_factor
-        self._trusted_device_manager_provider = (
-            manager_provider(trusted_device_manager) if trusted_device_manager is not None else None
-        )
+        self._trusted_device_manager = trusted_device_manager
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     @override
@@ -280,13 +271,13 @@ class TwoFactorAccessListener(AbstractListener):
         request: ServerRequestInterface,
     ) -> bool:
         """Tell whether the form offers to trust the browser the pending sign-in is made in."""
-        provider = self._trusted_device_manager_provider
+        manager = self._trusted_device_manager
         user = token.get_user()
-        if provider is None or user is None:
+        if manager is None or user is None:
             return False
         if self._multi_factor and len(token.get_two_factor_providers()) > 1:
             return False
-        return (await provider()).can_set_trusted_device(user, request, self._firewall_name)
+        return await manager.can_set_trusted_device(user, request, self._firewall_name)
 
     async def _answer(self, request_event: RequestEvent, response: ResponseInterface) -> None:
         """Set ``response`` on ``request_event`` as what the lifecycle can send.

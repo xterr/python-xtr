@@ -84,12 +84,14 @@ from xtr_security_two_factor.provider.two_factor_provider_interface import (
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
     TwoFactorProviderRegistry,
 )
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
+    trusted_device_manager_on_first_use,
+)
 from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
     TrustedDeviceManagerInterface,
 )
 
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, provider_qualifier
-from ._trusted_device_wiring import trusted_device_manager_on_first_use
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

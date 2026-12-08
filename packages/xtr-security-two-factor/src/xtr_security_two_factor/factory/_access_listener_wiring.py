@@ -19,10 +19,10 @@ from xtr_security_http.http_utils import HttpUtils
 from xtr_security_two_factor.authorization.two_factor_access_decider import (
     TwoFactorAccessDecider,
 )
-from xtr_security_two_factor.bundle._trusted_device_wiring import (
+from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+from xtr_security_two_factor.trusted_device._lazy_trusted_device_manager import (
     trusted_device_manager_on_first_use,
 )
-from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
     TrustedDeviceManagerInterface,
 )

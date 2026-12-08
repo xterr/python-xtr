@@ -11,10 +11,11 @@ The manager needs the secret the validators are hashed with, and refuses to be
 built without it, naming ``trusted_device.secret``. So nothing built for every
 request or every sign-in asks for it directly: the condition weighing a
 browser, the listener trusting one and the firewall's chain step reach it
-through a locator, on first use — the first sign-in weighing a browser is what
-meets a secret left unset, and the login page is served meanwhile. The secret
-travels as the deployment wrote it, placeholders and all: the container reads
-the environment it stands for when it calls the factory.
+through a locator, on first use — each is handed a manager standing in for it,
+built the first time it is used, so the first sign-in weighing a browser is
+what meets a secret left unset, and the login page is served meanwhile. The
+secret travels as the deployment wrote it, placeholders and all: the container
+reads the environment it stands for when it calls the factory.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from xtr_clock import ClockInterface
-from xtr_dependency_injection import ServiceLocator, named_factory
+from xtr_dependency_injection import named_factory
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 
@@ -46,13 +47,13 @@ from xtr_security_two_factor.trusted_device.trusted_device_manager_interface imp
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable
 
     from xtr_dependency_injection import ServiceConfigurator
 
     from .two_factor_config import TwoFactorConfig
 
-__all__ = ["register_trusted_devices", "trusted_device_manager_on_first_use"]
+__all__ = ["register_trusted_devices"]
 
 
 def register_trusted_devices(services: ServiceConfigurator, config: TwoFactorConfig) -> None:
@@ -62,21 +63,6 @@ def register_trusted_devices(services: ServiceConfigurator, config: TwoFactorCon
     _ = services.set(_trusted_device_manager(config))
     services.alias(TrustedDeviceManagerInterface, TrustedDeviceManager)
     _ = services.set(TrustedDeviceCookieListener).add_tag(SUBSCRIBER_TAG)
-
-
-def trusted_device_manager_on_first_use(
-    trusted_device_managers: ServiceLocator[TrustedDeviceManagerInterface],
-) -> Callable[[], Awaitable[TrustedDeviceManagerInterface]]:
-    """Return an async function building the manager the first time it is called.
-
-    The manager is registered under no qualifier, which is the key the
-    locator holds it under.
-    """
-
-    async def trusted_device_manager() -> TrustedDeviceManagerInterface:
-        return await trusted_device_managers.get(None)
-
-    return trusted_device_manager
 
 
 def _trusted_device_manager(config: TwoFactorConfig) -> Callable[..., TrustedDeviceManager]:
