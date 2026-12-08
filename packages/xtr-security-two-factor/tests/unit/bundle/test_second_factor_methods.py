@@ -13,6 +13,11 @@ from tests.fixtures.email_settings.environments import (
     LEAVING_OUT_OTP_ENV,
     SECRET_VARIABLE,
 )
+from tests.fixtures.tagged_services.backup_codes import (
+    BACKUP_CODES_ENV,
+    BACKUP_CODES_LEAVING_OUT_OTP_ENV,
+    BACKUP_CODES_NAMING_OTP_ENV,
+)
 from tests.fixtures.tagged_services.bundles import MethodNamingProviderBundle
 from tests.support.emails import SECRET
 from xtr_security_two_factor.bundle import TwoFactorBundle
@@ -35,12 +40,13 @@ def _sending_codes_by_email(env: str) -> Kernel:
     )
 
 
-def _with_a_provider_naming_its_method() -> Kernel:
+def _with_a_provider_naming_its_method(env: str = "test") -> Kernel:
     return Kernel(
         "tests.fixtures.tagged_services",
-        env="test",
+        env=env,
+        debug=True,
         bundles={TwoFactorBundle: {"all": True}, MethodNamingProviderBundle: {"all": True}},
-        resources=(),
+        resources=("tests.fixtures.tagged_services.backup_codes",),
     )
 
 
@@ -79,3 +85,27 @@ def test_named_leaving_out_a_registered_providers_method_is_refused_naming_both(
 
     assert '"otp"' in str(refused.value)
     assert 'provider "email"' in str(refused.value)
+
+
+async def test_left_out_with_backup_codes_on_they_hold_the_method_a_backup_code_records() -> None:
+    methods = await _methods_of(_with_a_provider_naming_its_method(BACKUP_CODES_ENV))
+
+    assert methods == frozenset({"otp", "sms"})
+
+
+def test_named_leaving_out_the_method_a_backup_code_records_is_refused_naming_backup_codes() -> (
+    None
+):
+    kernel = _with_a_provider_naming_its_method(BACKUP_CODES_LEAVING_OUT_OTP_ENV)
+
+    with pytest.raises(InvalidConfigurationError, match='"second_factor_methods"') as refused:
+        _ = kernel.build()
+
+    assert '"otp"' in str(refused.value)
+    assert "backup code" in str(refused.value)
+
+
+async def test_named_holding_the_method_a_backup_code_records_they_are_kept() -> None:
+    methods = await _methods_of(_with_a_provider_naming_its_method(BACKUP_CODES_NAMING_OTP_ENV))
+
+    assert methods == frozenset({"otp", "sms"})

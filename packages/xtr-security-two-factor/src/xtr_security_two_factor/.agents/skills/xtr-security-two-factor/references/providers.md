@@ -34,8 +34,10 @@ class SmsTwoFactorProvider:
   (`TWO_FACTOR_PROVIDER_TAG` from `xtr_security_two_factor.decorator`); a tag with no `method`
   is refused at build, naming the service and the name.
 - `TwoFactorConfig.second_factor_methods` left out is derived from the declared methods (`otp`
-  for `totp` and `email`; none without a provider). Set it, and it must hold every declared
-  method, or the build is refused naming the provider and its method.
+  for `totp` and `email`; none without a provider), plus `otp` while backup codes are on — a
+  backup code records `otp` whatever the providers declare. Set it, and it must hold every
+  declared method, and `otp` with backup codes on, or the build is refused naming the provider
+  and its method, or backup codes.
 - A provider whose `get_authentication_method` returns another method than declared fails the
   step as its code is checked: `TwoFactorProviderMethodMismatchError` (an
   `AuthenticationError`), the code not checked. By hand, hand the registry the declared methods:

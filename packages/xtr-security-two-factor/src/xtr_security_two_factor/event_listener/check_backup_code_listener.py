@@ -26,12 +26,17 @@ if TYPE_CHECKING:
         BackupCodeManagerInterface,
     )
 
-__all__ = ["PRIORITY", "CheckBackupCodeListener"]
+__all__ = ["BACKUP_CODE_METHOD", "PRIORITY", "CheckBackupCodeListener"]
 
 #: The priority a backup code is checked at on the passport check: after every
 #: check of the family, as the provider's code is, and before the provider's
 #: check at 48 — so a backup code is accepted wherever a code is asked for.
 PRIORITY: Final = 64
+
+#: The method a backup code's proof is recorded under, whatever the providers
+#: declare: the methods a second factor is proven by hold it while backup codes
+#: are offered.
+BACKUP_CODE_METHOD: Final = AuthenticationMethod.ONE_TIME_PASSWORD
 
 
 @final
@@ -98,7 +103,7 @@ class CheckBackupCodeListener(EventSubscriberInterface):
             user, credentials.get_code(), realm=self._realm
         ):
             return
-        _ = passport.add_badge(AuthenticationMethodBadge(AuthenticationMethod.ONE_TIME_PASSWORD))
+        _ = passport.add_badge(AuthenticationMethodBadge(BACKUP_CODE_METHOD))
         credentials.mark_resolved(in_place_of_the_provider=True)
         remaining = await manager.remaining(user, realm=self._realm)
         _ = await self._event_dispatcher.dispatch(

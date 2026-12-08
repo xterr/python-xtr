@@ -91,10 +91,10 @@ class TwoFactorConfig:
             is on and by the enrolment routes. Left out, they are the methods
             the registered providers declare — ``otp`` for the authenticator
             app and codes by email, and for a provider of the application's
-            own the ``method`` it is declared or tagged with. Named, they
-            must hold every method a registered provider declares, or the
-            bundle refuses to build — and never ``pwd``, the method a
-            password records.
+            own the ``method`` it is declared or tagged with — and ``otp``
+            while backup codes are offered, the method a backup code records.
+            Named, they must hold every one of those, or the bundle refuses to
+            build — and never ``pwd``, the method a password records.
         persistence: Where the users' second factors live: in a database, in
             this process, or in stores the application answers for. Left
             unset, every store refuses when first asked for, naming this
