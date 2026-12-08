@@ -284,7 +284,7 @@ Import from `xtr_security_two_factor.exception`; every one derives from `TwoFact
 | Error | Raised when |
 | --- | --- |
 | `InvalidTwoFactorCodeError` | A wrong code — the failure handler sends the form back with it |
-| `ReusedTwoFactorCodeError` | An app's code of a time step already accepted |
+| `ReusedTwoFactorCodeError` | An app's code of a time step already accepted — shown with a wrong code's text, so the answer tells nobody it was used |
 | `ExpiredTwoFactorAuthenticationError` | A pending sign-in older than `pending_lifetime`: the password again |
 | `TwoFactorProviderNotFoundError` | A code checked for a provider no longer registered |
 | `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, a `context_key` shared with a firewall not running the step under the same realm, ORM persistence without the orm bundle; the message names it |

@@ -147,7 +147,7 @@ async def test_the_code_that_confirmed_the_enrolment_signs_nobody_in(
 
     assert path_of(refused) == TWO_FACTOR_FORM_PATH
     assert _error_shown(await client.get(TWO_FACTOR_FORM_PATH)) == (
-        "This verification code has already been used."
+        "The verification code is not valid."
     )
 
 
@@ -168,7 +168,7 @@ async def test_a_code_that_finished_a_sign_in_is_refused_the_second_time(
 
     assert path_of(refused) == TWO_FACTOR_FORM_PATH
     assert _error_shown(await client.get(TWO_FACTOR_FORM_PATH)) == (
-        "This verification code has already been used."
+        "The verification code is not valid."
     )
     assert path_of(home) == TWO_FACTOR_FORM_PATH
 

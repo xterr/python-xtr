@@ -6,10 +6,6 @@
                 <source>The verification code is not valid.</source>
                 <target>The verification code is not valid.</target>
             </trans-unit>
-            <trans-unit id="2">
-                <source>This verification code has already been used.</source>
-                <target>This verification code has already been used.</target>
-            </trans-unit>
             <trans-unit id="3">
                 <source>The two-factor authentication has expired, please sign in again.</source>
                 <target>The two-factor authentication has expired, please sign in again.</target>

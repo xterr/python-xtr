@@ -1012,7 +1012,8 @@ async def confirm(
   in — comparing in constant time, every step of the window. The step a code was accepted in is
   claimed in the store, in one step only one sign-in can win: the same code, or one of an earlier
   step, is refused afterwards with `ReusedTwoFactorCodeError`, and `TwoFactorCodeReusedEvent` is
-  announced. The code confirming an enrolment is spent the same way.
+  announced; the user reads what a wrong code shows, which tells whoever guesses nothing. The code
+  confirming an enrolment is spent the same way.
 - **The URI, not the picture.** `TotpEnrollmentState.provisioning_uri` is the `otpauth://totp/` URI
   an app scans: the label `issuer:account` — `account@server_name` with a `server_name` — the
   secret in base32, unpadded, and the issuer. The hash, the digits and the period are written only
@@ -1312,7 +1313,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 |---|---|---|
 | `TwoFactorError` | `SecurityError` | The base of them all |
 | `InvalidTwoFactorCodeError` | `AuthenticationError`, `TwoFactorError` | A wrong code — "The verification code is not valid." |
-| `ReusedTwoFactorCodeError` | `AuthenticationError`, `TwoFactorError` | A code accepted before, submitted again — "This verification code has already been used." |
+| `ReusedTwoFactorCodeError` | `AuthenticationError`, `TwoFactorError` | A code accepted before, submitted again — shown as a wrong code is, "The verification code is not valid.", so the answer tells nobody guessing which codes the user typed; the class and `TwoFactorCodeReusedEvent` keep the difference for the application |
 | `ExpiredTwoFactorAuthenticationError` | `AuthenticationError`, `TwoFactorError` | A pending sign-in kept longer than it may be: the sign-in starts again |
 | `TwoFactorProviderNotFoundError` | `AuthenticationError`, `TwoFactorError` | A code checked for a provider the application does not register; `provider_name`, and `%provider%` in its message data, name it |
 | `UnknownTwoFactorProviderError` | `TwoFactorError`, `ValueError` | A provider name the pending token or the registry does not know |

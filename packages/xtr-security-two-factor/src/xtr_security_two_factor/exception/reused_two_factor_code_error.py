@@ -23,6 +23,11 @@ class ReusedTwoFactorCodeError(  # pyright: ignore[reportUnsafeMultipleInheritan
     the step a code was accepted in is claimed, and a code of that step or an
     earlier one is refused with this. Raised while the passport is checked,
     hence an authentication error.
+
+    Its public text is a wrong code's: an answer telling a code right once
+    from a code never right would tell whoever guesses which codes the user
+    has typed. The class, and the event announcing it, keep the difference
+    for the application's own logs.
     """
 
-    MESSAGE_KEY: ClassVar[str] = "This verification code has already been used."
+    MESSAGE_KEY: ClassVar[str] = "The verification code is not valid."
