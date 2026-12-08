@@ -8,7 +8,8 @@ states both.
 
 Where the prompt is decided, one end-user's sign-in takes a second step after
 her password, and nothing there takes it: a sign-in still in progress reaches
-the endpoint, and has no sign-in time or method to state.
+the endpoint, and is given no code — there is no sign-in for an ID token to
+state yet.
 """
 
 from __future__ import annotations
@@ -64,9 +65,9 @@ async def _log_in(client: httpx.AsyncClient, identifier: str, password: str) -> 
     assert answered.status_code == 302, answered.text
 
 
-async def _signed_in(client: httpx.AsyncClient) -> Mapping[str, object]:
-    """Ask for a code as the logged-in end-user, redeem it, and return the ID token's claims."""
-    authorized = await client.get(
+async def _authorized(client: httpx.AsyncClient) -> httpx.Response:
+    """Ask for a code as the logged-in end-user, and return the endpoint's answer."""
+    return await client.get(
         "/authorize",
         params={
             "response_type": "code",
@@ -77,6 +78,11 @@ async def _signed_in(client: httpx.AsyncClient) -> Mapping[str, object]:
             "code_challenge_method": "S256",
         },
     )
+
+
+async def _signed_in(client: httpx.AsyncClient) -> Mapping[str, object]:
+    """Ask for a code as the logged-in end-user, redeem it, and return the ID token's claims."""
+    authorized = await _authorized(client)
     answered = await client.post(
         "/token",
         data={
@@ -143,17 +149,15 @@ async def test_each_sign_in_states_its_own_end_users_sign_in_time() -> None:
     assert second_login - first_login == _MINUTE
 
 
-async def test_a_sign_in_still_in_progress_states_neither_when_nor_how() -> None:
+async def test_a_sign_in_still_in_progress_is_given_no_code_to_state_it_with() -> None:
     # Her password is proven, but she is not signed in until her second step
-    # is taken: that proof is no sign-in an ID token may state.
-    clock = MockClock()
+    # is taken: the endpoint asks nobody, and no ID token states that proof.
     app = served_application(openid_kernel(PROMPT_ENV))
 
-    with override_services(app, {Clock: Clock(clock)}):
-        async with serving(app) as client:
-            await _log_in(client, SECOND_STEP_USER_IDENTIFIER, SECOND_STEP_USER_PASSWORD)
-            claims = await _signed_in(client)
+    async with serving(app) as client:
+        await _log_in(client, SECOND_STEP_USER_IDENTIFIER, SECOND_STEP_USER_PASSWORD)
+        authorized = await _authorized(client)
 
-    assert claims["sub"] == SECOND_STEP_USER_IDENTIFIER
-    assert "auth_time" not in claims
-    assert "amr" not in claims
+    sent = redirected_with(authorized)
+    assert sent["error"] == "access_denied"
+    assert "code" not in sent
