@@ -7,6 +7,10 @@ usually given — which a pending sign-in satisfies, and which the second step
 holds it back from all the same. ``PROMPT_ENV`` is the deployment with the
 OpenID Connect provider listed, its prompt step in the login firewall's chain.
 ``TRUSTED_PROMPT_ENV`` is that deployment letting its users trust a browser.
+``HONOURING_PROMPT_ENV`` lets a trusted browser skip the step of a sign-in
+asked for afresh too, ``REMEMBERED_PROMPT_ENV`` remembers a browser that asks,
+and ``PASSKEY_PROMPT_ENV`` has the first factor state what a passkey checking
+its holder proves (``listeners.py``).
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from xtr_security.bundle import (
     FormLoginConfig,
     InMemoryUserProviderConfig,
     PlaintextHasherConfig,
+    RememberMeConfig,
     SecurityConfig,
 )
 from xtr_security_core import InMemoryUser
@@ -43,14 +48,19 @@ from xtr_security_two_factor.bundle import (
 )
 
 __all__ = [
+    "HONOURING_PROMPT_ENV",
     "ISSUER",
+    "PASSKEY_PROMPT_ENV",
     "PROMPT_ENV",
     "PROMPT_LISTENER",
+    "REMEMBERED_PROMPT_ENV",
     "SIGNED_IN_ONLY_ENV",
     "TRUSTED_PROMPT_ENV",
     "asking_only_for_someone_signed_in",
     "deciding_the_prompt_at_the_login_firewall",
+    "honouring_trusted_browsers_afresh",
     "oauth2_server",
+    "remembering_browsers",
     "security",
     "trusting_browsers",
 ]
@@ -76,6 +86,27 @@ PROMPT_ENV: Final = "prompt"
 
 #: The OpenID Connect provider decides ``prompt``, and users may trust a browser.
 TRUSTED_PROMPT_ENV: Final = "trusted_prompt"
+
+#: As :data:`TRUSTED_PROMPT_ENV`, a trusted browser skipping the step of a
+#: sign-in asked for afresh too.
+HONOURING_PROMPT_ENV: Final = "honouring_prompt"
+
+#: The OpenID Connect provider decides ``prompt``, and a browser asking to be
+#: remembered is.
+REMEMBERED_PROMPT_ENV: Final = "remembered_prompt"
+
+#: The OpenID Connect provider decides ``prompt``, and the first factor states
+#: what a passkey checking its holder proves.
+PASSKEY_PROMPT_ENV: Final = "passkey_prompt"
+
+#: Every environment listing the provider's prompt step.
+_PROMPT_ENVS: Final = (
+    PROMPT_ENV,
+    TRUSTED_PROMPT_ENV,
+    HONOURING_PROMPT_ENV,
+    REMEMBERED_PROMPT_ENV,
+    PASSKEY_PROMPT_ENV,
+)
 
 #: The key the server signs with, minted once for the test run.
 _PRIVATE_KEY: Final = generate_signing_key(_ALGORITHM).as_pem(private=True).decode("utf-8")
@@ -142,7 +173,7 @@ def asking_only_for_someone_signed_in(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(PROMPT_ENV, TRUSTED_PROMPT_ENV)
+@when(*_PROMPT_ENVS)
 def deciding_the_prompt_at_the_login_firewall(config: SecurityConfig) -> SecurityConfig:
     """List the provider's prompt step in the login firewall's chain."""
     main = config.firewalls["main"]
@@ -153,10 +184,35 @@ def deciding_the_prompt_at_the_login_firewall(config: SecurityConfig) -> Securit
 
 
 @configure
-@when(TRUSTED_PROMPT_ENV)
+@when(REMEMBERED_PROMPT_ENV)
+def remembering_browsers(config: SecurityConfig) -> SecurityConfig:
+    """Remember a browser that asks, once its sign-in is finished."""
+    main = config.firewalls["main"]
+    remember_me = RememberMeConfig(secret="fixture-remember-secret")
+    return replace(
+        config,
+        firewalls={
+            **config.firewalls,
+            "main": replace(main, authenticators=(*main.authenticators, remember_me)),
+        },
+    )
+
+
+@configure
+@when(TRUSTED_PROMPT_ENV, HONOURING_PROMPT_ENV)
 def trusting_browsers() -> TwoFactorConfig:
     """Let users trust a browser, kept in this process."""
     return TwoFactorConfig(
         persistence=TwoFactorInMemoryPersistenceConfig(),
         trusted_device=TrustedDeviceConfig(enabled=True, secret="fixture-trusted-device-secret"),
+    )
+
+
+@configure
+@when(HONOURING_PROMPT_ENV)
+def honouring_trusted_browsers_afresh(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Let a trusted browser skip the step of a sign-in asked for afresh too."""
+    return replace(
+        config,
+        trusted_device=replace(config.trusted_device, honored_on_re_authentication=True),
     )
