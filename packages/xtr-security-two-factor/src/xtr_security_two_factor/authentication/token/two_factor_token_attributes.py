@@ -32,3 +32,11 @@ class TwoFactorTokenAttributes:
     second step. The step asks for the cookie again when it completes, as the
     first factor asked.
     """
+
+    TRUSTED_DEVICE: Final[str] = "two_factor_trusted_device"
+    """Set on a first factor's token whose second step a trusted browser skipped.
+
+    The sign-in proved no second factor — it records none — and a reader that
+    needs one asks again: the trust resolver, when a recent second factor is
+    required, counts such a sign-in recent only once a second factor is.
+    """

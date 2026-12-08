@@ -6,7 +6,8 @@ own paths: the browser is sent to the code form, and comes back to the endpoint
 once the code finished the sign-in — only then is a code issued to the client.
 With the OpenID Connect provider listed, a request forbidding any page
 (``prompt=none``) is answered ``login_required`` instead, as for nobody signed
-in.
+in; one demanding a fresh sign-in (``prompt=login``) owes the code again, even
+from a browser the user trusted.
 
 The endpoint's access rule changes none of it. The deployment here asks for a
 finished sign-in; the one environment asking only for someone signed in — which
@@ -28,7 +29,11 @@ from xtr_http_kernel import setup
 from xtr_security_oauth2_server.bundle import OAuth2ServerBundle
 from xtr_security_openid_connect_server.bundle import OpenIdConnectServerBundle
 
-from tests.fixtures.authorization_server.config import PROMPT_ENV, SIGNED_IN_ONLY_ENV
+from tests.fixtures.authorization_server.config import (
+    PROMPT_ENV,
+    SIGNED_IN_ONLY_ENV,
+    TRUSTED_PROMPT_ENV,
+)
 from tests.fixtures.authorization_server.services import CLIENT_ID, REDIRECT_URI
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.support.served import (
@@ -151,6 +156,39 @@ async def test_the_finished_sign_in_returns_to_the_endpoint_and_is_given_a_code(
     sent = _sent_back_with(answered)
     assert sent["state"] == _STATE
     assert "code" in sent
+
+
+async def _trust_the_browser(client: httpx.AsyncClient) -> None:
+    """Sign ada in through the endpoint, finishing her step asking to trust the browser."""
+    _ = await log_in(client)
+    _ = await _authorize(client, "openid read")
+    finished = await submit_code(client, trusted=True)
+    assert any(
+        header.startswith("__Host-two_factor_trusted=")
+        for header in finished.headers.get_list("set-cookie")
+    )
+
+
+async def test_a_trusted_browser_signing_in_again_is_given_a_code_on_its_password() -> None:
+    async with serving(_served(TRUSTED_PROMPT_ENV, openid=True)) as client:
+        await _trust_the_browser(client)
+        _ = await log_in(client)
+
+        answered = await _authorize(client, "openid read")
+
+    assert "code" in _sent_back_with(answered)
+
+
+async def test_a_sign_in_demanded_afresh_owes_the_code_though_the_browser_is_trusted() -> None:
+    async with serving(_served(TRUSTED_PROMPT_ENV, openid=True)) as client:
+        await _trust_the_browser(client)
+        sent_to_login = await _authorize(client, "openid read", prompt="login")
+        _ = await log_in(client)
+
+        answered = await _authorize(client, "openid read")
+
+    assert path_of(sent_to_login) == "/login"
+    assert path_of(answered) == TWO_FACTOR_FORM_PATH
 
 
 async def test_a_pending_sign_in_asking_for_an_id_token_is_sent_to_the_code_form() -> None:

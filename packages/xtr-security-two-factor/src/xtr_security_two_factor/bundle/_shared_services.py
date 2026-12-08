@@ -52,6 +52,7 @@ from xtr_security_two_factor.condition.ip_whitelist_condition import IpWhitelist
 from xtr_security_two_factor.condition.multi_factor_proof_condition import (
     MultiFactorProofCondition,
 )
+from xtr_security_two_factor.condition.trusted_device_condition import TrustedDeviceCondition
 from xtr_security_two_factor.condition.two_factor_condition_interface import (
     TwoFactorConditionInterface,
 )
@@ -82,6 +83,9 @@ from xtr_security_two_factor.provider.two_factor_provider_interface import (
 )
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
     TwoFactorProviderRegistry,
+)
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
 )
 
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, provider_qualifier
@@ -179,35 +183,53 @@ def _condition_registry(
 
     The built-in ones come first, the cheapest first — the kind of token the
     first factor created, the address it came from, a first factor that proved
-    several — and the application's own after them, in the order they were
-    registered.
+    several, and, where users may trust a browser, the browser it came from —
+    and the application's own after them, in the order they were registered.
     """
     security_tokens = config.security_tokens
+    trusted_device = config.trusted_device
 
     async def two_factor_condition_registry(
         ip_whitelist_provider: IpWhitelistProviderInterface,
         event_dispatcher: EventDispatcherInterface,
         conditions: ServiceLocator[TwoFactorConditionInterface],
         condition_qualifiers: tuple[str, ...],
+        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
     ) -> TwoFactorConditionRegistry:
         own = [await conditions.get(qualifier) for qualifier in condition_qualifiers]
+        trusted = (
+            []
+            if trusted_device_manager is None
+            else [
+                TrustedDeviceCondition(
+                    trusted_device_manager,
+                    honored_on_re_authentication=trusted_device.honored_on_re_authentication,
+                ),
+            ]
+        )
         return TwoFactorConditionRegistry(
             [
                 AuthenticatedTokenCondition(security_tokens),
                 IpWhitelistCondition(ip_whitelist_provider),
                 MultiFactorProofCondition(),
+                *trusted,
                 *own,
             ],
             event_dispatcher,
         )
 
-    two_factor_condition_registry.__annotations__ = {
+    annotations: dict[str, object] = {
         "ip_whitelist_provider": IpWhitelistProviderInterface,
         "event_dispatcher": EventDispatcherInterface,
         "conditions": ServiceLocator[TwoFactorConditionInterface],
         "condition_qualifiers": tuple[str, ...],
         "return": TwoFactorConditionRegistry,
     }
+    # Named only when users may trust a browser, and never as an optional: the
+    # container leaves a parameter annotated ``T | None`` to its default.
+    if trusted_device.enabled:
+        annotations["trusted_device_manager"] = TrustedDeviceManagerInterface
+    two_factor_condition_registry.__annotations__ = annotations
     return two_factor_condition_registry
 
 

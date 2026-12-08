@@ -31,6 +31,7 @@ from xtr_security_two_factor.bundle.persistence_configs import (
     OrmPersistenceConfig,
 )
 from xtr_security_two_factor.bundle.totp_config import TotpConfig
+from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
@@ -73,15 +74,25 @@ _OFFERED = TotpConfig(enabled=True)
 #: Backup codes, switched on.
 _BACKUP_CODES = BackupCodesConfig(enabled=True)
 
+#: Trusted browsers, switched on.
+_TRUSTED_DEVICE = TrustedDeviceConfig(enabled=True)
+
 _STORED = TwoFactorConfig(
     persistence=OrmPersistenceConfig(connection="reports"),
     totp=_OFFERED,
     backup_codes=_BACKUP_CODES,
+    trusted_device=_TRUSTED_DEVICE,
 )
 
 
 def test_with_no_persistence_every_store_stands_in() -> None:
-    services = _registered(TwoFactorConfig(totp=_OFFERED, backup_codes=_BACKUP_CODES))
+    services = _registered(
+        TwoFactorConfig(
+            totp=_OFFERED,
+            backup_codes=_BACKUP_CODES,
+            trusted_device=_TRUSTED_DEVICE,
+        ),
+    )
 
     assert [definition.service_type for definition in services.definitions] == list(
         UNCONFIGURED_STORES,
@@ -98,6 +109,9 @@ def test_with_no_persistence_a_factor_switched_off_has_no_stand_in() -> None:
     assert BackupCodeRepositoryInterface not in [
         definition.service_type for definition in services.definitions
     ]
+    assert TrustedDeviceRepositoryInterface not in [
+        definition.service_type for definition in services.definitions
+    ]
 
 
 def test_in_this_process_every_interface_reaches_a_store() -> None:
@@ -106,6 +120,7 @@ def test_in_this_process_every_interface_reaches_a_store() -> None:
             persistence=InMemoryPersistenceConfig(),
             totp=_OFFERED,
             backup_codes=_BACKUP_CODES,
+            trusted_device=_TRUSTED_DEVICE,
         ),
     )
 
@@ -124,12 +139,16 @@ def test_in_this_process_a_factor_switched_off_has_no_repository_and_no_revoking
 
     assert (TotpCredentialRepositoryInterface, None) not in services.aliases
     assert (BackupCodeRepositoryInterface, None) not in services.aliases
+    assert (TrustedDeviceRepositoryInterface, None) not in services.aliases
     assert "totp_credential_repository" not in factory.__annotations__
     assert "backup_code_repository" not in factory.__annotations__
+    assert "trusted_device_repository" not in factory.__annotations__
 
 
 def test_in_this_process_the_trusted_browsers_are_built_on_the_applications_clock() -> None:
-    services = _registered(TwoFactorConfig(persistence=InMemoryPersistenceConfig()))
+    services = _registered(
+        TwoFactorConfig(persistence=InMemoryPersistenceConfig(), trusted_device=_TRUSTED_DEVICE),
+    )
 
     factory = services.registered(TrustedDeviceRepository, None).provider
 
@@ -193,6 +212,21 @@ def test_in_the_applications_stores_backup_codes_switched_on_with_no_store_are_r
     )
 
     with pytest.raises(InvalidConfigurationError, match=r"backup_code_repository \(needed by"):
+        wiring.refuse_what_nothing_can_serve(builder)
+
+
+def test_in_the_applications_stores_trusted_browsers_switched_on_with_no_store_are_refused() -> (
+    None
+):
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(
+        TwoFactorConfig(persistence=CustomPersistenceConfig(), trusted_device=_TRUSTED_DEVICE),
+        RecordingConfigurator().as_configurator(),
+        builder,
+    )
+
+    with pytest.raises(InvalidConfigurationError, match=r"trusted_device_repository \(needed by"):
         wiring.refuse_what_nothing_can_serve(builder)
 
 
@@ -274,6 +308,7 @@ def test_in_a_database_an_app_switched_off_has_no_repository() -> None:
     PersistenceWiring().register(config, services.as_configurator(), with_peers("orm"))
 
     assert (TotpCredentialRepositoryInterface, None) not in services.aliases
+    assert (TrustedDeviceRepositoryInterface, None) not in services.aliases
 
 
 def test_in_a_database_the_mappings_pass_is_told_the_connection() -> None:

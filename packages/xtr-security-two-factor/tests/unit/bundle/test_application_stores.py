@@ -11,6 +11,7 @@ from tests.support.custom_repositories import (
     ApplicationBackupCodeStore,
     ApplicationCredentialsRevoker,
     ApplicationTotpCredentialStore,
+    ApplicationTrustedDeviceStore,
 )
 from tests.support.wiring import RecordingConfigurator
 from xtr_security_two_factor.bundle._application_stores import (
@@ -128,7 +129,7 @@ def test_an_authenticator_app_switched_on_with_no_store_is_refused_naming_both_s
 
 
 def test_a_factor_switched_off_needs_no_store() -> None:
-    kept = KeptFactors(totp_credentials=False, backup_codes=False)
+    kept = KeptFactors(totp_credentials=False, backup_codes=False, trusted_devices=False)
 
     refuse_unnamed_stores(CustomPersistenceConfig(), kept)
 
@@ -138,6 +139,7 @@ def test_a_factor_switched_on_with_its_store_named_is_served() -> None:
         CustomPersistenceConfig(
             totp_credential_repository=ApplicationTotpCredentialStore,
             backup_code_repository=ApplicationBackupCodeStore,
+            trusted_device_repository=ApplicationTrustedDeviceStore,
         ),
         _EVERY_FACTOR,
     )
@@ -151,5 +153,20 @@ def test_backup_codes_switched_on_with_no_store_are_refused_naming_both_settings
         )
 
     assert "persistence.backup_code_repository (needed by backup_codes.enabled)" in str(
+        refused.value,
+    )
+
+
+def test_trusted_browsers_switched_on_with_no_store_are_refused_naming_both_settings() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        refuse_unnamed_stores(
+            CustomPersistenceConfig(
+                totp_credential_repository=ApplicationTotpCredentialStore,
+                backup_code_repository=ApplicationBackupCodeStore,
+            ),
+            _EVERY_FACTOR,
+        )
+
+    assert "persistence.trusted_device_repository (needed by trusted_device.enabled)" in str(
         refused.value,
     )

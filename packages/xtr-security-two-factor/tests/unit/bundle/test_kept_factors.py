@@ -5,6 +5,7 @@ from __future__ import annotations
 from xtr_security_two_factor.bundle._kept_factors import KeptFactors
 from xtr_security_two_factor.bundle.backup_codes_config import BackupCodesConfig
 from xtr_security_two_factor.bundle.totp_config import TotpConfig
+from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 
 
@@ -32,3 +33,13 @@ def test_backup_codes_switched_on_are_kept() -> None:
     config = TwoFactorConfig(backup_codes=BackupCodesConfig(enabled=True))
 
     assert KeptFactors.of(config).backup_codes
+
+
+def test_trusted_browsers_switched_off_are_not_kept() -> None:
+    assert not KeptFactors.of(TwoFactorConfig()).trusted_devices
+
+
+def test_trusted_browsers_switched_on_are_kept() -> None:
+    config = TwoFactorConfig(trusted_device=TrustedDeviceConfig(enabled=True))
+
+    assert KeptFactors.of(config).trusted_devices

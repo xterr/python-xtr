@@ -10,6 +10,7 @@ from xtr_security_core.authentication.authentication_trust_resolver import (
 )
 from xtr_security_core.authentication.token.abstract_token import AbstractToken
 
+from .token.two_factor_token_attributes import TwoFactorTokenAttributes
 from .token.two_factor_token_interface import TwoFactorTokenInterface
 
 if TYPE_CHECKING:
@@ -43,7 +44,11 @@ class TwoFactorAuthenticationTrustResolver(AuthenticationTrustResolver):
     are weighed by the decorated resolver itself, alone, so its windows and
     its clock measure them as they measure every other proof. A sign-in no
     second factor stands behind — no proof of one among its proofs — is as
-    recent as the decorated resolver says.
+    recent as the decorated resolver says; but one whose second step a
+    trusted browser skipped
+    (:attr:`~xtr_security_two_factor.authentication.token.TwoFactorTokenAttributes.TRUSTED_DEVICE`)
+    has a second factor standing behind it that this sign-in never proved,
+    and is recent only once a proof of it is.
 
     The container decorates the resolver it registers with this one, so the
     authenticated voter, the firewall's listeners and every other reader of
@@ -143,8 +148,10 @@ class TwoFactorAuthenticationTrustResolver(AuthenticationTrustResolver):
             if method in self._second_factor_methods
         }
         user = token.get_user()
-        if user is None or not second_factor_proofs:
+        if user is None:
             return True
+        if not second_factor_proofs:
+            return not token.has_attribute(TwoFactorTokenAttributes.TRUSTED_DEVICE)
         return recent(_SecondFactorProofs(user, token.get_role_names(), second_factor_proofs))
 
 

@@ -44,6 +44,9 @@ if TYPE_CHECKING:
     from xtr_security_two_factor.authorization.two_factor_access_decider import (
         TwoFactorAccessDecider,
     )
+    from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+        TrustedDeviceManagerInterface,
+    )
 
 __all__ = ["PRIORITY", "TwoFactorAccessListener"]
 
@@ -82,7 +85,10 @@ class TwoFactorAccessListener(AbstractListener):
     Whatever it lets through, the pending sign-in is parked on the request's
     state bag, with the form it is asked for a code on: the listener turning a
     later denial into the code form, and the page rendering that form, read it
-    back from there.
+    back from there. The form offers to trust the browser only where a manager
+    of the trusted browsers is handed in, it lets the user trust one, and the
+    code asked for is the last the sign-in owes — any one, unless every
+    factor is proven in turn.
 
     Built per request: it reads the pending sign-in off the request's storage.
     """
@@ -101,8 +107,10 @@ class TwoFactorAccessListener(AbstractListener):
         "_firewall_name",
         "_http_utils",
         "_logout_path",
+        "_multi_factor",
         "_pending_lifetime",
         "_token_storage",
+        "_trusted_device_manager",
         "_trusted_parameter_name",
     )
 
@@ -124,6 +132,8 @@ class TwoFactorAccessListener(AbstractListener):
         csrf_parameter: str,
         csrf_token_id: str | None,
         logout_path: str | None,
+        multi_factor: bool = False,
+        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
         clock: ClockInterface | None = None,
     ) -> None:
         """Record the storage, the parts the step answers through, and the form's settings.
@@ -151,6 +161,10 @@ class TwoFactorAccessListener(AbstractListener):
             csrf_token_id: The id the form's forgery token is minted under, or
                 ``None`` when the form carries none.
             logout_path: The path the firewall logs out on, or ``None``.
+            multi_factor: Whether the user proves every factor they enrolled,
+                in turn, rather than any one.
+            trusted_device_manager: Tells whether the user may trust the
+                browser, or ``None`` where users may trust none.
             clock: The reader of the current instant a pending sign-in's age
                 is measured against; the system clock when left out.
         """
@@ -169,6 +183,8 @@ class TwoFactorAccessListener(AbstractListener):
         self._csrf_parameter = csrf_parameter
         self._csrf_token_id = csrf_token_id
         self._logout_path = logout_path
+        self._multi_factor = multi_factor
+        self._trusted_device_manager = trusted_device_manager
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     @override
@@ -195,11 +211,11 @@ class TwoFactorAccessListener(AbstractListener):
                 f'The pending two-factor sign-in on the firewall "{self._firewall_name}" '
                 f"outlived its {self._pending_lifetime} seconds.",
             )
-        park_sign_in(request_event.state, ParkedSignIn(token, self._form_of(token)))
         request = request_event.request.with_attribute(
             SecurityRequestAttributes.STATE_BAG,
             request_event.state,
         )
+        park_sign_in(request_event.state, ParkedSignIn(token, self._form_of(token, request)))
         if self._http_utils.check_request_path(request, self._check_path):
             return
         if self._http_utils.check_request_path(request, self._auth_form_path):
@@ -233,7 +249,11 @@ class TwoFactorAccessListener(AbstractListener):
             return token
         return None
 
-    def _form_of(self, token: TwoFactorTokenInterface) -> TwoFactorFormContext:
+    def _form_of(
+        self,
+        token: TwoFactorTokenInterface,
+        request: ServerRequestInterface,
+    ) -> TwoFactorFormContext:
         """Return the code form ``token`` is asked for a code on, the last error left out."""
         provider_name = token.get_current_two_factor_provider()
         return TwoFactorFormContext(
@@ -248,7 +268,22 @@ class TwoFactorAccessListener(AbstractListener):
             csrf_token_id=self._csrf_token_id,
             check_path=self._check_path,
             logout_path=self._logout_path,
+            display_trusted_option=self._offers_trust(token, request),
         )
+
+    def _offers_trust(
+        self,
+        token: TwoFactorTokenInterface,
+        request: ServerRequestInterface,
+    ) -> bool:
+        """Tell whether the form offers to trust the browser the pending sign-in is made in."""
+        manager = self._trusted_device_manager
+        user = token.get_user()
+        if manager is None or user is None:
+            return False
+        if self._multi_factor and len(token.get_two_factor_providers()) > 1:
+            return False
+        return manager.can_set_trusted_device(user, request, self._firewall_name)
 
     async def _answer(self, request_event: RequestEvent, response: ResponseInterface) -> None:
         """Set ``response`` on ``request_event`` as what the lifecycle can send.

@@ -16,10 +16,14 @@ from typing import TYPE_CHECKING, Final, cast
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ServerRequestInterface
 
-__all__ = ["submitted_value"]
+__all__ = ["submitted_flag", "submitted_value"]
 
 #: The media types a submitted form's body is encoded in.
 _FORM_MEDIA_TYPES: Final = frozenset({"application/x-www-form-urlencoded", "multipart/form-data"})
+
+#: The spellings a submitted field says yes with — the ones a checkbox and a
+#: boolean form field are read by. Anything else reads as no.
+_YES: Final = ("1", "true", "on", "yes")
 
 
 async def submitted_value(
@@ -50,6 +54,42 @@ async def submitted_value(
         return None
     value = cast("Mapping[str, object]", body).get(name)
     return value if isinstance(value, str) else None
+
+
+async def submitted_flag(
+    request: ServerRequestInterface,
+    name: str,
+    *,
+    post_only: bool,
+) -> bool:
+    """Tell whether ``request`` says yes under ``name``: a ticked checkbox, a JSON ``true``.
+
+    Read where :func:`submitted_value` reads, by the spellings a boolean
+    field is read by — ``1``, ``true``, ``on``, ``yes``, without regard to
+    case — and a JSON body's own ``true`` and ``1``. Anything else, and no
+    field at all, says no.
+    """
+    if not post_only:
+        asked = request.get_query_params().get(name)
+        if asked is not None:
+            return _says_yes(asked)
+    body = await _parsed_body_of(request)
+    if not isinstance(body, Mapping):
+        return False
+    return _says_yes(cast("Mapping[str, object]", body).get(name))
+
+
+def _says_yes(value: object) -> bool:
+    """Tell whether ``value`` is one of the spellings of yes."""
+    match value:
+        case bool():
+            return value
+        case int():
+            return value == 1
+        case str():
+            return value.lower() in _YES
+        case _:
+            return False
 
 
 async def _parsed_body_of(request: ServerRequestInterface) -> object | None:

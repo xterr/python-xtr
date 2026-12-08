@@ -23,6 +23,7 @@ from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
+    TrustedDeviceConfig,
     TwoFactorConfig,
 )
 
@@ -37,12 +38,17 @@ __all__ = [
     "OWN_SERVICES_ENV",
     "TOTP_ENV",
     "TRANSLATED_ENV",
+    "TRUSTED_DEVICE_ENV",
+    "TRUSTED_DEVICE_SECRET_VARIABLE",
+    "UNKEYED_TRUSTED_DEVICE_ENV",
     "translated_in_memory",
     "with_an_allow_list",
     "with_an_authenticator_app",
     "with_backup_codes",
     "with_encryption_keys",
     "with_the_applications_own_services",
+    "with_trusted_browsers",
+    "with_trusted_browsers_and_no_secret",
 ]
 
 #: The environment naming the application's own class for every setting that takes one.
@@ -74,6 +80,15 @@ BACKUP_CODES_ENV: Final = "backup_codes"
 
 #: How many backup codes a set has there.
 BACKUP_CODE_COUNT: Final = 4
+
+#: The environment letting users trust a browser, beside both stored factors.
+TRUSTED_DEVICE_ENV: Final = "trusted_device"
+
+#: The variable the trusted browsers' secret is read from.
+TRUSTED_DEVICE_SECRET_VARIABLE: Final = "TWO_FACTOR_TRUSTED_DEVICE_SECRET"
+
+#: The environment letting users trust a browser, naming no secret.
+UNKEYED_TRUSTED_DEVICE_ENV: Final = "unkeyed_trusted_device"
 
 
 @configure
@@ -131,5 +146,31 @@ def with_backup_codes() -> TwoFactorConfig:
     """Offer backup codes, sets of :data:`BACKUP_CODE_COUNT`."""
     return TwoFactorConfig(
         backup_codes=BackupCodesConfig(enabled=True, count=BACKUP_CODE_COUNT),
+        persistence=InMemoryPersistenceConfig(),
+    )
+
+
+@configure
+@when(TRUSTED_DEVICE_ENV)
+def with_trusted_browsers() -> TwoFactorConfig:
+    """Let users trust a browser, under the secret the environment holds, beside both factors."""
+    return TwoFactorConfig(
+        totp=TotpConfig(enabled=True),
+        backup_codes=BackupCodesConfig(enabled=True),
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret=env(TRUSTED_DEVICE_SECRET_VARIABLE),
+            lifetime=3600,
+        ),
+        persistence=InMemoryPersistenceConfig(),
+    )
+
+
+@configure
+@when(UNKEYED_TRUSTED_DEVICE_ENV)
+def with_trusted_browsers_and_no_secret() -> TwoFactorConfig:
+    """Let users trust a browser, naming no secret to hash its validators with."""
+    return TwoFactorConfig(
+        trusted_device=TrustedDeviceConfig(enabled=True),
         persistence=InMemoryPersistenceConfig(),
     )

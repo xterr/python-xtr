@@ -25,8 +25,8 @@ def test_a_form_knows_no_error_until_one_is_read() -> None:
     assert _form().error is None
 
 
-def test_a_form_offers_no_trust_in_the_browser() -> None:
-    assert _form().display_trusted is False
+def test_a_form_offers_no_trust_in_the_browser_unless_told() -> None:
+    assert _form().display_trusted_option is False
 
 
 def test_a_form_is_immutable() -> None:

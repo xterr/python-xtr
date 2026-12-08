@@ -20,6 +20,9 @@ from xtr_security_two_factor.authorization.two_factor_access_decider import (
     TwoFactorAccessDecider,
 )
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
+)
 
 from ._handler_wiring import handler_annotations
 
@@ -41,6 +44,8 @@ def register_access_listener(
     builder: ContainerBuilder,
     firewall_name: str,
     settings: TwoFactorAuthenticatorConfig,
+    *,
+    trusted_devices: bool = False,
 ) -> str:
     """Register the step holding a pending sign-in to its firewall's paths; return its qualifier.
 
@@ -52,7 +57,9 @@ def register_access_listener(
     handler, the very service the authenticator is handed. Built per request:
     it reads the pending sign-in off the request's storage. With the clock
     bundle active, a pending sign-in's age is measured on the application's
-    clock; without it, on the system clock.
+    clock; without it, on the system clock. With ``trusted_devices``, the
+    code form it parks offers to trust the browser when the manager lets the
+    user.
     """
     security = builder.get_extension_config(SecurityConfig)
     access_map = AccessMap()
@@ -70,6 +77,7 @@ def register_access_listener(
         http_utils: HttpUtils,
         bridge: StarletteHttpFactoryInterface,
         clock: ClockInterface | None = None,
+        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
     ) -> TwoFactorAccessListener:
         return TwoFactorAccessListener(
             token_storage,
@@ -87,6 +95,8 @@ def register_access_listener(
             csrf_parameter=settings.csrf_parameter,
             csrf_token_id=settings.csrf_token_id if settings.enable_csrf else None,
             logout_path=logout_path,
+            multi_factor=settings.multi_factor,
+            trusted_device_manager=trusted_device_manager,
             clock=clock,
         )
 
@@ -102,6 +112,8 @@ def register_access_listener(
     }
     if bundle_active(builder, "clock"):
         annotations["clock"] = ClockInterface
+    if trusted_devices:
+        annotations["trusted_device_manager"] = TrustedDeviceManagerInterface
     two_factor_access_listener.__annotations__ = annotations
     _ = services.set(
         named_factory(two_factor_access_listener, f"two_factor_access_listener_{firewall_name}"),

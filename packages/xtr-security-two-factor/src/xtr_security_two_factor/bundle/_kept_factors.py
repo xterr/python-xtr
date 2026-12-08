@@ -28,7 +28,8 @@ class KeptFactors:
             ``totp`` is enabled.
         backup_codes: The backup codes, kept while ``backup_codes`` is
             enabled.
-        trusted_devices: The trusted browsers.
+        trusted_devices: The trusted browsers, kept while
+            ``trusted_device`` is enabled.
     """
 
     totp_credentials: bool = True
@@ -41,4 +42,5 @@ class KeptFactors:
         return cls(
             totp_credentials=config.totp.enabled,
             backup_codes=config.backup_codes.enabled,
+            trusted_devices=config.trusted_device.enabled,
         )

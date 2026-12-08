@@ -136,6 +136,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             firewall_name,
             settings.realm,
             backup_codes=_offers_backup_codes(builder),
+            trusted_devices=_trusts_browsers(builder),
         )
         register_throttling(
             services,
@@ -157,6 +158,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
                 settings,
                 handlers,
                 clock_active=clock_active,
+                trusted_devices=_trusts_browsers(builder),
             ),
         )
 
@@ -179,7 +181,15 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             The qualifier the step runs under in the firewall's chain.
         """
         settings = cast("TwoFactorAuthenticatorConfig", config)
-        return (register_access_listener(services, builder, firewall_name, settings),)
+        return (
+            register_access_listener(
+                services,
+                builder,
+                firewall_name,
+                settings,
+                trusted_devices=_trusts_browsers(builder),
+            ),
+        )
 
 
 def _refuse_a_second_step_listed_twice(builder: ContainerBuilder, firewall_name: str) -> None:
@@ -222,20 +232,35 @@ def _offers_backup_codes(builder: ContainerBuilder) -> bool:
     return builder.get_extension_config(TwoFactorConfig).backup_codes.enabled
 
 
-def _register_authenticator(
+def _trusts_browsers(builder: ContainerBuilder) -> bool:
+    """Tell whether the deployment lets users trust a browser.
+
+    Read off the bundle's configuration; an application wiring the step
+    without the bundle has no manager of the trusted browsers, and so trusts
+    none.
+    """
+    if not bundle_active(builder, "two_factor"):
+        return False
+
+    return builder.get_extension_config(TwoFactorConfig).trusted_device.enabled
+
+
+def _register_authenticator(  # noqa: PLR0913 -- the firewall, its settings and answers, and the two features its wiring reads
     services: ServiceConfigurator,
     firewall_name: str,
     settings: TwoFactorAuthenticatorConfig,
     handlers: Mapping[str, object],
     *,
     clock_active: bool,
+    trusted_devices: bool,
 ) -> ServiceKey:
     """Register the authenticator over the firewall's answers.
 
     Built per request: it reads the pending sign-in off the request's storage.
     With the clock bundle active, a pending sign-in's age is measured on the
     application's clock — the one its start was read from; without it, on the
-    system clock.
+    system clock. With ``trusted_devices``, a submission asking to trust the
+    browser carries the badge saying so.
     """
 
     def two_factor_authenticator(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
@@ -266,6 +291,9 @@ def _register_authenticator(
             enable_csrf=settings.enable_csrf,
             csrf_parameter=settings.csrf_parameter,
             csrf_token_id=settings.csrf_token_id,
+            trusted_devices=trusted_devices,
+            trusted_parameter_name=settings.trusted_parameter_name,
+            remember_me_sets_trusted=settings.remember_me_sets_trusted,
             clock=clock,
         )
 

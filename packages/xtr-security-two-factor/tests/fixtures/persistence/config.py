@@ -21,6 +21,7 @@ from xtr_security_two_factor.bundle import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
+    TrustedDeviceConfig,
     TwoFactorConfig,
 )
 
@@ -29,12 +30,14 @@ __all__ = [
     "IN_MEMORY_ENV",
     "NOWHERE_ENV",
     "PARTLY_CUSTOM_ENV",
+    "TRUSTING_PARTLY_CUSTOM_ENV",
     "UNREGISTERED_ENV",
     "in_the_applications_own_stores",
     "in_this_process",
     "in_unregistered_stores",
     "nowhere",
     "partly_in_the_applications_own_stores",
+    "trusting_browsers_with_no_store_named",
 ]
 
 #: Every factor offered, and no persistence named.
@@ -52,18 +55,28 @@ PARTLY_CUSTOM_ENV: Final = "partly_custom"
 #: Stores named that nothing registers.
 UNREGISTERED_ENV: Final = "unregistered"
 
+#: Trusted browsers switched on, and only the enrolments' store named.
+TRUSTING_PARTLY_CUSTOM_ENV: Final = "trusting_partly_custom"
+
 #: An authenticator app, switched on.
 _TOTP: Final = TotpConfig(enabled=True)
 
 #: Backup codes, switched on.
 _BACKUP_CODES: Final = BackupCodesConfig(enabled=True)
 
+#: Trusted browsers, switched on.
+_TRUSTED_DEVICE: Final = TrustedDeviceConfig(enabled=True)
+
 
 @configure
 @when(NOWHERE_ENV)
 def nowhere() -> TwoFactorConfig:
     """Offer every factor, and name nowhere to keep them."""
-    return TwoFactorConfig(totp=_TOTP, backup_codes=_BACKUP_CODES)
+    return TwoFactorConfig(
+        totp=_TOTP,
+        backup_codes=_BACKUP_CODES,
+        trusted_device=_TRUSTED_DEVICE,
+    )
 
 
 @configure
@@ -74,6 +87,7 @@ def in_this_process() -> TwoFactorConfig:
         persistence=InMemoryPersistenceConfig(),
         totp=_TOTP,
         backup_codes=_BACKUP_CODES,
+        trusted_device=_TRUSTED_DEVICE,
     )
 
 
@@ -90,18 +104,32 @@ def in_the_applications_own_stores() -> TwoFactorConfig:
         ),
         totp=_TOTP,
         backup_codes=_BACKUP_CODES,
+        trusted_device=_TRUSTED_DEVICE,
     )
 
 
 @configure
 @when(PARTLY_CUSTOM_ENV)
 def partly_in_the_applications_own_stores() -> TwoFactorConfig:
-    """Keep only the enrolments, in a store the application registers; no backup code."""
+    """Keep only the enrolments, in a store the application registers; nothing else offered."""
     return TwoFactorConfig(
         persistence=CustomPersistenceConfig(
             totp_credential_repository=RegisteredTotpCredentialStore,
         ),
         totp=_TOTP,
+    )
+
+
+@configure
+@when(TRUSTING_PARTLY_CUSTOM_ENV)
+def trusting_browsers_with_no_store_named() -> TwoFactorConfig:
+    """Let users trust a browser, and name a store for the enrolments alone."""
+    return TwoFactorConfig(
+        persistence=CustomPersistenceConfig(
+            totp_credential_repository=RegisteredTotpCredentialStore,
+        ),
+        totp=_TOTP,
+        trusted_device=_TRUSTED_DEVICE,
     )
 
 

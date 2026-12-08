@@ -14,6 +14,8 @@
   changed user each time the firewall reloads it between the two steps.
 - :class:`TwoFactorThrottlingListener` counts the codes submitted for an
   account's pending sign-in, and refuses those over the limit.
+- :class:`TrustedDeviceListener` trusts the browser a finished second step
+  asked to trust.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from .check_backup_code_listener import CheckBackupCodeListener
 from .check_two_factor_code_listener import CheckTwoFactorCodeListener
 from .pending_token_refresh_listener import PendingTokenRefreshListener
 from .suppress_remember_me_listener import SuppressRememberMeListener
+from .trusted_device_listener import TrustedDeviceListener
 from .two_factor_throttling_listener import TwoFactorThrottlingListener
 
 __all__ = [
@@ -33,5 +36,6 @@ __all__ = [
     "CheckTwoFactorCodeListener",
     "PendingTokenRefreshListener",
     "SuppressRememberMeListener",
+    "TrustedDeviceListener",
     "TwoFactorThrottlingListener",
 ]

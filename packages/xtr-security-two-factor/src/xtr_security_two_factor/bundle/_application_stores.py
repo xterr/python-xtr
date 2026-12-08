@@ -119,6 +119,7 @@ def stores_of(persistence: CustomPersistenceConfig, kept: KeptFactors) -> tuple[
             TrustedDeviceRepositoryInterface,
             persistence.trusted_device_repository,
             kept=kept.trusted_devices,
+            switched_on_by="trusted_device.enabled",
         ),
         NamedStore(
             "persistence.credentials_revoker",

@@ -40,8 +40,9 @@ class TwoFactorFormContext:
             the firewall has no logout.
         error: The error the last code failed with, or ``None``: shown once,
             the form forgets it as it reads it.
-        display_trusted: Whether the form offers to trust the browser; never
-            for now, no step trusts a browser yet.
+        display_trusted_option: Whether the form offers to trust the browser:
+            only where users may trust one, this user may, and the code asked
+            for is the last the sign-in owes.
     """
 
     firewall_name: str
@@ -54,4 +55,4 @@ class TwoFactorFormContext:
     check_path: str
     logout_path: str | None
     error: AuthenticationError | None = None
-    display_trusted: bool = False
+    display_trusted_option: bool = False

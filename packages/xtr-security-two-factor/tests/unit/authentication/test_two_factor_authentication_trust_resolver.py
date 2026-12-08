@@ -13,6 +13,9 @@ from xtr_security_core.authentication.token.username_password_token import Usern
 
 from tests.support.sign_in import a_first_factor_token, a_user
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
+from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
+    TwoFactorTokenAttributes,
+)
 from xtr_security_two_factor.authentication.two_factor_authentication_trust_resolver import (
     TwoFactorAuthenticationTrustResolver,
 )
@@ -147,3 +150,25 @@ def test_the_methods_a_second_factor_is_proven_by_are_the_ones_named() -> None:
     token = _signed_in(pwd=_MINUTE, otp=_MINUTE, hwk=3 * _HOUR)
 
     assert not resolver.is_authenticated_recently(token)
+
+
+def _through_a_trusted_browser(**ago: int) -> UsernamePasswordToken:
+    token = _signed_in(**ago)
+    token.set_attribute(TwoFactorTokenAttributes.TRUSTED_DEVICE, value=True)
+    return token
+
+
+def test_a_sign_in_a_trusted_browser_let_past_its_step_is_not_recent_when_it_must_be() -> None:
+    resolver = _resolver(recency_requires_second_factor=True)
+
+    assert not resolver.is_authenticated_recently(_through_a_trusted_browser(pwd=_MINUTE))
+
+
+def test_a_sign_in_a_trusted_browser_let_past_its_step_is_recent_once_its_factor_is() -> None:
+    resolver = _resolver(recency_requires_second_factor=True)
+
+    assert resolver.is_authenticated_recently(_through_a_trusted_browser(pwd=_MINUTE, otp=_MINUTE))
+
+
+def test_by_default_a_sign_in_a_trusted_browser_let_past_its_step_is_recent_on_time() -> None:
+    assert _resolver().is_authenticated_recently(_through_a_trusted_browser(pwd=_MINUTE))

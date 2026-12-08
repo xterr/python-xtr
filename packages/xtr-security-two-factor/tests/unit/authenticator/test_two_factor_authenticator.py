@@ -27,6 +27,9 @@ from xtr_security_two_factor.authentication.token.two_factor_token import TwoFac
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
 )
+from xtr_security_two_factor.authenticator.passport.badge.trusted_device_badge import (
+    TrustedDeviceBadge,
+)
 from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
     TwoFactorCodeCredentials,
 )
@@ -95,6 +98,8 @@ def _authenticator(
     multi_factor: bool = False,
     enable_csrf: bool = False,
     seconds_later: int = 0,
+    trusted_devices: bool = False,
+    remember_me_sets_trusted: bool = False,
 ) -> TwoFactorAuthenticator:
     answering = answers if answers is not None else Answers()
     return TwoFactorAuthenticator(
@@ -113,6 +118,8 @@ def _authenticator(
         enable_csrf=enable_csrf,
         csrf_parameter="_csrf_token",
         csrf_token_id="two_factor",
+        trusted_devices=trusted_devices,
+        remember_me_sets_trusted=remember_me_sets_trusted,
         clock=MockClock(datetime.fromtimestamp(_NOW + seconds_later, tz=UTC)),
     )
 
@@ -486,3 +493,73 @@ def test_a_sign_in_through_it_is_the_users_own_act() -> None:
 
     assert isinstance(authenticator, InteractiveAuthenticatorInterface)
     assert authenticator.is_interactive() is True
+
+
+@pytest.mark.parametrize("asked", ["1", "on", "true", "YES"])
+async def test_a_form_asking_to_trust_the_browser_carries_the_badge(asked: str) -> None:
+    passport = await _authenticator(trusted_devices=True).authenticate(
+        a_submission(fields={"_auth_code": "123456", "_trusted": asked}),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is not None
+
+
+async def test_a_json_document_asking_to_trust_the_browser_carries_the_badge() -> None:
+    passport = await _authenticator(trusted_devices=True).authenticate(
+        a_submission(fields={"_auth_code": "123456", "_trusted": True}, media_type=JSON),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is not None
+
+
+@pytest.mark.parametrize("asked", [None, "", "0", "no", 2, ["1"]])
+async def test_a_form_not_asking_to_trust_the_browser_carries_no_badge(asked: object) -> None:
+    fields: dict[str, object] = {"_auth_code": "123456"}
+    if asked is not None:
+        fields["_trusted"] = asked
+
+    passport = await _authenticator(trusted_devices=True).authenticate(
+        a_submission(fields=fields),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is None
+
+
+async def test_where_users_trust_no_browser_no_ask_carries_the_badge() -> None:
+    passport = await _authenticator().authenticate(
+        a_submission(fields={"_auth_code": "123456", "_trusted": "1"}),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is None
+
+
+async def test_the_ask_to_trust_is_read_off_the_query_when_any_method_submits() -> None:
+    passport = await _authenticator(trusted_devices=True, post_only=False).authenticate(
+        a_submission(method="GET", query={"_auth_code": "123456", "_trusted": "1"}),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is not None
+
+
+async def test_asking_to_be_remembered_trusts_the_browser_where_the_firewall_says_so() -> None:
+    pending = _pending()
+    pending.set_attribute(TwoFactorTokenAttributes.USE_REMEMBER_ME, value=True)
+
+    passport = await _authenticator(
+        _storing(pending),
+        trusted_devices=True,
+        remember_me_sets_trusted=True,
+    ).authenticate(a_submission(fields={"_auth_code": "123456"}))
+
+    assert passport.get_badge(TrustedDeviceBadge) is not None
+
+
+async def test_asking_to_be_remembered_alone_trusts_nothing_unless_the_firewall_says_so() -> None:
+    pending = _pending()
+    pending.set_attribute(TwoFactorTokenAttributes.USE_REMEMBER_ME, value=True)
+
+    passport = await _authenticator(_storing(pending), trusted_devices=True).authenticate(
+        a_submission(fields={"_auth_code": "123456"}),
+    )
+
+    assert passport.get_badge(TrustedDeviceBadge) is None

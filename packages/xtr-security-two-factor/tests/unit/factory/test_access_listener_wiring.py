@@ -30,6 +30,9 @@ from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
 )
 from xtr_security_two_factor.factory._access_listener_wiring import register_access_listener
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -184,3 +187,26 @@ def test_the_step_reads_the_system_clock_without_the_clock_bundle() -> None:
     build = configurator.registered(TwoFactorAccessListener, qualifier).provider
 
     assert "clock" not in build.__annotations__
+
+
+def test_where_users_trust_no_browser_the_step_asks_for_no_manager_of_them() -> None:
+    configurator, qualifier = _registered()
+
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+
+    assert "trusted_device_manager" not in build.__annotations__
+
+
+def test_where_users_may_trust_a_browser_the_step_asks_for_their_manager() -> None:
+    configurator = RecordingConfigurator()
+    qualifier = register_access_listener(
+        configurator.as_configurator(),
+        with_security(_SECURITY),
+        "main",
+        TwoFactorAuthenticatorConfig(),
+        trusted_devices=True,
+    )
+
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+
+    assert build.__annotations__["trusted_device_manager"] is TrustedDeviceManagerInterface

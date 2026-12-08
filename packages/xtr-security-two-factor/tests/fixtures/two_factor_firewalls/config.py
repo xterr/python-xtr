@@ -8,9 +8,10 @@ to a pending sign-in, and every other path to a finished sign-in alone — but
 for the pages under ``/signed-in``, open to anyone signed in.
 
 Each environment other than the default changes one thing, so a test serves
-exactly the deployment it is about. Every one but :data:`REAL_FACTORS_ENV` asks
-for the fixture's own providers; that one offers the package's, users enrolling
-in them as they would in an application.
+exactly the deployment it is about. Every one but :data:`REAL_FACTORS_ENV` and
+:data:`TRUSTED_DEVICE_ENV` asks for the fixture's own providers; those offer the
+package's, users enrolling in them as they would in an application — and the
+second lets users trust a browser too.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
+    TrustedDeviceConfig,
     TwoFactorAuthenticatorConfig,
     TwoFactorConfig,
     TwoFactorThrottlingConfig,
@@ -57,6 +59,7 @@ __all__ = [
     "PREPARE_ON_LOGIN_ENV",
     "REAL_FACTORS_ENV",
     "TOTP_ISSUER",
+    "TRUSTED_DEVICE_ENV",
     "USERS",
     "carrying_forgery_tokens",
     "offering_real_factors",
@@ -65,6 +68,7 @@ __all__ = [
     "proving_every_factor",
     "security",
     "signing_in_over_json",
+    "trusting_browsers",
 ]
 
 #: Every user's password.
@@ -99,6 +103,9 @@ JSON_ENV: Final = "json"
 
 #: The package's own factors are offered, kept in this process; no fixture provider is.
 REAL_FACTORS_ENV: Final = "real_factors"
+
+#: The package's own factors are offered, and users may trust a browser to skip the step.
+TRUSTED_DEVICE_ENV: Final = "trusted_device"
 
 #: The application's name, as an authenticator app shows it.
 TOTP_ISSUER: Final = "Fixture Shop"
@@ -244,7 +251,7 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(REAL_FACTORS_ENV)
+@when(REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV)
 def offering_real_factors() -> TwoFactorConfig:
     """Offer an authenticator app and backup codes, kept in this process, under the test key."""
     return TwoFactorConfig(
@@ -252,4 +259,18 @@ def offering_real_factors() -> TwoFactorConfig:
         totp=TotpConfig(enabled=True, issuer=TOTP_ISSUER),
         backup_codes=BackupCodesConfig(enabled=True),
         encryption_keys=(KEY,),
+    )
+
+
+@configure
+@when(TRUSTED_DEVICE_ENV)
+def trusting_browsers(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Let users trust a browser, bound to their password as well as their factors."""
+    return replace(
+        config,
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret="fixture-trusted-device-secret",
+            signature_properties=("password",),
+        ),
     )

@@ -20,6 +20,7 @@ from tests.support.announcements import Announcements
 from tests.support.answers import OWED, Answers
 from tests.support.decisions import an_access_map
 from tests.support.sign_in import a_first_factor_token, a_request
+from tests.support.trusted_devices import TrustedDevices
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
 from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
     AuthenticationRequiredHandlerInterface,
@@ -35,12 +36,18 @@ from xtr_security_two_factor.event import (
 )
 from xtr_security_two_factor.exception import ExpiredTwoFactorAuthenticationError
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_security_core.user.user_interface import UserInterface
+
+    from xtr_security_two_factor.model.trusted_device_interface import TrustedDeviceInterface
 
 pytestmark = pytest.mark.anyio
 
@@ -91,6 +98,8 @@ def _listener(
     answer: AuthenticationRequiredHandlerInterface | None = None,
     seconds_later: int = 0,
     csrf_token_id: str | None = None,
+    multi_factor: bool = False,
+    trusted_device_manager: TrustedDeviceManagerInterface | None = None,
 ) -> TwoFactorAccessListener:
     http_utils = HttpUtils(HttpFactory())
     return TwoFactorAccessListener(
@@ -109,6 +118,8 @@ def _listener(
         csrf_parameter="_csrf_token",
         csrf_token_id=csrf_token_id,
         logout_path="/logout",
+        multi_factor=multi_factor,
+        trusted_device_manager=trusted_device_manager,
         clock=MockClock(datetime.fromtimestamp(_NOW + seconds_later, tz=UTC)),
     )
 
@@ -264,6 +275,85 @@ async def test_the_parked_form_names_its_forgery_token_when_it_carries_one() -> 
     parked = parked_sign_in(event.state)
     assert parked is not None
     assert parked.form.csrf_token_id == "two_factor"
+
+
+@final
+class _RefusingManager(TrustedDeviceManagerInterface):
+    """A manager letting nobody trust a browser, and trusting none."""
+
+    @override
+    def can_set_trusted_device(
+        self,
+        user: UserInterface,
+        request: ServerRequestInterface,
+        firewall_name: str,
+    ) -> bool:
+        return False
+
+    @override
+    async def add_trusted_device(
+        self,
+        user: UserInterface,
+        request: ServerRequestInterface,
+        firewall_name: str,
+        *,
+        realm: str = "default",
+    ) -> None:
+        raise AssertionError
+
+    @override
+    async def is_trusted_device(
+        self,
+        user: UserInterface,
+        request: ServerRequestInterface,
+        firewall_name: str,
+        *,
+        realm: str = "default",
+    ) -> bool:
+        return False
+
+    @override
+    async def forget(self, device: TrustedDeviceInterface) -> None:
+        raise AssertionError
+
+    @override
+    async def forget_all(self, user_identifier: str, *, realm: str = "default") -> None:
+        raise AssertionError
+
+
+async def _offers_trust(listener: TwoFactorAccessListener) -> bool:
+    parked = parked_sign_in((await _requested(listener, "/2fa")).state)
+    assert parked is not None
+    return parked.form.display_trusted_option
+
+
+async def test_the_form_offers_to_trust_the_browser_where_users_may() -> None:
+    listener = _listener(_storing(_pending()), trusted_device_manager=TrustedDevices().manager)
+
+    assert await _offers_trust(listener)
+
+
+async def test_the_form_offers_no_trust_where_users_may_trust_no_browser() -> None:
+    assert not await _offers_trust(_listener(_storing(_pending())))
+
+
+async def test_the_form_offers_no_trust_to_a_user_the_manager_refuses() -> None:
+    listener = _listener(_storing(_pending()), trusted_device_manager=_RefusingManager())
+
+    assert not await _offers_trust(listener)
+
+
+async def test_proving_every_factor_the_form_offers_trust_only_for_the_last_one() -> None:
+    manager = TrustedDevices().manager
+    owing_two = _listener(_storing(_pending()), multi_factor=True, trusted_device_manager=manager)
+    owing_one = _listener(
+        _storing(_pending(("email",))),
+        multi_factor=True,
+        trusted_device_manager=manager,
+    )
+
+    assert not await _offers_trust(owing_two)
+    assert await _offers_trust(owing_one)
 
 
 # A pending sign-in kept too long

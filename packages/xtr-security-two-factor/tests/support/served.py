@@ -33,15 +33,21 @@ from xtr_security_http import (
     CurrentUser,
     SecurityRequestAttributes,
 )
+from xtr_security_http.parked_session import parked_session_of
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
-from tests.fixtures.two_factor_firewalls.config import PASSWORD, REAL_FACTORS_ENV
+from tests.fixtures.two_factor_firewalls.config import (
+    PASSWORD,
+    REAL_FACTORS_ENV,
+    TRUSTED_DEVICE_ENV,
+)
 from tests.support.providers import CODE
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
     TotpEnrollment,
     TwoFactorForm,
     TwoFactorFormContext,
+    TwoFactorTokenAttributes,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
 
@@ -68,6 +74,9 @@ TWO_FACTOR_FORM_PATH: Final = "/2fa"
 
 _FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
 
+#: The environments offering the package's own factors rather than the fixture's.
+_REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV)
+
 
 def fixture_kernel(env: str = "test") -> Kernel:
     """Return a kernel of the fixture's application, built in ``env``."""
@@ -79,7 +88,7 @@ def fixture_kernel(env: str = "test") -> Kernel:
         debug=True,
         bundles={
             TwoFactorBundle: {"all": True},
-            FakeProvidersBundle: {"all": True, REAL_FACTORS_ENV: False},
+            FakeProvidersBundle: {"all": True, **dict.fromkeys(_REAL_FACTOR_ENVS, False)},
         },
         concurrent_scoped_access=True,
     )
@@ -90,13 +99,17 @@ def served_application(env: str = "test", *, csrf: bool = False) -> FastAPI:
 
     With ``csrf``, the login page and the code form mint the forgery token
     their forms carry. Where the package's own factors are offered, the pages
-    a signed-in user enrols in them through are routed too.
+    a signed-in user enrols in them through are routed too; where users may
+    trust a browser, so are the pages telling whether a sign-in skipped its
+    step and asking for a re-authentication.
     """
     app = FastAPI()
     _route_the_forms(app, csrf=csrf)
     _route_the_pages(app)
-    if env == REAL_FACTORS_ENV:
+    if env in _REAL_FACTOR_ENVS:
         _route_the_enrolments(app)
+    if env == TRUSTED_DEVICE_ENV:
+        _route_the_trust(app)
     setup(app, fixture_kernel(env))
     return app
 
@@ -139,11 +152,14 @@ async def submit_code(
     code: str = CODE,
     *,
     csrf_token: str | None = None,
+    trusted: bool = False,
 ) -> httpx.Response:
-    """Submit the code form with ``code``, the way a browser posts it."""
+    """Submit the code form with ``code``, the way a browser posts it, trusting it when told."""
     form = {"_auth_code": code}
     if csrf_token is not None:
         form["_csrf_token"] = csrf_token
+    if trusted:
+        form["_trusted"] = "1"
     return await client.post("/2fa_check", data=form)
 
 
@@ -177,6 +193,7 @@ def _form_fields(form: TwoFactorFormContext) -> dict[str, object]:
         "action": form.check_path,
         "logout": form.logout_path,
         "csrf_token_id": form.csrf_token_id,
+        "trusted_option": form.display_trusted_option,
     }
 
 
@@ -309,3 +326,31 @@ def _route_the_enrolments(app: FastAPI) -> None:
         backup_code_manager: Injected[BackupCodeManagerInterface],
     ) -> dict[str, object]:
         return {"codes": list(await backup_code_manager.generate(user))}
+
+
+def _route_the_trust(app: FastAPI) -> None:
+    """Route the page telling how a sign-in went, and the one asking for a re-authentication."""
+
+    @app.get("/account/sign-in")
+    async def sign_in(token: Annotated[TokenInterface, CurrentToken()]) -> dict[str, object]:
+        trusted = token.has_attribute(TwoFactorTokenAttributes.TRUSTED_DEVICE)
+        return {
+            "trusted_device": token.get_attribute(TwoFactorTokenAttributes.TRUSTED_DEVICE)
+            if trusted
+            else None,
+            "proofs": sorted(token.get_authentication_proofs()),
+        }
+
+    @app.post("/public/re-authentication")
+    async def re_authentication(
+        request: Request,
+        served: Injected[ServerRequestInterface],
+    ) -> dict[str, object]:
+        # What an authorization server's prompt step leaves in the session as it
+        # sends a signed-in end-user to sign in afresh.
+        session = parked_session_of(_with_state_bag(request, served))
+        assert session is not None
+        await session.set(
+            SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE, "oidc_prompt_login"
+        )
+        return {"asked": True}

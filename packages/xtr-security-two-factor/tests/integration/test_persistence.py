@@ -20,6 +20,7 @@ from tests.fixtures.persistence.config import (
     IN_MEMORY_ENV,
     NOWHERE_ENV,
     PARTLY_CUSTOM_ENV,
+    TRUSTING_PARTLY_CUSTOM_ENV,
     UNREGISTERED_ENV,
 )
 from tests.fixtures.persistence.services import (
@@ -163,11 +164,19 @@ async def test_in_the_applications_stores_every_store_is_the_one_it_named(
         assert type(await booted.container.get(store)) is named
 
 
-async def test_a_store_the_application_left_unnamed_names_its_own_setting() -> None:
+async def test_a_factor_not_offered_has_no_store_in_the_applications_stores_either() -> None:
     async with await _kernel(PARTLY_CUSTOM_ENV).boot() as booted:
-        trusted_devices = await _refused(booted.container, TrustedDeviceRepositoryInterface)
+        with pytest.raises(ServiceNotFoundError):
+            _ = await booted.container.get(TrustedDeviceRepositoryInterface)
 
-    assert '"persistence.trusted_device_repository" is not configured' in str(trusted_devices)
+
+def test_trusted_browsers_switched_on_with_no_store_named_are_refused_naming_both() -> None:
+    with pytest.raises(InvalidConfigurationError) as refused:
+        _ = _kernel(TRUSTING_PARTLY_CUSTOM_ENV).build()
+
+    assert "persistence.trusted_device_repository (needed by trusted_device.enabled)" in str(
+        refused.value,
+    )
 
 
 async def test_with_no_revoker_named_the_bundles_forgets_through_the_stores_named() -> None:

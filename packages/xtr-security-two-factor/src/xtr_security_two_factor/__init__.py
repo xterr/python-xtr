@@ -47,8 +47,8 @@ some have.
 Before that, each :class:`TwoFactorConditionInterface` a
 :class:`TwoFactorConditionRegistry` holds may keep the step from starting —
 :class:`AuthenticatedTokenCondition`, :class:`IpWhitelistCondition`,
-:class:`MultiFactorProofCondition` — and a step kept from starting is
-announced.
+:class:`MultiFactorProofCondition`, :class:`TrustedDeviceCondition` — and a
+step kept from starting is announced.
 
 While the step is pending, :class:`TwoFactorAuthenticationTrustResolver` tells
 every reader of the trust resolver that the sign-in is not finished,
@@ -87,6 +87,14 @@ enrolment, which :class:`TotpEnrollment` begins — handing the
 Backup codes are issued, checked and spent by a :class:`BackupCodeManager`
 (:class:`BackupCodeManagerInterface`), and accepted in place of a provider's
 code by :class:`CheckBackupCodeListener`.
+
+A browser the user trusted skips the second step: a
+:class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it
+on a server-side record bound to the user's :class:`FactorGeneration` and
+tells it apart by a rotating cookie, :class:`TrustedDeviceCookie`, which
+:class:`TrustedDeviceCookieListener` writes onto the response. The code form
+asks for the trust with a :class:`TrustedDeviceBadge`, which
+:class:`TrustedDeviceListener` honours once the step is finished.
 """
 
 from __future__ import annotations
@@ -116,13 +124,14 @@ from .authentication_context import AuthenticationContext
 from .authentication_context_factory import AuthenticationContextFactory
 from .authentication_context_factory_interface import AuthenticationContextFactoryInterface
 from .authentication_context_interface import AuthenticationContextInterface
-from .authenticator import TwoFactorAuthenticator, TwoFactorCodeCredentials
+from .authenticator import TrustedDeviceBadge, TwoFactorAuthenticator, TwoFactorCodeCredentials
 from .authorization import TwoFactorAccessDecider, TwoFactorInProgressVoter
 from .backup_code import BackupCodeManager, BackupCodeManagerInterface
 from .condition import (
     AuthenticatedTokenCondition,
     IpWhitelistCondition,
     MultiFactorProofCondition,
+    TrustedDeviceCondition,
     TwoFactorConditionInterface,
     TwoFactorConditionRegistry,
 )
@@ -158,6 +167,7 @@ from .event_listener import (
     CheckTwoFactorCodeListener,
     PendingTokenRefreshListener,
     SuppressRememberMeListener,
+    TrustedDeviceListener,
     TwoFactorThrottlingListener,
 )
 from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
@@ -199,6 +209,13 @@ from .totp import (
     TotpEnrollment,
     TotpEnrollmentState,
 )
+from .trusted_device import (
+    FactorGeneration,
+    TrustedDeviceCookie,
+    TrustedDeviceCookieListener,
+    TrustedDeviceManager,
+    TrustedDeviceManagerInterface,
+)
 from .two_factor_authentication_events import TwoFactorAuthenticationEvents
 
 __all__ = [
@@ -228,6 +245,7 @@ __all__ = [
     "DefaultAuthenticationRequiredHandler",
     "DefaultAuthenticationSuccessHandler",
     "DefaultIpWhitelistProvider",
+    "FactorGeneration",
     "IpWhitelistCondition",
     "IpWhitelistProviderInterface",
     "JsonAuthenticationFailureHandler",
@@ -251,7 +269,14 @@ __all__ = [
     "TotpEnrollmentState",
     "TrustedDevice",
     "TrustedDeviceAddedEvent",
+    "TrustedDeviceBadge",
+    "TrustedDeviceCondition",
+    "TrustedDeviceCookie",
+    "TrustedDeviceCookieListener",
     "TrustedDeviceInterface",
+    "TrustedDeviceListener",
+    "TrustedDeviceManager",
+    "TrustedDeviceManagerInterface",
     "TrustedDeviceRepositoryInterface",
     "TrustedDeviceTheftEvent",
     "TwoFactorAccessDecider",

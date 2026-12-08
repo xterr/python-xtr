@@ -43,7 +43,8 @@ from xtr_security_two_factor.exception.expired_two_factor_authentication_error i
     ExpiredTwoFactorAuthenticationError,
 )
 
-from ._submitted_parameters import submitted_value
+from ._submitted_parameters import submitted_flag, submitted_value
+from .passport.badge.trusted_device_badge import TrustedDeviceBadge
 from .passport.credentials.two_factor_code_credentials import TwoFactorCodeCredentials
 
 if TYPE_CHECKING:
@@ -85,8 +86,11 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     first factor. The passport names the pending sign-in's user and loads that very
     user, carries the code, asks again for the remember-me cookie the first
     factor's login asked for and the step held back, and carries the form's
-    forgery token when the form has one. The listeners of the passport check
-    prove the code with the provider asked for now.
+    forgery token when the form has one. Where users may trust a browser, it
+    carries a :class:`~xtr_security_two_factor.authenticator.passport.badge.TrustedDeviceBadge`
+    when the form asked to trust it — or, with ``remember_me_sets_trusted``,
+    when the first factor's login asked to be remembered. The listeners of
+    the passport check prove the code with the provider asked for now.
 
     Once the code is proven, the token is the first factor's, marked
     :attr:`~xtr_security_two_factor.authentication.token.two_factor_token_attributes.TwoFactorTokenAttributes.COMPLETE`
@@ -119,8 +123,11 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         "_multi_factor",
         "_pending_lifetime",
         "_post_only",
+        "_remember_me_sets_trusted",
         "_success_handler",
         "_token_storage",
+        "_trusted_devices",
+        "_trusted_parameter_name",
     )
 
     def __init__(  # noqa: PLR0913 -- the request's storage, the three answers and the form's settings, each read on its own
@@ -141,6 +148,9 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         enable_csrf: bool,
         csrf_parameter: str,
         csrf_token_id: str,
+        trusted_devices: bool = False,
+        trusted_parameter_name: str = "_trusted",
+        remember_me_sets_trusted: bool = False,
         clock: ClockInterface | None = None,
     ) -> None:
         """Record the storage, the dispatcher, the answers and the form's settings.
@@ -164,6 +174,12 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
             enable_csrf: Whether the form carries a forgery token.
             csrf_parameter: The field the form carries the forgery token under.
             csrf_token_id: The id the forgery token is stored under.
+            trusted_devices: Whether users may trust a browser to skip the
+                second step.
+            trusted_parameter_name: The field the form carries the wish to
+                trust the browser under.
+            remember_me_sets_trusted: Whether a login asking to be remembered
+                asks to trust the browser too.
             clock: The reader of the current instant a pending sign-in's age
                 is measured against; the system clock when left out.
         """
@@ -182,6 +198,9 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         self._enable_csrf = enable_csrf
         self._csrf_parameter = csrf_parameter
         self._csrf_token_id = csrf_token_id
+        self._trusted_devices = trusted_devices
+        self._trusted_parameter_name = trusted_parameter_name
+        self._remember_me_sets_trusted = remember_me_sets_trusted
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
         self._completed: tuple[TokenInterface, TwoFactorTokenInterface] | None = None
 
@@ -255,6 +274,8 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
         )
         if pending.has_attribute(TwoFactorTokenAttributes.USE_REMEMBER_ME):
             _ = passport.add_badge(RememberMeBadge().enable())
+        if self._trusted_devices and await self._asks_to_trust(request, pending):
+            _ = passport.add_badge(TrustedDeviceBadge())
         if self._enable_csrf:
             csrf_token = await submitted_value(
                 request,
@@ -350,6 +371,27 @@ class TwoFactorAuthenticator(AbstractAuthenticator, InteractiveAuthenticatorInte
     def is_interactive(self) -> bool:
         """Announce the sign-in as the user's own act: a code typed in by hand."""
         return True
+
+    async def _asks_to_trust(
+        self,
+        request: ServerRequestInterface,
+        pending: TwoFactorTokenInterface,
+    ) -> bool:
+        """Tell whether the submission asks to trust the browser.
+
+        The form's own field says so, or — where a remembered login trusts
+        the browser too — the first factor's login having asked to be
+        remembered.
+        """
+        if self._remember_me_sets_trusted and pending.has_attribute(
+            TwoFactorTokenAttributes.USE_REMEMBER_ME,
+        ):
+            return True
+        return await submitted_flag(
+            request,
+            self._trusted_parameter_name,
+            post_only=self._post_only,
+        )
 
     def _pending_token(self) -> TwoFactorTokenInterface | None:
         """Return the pending sign-in of this firewall the storage holds, if it holds one."""

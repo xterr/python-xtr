@@ -33,11 +33,15 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
 from xtr_security_two_factor.event_listener.suppress_remember_me_listener import (
     SuppressRememberMeListener,
 )
+from xtr_security_two_factor.event_listener.trusted_device_listener import TrustedDeviceListener
 from xtr_security_two_factor.provider.two_factor_provider_initiator import (
     TwoFactorProviderInitiator,
 )
 from xtr_security_two_factor.provider.two_factor_provider_registry import (
     TwoFactorProviderRegistry,
+)
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
 )
 
 if TYPE_CHECKING:
@@ -54,6 +58,7 @@ def register_listeners(
     realm: str,
     *,
     backup_codes: bool = False,
+    trusted_devices: bool = False,
 ) -> None:
     """Register the step's listeners on the firewall's own dispatcher.
 
@@ -65,6 +70,8 @@ def register_listeners(
     providers — are the bundle's; the realm the firewall keeps its users'
     second factors under is the firewall's own, handed to every provider.
     With ``backup_codes``, the listener accepting a backup code joins them.
+    With ``trusted_devices``, so does the one trusting the browser a finished
+    second step asked to trust.
     """
     dispatcher = firewall_dispatcher_name(firewall_name)
     subscribers: list[Callable[..., object]] = [
@@ -75,6 +82,8 @@ def register_listeners(
     ]
     if backup_codes:
         subscribers.append(_check_backup_code_listener(firewall_name, realm))
+    if trusted_devices:
+        subscribers.append(_trusted_device_listener(firewall_name, realm))
     for subscriber in subscribers:
         _ = services.set(subscriber, qualifier=dispatcher).add_tag(
             SUBSCRIBER_TAG,
@@ -164,4 +173,25 @@ def _check_backup_code_listener(
     return named_factory(
         check_backup_code_listener,
         f"two_factor_check_backup_code_listener_{firewall_name}",
+    )
+
+
+def _trusted_device_listener(
+    firewall_name: str,
+    realm: str,
+) -> Callable[..., TrustedDeviceListener]:
+    """Return the factory of the listener trusting the firewall's browsers when asked."""
+
+    def trusted_device_listener(
+        trusted_device_manager: TrustedDeviceManagerInterface,
+    ) -> TrustedDeviceListener:
+        return TrustedDeviceListener(trusted_device_manager, realm=realm)
+
+    trusted_device_listener.__annotations__ = {
+        "trusted_device_manager": TrustedDeviceManagerInterface,
+        "return": TrustedDeviceListener,
+    }
+    return named_factory(
+        trusted_device_listener,
+        f"two_factor_trusted_device_listener_{firewall_name}",
     )

@@ -18,6 +18,7 @@ from xtr_security_http.event.check_passport_event import CheckPassportEvent
 from tests.support.logins import FirstFactorAuthenticator
 from tests.support.providers import FakeProvider
 from tests.support.sign_in import a_first_factor_token, a_passport, a_request, a_user
+from tests.support.trusted_devices import TrustedDevices
 from tests.support.wiring import RecordingConfigurator
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authentication.token.two_factor_token_factory import (
@@ -46,6 +47,7 @@ from xtr_security_two_factor.event_listener.check_two_factor_code_listener impor
 from xtr_security_two_factor.event_listener.suppress_remember_me_listener import (
     SuppressRememberMeListener,
 )
+from xtr_security_two_factor.event_listener.trusted_device_listener import TrustedDeviceListener
 from xtr_security_two_factor.factory._listener_wiring import register_listeners
 from xtr_security_two_factor.provider.two_factor_provider_decider import (
     TwoFactorProviderDecider,
@@ -58,6 +60,9 @@ from xtr_security_two_factor.provider.two_factor_provider_registry import (
 )
 from xtr_security_two_factor.repository.in_memory.backup_code_repository import (
     BackupCodeRepository,
+)
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+    TrustedDeviceManagerInterface,
 )
 
 #: The listeners the step adds to a firewall's login.
@@ -73,6 +78,7 @@ def _registered(
     *firewall_names: str,
     realm: str = "default",
     backup_codes: bool = False,
+    trusted_devices: bool = False,
 ) -> RecordingConfigurator:
     configurator = RecordingConfigurator()
     for firewall_name in firewall_names:
@@ -81,6 +87,7 @@ def _registered(
             firewall_name,
             realm,
             backup_codes=backup_codes,
+            trusted_devices=trusted_devices,
         )
     return configurator
 
@@ -220,3 +227,33 @@ async def test_the_backup_code_listener_reads_the_codes_in_the_firewalls_realm()
     await listener.check_passport(CheckPassportEvent(FirstFactorAuthenticator(), passport))
 
     assert credentials.is_resolved()
+
+
+def test_no_browser_is_trusted_unless_the_deployment_lets_users_trust_one() -> None:
+    keys = [definition.key for definition in _registered("main").definitions]
+
+    assert (TrustedDeviceListener, "security.event_dispatcher.main") not in keys
+
+
+def test_trusted_browsers_are_trusted_on_the_firewalls_own_dispatcher() -> None:
+    definition = _registered("main", trusted_devices=True).registered(
+        TrustedDeviceListener,
+        "security.event_dispatcher.main",
+    )
+
+    assert definition.tags == [(SUBSCRIBER_TAG, {"dispatcher": "security.event_dispatcher.main"})]
+    assert definition.provider.__annotations__["trusted_device_manager"] is (
+        TrustedDeviceManagerInterface
+    )
+
+
+def test_the_trusting_listener_is_built_over_the_manager() -> None:
+    build = (
+        _registered("main", realm="staff", trusted_devices=True)
+        .registered(TrustedDeviceListener, "security.event_dispatcher.main")
+        .provider
+    )
+
+    listener = build(trusted_device_manager=TrustedDevices().manager)
+
+    assert isinstance(listener, TrustedDeviceListener)

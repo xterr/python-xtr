@@ -6,6 +6,7 @@ signed in, ``IS_AUTHENTICATED`` — the rule an authorization server alone is
 usually given — which a pending sign-in satisfies, and which the second step
 holds it back from all the same. ``PROMPT_ENV`` is the deployment with the
 OpenID Connect provider listed, its prompt step in the login firewall's chain.
+``TRUSTED_PROMPT_ENV`` is that deployment letting its users trust a browser.
 """
 
 from __future__ import annotations
@@ -32,17 +33,26 @@ from xtr_security_oauth2_server.bundle import (
 )
 
 from tests.fixtures.two_factor_firewalls.config import PASSWORD
-from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig
+from xtr_security_two_factor.bundle import (
+    InMemoryPersistenceConfig as TwoFactorInMemoryPersistenceConfig,
+)
+from xtr_security_two_factor.bundle import (
+    TrustedDeviceConfig,
+    TwoFactorAuthenticatorConfig,
+    TwoFactorConfig,
+)
 
 __all__ = [
     "ISSUER",
     "PROMPT_ENV",
     "PROMPT_LISTENER",
     "SIGNED_IN_ONLY_ENV",
+    "TRUSTED_PROMPT_ENV",
     "asking_only_for_someone_signed_in",
     "deciding_the_prompt_at_the_login_firewall",
     "oauth2_server",
     "security",
+    "trusting_browsers",
 ]
 
 #: Who this server says it is.
@@ -63,6 +73,9 @@ SIGNED_IN_ONLY_ENV: Final = "signed_in_only"
 
 #: The OpenID Connect provider decides ``prompt`` at the login firewall.
 PROMPT_ENV: Final = "prompt"
+
+#: The OpenID Connect provider decides ``prompt``, and users may trust a browser.
+TRUSTED_PROMPT_ENV: Final = "trusted_prompt"
 
 #: The key the server signs with, minted once for the test run.
 _PRIVATE_KEY: Final = generate_signing_key(_ALGORITHM).as_pem(private=True).decode("utf-8")
@@ -129,11 +142,21 @@ def asking_only_for_someone_signed_in(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(PROMPT_ENV)
+@when(PROMPT_ENV, TRUSTED_PROMPT_ENV)
 def deciding_the_prompt_at_the_login_firewall(config: SecurityConfig) -> SecurityConfig:
     """List the provider's prompt step in the login firewall's chain."""
     main = config.firewalls["main"]
     return replace(
         config,
         firewalls={**config.firewalls, "main": replace(main, listeners=(PROMPT_LISTENER,))},
+    )
+
+
+@configure
+@when(TRUSTED_PROMPT_ENV)
+def trusting_browsers() -> TwoFactorConfig:
+    """Let users trust a browser, kept in this process."""
+    return TwoFactorConfig(
+        persistence=TwoFactorInMemoryPersistenceConfig(),
+        trusted_device=TrustedDeviceConfig(enabled=True, secret="fixture-trusted-device-secret"),
     )

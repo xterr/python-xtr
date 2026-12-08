@@ -23,8 +23,8 @@ factor created.
 
 The package is being built in steps; [Layout](#layout) lists what is in place. Where a user's
 factors are kept is settled ([Storage](#storage)); authenticator apps
-([Authenticator apps](#authenticator-apps)) and backup codes ([Backup codes](#backup-codes)) are
-offered; trusted devices follow.
+([Authenticator apps](#authenticator-apps)), backup codes ([Backup codes](#backup-codes)) and
+trusted browsers ([Trusted devices](#trusted-devices)) are offered.
 
 ## Install
 
@@ -209,6 +209,7 @@ if await conditions.should_perform_two_factor_authentication(context):
 | `AuthenticatedTokenCondition(security_tokens=...)` | the first factor's token is of a class not listed — by default a password's (`UsernamePasswordToken`) and every other interactive sign-in's (`PostAuthenticationToken`). The class itself must be listed, not a parent: a remembered sign-in, an identity the server vouched for and a user an administrator switched to start no step |
 | `IpWhitelistCondition(ip_whitelist_provider)` | the sign-in came from an address or network on the allow list. The address is the one the server accepted the connection from, as login throttling counts it: behind a proxy, have the server resolve the forwarded headers (`--proxy-headers`). `DefaultIpWhitelistProvider` supplies one list; an `IpWhitelistProviderInterface` of the application's own supplies one per sign-in |
 | `MultiFactorProofCondition()` | the first factor already stated it proved several factors: its `AuthenticationMethodBadge` names `mfa`, as a passkey checking its holder does |
+| `TrustedDeviceCondition(trusted_device_manager)` | the sign-in comes from a browser the user trusted ([Trusted devices](#trusted-devices)) — unless it is a re-authentication |
 
 A condition of the application's own implements `TwoFactorConditionInterface`; it is asynchronous,
 so it may read a store. Registered as a service whose class derives from the interface — or named
@@ -225,6 +226,7 @@ them for every firewall listing the step ([Checking the code](#checking-the-code
 | `AuthenticationTokenListener` | the token a login created | 0 | builds the first factor's context, asks the conditions and then the providers, and puts the pending token in place of the first factor's |
 | `AuthenticationSuccessEventSuppressor` | the settled authentication | 255 | stops the event for a pending token: the account check at 256 still weighs the first factor, and nothing after it hears a sign-in that is not finished |
 | `SuppressRememberMeListener` | the login's success | -48 | withdraws the remember-me ask of a pending login — the cookie is set at -64 — and marks the pending token, so the step asks for the cookie again when it completes |
+| `TrustedDeviceListener` | the login's success | 0 | trusts the browser of a login that finished its second step and asked to — only where users may trust one ([Trusted devices](#trusted-devices)) |
 
 ```python
 from xtr_event_dispatcher import EventDispatcher
@@ -387,7 +389,8 @@ finished sign-in:
 - **`recency_requires_second_factor=True`** makes a sign-in a second factor stands behind recent
   (`IS_AUTHENTICATED_RECENTLY`, `IS_AUTHENTICATED_VERY_RECENTLY`) only while a proof of that factor
   is: a password entered again is not enough. The decorated resolver measures it, in its own
-  windows; `second_factor_methods` names the methods that count, `otp` unless told otherwise.
+  windows; `second_factor_methods` names the methods that count, `otp` unless told otherwise. A
+  sign-in a trusted browser let past its step proved none, and is recent only once one is.
 - **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
   nothing else: the attribute of the step's own paths,
   `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.
@@ -475,8 +478,10 @@ async def two_factor_form(
 `TwoFactorFormContext` names the provider a code is asked for and the others still pending, the
 error the last code failed with — shown once, forgotten as it is read —, the fields the form
 submits the code, the wish to trust the browser and its forgery token under, the forgery token's
-id when the form carries one, where the form is submitted, and the firewall's logout path. A
-request no pending sign-in made is refused with `AccessDeniedError`.
+id when the form carries one, where the form is submitted, the firewall's logout path, and
+`display_trusted_option` — whether to offer to trust the browser: only where users may, the
+manager lets this user, and the code asked for is the last the sign-in owes. A request no pending
+sign-in made is refused with `AccessDeniedError`.
 
 ## Events
 
@@ -760,6 +765,69 @@ async def issue(
 - **A step a provider started.** A backup code finishes a second step; it starts none. A user with
   backup codes and no provider enrolled is asked for nothing.
 
+## Trusted devices
+
+A user who finished a second step may ask to trust the browser: from it, the next sign-ins ask for
+the password alone, until the trust ends. Off unless switched on, with a secret only the
+application supplies:
+
+```python
+from xtr_dependency_injection import configure, env
+
+from xtr_security_two_factor.bundle import TrustedDeviceConfig, TwoFactorConfig
+
+
+@configure
+def two_factor() -> TwoFactorConfig:
+    return TwoFactorConfig(
+        trusted_device=TrustedDeviceConfig(
+            enabled=True,
+            secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),
+            signature_properties=("password",),  # a changed password ends every trust
+        ),
+    )
+```
+
+The code form asks with a checkbox named `trusted_parameter_name` — `_trusted` — which the page
+shows when `TwoFactorFormContext.display_trusted_option` says so; with
+`TwoFactorAuthenticatorConfig(remember_me_sets_trusted=True)`, asking to be remembered asks it too.
+
+- **A record the server keeps.** `TrustedDeviceManager` stores the browser — the user, the realm,
+  the firewall, a label read off its user agent (`Firefox on macOS`), until when — and hands it a
+  cookie of two random halves, `selector.validator`: the cookie claims nothing, and only an HMAC of
+  the validator, bound to the selector, the realm and the user, is stored. One browser is forgotten
+  with `forget`, all of a user's with `forget_all` or the revoker.
+- **Honoured for the same sign-in only.** `TrustedDeviceCondition` skips the step for the user,
+  realm and firewall the browser was trusted for, while the trust lasts — fourteen days by default,
+  `lifetime`, never extended by use — and while the user's second factors are the generation it
+  was trusted under (`FactorGeneration`): enrolling, replacing or removing an app, issuing new
+  backup codes, or changing a property named in `signature_properties` ends every trust at once.
+  The sign-in records no second factor: its proofs are the password's alone, and its token is
+  marked `TwoFactorTokenAttributes.TRUSTED_DEVICE`.
+- **Never on a sign-in asked for afresh.** While a re-authentication is pending — an
+  authorization server's `prompt=login` or exceeded `max_age`, a recent sign-in demanded — the
+  browser is not even weighed, unless `honored_on_re_authentication=True`.
+- **A cookie changed each time it is used.** Honouring the browser draws a new validator — in one
+  step only one request wins — and hands the browser the new cookie. The one it replaced still
+  works for a minute, for a second tab; afterwards it is a copy: every browser of the user is
+  forgotten, the cookie cleared, and `TrustedDeviceTheftEvent` announced.
+- **Only after a code.** `TrustedDeviceListener` trusts a browser once a login finished the
+  whole second step and asked for it — never on a login a trusted browser let through, so no trust
+  renews itself. `TrustedDeviceAddedEvent` lets the application tell the user.
+- **The cookie on whatever response is sent.** The manager stages the cookie on the request, and
+  `TrustedDeviceCookieListener`, on the response at 0 like the remember-me cookie, writes it — the
+  success handler's redirect included. `__Host-two_factor_trusted`: Secure, HttpOnly,
+  SameSite=Lax, on `/`, with no domain; a prefixed name without what its prefix asks for is
+  refused, naming the setting.
+- **A secret only the application supplies.** Never generated: the step builds and boots without
+  it, and the manager refuses to be built — at the first sign-in weighing a browser — naming
+  `trusted_device.secret`. A tuple replaces it without forgetting a browser: the first hashes,
+  every one verifies.
+- **A risk decision.** A trusted browser is a cookie, not an authenticator: whoever copies it skips
+  the second factor until it is used again by its owner. A lifetime of a day or less is the only one
+  compatible with reauthenticating at an assurance level of two factors; anything longer is the
+  application's call.
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -798,7 +866,7 @@ def two_factor() -> TwoFactorConfig:
 | `persistence` | `None` | where the users' second factors live ([Storage](#storage)) |
 | `totp_credential` | `TotpCredentialConfig()` | the class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | the class the backup codes are |
-| `trusted_device` | `TrustedDeviceConfig()` | the class the trusted browsers are |
+| `trusted_device` | `TrustedDeviceConfig()` | whether users may trust a browser, the cookie it is given, and the class the trusted browsers are ([Trusted devices](#trusted-devices)) |
 | `totp` | `TotpConfig()` | whether authenticator apps are offered, and the shape of their codes ([Authenticator apps](#authenticator-apps)) |
 | `backup_codes` | `BackupCodesConfig()` | whether backup codes are offered, and how many a set has ([Backup codes](#backup-codes)) |
 | `encryption_keys` | `()` | the keys an authenticator app's secret is encrypted under, the one to encrypt with first ([Secrets at rest](#secrets-at-rest)) |
@@ -820,6 +888,9 @@ constructor, and the application does not register it itself — the stores a
   refusing when first asked for without `encryption_keys`; with `backup_codes`,
   `BackupCodeManagerInterface`, the `PasswordHasherInterface` qualified `two_factor` it hashes
   with, and `CheckBackupCodeListener` on every firewall running the step.
+  With `trusted_device`, `TrustedDeviceManagerInterface` — refusing when first asked for without
+  a secret — `TrustedDeviceCondition` among the conditions, `TrustedDeviceCookieListener` on the
+  main dispatcher, and `TrustedDeviceListener` on every firewall running the step.
 - **The stores** the `persistence` names for the factors switched on, under their interfaces, and
   `CredentialsRevokerInterface` over them; with no `persistence`, stand-ins refusing when first
   asked for. A factor switched off has no store, no table, and no part in the revoker.
@@ -829,8 +900,8 @@ constructor, and the application does not register it itself — the stores a
   firewall carries — the security bundle checks a passport's forgery token only there; a store
   named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
   no store for a factor switched on — `totp_credential_repository` with `totp`,
-  `backup_code_repository` with `backup_codes`; and a database `persistence` with the orm bundle
-  inactive.
+  `backup_code_repository` with `backup_codes`, `trusted_device_repository` with
+  `trusted_device`; and a database `persistence` with the orm bundle inactive.
 - **The orm bundle is never brought along**, only probed: keeping the factors in a database is the
   application's choice, and listing the bundle would register connections for an application
   keeping them in memory. With it active, the tables of a database `persistence` join its
@@ -870,7 +941,8 @@ xtr_security_two_factor/
 │   └── token/                     the pending token, its interface, the factory creating it, and
 │                                  the marks the step leaves on a token
 ├── authenticator/                 the authenticator checking a submitted code
-│   └── passport/credentials/      the code its passport carries
+│   └── passport/                  the code its passport carries, and the badge asking to trust
+│                                  the browser
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
 ├── backup_code/                   backup codes: issued as hashes, told apart, spent once
 ├── bundle/                        the bundle and its configuration, and the configuration of a
@@ -906,6 +978,8 @@ xtr_security_two_factor/
 ├── totp/                          authenticator apps: the shape of their codes, the check of a code,
 │                                  the otpauth:// URI, the enrolment and the provider totp
 ├── translations/                  the step's messages, in the two_factor domain
+├── trusted_device/                trusted browsers: the manager, the generation of factors they are
+│                                  bound to, and the cookie and the listener writing it
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step
 └── two_factor_authentication_events.py   the names the events are dispatched under
 ```

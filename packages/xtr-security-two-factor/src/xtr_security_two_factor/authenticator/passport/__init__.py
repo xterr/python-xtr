@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .badge import TrustedDeviceBadge
 from .credentials import TwoFactorCodeCredentials
 
-__all__ = ["TwoFactorCodeCredentials"]
+__all__ = ["TrustedDeviceBadge", "TwoFactorCodeCredentials"]

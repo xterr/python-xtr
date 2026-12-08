@@ -13,6 +13,7 @@ from xtr_security_two_factor.bundle import (
     OrmPersistenceConfig,
     TotpConfig,
     TotpCredentialConfig,
+    TrustedDeviceConfig,
     TwoFactorConfig,
 )
 
@@ -47,6 +48,7 @@ def in_a_database() -> TwoFactorConfig:
         persistence=OrmPersistenceConfig(),
         totp=TotpConfig(enabled=True),
         backup_codes=BackupCodesConfig(enabled=True),
+        trusted_device=TrustedDeviceConfig(enabled=True),
     )
 
 
@@ -59,6 +61,7 @@ def in_a_database_with_the_applications_enrolments() -> TwoFactorConfig:
         totp_credential=TotpCredentialConfig(classname=AppTotpCredential),
         totp=TotpConfig(enabled=True),
         backup_codes=BackupCodesConfig(enabled=True),
+        trusted_device=TrustedDeviceConfig(enabled=True),
     )
 
 
