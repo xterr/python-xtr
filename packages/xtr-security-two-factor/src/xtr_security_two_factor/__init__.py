@@ -92,6 +92,13 @@ Backup codes are issued, checked and spent by a :class:`BackupCodeManager`
 (:class:`BackupCodeManagerInterface`), and accepted in place of a provider's
 code by :class:`CheckBackupCodeListener`.
 
+Codes sent by email are asked for by :class:`EmailTwoFactorProvider`, ``email``:
+a :class:`CodeGenerator` (:class:`CodeGeneratorInterface`) makes each, keeps it
+as the keyed hash an :class:`EmailCodeHasher` makes, counts it under the limits
+an :class:`EmailSendLimiter` keeps, hands it to an
+:class:`AuthCodeMailerInterface` and announces it with an
+:class:`EmailCodeSentEvent`.
+
 A browser the user trusted skips the second step: a
 :class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it
 on a server-side record bound to the user's :class:`FactorGeneration` and
@@ -145,9 +152,18 @@ from .decorator import (
     as_two_factor_provider,
     two_factor_form_context_of,
 )
+from .email import (
+    AuthCodeMailerInterface,
+    CodeGenerator,
+    CodeGeneratorInterface,
+    EmailCodeHasher,
+    EmailSendLimiter,
+    EmailTwoFactorProvider,
+)
 from .encryption import AesGcmSecretEncrypter, SecretEncrypterInterface
 from .event import (
     BackupCodeConsumedEvent,
+    EmailCodeSentEvent,
     TrustedDeviceAddedEvent,
     TrustedDeviceTheftEvent,
     TwoFactorAuthenticationAttemptEvent,
@@ -239,6 +255,7 @@ __all__ = [
     "AbstractTotpCredential",
     "AbstractTrustedDevice",
     "AesGcmSecretEncrypter",
+    "AuthCodeMailerInterface",
     "AuthenticatedTokenCondition",
     "AuthenticationContext",
     "AuthenticationContextFactory",
@@ -255,6 +272,8 @@ __all__ = [
     "BackupCodeRepositoryInterface",
     "CheckBackupCodeListener",
     "CheckTwoFactorCodeListener",
+    "CodeGenerator",
+    "CodeGeneratorInterface",
     "CredentialsRevoker",
     "CredentialsRevokerInterface",
     "DefaultAuthenticationFailureHandler",
@@ -265,9 +284,13 @@ __all__ = [
     "EmailAuthCodeInterface",
     "EmailAuthCodePurpose",
     "EmailAuthCodeRepositoryInterface",
+    "EmailCodeHasher",
+    "EmailCodeSentEvent",
     "EmailCredential",
     "EmailCredentialInterface",
     "EmailCredentialRepositoryInterface",
+    "EmailSendLimiter",
+    "EmailTwoFactorProvider",
     "FactorGeneration",
     "IpWhitelistCondition",
     "IpWhitelistProviderInterface",

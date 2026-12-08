@@ -23,6 +23,7 @@ from xtr_dependency_injection import Injected, Kernel
 from xtr_http_kernel import setup
 from xtr_http_kernel.testing import override_services
 from xtr_http_message_contracts import ServerRequestInterface
+from xtr_mailer.bundle import MailerBundle
 from xtr_security_core.authentication.token.token_interface import TokenInterface
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_core.user.user_interface import UserInterface
@@ -37,6 +38,7 @@ from xtr_security_http.parked_session import parked_session_of
 
 from tests.fixtures.two_factor_firewalls.bundle import FakeProvidersBundle
 from tests.fixtures.two_factor_firewalls.config import (
+    EMAIL_ENV,
     JSON_BACKUP_CODES_ENV,
     PASSWORD,
     REAL_FACTORS_ENV,
@@ -91,7 +93,11 @@ def fixture_kernel(env: str = "test") -> Kernel:
         debug=True,
         bundles={
             TwoFactorBundle: {"all": True},
-            FakeProvidersBundle: {"all": True, **dict.fromkeys(_REAL_FACTOR_ENVS, False)},
+            FakeProvidersBundle: {
+                "all": True,
+                **dict.fromkeys((*_REAL_FACTOR_ENVS, EMAIL_ENV), False),
+            },
+            MailerBundle: {EMAIL_ENV: True},
         },
         concurrent_scoped_access=True,
     )

@@ -14,6 +14,7 @@ from xtr_clock import Clock, MockClock
 from xtr_dependency_injection import Kernel
 from xtr_dependency_injection.exception import ServiceNotFoundError, ServiceResolutionError
 from xtr_dependency_injection.testing import boot_for_test
+from xtr_mailer.bundle import MailerBundle
 
 from tests.fixtures.persistence.config import (
     CUSTOM_ENV,
@@ -70,8 +71,13 @@ _STORES: Final[tuple[type[object], ...]] = (
 
 
 def _kernel(env: str = "test") -> Kernel:
-    """Return a kernel of the fixture's application, built in ``env``."""
-    return Kernel(_FIXTURE, env=env, debug=True, bundles={TwoFactorBundle: {"all": True}})
+    """Return a kernel of the fixture's application, built in ``env``, with the mailer listed."""
+    return Kernel(
+        _FIXTURE,
+        env=env,
+        debug=True,
+        bundles={TwoFactorBundle: {"all": True}, MailerBundle: {"all": True}},
+    )
 
 
 async def _refused(

@@ -8,6 +8,7 @@ from xtr_event_dispatcher_contracts import Event, event_name_of
 import xtr_security_two_factor.event as event_package
 from xtr_security_two_factor.event import (
     BackupCodeConsumedEvent,
+    EmailCodeSentEvent,
     TrustedDeviceAddedEvent,
     TrustedDeviceTheftEvent,
     TwoFactorAuthenticationAttemptEvent,
@@ -41,6 +42,7 @@ _NAMED: list[tuple[str, type[Event]]] = [
     (TwoFactorAuthenticationEvents.BACKUP_CODE_CONSUMED, BackupCodeConsumedEvent),
     (TwoFactorAuthenticationEvents.TRUSTED_DEVICE_ADDED, TrustedDeviceAddedEvent),
     (TwoFactorAuthenticationEvents.TRUSTED_DEVICE_THEFT, TrustedDeviceTheftEvent),
+    (TwoFactorAuthenticationEvents.EMAIL_CODE_SENT, EmailCodeSentEvent),
 ]
 
 

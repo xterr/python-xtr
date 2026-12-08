@@ -263,6 +263,8 @@ graph LR
     twofactor --> ratelimiter
     twofactor --> passwordhasher
     twofactor -. optional .-> orm
+    twofactor -. optional .-> mailer
+    twofactor -. optional .-> mime
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console

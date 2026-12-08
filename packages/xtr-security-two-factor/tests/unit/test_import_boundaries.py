@@ -27,13 +27,16 @@ _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 _SOURCE = _PACKAGE_ROOT / "src" / _IMPORT_PACKAGE
 
 #: What a library module must not pull in: the family's bundle the wiring plugs
-#: into, the console the commands run in, and the ORM only the stored
-#: repositories and their mapping know about.
+#: into, the console the commands run in, the ORM only the stored repositories
+#: and their mapping know about, and the mailer only the shipped sender of the
+#: emailed codes knows about.
 FORBIDDEN = (
     "xtr_security",
     "xtr_console",
     "xtr_orm",
     "sqlalchemy",
+    "xtr_mailer",
+    "xtr_mime",
 )
 
 #: The edges allowed to import them, as paths under the import package; a path
@@ -43,6 +46,9 @@ ALLOWED = (
     # A console command exists only where xtr-console is installed, and the
     # bundle wires it.
     "command",
+    # The one sender of the emailed codes the package ships, which the mailer
+    # extra installs.
+    "email/mailer",
     "factory",
     "persistence",
     "repository/orm",
@@ -123,8 +129,10 @@ def test_an_edge_is_left_out_of_the_walk() -> None:
     assert _is_edge("bundle/two_factor_bundle.py")
     assert _is_edge("repository/orm/totp_credential_repository.py")
     assert _is_edge("persistence/mapping/driver.py")
+    assert _is_edge("email/mailer/mailer_auth_code_mailer.py")
     assert not _is_edge("repository/in_memory/totp_credential_repository.py")
     assert not _is_edge("repository/totp_credential_repository_interface.py")
+    assert not _is_edge("email/email_two_factor_provider.py")
 
 
 def test_a_private_module_of_another_package_is_told_apart_from_a_public_one() -> None:

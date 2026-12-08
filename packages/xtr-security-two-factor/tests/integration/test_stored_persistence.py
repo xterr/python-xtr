@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import class_mapper
 from sqlalchemy.orm.exc import UnmappedClassError
 from xtr_dependency_injection import Kernel
+from xtr_mailer.bundle import MailerBundle
 from xtr_orm.bundle import OrmBundle
 
 from tests.fixtures.stored_persistence.config import (
@@ -76,7 +77,11 @@ def _kernel(tmp_path: Path, env: str = "test") -> Kernel:
         _FIXTURE,
         env=env,
         debug=True,
-        bundles={TwoFactorBundle: {"all": True}, OrmBundle: {"all": True}},
+        bundles={
+            TwoFactorBundle: {"all": True},
+            OrmBundle: {"all": True},
+            MailerBundle: {"all": True},
+        },
         environ={URL_VARIABLE: f"sqlite+aiosqlite:///{tmp_path / 'two_factor.sqlite'}"},
     )
 

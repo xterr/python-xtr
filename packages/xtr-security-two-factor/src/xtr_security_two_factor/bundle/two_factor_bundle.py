@@ -32,6 +32,7 @@ from xtr_security_two_factor.decorator.as_two_factor_provider import (
 
 from ._backup_code_wiring import register_backup_codes
 from ._command_wiring import register_commands
+from ._email_wiring import refuse_what_email_cannot_serve, register_email
 from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
 from ._shared_services import register_shared_services
@@ -74,9 +75,13 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     database is the application's choice, and listing it would register
     connections for an application keeping them in memory — so it is probed:
     a database persistence with the orm bundle inactive is refused, naming the
-    bundle and the package's ``orm`` extra. Nor is the console bundle — a
-    console kept to development must stay there — so it is probed too: with
-    it active, the commands of the factors offered are registered.
+    bundle and the package's ``orm`` extra. Nor is the mailer bundle — how
+    an application sends mail is its own to set up — so it is probed too:
+    codes by email with neither it nor a mailer of the application's own are
+    refused, naming the bundle and the package's ``mailer`` extra. Nor is the
+    console bundle — a console kept to development must stay there — so it is
+    probed as well: with it active, the commands of the factors offered are
+    registered.
 
     Each peer is named by its ``"module:Class"`` string, so a peer that is not
     installed is reported by name as the kernel resolves the bundles.
@@ -151,6 +156,7 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         register_totp(services, config)
         register_backup_codes(services, config)
         register_trusted_devices(services, config)
+        register_email(services, config, builder)
         self._persistence.register(config, services, builder)
         if bundle_active(builder, "console"):
             register_commands(services, config)
@@ -170,10 +176,13 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
                 carries a forgery token nothing on the firewall checks; when
                 the users' second factors are kept in a database and the orm
                 bundle is not active; when a store the application named under
-                ``persistence`` is not a registered service; or when a
-                provider's tag names none, or two providers share a name.
+                ``persistence`` is not a registered service; when codes are
+                sent by email with nothing to send them through, no storage to
+                count them in, or beside a step counting no code submitted; or
+                when a provider's tag names none, or two providers share a name.
         """
         refuse_unservable_firewalls(builder)
         self._persistence.refuse_what_nothing_can_serve(builder)
+        refuse_what_email_cannot_serve(builder)
         offer_providers(builder)
         offer_conditions(builder)

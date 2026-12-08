@@ -7,6 +7,7 @@ from typing import Final, final
 from xtr_event_dispatcher_contracts import event_name_of
 
 from .event.backup_code_consumed_event import BackupCodeConsumedEvent
+from .event.email_code_sent_event import EmailCodeSentEvent
 from .event.trusted_device_added_event import TrustedDeviceAddedEvent
 from .event.trusted_device_theft_event import TrustedDeviceTheftEvent
 from .event.two_factor_authentication_attempt_event import TwoFactorAuthenticationAttemptEvent
@@ -76,3 +77,6 @@ class TwoFactorAuthenticationEvents:
 
     TRUSTED_DEVICE_THEFT: Final[str] = event_name_of(TrustedDeviceTheftEvent)
     """A replaced trust cookie came back: someone else holds a copy."""
+
+    EMAIL_CODE_SENT: Final[str] = event_name_of(EmailCodeSentEvent)
+    """A code was sent to the user's email address."""

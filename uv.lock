@@ -6427,6 +6427,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+mailer = [
+    { name = "xtr-mailer" },
+    { name = "xtr-mime" },
+]
 orm = [
     { name = "xtr-orm" },
 ]
@@ -6444,6 +6448,8 @@ dev = [
     { name = "xtr-console" },
     { name = "xtr-http-message" },
     { name = "xtr-lock" },
+    { name = "xtr-mailer" },
+    { name = "xtr-mime" },
     { name = "xtr-orm" },
     { name = "xtr-security-csrf" },
     { name = "xtr-security-jwt" },
@@ -6463,6 +6469,8 @@ requires-dist = [
     { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
+    { name = "xtr-mailer", marker = "extra == 'mailer'", editable = "packages/xtr-mailer" },
+    { name = "xtr-mime", marker = "extra == 'mailer'", editable = "packages/xtr-mime" },
     { name = "xtr-orm", marker = "extra == 'orm'", editable = "packages/xtr-orm" },
     { name = "xtr-password-hasher", editable = "packages/xtr-password-hasher" },
     { name = "xtr-rate-limiter", editable = "packages/xtr-rate-limiter" },
@@ -6471,7 +6479,7 @@ requires-dist = [
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
     { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
-provides-extras = ["orm"]
+provides-extras = ["orm", "mailer"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6486,6 +6494,8 @@ dev = [
     { name = "xtr-console", editable = "packages/xtr-console" },
     { name = "xtr-http-message", editable = "packages/xtr-http-message" },
     { name = "xtr-lock", editable = "packages/xtr-lock" },
+    { name = "xtr-mailer", editable = "packages/xtr-mailer" },
+    { name = "xtr-mime", editable = "packages/xtr-mime" },
     { name = "xtr-orm", editable = "packages/xtr-orm" },
     { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
     { name = "xtr-security-jwt", editable = "packages/xtr-security-jwt" },

@@ -37,6 +37,7 @@ from xtr_security_core import InMemoryUser
 from tests.support.encryption import KEY
 from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
+    EmailConfig,
     InMemoryPersistenceConfig,
     TotpConfig,
     TrustedDeviceConfig,
@@ -51,6 +52,9 @@ if TYPE_CHECKING:
 __all__ = [
     "CODE_LIMIT",
     "CSRF_ENV",
+    "EMAIL_CODE_LIFETIME",
+    "EMAIL_ENV",
+    "EMAIL_SENDER",
     "JSON_BACKUP_CODES_ENV",
     "JSON_ENV",
     "MULTI_FACTOR_ENV",
@@ -66,7 +70,9 @@ __all__ = [
     "TRUSTED_DEVICE_WITHOUT_SECRET_ENV",
     "USERS",
     "carrying_forgery_tokens",
+    "counting_more_codes",
     "offering_backup_codes",
+    "offering_email",
     "offering_real_factors",
     "preparing_on_access_denied",
     "preparing_on_login",
@@ -134,6 +140,16 @@ SHARED_CONTEXT_ONE_FACTOR_ENV: Final = "shared_context_one_factor"
 
 #: The application's name, as an authenticator app shows it.
 TOTP_ISSUER: Final = "Fixture Shop"
+
+#: Codes are sent by email, kept in this process, through the mailer bundle; no fixture
+#: provider is offered.
+EMAIL_ENV: Final = "email"
+
+#: The address the codes are emailed from.
+EMAIL_SENDER: Final = "shop@example.com"
+
+#: How many seconds an emailed code lasts there: less than a pending sign-in.
+EMAIL_CODE_LIFETIME: Final = 120
 
 
 @configure
@@ -327,6 +343,34 @@ def offering_backup_codes() -> TwoFactorConfig:
     return TwoFactorConfig(
         persistence=InMemoryPersistenceConfig(),
         backup_codes=BackupCodesConfig(enabled=True),
+    )
+
+
+@configure
+@when(EMAIL_ENV)
+def offering_email() -> TwoFactorConfig:
+    """Send codes by email, kept in this process, each lasting :data:`EMAIL_CODE_LIFETIME`."""
+    return TwoFactorConfig(
+        persistence=InMemoryPersistenceConfig(),
+        email=EmailConfig(
+            enabled=True,
+            secret="fixture-email-secret-of-32-bytes!",
+            sender=EMAIL_SENDER,
+            lifetime=EMAIL_CODE_LIFETIME,
+        ),
+    )
+
+
+@configure
+@when(EMAIL_ENV)
+def counting_more_codes(config: SecurityConfig) -> SecurityConfig:
+    """Let an account submit enough codes for an emailed one to be spent by its wrong tries."""
+    return _with_main(
+        config,
+        throttling=TwoFactorThrottlingConfig(
+            secret="fixture-throttling-secret-of-32-bytes",
+            limit=20,
+        ),
     )
 
 

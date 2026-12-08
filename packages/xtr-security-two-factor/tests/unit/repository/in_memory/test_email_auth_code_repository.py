@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.support.models import NOW, an_email_auth_code
+from tests.support.models import EARLIER, NOW, an_email_auth_code
 from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
     EmailAuthCodeRepository,
 )
@@ -46,6 +46,17 @@ async def test_spending_a_copy_spends_the_held_code_too() -> None:
     assert await repository.spend(copy, NOW) is True
     assert held.get_used_at() == NOW
     assert copy.get_used_at() == NOW
+
+
+async def test_the_last_sent_is_read_off_when_each_was_sent_not_when_it_was_issued() -> None:
+    repository = EmailAuthCodeRepository()
+    await repository.issue(an_email_auth_code("later", sent_at=NOW))
+    await repository.issue(an_email_auth_code("earlier", sent_at=EARLIER))
+
+    last = await repository.find_last("default", "ada", "sign_in")
+
+    assert last is not None
+    assert last.get_identifier() == "later"
 
 
 async def test_a_wrong_try_against_a_copy_is_counted_on_the_held_code_too() -> None:

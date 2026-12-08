@@ -64,6 +64,12 @@ dependencies = [
 orm = [
     "xtr-orm>=7.7,<8",
 ]
+# Codes sent by email: the mailer the shipped sender sends them through, and
+# the email it writes.
+mailer = [
+    "xtr-mailer>=7.7,<8",
+    "xtr-mime>=7.7,<8",
+]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
 # Advertising activates nothing: an application lists the bundles it wants.
@@ -109,6 +115,10 @@ dev = [
     # The stored repositories are tested against a real database: a SQLite
     # file in the test's own directory, which needs an async driver for it.
     "aiosqlite>=0.20",
+    # The codes sent by email are sent through the mailer, as the mailer
+    # extra brings it, and read back off its events.
+    "xtr-mailer>=7.7,<8",
+    "xtr-mime>=7.7,<8",
 ]
 
 [build-system]

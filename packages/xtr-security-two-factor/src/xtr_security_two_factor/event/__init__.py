@@ -16,8 +16,10 @@ class; every one of them names the firewall it happened on.
   :class:`TwoFactorCodeValidEvent`, :class:`TwoFactorCodeInvalidEvent` and
   :class:`TwoFactorCodeReusedEvent` — share :class:`TwoFactorCodeEvent`: the
   user, the code, the firewall.
-- :class:`BackupCodeConsumedEvent`, :class:`TrustedDeviceAddedEvent` and
-  :class:`TrustedDeviceTheftEvent` carry what their moment needs.
+- :class:`BackupCodeConsumedEvent`, :class:`TrustedDeviceAddedEvent`,
+  :class:`TrustedDeviceTheftEvent` and :class:`EmailCodeSentEvent` carry what
+  their moment needs — the last the realm rather than a firewall, since a code
+  may be emailed outside any.
 
 :class:`~xtr_security_two_factor.two_factor_authentication_events.TwoFactorAuthenticationEvents`
 holds the name each one is dispatched under.
@@ -26,6 +28,7 @@ holds the name each one is dispatched under.
 from __future__ import annotations
 
 from .backup_code_consumed_event import BackupCodeConsumedEvent
+from .email_code_sent_event import EmailCodeSentEvent
 from .trusted_device_added_event import TrustedDeviceAddedEvent
 from .trusted_device_theft_event import TrustedDeviceTheftEvent
 from .two_factor_authentication_attempt_event import TwoFactorAuthenticationAttemptEvent
@@ -44,6 +47,7 @@ from .two_factor_code_valid_event import TwoFactorCodeValidEvent
 
 __all__ = [
     "BackupCodeConsumedEvent",
+    "EmailCodeSentEvent",
     "TrustedDeviceAddedEvent",
     "TrustedDeviceTheftEvent",
     "TwoFactorAuthenticationAttemptEvent",
