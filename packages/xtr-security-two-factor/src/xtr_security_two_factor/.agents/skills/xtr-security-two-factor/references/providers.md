@@ -57,7 +57,7 @@ skips it and announces `TwoFactorAuthenticationSkippedEvent`.
 | `AuthenticatedTokenCondition` | the first factor's token class is not in `security_tokens` (a remembered sign-in, a switched user) |
 | `IpWhitelistCondition` | the connection's address is in `ip_whitelist` or the `ip_whitelist_provider`'s list |
 | `MultiFactorProofCondition` | the first factor's `AuthenticationMethodBadge` states `mfa` (a passkey checking its holder) |
-| `TrustedDeviceCondition` | the browser is trusted for this user, realm and firewall, and no re-authentication is pending |
+| `TrustedDeviceCondition` | the browser is trusted for this user, realm and firewall, and no re-authentication is pending — one a pending step put back stays until a code is proven on the session, so an abandoned step leaves the next login there owing the code too |
 
 ```python
 from xtr_security_two_factor import AuthenticationContextInterface, TwoFactorConditionInterface

@@ -48,6 +48,12 @@ class ReAuthenticationListener(EventSubscriberInterface):
     session; and a login a proven code finished removes it: the
     re-authentication is answered. Any other login is left alone.
 
+    Put back, the mark lasts until a second factor is proven on that session,
+    not until the sign-in that asked for it ends: a step abandoned leaves it
+    there, and the next login of the session honours no trusted browser
+    either, though nothing asked it to sign in afresh. The safe side: that
+    login proves the code again, and ends the mark.
+
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, where the login-success event is dispatched.
     """

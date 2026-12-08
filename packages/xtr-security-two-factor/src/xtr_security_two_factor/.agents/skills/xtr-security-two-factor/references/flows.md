@@ -43,6 +43,9 @@ Connect provider's prompt step (`openid_connect_server#prompt_listener`) on the 
   `TrustedDeviceConfig(honored_on_re_authentication=True)`; then the code's proof is older than
   the demand, and `amr` drops it — the OpenID Connect provider states only the methods proven
   since a fresh sign-in was demanded, under `max_age` or `prompt=login` alike.
+- A pending step whose password answered the mark puts it back (`ReAuthenticationListener`), and
+  it then lasts until a code is proven on that session: an abandoned step leaves it, so the next
+  login there weighs no trusted browser either — the safe side — and proves the code again.
 
 ## Recency
 

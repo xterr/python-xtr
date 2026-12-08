@@ -20,5 +20,9 @@ def secret_binding(credential_identifier: str) -> bytes:
     binds it, for it is drawn with the secret and never changes, while the
     realm and the user an enrolment belongs to may be rewritten by a migration
     that keeps the same app.
+
+    It binds the secret to its enrolment, not the enrolment to its user: a
+    whole record moved — its identifier with it — reads back wherever it is
+    put, so the store's write access is guarded like the keys.
     """
     return _LABEL + credential_identifier.encode()

@@ -534,7 +534,7 @@ them for every firewall listing the step ([Checking the code](#checking-the-code
 | `AuthenticationTokenListener` | the token a login created | 0 | builds the first factor's context, asks the conditions and then the providers, and puts the pending token in place of the first factor's |
 | `AuthenticationSuccessEventSuppressor` | the settled authentication | 255 | stops the event for a pending token: the account check at 256 still weighs the first factor, and nothing after it hears a sign-in that is not finished |
 | `SuppressRememberMeListener` | the login's success | -48 | withdraws the remember-me ask of a pending login — the cookie is set at -64 — and marks the pending token, so the step asks for the cookie again when it completes |
-| `ReAuthenticationListener` | the login's success | 0 | puts back the re-authentication a pending login's password answered — the login form ends it — and ends it once a proven code finishes the login |
+| `ReAuthenticationListener` | the login's success | 0 | puts back the re-authentication a pending login's password answered — the login form ends it — and ends it once a proven code finishes a login on that session: until then it stays, whatever login comes next |
 | `TrustedDeviceListener` | the login's success | 0 | trusts the browser of a login that finished its second step and asked to — only where users may trust one ([Trusted devices](#trusted-devices)) |
 
 ```python
@@ -972,13 +972,16 @@ def two_factor() -> TwoFactorConfig:
   for this encryption alone, and the ciphertext with its authentication tag — the version and the
   identifier authenticated with it. Text that was altered, cut short, or written under a key no
   longer configured is refused with `SecretDecryptionError`, never read as something else.
-- **Bound to its enrolment.** Each secret is encrypted with its enrolment's identifier as
-  associated data — authenticated with it, never written in the text — so a secret copied into
-  another user's enrolment by someone who can write the store, but holds no key, reads back for
-  neither: the sign-in fails as a service error rather than asking for the codes of an app that
-  person holds. The identifier binds it because it is drawn with the secret and never changes; the
-  realm and the user an enrolment belongs to can, so they bind nothing — a migration renaming a
-  user keeps the app working.
+- **Bound to its enrolment's identifier.** Each secret is encrypted with its enrolment's
+  identifier as associated data — authenticated with it, never written in the text — so a secret
+  cannot be moved to another enrolment: copied into a record of another identifier, it does not
+  decrypt, and the sign-in fails as a service error rather than asking for the codes of an app the
+  enrolment never held. The identifier binds it because it is drawn with the secret and never
+  changes; the realm and the user an enrolment belongs to can, so they bind nothing — a migration
+  renaming a user keeps the app working. That is all the binding does: it keeps a secret to its
+  enrolment, not an enrolment to its user, so someone who can write the store can still move or
+  swap whole records — identifier, secret and all — between users and realms, and they read back.
+  Guard who writes the store as you guard the keys.
   A `SecretEncrypterInterface` of the application's own takes the same `associated_data` and
   refuses text read back without it.
 - **Kept out of the text form.** `TwoFactorConfig` leaves `encryption_keys` out of its `repr`, and
@@ -1160,7 +1163,11 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
   authorization server's `prompt=login` or exceeded `max_age`, a recent sign-in demanded — the
   browser is not even weighed, unless `honored_on_re_authentication=True`. It stays pending until
   the code is proven: the login form ends it with the password, and the pending step asks for it
-  again, so a password typed again over an abandoned step still owes the code.
+  again, so a password typed again over an abandoned step still owes the code. Put back, the mark
+  lasts until a second factor is proven on that session — not until the sign-in that asked for it
+  ends: a step abandoned leaves it in the session, and the next login there weighs no trusted
+  browser either, though nothing asked it to sign in afresh. That errs on the safe side: such a
+  login proves the code once more, and the mark goes with it.
 - **A cookie changed each time it is used.** Honouring the browser draws a new validator — in one
   step only one request wins — and hands the browser the new cookie. The one it replaced still
   works for a minute, for a second tab; afterwards it is a copy: every browser of the user is
