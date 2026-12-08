@@ -122,6 +122,7 @@ def build_firewall_map(  # noqa: PLR0913 -- the bundle's whole build, keyed by w
             logout_registrations,
             builder=builder,
             csrf_wired=csrf_wired,
+            clock_active=clock_active,
             logging_active=logging_active,
             lock_active=lock_active,
         )
@@ -149,6 +150,7 @@ def _build_firewall_context(  # noqa: PLR0913 -- a wiring call gathering one fir
     *,
     builder: ContainerBuilder,
     csrf_wired: bool,
+    clock_active: bool = False,
     logging_active: bool = False,
     lock_active: bool = False,
 ) -> None:
@@ -198,7 +200,11 @@ def _build_firewall_context(  # noqa: PLR0913 -- a wiring call gathering one fir
             register_remember_me_listeners(services, name, remember_me)
         if firewall.login_throttling is not None:
             register_login_throttling(
-                services, name, firewall.login_throttling, lock_active=lock_active
+                services,
+                name,
+                firewall.login_throttling,
+                lock_active=lock_active,
+                clock_active=clock_active,
             )
         extra_listeners = (
             (oidc_token_refresh_listener_name(name),)

@@ -6,6 +6,15 @@
 one, and its ID tokens say how the end-user signed in. Every package moves to 7.8 together; only
 the changes below are ones you can observe.
 
+### xtr-security
+
+- A firewall's login throttling is handed the clock bundle's clock: a refused attempt is told the
+  minutes to wait as that clock measures them — a frozen `MockClock` included — where the system
+  clock measured them, and the counts are read on it rather than on whatever clock is in force.
+  With the lock bundle active, both counts now lock through its default `LockFactory`, as
+  documented, where they locked within one process only: servers sharing the counters' storage
+  count one attempt at a time.
+
 ### xtr-security-core
 
 - `AuthenticationTrustResolver.is_remember_me(token)` answers `True` for a `RememberMeToken`,

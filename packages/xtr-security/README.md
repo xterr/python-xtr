@@ -522,8 +522,9 @@ Every attempt is counted there, before its password is checked, so a burst of co
 attempts gets no further than the limit allows. With the lock bundle
 ([xtr-lock](../xtr-lock)) active, both counts lock through its default `LockFactory`, so
 servers sharing a store count one attempt at a time; without it they lock within one
-process only. The address is the connection's client: behind a reverse proxy, have the
-server trust the proxy's forwarded headers.
+process only. The counts, and the minutes a refused attempt is told to wait, are read on the
+clock bundle's clock — the one a test freezes. The address is the connection's client: behind
+a reverse proxy, have the server trust the proxy's forwarded headers.
 
 ### Switch user
 
