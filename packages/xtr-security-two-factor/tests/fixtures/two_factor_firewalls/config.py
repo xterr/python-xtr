@@ -62,6 +62,7 @@ __all__ = [
     "SHARED_CONTEXT_ENV",
     "TOTP_ISSUER",
     "TRUSTED_DEVICE_ENV",
+    "TRUSTED_DEVICE_WITHOUT_SECRET_ENV",
     "USERS",
     "carrying_forgery_tokens",
     "offering_backup_codes",
@@ -73,6 +74,7 @@ __all__ = [
     "sharing_one_context",
     "signing_in_over_json",
     "trusting_browsers",
+    "trusting_browsers_without_a_secret",
 ]
 
 #: Every user's password.
@@ -113,6 +115,9 @@ REAL_FACTORS_ENV: Final = "real_factors"
 
 #: The package's own factors are offered, and users may trust a browser to skip the step.
 TRUSTED_DEVICE_ENV: Final = "trusted_device"
+
+#: As :data:`TRUSTED_DEVICE_ENV`, the deployment having left the trust secret empty.
+TRUSTED_DEVICE_WITHOUT_SECRET_ENV: Final = "trusted_device_without_secret"
 
 #: ``other`` runs the second step too, in the security context of ``main``.
 SHARED_CONTEXT_ENV: Final = "shared_context"
@@ -293,7 +298,7 @@ def sharing_one_context(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV)
+@when(REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV, TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
 def offering_real_factors() -> TwoFactorConfig:
     """Offer an authenticator app and backup codes, kept in this process, under the test key."""
     return TwoFactorConfig(
@@ -326,3 +331,10 @@ def trusting_browsers(config: TwoFactorConfig) -> TwoFactorConfig:
             signature_properties=("password",),
         ),
     )
+
+
+@configure
+@when(TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
+def trusting_browsers_without_a_secret(config: TwoFactorConfig) -> TwoFactorConfig:
+    """Let users trust a browser, with the secret left empty, as the recipe writes it."""
+    return replace(config, trusted_device=TrustedDeviceConfig(enabled=True, secret=""))

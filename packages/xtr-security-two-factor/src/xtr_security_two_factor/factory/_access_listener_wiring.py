@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from xtr_clock import ClockInterface
-from xtr_dependency_injection import bundle_active, named_factory
+from xtr_dependency_injection import ServiceLocator, bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
 from xtr_security.bundle import SecurityConfig
@@ -18,6 +18,9 @@ from xtr_security_http.http_utils import HttpUtils
 
 from xtr_security_two_factor.authorization.two_factor_access_decider import (
     TwoFactorAccessDecider,
+)
+from xtr_security_two_factor.bundle._trusted_device_wiring import (
+    trusted_device_manager_on_first_use,
 )
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
@@ -59,7 +62,9 @@ def register_access_listener(
     bundle active, a pending sign-in's age is measured on the application's
     clock; without it, on the system clock. With ``trusted_devices``, the
     code form it parks offers to trust the browser when the manager lets the
-    user.
+    user — the manager reached through a locator, built only for a pending
+    sign-in: one that cannot be built, its secret unset, must not keep the
+    login page from being served.
     """
     security = builder.get_extension_config(SecurityConfig)
     access_map = AccessMap()
@@ -77,8 +82,13 @@ def register_access_listener(
         http_utils: HttpUtils,
         bridge: StarletteHttpFactoryInterface,
         clock: ClockInterface | None = None,
-        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
+        trusted_device_managers: ServiceLocator[TrustedDeviceManagerInterface] | None = None,
     ) -> TwoFactorAccessListener:
+        trusted_device_manager = (
+            None
+            if trusted_device_managers is None
+            else trusted_device_manager_on_first_use(trusted_device_managers)
+        )
         return TwoFactorAccessListener(
             token_storage,
             TwoFactorAccessDecider(access_map, http_utils, logout_path=logout_path),
@@ -113,7 +123,7 @@ def register_access_listener(
     if bundle_active(builder, "clock"):
         annotations["clock"] = ClockInterface
     if trusted_devices:
-        annotations["trusted_device_manager"] = TrustedDeviceManagerInterface
+        annotations["trusted_device_managers"] = ServiceLocator[TrustedDeviceManagerInterface]
     two_factor_access_listener.__annotations__ = annotations
     _ = services.set(
         named_factory(two_factor_access_listener, f"two_factor_access_listener_{firewall_name}"),

@@ -89,6 +89,7 @@ from xtr_security_two_factor.trusted_device.trusted_device_manager_interface imp
 )
 
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG, provider_qualifier
+from ._trusted_device_wiring import trusted_device_manager_on_first_use
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -185,6 +186,8 @@ def _condition_registry(
     first factor created, the address it came from, a first factor that proved
     several, and, where users may trust a browser, the browser it came from —
     and the application's own after them, in the order they were registered.
+    The browser's condition reaches the manager through a locator, the first
+    time it weighs one: a sign-in an earlier condition settled never builds it.
     """
     security_tokens = config.security_tokens
     trusted_device = config.trusted_device
@@ -194,15 +197,15 @@ def _condition_registry(
         event_dispatcher: EventDispatcherInterface,
         conditions: ServiceLocator[TwoFactorConditionInterface],
         condition_qualifiers: tuple[str, ...],
-        trusted_device_manager: TrustedDeviceManagerInterface | None = None,
+        trusted_device_managers: ServiceLocator[TrustedDeviceManagerInterface] | None = None,
     ) -> TwoFactorConditionRegistry:
         own = [await conditions.get(qualifier) for qualifier in condition_qualifiers]
         trusted = (
             []
-            if trusted_device_manager is None
+            if trusted_device_managers is None
             else [
                 TrustedDeviceCondition(
-                    trusted_device_manager,
+                    trusted_device_manager_on_first_use(trusted_device_managers),
                     honored_on_re_authentication=trusted_device.honored_on_re_authentication,
                 ),
             ]
@@ -228,7 +231,7 @@ def _condition_registry(
     # Named only when users may trust a browser, and never as an optional: the
     # container leaves a parameter annotated ``T | None`` to its default.
     if trusted_device.enabled:
-        annotations["trusted_device_manager"] = TrustedDeviceManagerInterface
+        annotations["trusted_device_managers"] = ServiceLocator[TrustedDeviceManagerInterface]
     two_factor_condition_registry.__annotations__ = annotations
     return two_factor_condition_registry
 

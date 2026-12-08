@@ -8,7 +8,7 @@ from typing import Final
 import pytest
 from starlette.datastructures import MutableHeaders
 from xtr_clock import Clock, MockClock
-from xtr_dependency_injection import Kernel
+from xtr_dependency_injection import Kernel, ServiceLocator
 from xtr_dependency_injection.exception import ServiceNotFoundError, ServiceResolutionError
 from xtr_dependency_injection.testing import boot_for_test
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
@@ -29,7 +29,10 @@ from xtr_security_two_factor import (
     TwoFactorConditionRegistry,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
-from xtr_security_two_factor.bundle._trusted_device_wiring import register_trusted_devices
+from xtr_security_two_factor.bundle._trusted_device_wiring import (
+    register_trusted_devices,
+    trusted_device_manager_on_first_use,
+)
 from xtr_security_two_factor.bundle.trusted_device_config import TrustedDeviceConfig
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
 from xtr_security_two_factor.exception import InvalidConfigurationError
@@ -151,6 +154,24 @@ async def test_with_no_secret_the_application_boots_and_the_manager_names_the_se
     cause = reported.value.__cause__
     assert isinstance(cause, InvalidConfigurationError)
     assert '"trusted_device.secret"' in str(cause)
+
+
+async def test_with_no_secret_the_conditions_are_built_and_name_it_weighing_a_browser() -> None:
+    async with await _kernel(UNKEYED_TRUSTED_DEVICE_ENV).boot() as booted:
+        registry = await booted.container.get(TwoFactorConditionRegistry)
+        with pytest.raises(ServiceResolutionError) as reported:
+            _ = await registry.should_perform_two_factor_authentication(a_context())
+
+    assert '"trusted_device.secret"' in str(reported.value.__cause__)
+
+
+async def test_the_manager_is_reached_on_first_use_through_its_locator() -> None:
+    async with await _kernel(TRUSTED_DEVICE_ENV).boot() as booted:
+        managers = await booted.container.get(ServiceLocator[TrustedDeviceManagerInterface])
+        manager = await trusted_device_manager_on_first_use(managers)()
+        expected = await booted.container.get(TrustedDeviceManagerInterface)
+
+    assert manager is expected
 
 
 async def test_the_staged_cookie_is_written_through_the_main_dispatcher() -> None:

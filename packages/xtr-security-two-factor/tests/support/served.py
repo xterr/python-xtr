@@ -42,6 +42,7 @@ from tests.fixtures.two_factor_firewalls.config import (
     REAL_FACTORS_ENV,
     SHARED_CONTEXT_ENV,
     TRUSTED_DEVICE_ENV,
+    TRUSTED_DEVICE_WITHOUT_SECRET_ENV,
 )
 from tests.support.providers import CODE
 from xtr_security_two_factor import (
@@ -77,7 +78,7 @@ TWO_FACTOR_FORM_PATH: Final = "/2fa"
 _FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
 
 #: The environments offering the package's own factors rather than the fixture's.
-_REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV)
+_REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV, TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
 
 
 def fixture_kernel(env: str = "test") -> Kernel:

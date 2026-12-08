@@ -9,10 +9,11 @@ from xtr_security.bundle import SecurityConfig
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable
 
-    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
+    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceLocator
 
 __all__ = [
     "NO_PEERS",
+    "OneServiceLocator",
     "RecordedDefinition",
     "RecordingConfigurator",
     "with_peers",
@@ -120,6 +121,36 @@ class RecordingConfigurator:
     def as_configurator(self) -> ServiceConfigurator:
         """Return this recorder where wiring code asks for a configurator."""
         return cast("ServiceConfigurator", cast("object", self))
+
+
+@final
+class OneServiceLocator[T]:
+    """Hands out one unqualified service, as a locator over it does, counting each time it is asked.
+
+    A service registered under no qualifier is the one a locator holds under
+    the key ``None``; any other key is no service of it.
+    """
+
+    def __init__(self, service: T) -> None:
+        """Hold ``service``, asked for nothing yet."""
+        self._service = service
+        self.asked = 0
+
+    async def get(self, key: Hashable | None) -> T:
+        """Return the service held under ``key``, counting the ask.
+
+        Raises:
+            LookupError: When ``key`` is not ``None``.
+        """
+        self.asked += 1
+        if key is not None:
+            message = f"No service is held under {key!r}."
+            raise LookupError(message)
+        return self._service
+
+    def as_locator(self) -> ServiceLocator[T]:
+        """Return this fake where wiring code asks for a locator."""
+        return cast("ServiceLocator[T]", cast("object", self))
 
 
 @final

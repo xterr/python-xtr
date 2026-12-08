@@ -7,7 +7,7 @@ from typing import Annotated, cast
 
 import pytest
 from xtr_clock import ClockInterface, MockClock
-from xtr_dependency_injection import Target
+from xtr_dependency_injection import ServiceLocator, Target
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_kernel import RequestEvent
 from xtr_http_kernel.bridge import StarletteHttpFactory
@@ -19,7 +19,8 @@ from xtr_security_http.http_utils import HttpUtils
 
 from tests.support.answers import Answers
 from tests.support.sign_in import a_first_factor_token, a_request
-from tests.support.wiring import RecordingConfigurator, with_security
+from tests.support.trusted_devices import TrustedDevices
+from tests.support.wiring import OneServiceLocator, RecordingConfigurator, with_security
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
 from xtr_security_two_factor.authentication.default_authentication_required_handler import (
     DefaultAuthenticationRequiredHandler,
@@ -194,10 +195,10 @@ def test_where_users_trust_no_browser_the_step_asks_for_no_manager_of_them() -> 
 
     build = configurator.registered(TwoFactorAccessListener, qualifier).provider
 
-    assert "trusted_device_manager" not in build.__annotations__
+    assert "trusted_device_managers" not in build.__annotations__
 
 
-def test_where_users_may_trust_a_browser_the_step_asks_for_their_manager() -> None:
+def _trusting() -> tuple[RecordingConfigurator, str]:
     configurator = RecordingConfigurator()
     qualifier = register_access_listener(
         configurator.as_configurator(),
@@ -206,7 +207,50 @@ def test_where_users_may_trust_a_browser_the_step_asks_for_their_manager() -> No
         TwoFactorAuthenticatorConfig(),
         trusted_devices=True,
     )
+    return configurator, qualifier
+
+
+def test_where_users_may_trust_a_browser_the_step_asks_for_a_locator_of_their_manager() -> None:
+    configurator, qualifier = _trusting()
 
     build = configurator.registered(TwoFactorAccessListener, qualifier).provider
 
-    assert build.__annotations__["trusted_device_manager"] is TrustedDeviceManagerInterface
+    wanted = ServiceLocator[TrustedDeviceManagerInterface]
+    assert build.__annotations__["trusted_device_managers"] == wanted
+
+
+async def _built_trusting(*, pending: bool) -> OneServiceLocator[TrustedDeviceManagerInterface]:
+    """Build the step over a locator of the manager, serve one request, and return the locator."""
+    configurator, qualifier = _trusting()
+    storage = TokenStorage()
+    if pending:
+        storage.set_token(TwoFactorToken(a_first_factor_token(), "main", ["totp"], _NOW))
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](TrustedDevices().manager)
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+    listener = cast(
+        "TwoFactorAccessListener",
+        build(
+            token_storage=storage,
+            authentication_required_handler=Answers(),
+            event_dispatcher=EventDispatcher(),
+            http_utils=HttpUtils(HttpFactory()),
+            bridge=StarletteHttpFactory(),
+            clock=MockClock(datetime.fromtimestamp(_NOW, tz=UTC)),
+            trusted_device_managers=managers.as_locator(),
+        ),
+    )
+    if await listener.supports(a_request("/login")):
+        _ = await _requested(listener, "/2fa")
+    return managers
+
+
+async def test_a_request_with_no_pending_sign_in_never_builds_the_manager() -> None:
+    managers = await _built_trusting(pending=False)
+
+    assert managers.asked == 0
+
+
+async def test_a_pending_sign_in_builds_the_manager_to_offer_trusting_the_browser() -> None:
+    managers = await _built_trusting(pending=True)
+
+    assert managers.asked == 1

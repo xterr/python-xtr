@@ -6,7 +6,13 @@ import pytest
 from xtr_dependency_injection import bundle_active
 from xtr_security.bundle import FirewallConfig, SecurityConfig
 
-from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers, with_security
+from tests.support.wiring import (
+    NO_PEERS,
+    OneServiceLocator,
+    RecordingConfigurator,
+    with_peers,
+    with_security,
+)
 
 
 class _Service:
@@ -124,3 +130,24 @@ def test_a_builder_answers_the_security_configuration_it_was_given() -> None:
 def test_a_builder_knows_no_other_configuration() -> None:
     with pytest.raises(LookupError, match="security"):
         _ = with_peers().get_extension_config("translation")
+
+
+@pytest.mark.anyio
+async def test_a_locator_hands_out_its_service_under_no_key() -> None:
+    service = _Service()
+    locator = OneServiceLocator(service)
+
+    assert await locator.as_locator().get(None) is service
+    assert locator.asked == 1
+
+
+@pytest.mark.anyio
+async def test_a_locator_holds_nothing_under_a_key() -> None:
+    locator = OneServiceLocator(_Service())
+
+    with pytest.raises(LookupError, match="'main'"):
+        _ = await locator.get("main")
+
+
+def test_a_locator_nobody_asked_counts_nothing() -> None:
+    assert OneServiceLocator(_Service()).asked == 0

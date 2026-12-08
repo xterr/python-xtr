@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 from xtr_clock import MockClock
+from xtr_dependency_injection import ServiceLocator
 from xtr_event_dispatcher import EventDispatcher
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_password_hasher import PlaintextPasswordHasher
@@ -19,7 +20,7 @@ from tests.support.logins import FirstFactorAuthenticator
 from tests.support.providers import FakeProvider
 from tests.support.sign_in import a_first_factor_token, a_passport, a_request, a_user
 from tests.support.trusted_devices import TrustedDevices
-from tests.support.wiring import RecordingConfigurator
+from tests.support.wiring import OneServiceLocator, RecordingConfigurator
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
 from xtr_security_two_factor.authentication.token.two_factor_token_factory import (
     TwoFactorTokenFactory,
@@ -242,18 +243,19 @@ def test_trusted_browsers_are_trusted_on_the_firewalls_own_dispatcher() -> None:
     )
 
     assert definition.tags == [(SUBSCRIBER_TAG, {"dispatcher": "security.event_dispatcher.main"})]
-    assert definition.provider.__annotations__["trusted_device_manager"] is (
-        TrustedDeviceManagerInterface
-    )
+    wanted = ServiceLocator[TrustedDeviceManagerInterface]
+    assert definition.provider.__annotations__["trusted_device_managers"] == wanted
 
 
-def test_the_trusting_listener_is_built_over_the_manager() -> None:
+def test_the_trusting_listener_is_built_without_building_the_manager() -> None:
     build = (
         _registered("main", realm="staff", trusted_devices=True)
         .registered(TrustedDeviceListener, "security.event_dispatcher.main")
         .provider
     )
+    managers = OneServiceLocator[TrustedDeviceManagerInterface](TrustedDevices().manager)
 
-    listener = build(trusted_device_manager=TrustedDevices().manager)
+    listener = build(trusted_device_managers=managers.as_locator())
 
     assert isinstance(listener, TrustedDeviceListener)
+    assert managers.asked == 0

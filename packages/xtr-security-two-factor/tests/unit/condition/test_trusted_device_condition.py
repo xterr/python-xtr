@@ -19,6 +19,10 @@ from xtr_security_two_factor.condition.trusted_device_condition import TrustedDe
 if TYPE_CHECKING:
     from xtr_http_message import ServerRequest
 
+    from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+        TrustedDeviceManagerInterface,
+    )
+
 pytestmark = pytest.mark.anyio
 
 _ADA = a_user()
@@ -114,3 +118,30 @@ async def test_a_deployment_may_honour_a_trusted_browser_on_a_re_authentication_
     condition = TrustedDeviceCondition(trusted.manager, honored_on_re_authentication=True)
 
     assert not await condition.should_perform_two_factor_authentication(a_context(request=request))
+
+
+async def test_a_manager_built_on_first_use_weighs_the_browser() -> None:
+    trusted = TrustedDevices()
+    browser = await _trusted_browser(trusted)
+
+    async def manager() -> TrustedDeviceManagerInterface:
+        return trusted.manager
+
+    assert not await TrustedDeviceCondition(manager).should_perform_two_factor_authentication(
+        a_context(request=browser.request()),
+    )
+
+
+async def test_a_re_authentication_never_builds_the_manager() -> None:
+    built: list[str] = []
+
+    async def manager() -> TrustedDeviceManagerInterface:
+        built.append("manager")
+        return TrustedDevices().manager
+
+    request = await _re_authenticating(Browser())
+
+    assert await TrustedDeviceCondition(manager).should_perform_two_factor_authentication(
+        a_context(request=request),
+    )
+    assert built == []

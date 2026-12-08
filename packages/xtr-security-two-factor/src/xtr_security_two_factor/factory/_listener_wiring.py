@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xtr_dependency_injection import named_factory
+from xtr_dependency_injection import ServiceLocator, named_factory
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security.bundle import firewall_dispatcher_name
@@ -14,6 +14,9 @@ from xtr_security_two_factor.authentication_context_factory_interface import (
 )
 from xtr_security_two_factor.backup_code.backup_code_manager_interface import (
     BackupCodeManagerInterface,
+)
+from xtr_security_two_factor.bundle._trusted_device_wiring import (
+    trusted_device_manager_on_first_use,
 )
 from xtr_security_two_factor.condition.two_factor_condition_registry import (
     TwoFactorConditionRegistry,
@@ -180,15 +183,23 @@ def _trusted_device_listener(
     firewall_name: str,
     realm: str,
 ) -> Callable[..., TrustedDeviceListener]:
-    """Return the factory of the listener trusting the firewall's browsers when asked."""
+    """Return the factory of the listener trusting the firewall's browsers when asked.
+
+    The manager is reached through a locator, built for the first login asking
+    to trust its browser: every other login of the firewall goes through
+    without it.
+    """
 
     def trusted_device_listener(
-        trusted_device_manager: TrustedDeviceManagerInterface,
+        trusted_device_managers: ServiceLocator[TrustedDeviceManagerInterface],
     ) -> TrustedDeviceListener:
-        return TrustedDeviceListener(trusted_device_manager, realm=realm)
+        return TrustedDeviceListener(
+            trusted_device_manager_on_first_use(trusted_device_managers),
+            realm=realm,
+        )
 
     trusted_device_listener.__annotations__ = {
-        "trusted_device_manager": TrustedDeviceManagerInterface,
+        "trusted_device_managers": ServiceLocator[TrustedDeviceManagerInterface],
         "return": TrustedDeviceListener,
     }
     return named_factory(

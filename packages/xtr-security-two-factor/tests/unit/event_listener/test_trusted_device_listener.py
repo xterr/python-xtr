@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 from xtr_security_http.event.login_success_event import LoginSuccessEvent
 
@@ -19,6 +21,11 @@ from xtr_security_two_factor.event_listener.trusted_device_listener import (
     PRIORITY,
     TrustedDeviceListener,
 )
+
+if TYPE_CHECKING:
+    from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (
+        TrustedDeviceManagerInterface,
+    )
 
 pytestmark = pytest.mark.anyio
 
@@ -108,3 +115,28 @@ async def test_the_browser_is_trusted_in_the_firewalls_realm() -> None:
     )
 
     assert len(await trusted.repository.list("staff", "ada")) == 1
+
+
+async def test_a_manager_built_on_first_use_trusts_the_browser_asked_for() -> None:
+    trusted, browser = TrustedDevices(), Browser()
+
+    async def manager() -> TrustedDeviceManagerInterface:
+        return trusted.manager
+
+    await TrustedDeviceListener(manager).on_successful_login(_second_step_login(browser))
+
+    assert await _devices_of_ada(trusted) == 1
+
+
+async def test_a_login_not_asking_to_trust_its_browser_never_builds_the_manager() -> None:
+    built: list[str] = []
+
+    async def manager() -> TrustedDeviceManagerInterface:
+        built.append("manager")
+        return TrustedDevices().manager
+
+    await TrustedDeviceListener(manager).on_successful_login(
+        _second_step_login(Browser(), asked=False),
+    )
+
+    assert built == []
