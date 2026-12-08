@@ -57,6 +57,10 @@ def two_factor() -> TwoFactorConfig:
         totp=TotpConfig(enabled=True, issuer="Example"),
         backup_codes=BackupCodesConfig(enabled=True),
         encryption_keys=(env("TWO_FACTOR_ENCRYPTION_KEY"),),
+        # Each block below needs its configuration imported from
+        # xtr_security_two_factor.bundle beside the ones above, once uncommented:
+        # TrustedDeviceConfig for trusted browsers, EmailConfig for codes by
+        # email, EnrollmentConfig for the enrolment routes.
         # trusted_device=TrustedDeviceConfig(
         #     enabled=True,
         #     secret=env("TWO_FACTOR_TRUSTED_DEVICE_SECRET"),

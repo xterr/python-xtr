@@ -14,11 +14,11 @@ from xtr_http_kernel.routing.decorator import as_routes
 
 @as_routes
 def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
-    app.include_router(resources["two_factor"])
-    app.include_router(resources["two_factor_enrollment"])
     # To leave a route out, filter the resource by name before including it:
     # sign_in = resources["two_factor"]
     # sign_in.routes = [r for r in sign_in.routes if r.name != "two_factor_email_resend"]
+    app.include_router(resources["two_factor"])
+    app.include_router(resources["two_factor_enrollment"])
 ```
 
 | Resource | Route | Name | Feature |

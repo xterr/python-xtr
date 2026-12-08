@@ -1558,8 +1558,10 @@ it undoes.
   `TWO_FACTOR_THROTTLING_SECRET` and `TWO_FACTOR_EMAIL_SECRET` to `.env` with no value, never
   generated. It prints what a recipe cannot make for you: the secrets' values, the firewall's
   step, the access rules, the rate-limiter storage, a JSON login's entry point, the forgery token
-  on both forms and on the logout, the mailer for codes by email, the pages, the database revision
-  and the scheduled sweep.
+  on both forms and on the logout, calling `setup(app, kernel)` so the routes file is served,
+  listing `MailerBundle` — through `xtr-mailer`'s own recipe — for codes by email, the pages, the
+  database revision and the scheduled sweep. It neither activates `MailerBundle` nor calls
+  `setup` itself.
 - **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`,
   imported from `xtr_security_two_factor.bundle`; to send codes by email through the mailer, list
   `MailerBundle` too, from `xtr_mailer.bundle`. Then call `setup(app, kernel)` where the

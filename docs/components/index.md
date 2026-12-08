@@ -50,7 +50,7 @@ To use a package alone, install it with `uv add` and read its README.
 | [xtr-security-oauth2-server](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-oauth2-server) | An OAuth 2.0 authorization server, and an authenticator for a resource server. | [API](https://xterr.github.io/python-xtr/api/xtr_security_oauth2_server/) |
 | [xtr-security-oauth2-server-core](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-oauth2-server-core) | The library of the OAuth 2.0 server: grants, servers, entities and response types. | [API](https://xterr.github.io/python-xtr/api/xtr_security_oauth2_server_core/) |
 | [xtr-security-openid-connect-server](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-openid-connect-server) | OpenID Connect on the OAuth 2.0 server: ID tokens, a userinfo endpoint and a configuration document. | [API](https://xterr.github.io/python-xtr/api/xtr_security_openid_connect_server/) |
-| [xtr-security-two-factor](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-two-factor) | A second step after the password: a code from an authenticator app, a backup code or a trusted browser. | [API](https://xterr.github.io/python-xtr/api/xtr_security_two_factor/) |
+| [xtr-security-two-factor](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-two-factor) | A second step after the password: a code from an authenticator app or sent by email, a backup code or a trusted browser. | [API](https://xterr.github.io/python-xtr/api/xtr_security_two_factor/) |
 
 ## Messages, events and workflows
 

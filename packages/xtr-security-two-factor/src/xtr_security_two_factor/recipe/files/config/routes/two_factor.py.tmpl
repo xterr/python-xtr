@@ -29,11 +29,12 @@ __all__ = ["two_factor"]
 @as_routes
 def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
     """Serve the routes at their default paths."""
+    # To leave out a route this deployment does not want, filter its resource
+    # before including it:
+    # sign_in = resources["two_factor"]
+    # sign_in.routes = [r for r in sign_in.routes if r.name != "two_factor_email_resend"]
     app.include_router(resources["two_factor"])
     # To serve them elsewhere, include with a prefix instead — and move the
     # access rule with them:
     # app.include_router(resources["two_factor"], prefix="/sign-in")
-    # To leave out a route this deployment does not want, filter it first:
-    # sign_in = resources["two_factor"]
-    # sign_in.routes = [r for r in sign_in.routes if r.name != "two_factor_email_resend"]
     app.include_router(resources["two_factor_enrollment"])
