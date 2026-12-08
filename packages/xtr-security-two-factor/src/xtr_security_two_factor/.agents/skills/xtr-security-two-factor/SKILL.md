@@ -83,7 +83,10 @@ def security() -> SecurityConfig:
     )
 ```
 
-- `enable_csrf=True` on the step is refused unless the firewall's `FormLoginConfig` has it too.
+- Keep `enable_csrf=True` on the step and on the `FormLoginConfig`: the step's is refused without
+  the form login's.
+- `LogoutConfig()` on a stateful firewall asks the logout for a forgery token, so a bare
+  `/logout` is a `403`: render it with `LogoutUrlGenerator.get_logout_form()` (below).
 - Beside a `JsonLoginConfig`, name the firewall's `entry_point`; with `json=True` the step answers
   `401 {"error": "two_factor_required", "providers": [...]}` instead of redirecting.
 - Two firewalls whose user identifiers overlap set different `realm` values.
@@ -138,7 +141,7 @@ from fastapi import Body, FastAPI
 from xtr_dependency_injection import Injected
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_csrf import CsrfTokenManagerInterface
-from xtr_security_http import CurrentUser
+from xtr_security_http import CurrentUser, LogoutUrlGenerator
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
     TotpEnrollment,
@@ -165,6 +168,17 @@ async def two_factor_form(
         "trusted_field": form.trusted_parameter_name if form.display_trusted_option else None,
         "csrf_field": form.csrf_parameter_name,
         "csrf_token": csrf_token,
+    }
+
+
+@app.get("/")
+async def home(
+    user: Annotated[UserInterface, CurrentUser()],
+    logout_url_generator: Injected[LogoutUrlGenerator],
+) -> dict[str, object]:
+    return {  # the logout: post form["fields"] to form["action"]
+        "user": user.get_user_identifier(),
+        "logout": await logout_url_generator.get_logout_form(),
     }
 
 
@@ -198,7 +212,9 @@ async def issue_backup_codes(
   trust checkbox is `_trusted`, shown only when `display_trusted_option` is true.
 - `form.error` is shown once: reading it forgets it.
 - The app's secret is shown once; draw `provisioning_uri` as a QR code — the package renders none.
-- A backup code is accepted wherever an app's code is; it never starts a step on its own.
+- A backup code is accepted wherever an app's code is; it never starts a step on its own. With
+  `multi_factor=True` it stands in for each provider in turn, so backup codes alone prove one
+  factor however many are owed: leave them off there, or treat such a sign-in as a recovery.
 
 ## Write a provider or a condition of your own
 
@@ -268,8 +284,8 @@ async def drive(app) -> None:
    when xtr-lock is installed. The orm and console bundles are probed, never brought.
 5. **Configure** — the firewall's `TwoFactorAuthenticatorConfig` with throttling, the access rules,
    a `StorageInterface` service, a JSON login's `entry_point`, `enable_csrf` on both forms, the
-   code form and enrolment pages; with a database, the revision; with trusted browsers, a schedule
-   for `two-factor:clear-expired`.
+   code form and enrolment pages, the logout through `LogoutUrlGenerator`; with a database, the
+   revision; with trusted browsers, a schedule for `two-factor:clear-expired`.
 6. **Environment** — the three secrets in `.env.local` or the deployment's environment.
 7. **Ignore** — nothing.
 8. **Remove** — `uv run xtr-recipes recipes:remove xtr-security-two-factor`, undo the printed
@@ -306,6 +322,8 @@ password does: `LoginFailureEvent.get_authenticator()` is a `TwoFactorAuthentica
 - Do not render enrolment or backup-code pages to a pending or remembered sign-in.
 - Do not treat `LoginSuccessEvent` as a finished sign-in; listen to
   `TwoFactorAuthenticationCompleteEvent`.
-- Do not offer email as a factor: NIST 800-63B-4 does not accept it.
+- Do not write an email provider for a sign-in that must reach AAL2 or ASVS level 3: NIST SP
+  800-63B-4 does not accept email as an out-of-band authenticator and ASVS level 3 forbids it. An
+  email provider is planned for a later release, for low-assurance step-up and account recovery.
 - Do not store an app's secret or a backup code yourself; go through `TotpEnrollment` and
   `BackupCodeManagerInterface`.

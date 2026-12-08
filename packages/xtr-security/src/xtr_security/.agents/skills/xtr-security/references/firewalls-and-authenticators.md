@@ -678,8 +678,10 @@ Each firewall dispatches eleven events on a dispatcher of its own: `CheckPasspor
 `LoginSuccessEvent`, `LoginFailureEvent`, `CheckRefreshedUserEvent`,
 `TokenDeauthenticatedEvent`, `SwitchUserEvent`, `LogoutEvent` and
 `OidcAuthorizationRequestEvent` — all from `xtr_security_http` but
-`AuthenticationSuccessEvent`, which lives in `xtr_security_core`. A listener of them on the main
-dispatcher hears every firewall; to hear one alone, name its dispatcher:
+`AuthenticationSuccessEvent`, which lives in `xtr_security_core`. A listener replacing the token
+on `AuthenticationTokenCreatedEvent` reads the login's request with `get_request()` (`None` on an
+event built by hand). A listener of them on the main dispatcher hears every firewall; to hear one
+alone, name its dispatcher:
 
 ```python
 from xtr_event_dispatcher import as_event_listener

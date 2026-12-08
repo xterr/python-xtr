@@ -322,7 +322,8 @@ over the firewall's own dispatcher:
 2. **`CheckPassportEvent`** — listeners resolve the badges (load the user, verify the password);
 3. every badge must report resolved, and every `required_badges` type must be present, else
    `BadCredentialsError`;
-4. a token is created, then **`AuthenticationTokenCreatedEvent`** lets a listener replace it;
+4. a token is created, then **`AuthenticationTokenCreatedEvent`** lets a listener replace it —
+   reading the passport and, through `get_request()`, the request the login arrived with;
 5. **`AuthenticationSuccessEvent`** ([core](../xtr-security-core)) runs the post-authentication
    account check;
 6. the token is stored, the authenticator's success handler runs, and **`LoginSuccessEvent`** —
@@ -1704,6 +1705,10 @@ their own, `SecurityEvents.INTERACTIVE_LOGIN` (`security.interactive_login`) and
 `SecurityEvents.SWITCH_USER` (`security.switch_user`), because an application listens for a user's
 own login or a user switch across the whole flow rather than at one authenticator.
 `SecurityEvents.ALIASES` maps every event class to the name it is dispatched under.
+
+`AuthenticationTokenCreatedEvent` carries, beside the token and the passport it was created from,
+the request the login arrived with: `get_request()` hands it to a listener deciding what this very
+request does next — a second step asking for a code, say. An event built by hand carries `None`.
 
 `CheckRefreshedUserEvent` and `TokenDeauthenticatedEvent` belong to the stateful half: the
 context listener announces the first while refreshing the user a session token carries —

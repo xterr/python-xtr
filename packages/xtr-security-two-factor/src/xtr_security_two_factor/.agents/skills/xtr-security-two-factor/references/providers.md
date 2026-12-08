@@ -41,7 +41,8 @@ class SmsTwoFactorProvider:
 ## Which provider is asked first
 
 Providers are asked in registration order; with `multi_factor=True` every enrolled one is proven
-in turn. A user class implementing `PreferredProviderInterface`
+in turn — and a backup code stands in for any of them, so backup codes alone prove one factor
+however many are owed. A user class implementing `PreferredProviderInterface`
 (`get_preferred_two_factor_provider()`) names the first; `TwoFactorConfig(two_factor_provider_decider=...)`
 names a `TwoFactorProviderDeciderInterface` of the application's own. The code form's other
 providers are `TwoFactorFormContext.other_provider_names`.

@@ -127,8 +127,15 @@ def security() -> SecurityConfig:
   everything else to a finished sign-in (`IS_AUTHENTICATED_FULLY`) — an authorization server's
   `/authorize` and the enrolment pages among them. While the step is pending, every other path
   sends the browser to the code form.
-- **A forgery token on both forms.** The code form carries one only beside a form login that does
+- **A forgery token on both forms.** Keep `enable_csrf=True` on the form login and on the step: a
+  form carrying none accepts what another site's page submits from the user's browser. The step
+  defaults to `False` only because its token is checked beside a form login carrying one
   ([Security notes](#security-notes)).
+- **A logout carrying its own token.** `LogoutConfig()` on a stateful firewall asks every logout
+  for a forgery token — `enable_csrf` left at `None` — so a bare link or post to `/logout` is
+  refused with a `403`. The home page below renders it through the `LogoutUrlGenerator`:
+  `get_logout_form()` hands the action and the hidden field to post, `get_logout_path()` a link
+  carrying the token in its query.
 
 ### 3. Offer the factors
 
@@ -192,7 +199,7 @@ from xtr_dependency_injection import Injected, Kernel
 from xtr_http_kernel import setup
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_csrf import CsrfTokenManagerInterface
-from xtr_security_http import CurrentUser
+from xtr_security_http import CurrentUser, LogoutUrlGenerator
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
     TotpEnrollment,
@@ -219,6 +226,17 @@ async def two_factor_form(
         "trusted_field": form.trusted_parameter_name if form.display_trusted_option else None,
         "csrf_field": form.csrf_parameter_name,
         "csrf_token": csrf_token,
+    }
+
+
+@app.get("/")
+async def home(
+    user: Annotated[UserInterface, CurrentUser()],
+    logout_url_generator: Injected[LogoutUrlGenerator],
+) -> dict[str, object]:
+    return {  # render the logout as a form posting its hidden fields to its action
+        "user": user.get_user_identifier(),
+        "logout": await logout_url_generator.get_logout_form(),
     }
 
 
@@ -276,10 +294,10 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `auth_code_parameter_name` | `"_auth_code"` | The field the code is submitted under |
 | `trusted_parameter_name` | `"_trusted"` | The field asking to trust the browser |
 | `remember_me_sets_trusted` | `False` | Asking to be remembered trusts the browser too |
-| `multi_factor` | `False` | A user proves every factor enrolled, one after another, rather than any one |
+| `multi_factor` | `False` | A user proves every factor enrolled, one after another, rather than any one — a backup code stands in for each ([Backup codes](#backup-codes)) |
 | `prepare_on_login` | `False` | A provider sending something first sends it as the first factor succeeds |
 | `prepare_on_access_denied` | `False` | A provider sending something first sends it as a pending sign-in is sent to the form — a client speaking JSON is never shown one |
-| `enable_csrf` | `False` | The code form carries a forgery token — only beside a form login carrying one |
+| `enable_csrf` | `False` | The code form carries a forgery token — only beside a form login carrying one; turn it on wherever the form login has it |
 | `csrf_parameter` | `"_csrf_token"` | The field the forgery token is submitted under |
 | `csrf_token_id` | `"two_factor"` | The id the forgery token is minted under |
 | `json` | `False` | The step answers in JSON — a `401` naming the providers owed — rather than with redirects |
@@ -1085,6 +1103,11 @@ async def issue(
   would, submits a backup code at once.
 - **A step a provider started.** A backup code finishes a second step; it starts none. A user with
   backup codes and no provider enrolled is asked for nothing.
+- **Any provider, each in turn.** With `multi_factor=True` a backup code stands in for whichever
+  provider is asked for now, so a user may answer every provider owed with codes off the one list —
+  which proves one thing they hold, however many providers were owed. Where each factor must be
+  proven on its own, leave backup codes off beside `multi_factor`, or treat a sign-in finished
+  through them as a recovery: `BackupCodeConsumedEvent` says when one was spent.
 
 ## Trusted devices
 
@@ -1220,8 +1243,8 @@ it undoes.
   comments — and adds `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_TRUSTED_DEVICE_SECRET` and
   `TWO_FACTOR_THROTTLING_SECRET` to `.env` with no value, never generated. It prints what a
   recipe cannot make for you: the secrets' values, the firewall's step, the access rules, the
-  rate-limiter storage, a JSON login's entry point, the forgery token on both forms, the pages, the
-  database revision and the scheduled sweep.
+  rate-limiter storage, a JSON login's entry point, the forgery token on both forms and on the
+  logout, the pages, the database revision and the scheduled sweep.
 - **Activate** — `TwoFactorBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`,
   imported from `xtr_security_two_factor.bundle`. Then call `setup(app, kernel)` where the
   application is served, as the security family requires.
@@ -1239,9 +1262,11 @@ it undoes.
   anyone, the code form and its check path with `IS_AUTHENTICATED_2FA_IN_PROGRESS`, and every
   page needing a finished sign-in — `/authorize`, the enrolment pages — with
   `IS_AUTHENTICATED_FULLY`. Register a `StorageInterface` service for the code counts. A JSON
-  login's firewall names its `entry_point`; a code form carrying a forgery token needs the form
-  login's `enable_csrf` too. Write the code form page with `TwoFactorForm()`, and the enrolment
-  pages with `TotpEnrollment` and `BackupCodeManagerInterface`. With `OrmPersistenceConfig()`,
+  login's firewall names its `entry_point`; set `enable_csrf=True` on the code form and the form
+  login both. Write the code form page with `TwoFactorForm()`, the enrolment pages with
+  `TotpEnrollment` and `BackupCodeManagerInterface`, and the logout through
+  `LogoutUrlGenerator.get_logout_form()`, which carries the token a stateful firewall's logout asks
+  for. With `OrmPersistenceConfig()`,
   generate the revision with `orm:migrations:diff`; with trusted browsers, run
   `two-factor:clear-expired` on a schedule.
 - **Environment** — `TWO_FACTOR_ENCRYPTION_KEY`, the base64url of 32 random bytes an app's secret
@@ -1350,9 +1375,10 @@ login, with the family's `InvalidCsrfTokenError`.
   browsers are off by default, last fourteen days when on — a lifetime of a day or less is the one
   compatible with AAL2 — and every trust is stored server-side, rotated on each use, ended by any
   change to the user's factors, and ignored while a sign-in is asked for afresh.
-- **Email is not a factor.** NIST 800-63B-4 does not accept email as an out-of-band authenticator,
-  nor ASVS level 3 as a factor. The package ships no email provider; one of the application's own
-  serves low-assurance recovery at best.
+- **An email provider is planned, for low assurance.** A provider sending a code by email is
+  planned for a later release. NIST SP 800-63B-4 does not accept email as an out-of-band
+  authenticator, and ASVS level 3 forbids it, so when it lands it is meant for low-assurance
+  step-up and account recovery, never where a sign-in must reach those levels.
 - **`IS_AUTHENTICATED` is not a finished sign-in.** A pending sign-in satisfies `IS_AUTHENTICATED`,
   and `CurrentUser()` returns its user, on every route the firewall lets it reach — the
   `PUBLIC_ACCESS` ones and the step's own. Guard what matters with `IS_AUTHENTICATED_FULLY` or a
@@ -1368,7 +1394,14 @@ login, with the family's `InvalidCsrfTokenError`.
   remembered or pending sign-in hands the account to whoever holds a password or a cookie.
 - **A forgery token needs the form login's.** The security bundle checks a passport's forgery
   token on a firewall whose form login asks for one, so `enable_csrf=True` on the step is refused
-  unless the firewall's `FormLoginConfig` has it too.
+  unless the firewall's `FormLoginConfig` has it too. Turn it on in both.
+- **A logout is a form.** On a stateful firewall `LogoutConfig()` asks the logout for a forgery
+  token, so another site cannot sign the user out — or out of a pending sign-in. Render it with
+  `LogoutUrlGenerator.get_logout_form()` (or a link from `get_logout_path()`); a bare `/logout`
+  is refused.
+- **Backup codes stand in for any provider.** With `multi_factor=True` each provider owed can be
+  answered with a backup code from the one list, so a sign-in through backup codes alone proves
+  one factor however many were owed ([Backup codes](#backup-codes)).
 - **A JSON login names its entry point.** Neither the JSON login nor the step answers a request
   nothing authenticated: beside each other they leave the firewall no entry point, and the build
   is refused when an access rule needs authentication. Set the firewall's `entry_point`.

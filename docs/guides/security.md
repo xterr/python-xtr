@@ -328,6 +328,12 @@ step keeps the first result there.
 > Use `IS_AUTHENTICATED_FULLY` for each page that needs a full sign-in. A user
 > who gave only the password satisfies `IS_AUTHENTICATED`.
 
+> [!NOTE]
+> A later release of the package will add a provider that sends the code by
+> email. NIST SP 800-63B-4 does not accept email as an out-of-band
+> authenticator, and ASVS level 3 forbids it. Thus, the email provider is for
+> low-assurance step-up and for account recovery.
+
 The
 [xtr-security-two-factor README](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-two-factor)
 shows the enrolment of an app, the backup codes and the trusted browsers.

@@ -69,6 +69,12 @@ A bundle can also use another bundle only when it is available. The
 `xtr-cache` adds its console commands only when the application installs
 `xtr-console`.
 
+The kernel makes a required bundle active, also when the application turns it
+off. Thus, a bundle declares an optional requirement only when it is harmless
+to make the other bundle active. In the other cases, the bundle declares no
+requirement. A hook calls `bundle_active`, and the bundle adds the services
+that use the other bundle only when the application made that bundle active.
+
 ## The zero-configuration rule
 
 Each bundle must build and boot with no configuration from the application.
