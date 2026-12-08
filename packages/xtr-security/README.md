@@ -897,8 +897,8 @@ removing it undoes.
   one and answer on the other's exception event; the [clock](../xtr-clock) bundle, installed
   with the security core, whose clock — the one a test freezes — the trust resolver measures
   recent authentication with, and login throttling, remember-me cookies, login links and the
-  OIDC login read the time on; the [logging](../xtr-logging) and [console](../xtr-console)
-  bundles whenever those packages are installed.
+  OIDC login and its token command read the time on; the [logging](../xtr-logging) and
+  [console](../xtr-console) bundles whenever those packages are installed.
   The [translation](../xtr-translation) bundle never comes along: listed beside it, it reads the
   translations of the security messages shipped with
   [xtr-security-core](../xtr-security-core) before the application's own, and a JSON login or
@@ -982,7 +982,8 @@ block adds a third: `security:oidc:generate-token <user-identifier>` mints a tok
 firewall's generator — `--firewall` naming which when several mint, `--algorithm` and
 `--issuer` the choice when several are declared, `--ttl` and `--not-before` the token's
 lifetime and start — printed bare, ready to be presented. The command is registered only
-under both gates: a console active, and at least one firewall minting.
+under both gates: a console active, and at least one firewall minting. With the clock bundle
+active, a token is dated on its clock — `iat`, `exp` and an offset `--not-before` alike.
 
 ## Errors
 

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Hashable, Mapping
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from joserfc.jwk import KeySet, RSAKey
-from xtr_clock import ClockInterface
+from xtr_clock import ClockInterface, MockClock
 from xtr_http_kernel.bridge import ResponseFactory
 from xtr_security_core import TokenStorage
 from xtr_security_core.user.user_provider_interface import UserProviderInterface
@@ -23,10 +24,13 @@ from xtr_security.bundle import (
 )
 from xtr_security.exception import InvalidConfigurationError
 from xtr_security.factory import AuthenticatorFactoryInterface, OidcLoginFactory
-from xtr_security.factory.oidc_login_factory import oidc_token_refresh_listener_name
+from xtr_security.factory.oidc_login_factory import (
+    oidc_token_generate_command_factory,
+    oidc_token_refresh_listener_name,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Hashable, Mapping
+    from collections.abc import Awaitable, Callable
 
     from xtr_dependency_injection import ContainerBuilder, ServiceKey
     from xtr_security_http.oidc import OidcDiscovery
@@ -667,3 +671,38 @@ def test_no_end_session_listener_registers_without_the_block() -> None:
     services = _create(_login())
 
     assert "api#oidc_end_session_listener" not in services.by_qualifier
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_token_command_is_handed_every_generator_and_the_applications_clock_when_it_has_one(
+    clock_active: bool,
+) -> None:
+    from xtr_security_http.access_token.oidc import OidcTokenGenerator
+    from xtr_security_http.command import OidcTokenGenerateCommand
+
+    factory = oidc_token_generate_command_factory(clock_active=clock_active)
+
+    # The generators are named as the container collects them, keyed by
+    # qualifier; the clock is named plainly, and only while its bundle is
+    # active: the container leaves a parameter annotated ``T | None`` alone.
+    assert factory.__annotations__ == {
+        "generators": Mapping[Hashable, OidcTokenGenerator],
+        **({"clock": ClockInterface} if clock_active else {}),
+        "return": OidcTokenGenerateCommand,
+    }
+
+
+def test_the_token_command_is_built_over_what_its_factory_is_handed() -> None:
+    from xtr_security_http.access_token.oidc import OidcTokenGenerator
+
+    key = RSAKey.generate_key(2048)
+    generator = OidcTokenGenerator(
+        ("RS256",), KeySet([key]), "shop-api", ("https://issuer.example",)
+    )
+    generators: dict[Hashable, OidcTokenGenerator] = {"api": generator}
+    clock = MockClock()
+
+    command = oidc_token_generate_command_factory(clock_active=True)(generators, clock)
+
+    assert command._generators is generators
+    assert command._clock is clock

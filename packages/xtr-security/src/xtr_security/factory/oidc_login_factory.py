@@ -23,6 +23,7 @@ from ._oidc_back_channel_services import (
     register_end_session_listener,
 )
 from ._oidc_login_services import (
+    oidc_token_generate_command_factory,
     oidc_token_refresh_listener_name,
     register_failure_handler,
     register_generator,
@@ -57,7 +58,11 @@ if TYPE_CHECKING:
         OidcSignatureVerifier,
     )
 
-__all__ = ["OidcLoginFactory", "oidc_token_refresh_listener_name"]
+__all__ = [
+    "OidcLoginFactory",
+    "oidc_token_generate_command_factory",
+    "oidc_token_refresh_listener_name",
+]
 
 
 @final

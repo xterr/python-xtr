@@ -18,6 +18,12 @@ the changes below are ones you can observe.
   where they read the system clock: a cookie's or a link's expiry is set and checked on it, and
   the OIDC login reads its ID and logout tokens, verifies their signatures, refreshes its tokens,
   dates a signed client assertion and mints its tokens on it — a frozen `MockClock` included.
+- An application whose OIDC login carries a `token_generator` builds with a console active,
+  where the build failed naming `OidcTokenGenerateCommand.generators`: the
+  `security:oidc:generate-token` command asked for its generators in a shape the container does
+  not fill. It is now built with every firewall's generator and, with the clock bundle active,
+  that bundle's clock, which an offset `--not-before` (`-5 minutes`) is counted from as the
+  token's `iat` and `exp` are.
 
 ### xtr-security-core
 
@@ -38,6 +44,12 @@ the changes below are ones you can observe.
   must decide what comes next for this very request no longer has to find the request elsewhere.
   Nothing breaks: an event built with the two arguments it took before still builds, and its
   request reads `None`.
+- `OidcTokenGenerateCommand` takes its generators as a `Mapping[Hashable, OidcTokenGenerator]`,
+  the collection the container fills, where it took a `Mapping[str, OidcTokenGenerator]` the
+  container could not. A mapping written in the call still type-checks; one held in a variable
+  typed `dict[str, OidcTokenGenerator]` is refused by a type checker until it is typed
+  `dict[Hashable, OidcTokenGenerator]`. A refusal lists each firewall as its key reads in
+  `str()`.
 
 ### xtr-security-openid-connect-server
 

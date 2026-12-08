@@ -370,8 +370,8 @@ recipe can do; the `setup(app, kernel)` and firewall steps it prints for you to 
    concurrent requests keep their own token storage on the kernel's defaults.
 3. **Brings along** — the event-dispatcher and http-kernel bundles always; the clock bundle,
    installed with the security core, whose clock the trust resolver, login throttling,
-   remember-me cookies, login links and the OIDC login read; the logging and console bundles
-   whenever those packages are installed.
+   remember-me cookies, login links, the OIDC login and its token command read; the logging
+   and console bundles whenever those packages are installed.
    Never the translation bundle: list `TranslationBundle` (xtr-translation with its `xliff`
    extra) beside it and the security messages are answered in the request's locale.
 4. **Configure** — the recipe writes `<app>/config/packages/security.py` holding the defaults: no

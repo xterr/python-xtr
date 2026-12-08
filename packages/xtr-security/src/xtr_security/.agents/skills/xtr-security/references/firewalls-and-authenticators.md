@@ -279,7 +279,8 @@ Three sub-blocks ride on the login:
   registered only when a console is active and at least one firewall mints:
   `security:oidc:generate-token <user-identifier>`, `--firewall` naming which when several
   mint, `--algorithm` and `--issuer` the choice when several are declared, `--ttl` and
-  `--not-before` the token's lifetime and start.
+  `--not-before` the token's lifetime and start. With the clock bundle active, a token is
+  dated on its clock — `iat`, `exp` and an offset `--not-before` alike.
 - `backchannel_logout` (`OidcBackChannelLogoutConfig(route, …)`) and `end_session`
   (`OidcEndSessionConfig(post_logout_redirect_path=…)`) wire the provider-pushed logout —
   see *The OIDC back channel* below.

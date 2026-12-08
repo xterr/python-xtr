@@ -1,7 +1,12 @@
-"""The OIDC login's own services: the refresh listener, the handlers, the generator."""
+"""The OIDC login's own services: the refresh listener, the handlers, the generator.
+
+Beside them, the factory the token-generate command is built through, over
+every login's generator.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Hashable, Mapping
 from typing import TYPE_CHECKING, Annotated, cast
 
 from xtr_dependency_injection import Target
@@ -13,12 +18,16 @@ from xtr_security_http import HttpUtils
 from ._clock_annotation import clock_annotation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceConfigurator, ServiceKey
+    from xtr_security_http.command import OidcTokenGenerateCommand
 
     from xtr_security.bundle.oidc_configs import OidcLoginConfig, OidcTokenGeneratorConfig
 
 __all__ = [
+    "oidc_token_generate_command_factory",
     "oidc_token_refresh_listener_name",
     "register_failure_handler",
     "register_generator",
@@ -182,6 +191,39 @@ def register_generator(
     oidc_token_generator.__name__ = f"oidc_token_generator_{firewall_name}"
     oidc_token_generator.__qualname__ = oidc_token_generator.__name__
     _ = services.set(oidc_token_generator, qualifier=firewall_name)
+
+
+def oidc_token_generate_command_factory(
+    *,
+    clock_active: bool,
+) -> Callable[..., OidcTokenGenerateCommand]:
+    """Return the factory the token-generate command is built through.
+
+    It is handed every generator, keyed by the firewall's name each is
+    registered under. With the clock bundle active, it is handed the
+    application's clock too — the one the generators mint on — so a relative
+    not-before is counted on the clock the token is dated by; without it, the
+    command counts on the system clock.
+    """
+    from xtr_security_http.access_token.oidc import (  # noqa: PLC0415 -- guarded behind the oidc extra
+        OidcTokenGenerator,
+    )
+    from xtr_security_http.command import (  # noqa: PLC0415 -- only with a console, behind the oidc extra
+        OidcTokenGenerateCommand,
+    )
+
+    def oidc_token_generate_command(
+        generators: Mapping[Hashable, OidcTokenGenerator],
+        clock: ClockInterface | None = None,
+    ) -> OidcTokenGenerateCommand:
+        return OidcTokenGenerateCommand(generators, clock)
+
+    oidc_token_generate_command.__annotations__ = {
+        "generators": Mapping[Hashable, OidcTokenGenerator],
+        **clock_annotation(clock_active=clock_active),
+        "return": OidcTokenGenerateCommand,
+    }
+    return oidc_token_generate_command
 
 
 if TYPE_CHECKING:

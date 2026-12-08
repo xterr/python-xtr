@@ -7,30 +7,54 @@ the fixture's cache pool, and the provider's own session ended on logout.
 
 The ``asserting`` environment has the login authenticate its client at the
 token endpoint with a signed assertion, which reads the time it is issued at.
+The ``minting`` environment has the login mint the application's own tokens,
+which the token-generate command signs and dates.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from xtr_dependency_injection import configure, when
 from xtr_security_http import ClearedCookie
 
+from tests.fixtures.stateful_app.keys import MINTING_KEYSET
 from xtr_security.bundle import (
     InMemoryUserProviderConfig,
     LogoutConfig,
     OidcBackChannelLogoutConfig,
     OidcEndSessionConfig,
     OidcLoginConfig,
+    OidcTokenGeneratorConfig,
     SecurityConfig,
 )
 from xtr_security.firewall_config import FirewallConfig
 
-__all__ = ["ASSERTING_ENV", "asserting_the_client", "security"]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+__all__ = [
+    "ASSERTING_ENV",
+    "MINTED_AUDIENCE",
+    "MINTED_ISSUER",
+    "MINTING_ENV",
+    "asserting_the_client",
+    "minting_tokens",
+    "security",
+]
 
 #: The environment where the login authenticates its client with a signed assertion.
 ASSERTING_ENV: Final = "asserting"
+
+#: The environment where the login mints the application's own tokens.
+MINTING_ENV: Final = "minting"
+
+#: The issuer a minted token names.
+MINTED_ISSUER: Final = "https://shop.example"
+
+#: The audience a minted token is minted for.
+MINTED_AUDIENCE: Final = "shop-api"
 
 
 @configure
@@ -77,17 +101,44 @@ def security() -> SecurityConfig:
 @when(ASSERTING_ENV)
 def asserting_the_client(config: SecurityConfig) -> SecurityConfig:
     """Have the main firewall's login authenticate its client with a signed assertion."""
-    main = config.firewalls["main"]
-    authenticators = tuple(
-        replace(
-            authenticator,
+    return _with_the_login(
+        config,
+        lambda login: replace(
+            login,
             token_endpoint_auth_method="client_secret_jwt",
             # The assertion is keyed with the secret, which the length guard
             # wants at least 32 bytes of.
             client_secret="s" * 32,
-        )
-        if isinstance(authenticator, OidcLoginConfig)
-        else authenticator
+        ),
+    )
+
+
+@configure
+@when(MINTING_ENV)
+def minting_tokens(config: SecurityConfig) -> SecurityConfig:
+    """Have the main firewall's login mint the application's own tokens."""
+    return _with_the_login(
+        config,
+        lambda login: replace(
+            login,
+            token_generator=OidcTokenGeneratorConfig(
+                algorithms=("RS256",),
+                keyset=MINTING_KEYSET,
+                audience=MINTED_AUDIENCE,
+                issuers=(MINTED_ISSUER,),
+            ),
+        ),
+    )
+
+
+def _with_the_login(
+    config: SecurityConfig,
+    change: Callable[[OidcLoginConfig], OidcLoginConfig],
+) -> SecurityConfig:
+    """Return ``config`` with the main firewall's OIDC login changed by ``change``."""
+    main = config.firewalls["main"]
+    authenticators = tuple(
+        change(authenticator) if isinstance(authenticator, OidcLoginConfig) else authenticator
         for authenticator in main.authenticators
     )
     return replace(

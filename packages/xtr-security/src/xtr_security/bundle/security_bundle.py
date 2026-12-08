@@ -39,6 +39,7 @@ from xtr_security.bundle._core_services_wiring import register_core_security_ser
 from xtr_security.bundle._csrf_wiring import with_csrf_settled
 from xtr_security.bundle.oidc_configs import OidcLoginConfig
 from xtr_security.bundle.security_config import SecurityConfig
+from xtr_security.factory.oidc_login_factory import oidc_token_generate_command_factory
 
 from ._profiler import register_profiler
 from ._wiring import VOTER_TAG, build_firewall_map
@@ -85,6 +86,7 @@ class SecurityBundle(Bundle[SecurityConfig]):
         )
         self._trace_votes = False
         self._user_classes: tuple[str, ...] = ()
+        self._mints_oidc_tokens = False
         self._oidc_closeables: list[_AsyncCloseable] = []
 
     @override
@@ -198,7 +200,8 @@ class SecurityBundle(Bundle[SecurityConfig]):
                 key if isinstance(key, str) else f"{key.__module__}:{key.__qualname__}"
                 for key in config.password_hashers
             )
-            if _has_oidc_token_generators(config):
+            self._mints_oidc_tokens = _has_oidc_token_generators(config)
+            if self._mints_oidc_tokens:
                 services.load("xtr_security_http.command.oidc_token_generate_command")
             # A scan finds what a module defines, not what it imports: the hasher
             # command is scanned where it is defined.
@@ -220,7 +223,9 @@ class SecurityBundle(Bundle[SecurityConfig]):
         :class:`~xtr_security_core.TraceableVoter` when tracing is on.
 
         With a console, ``security:hash-password`` is handed the configured
-        user classes, the first of which it hashes for by default.
+        user classes, the first of which it hashes for by default, and
+        ``security:oidc:generate-token``, when a firewall mints, is built over
+        every firewall's generator and the application's clock.
         """
         voter_keys = tuple(builder.find_tagged_service_ids(VOTER_TAG))
         qualifiers = tuple(f"security_voter_{index}" for index in range(len(voter_keys)))
@@ -242,6 +247,8 @@ class SecurityBundle(Bundle[SecurityConfig]):
             _ = builder.get_definition(UserPasswordHashCommand).set_argument(
                 "user_classes", self._user_classes
             )
+            if self._mints_oidc_tokens:
+                _build_oidc_token_command(builder)
 
     @override
     async def shutdown(self) -> None:
@@ -299,6 +306,26 @@ def _has_oidc_token_generators(config: SecurityConfig) -> bool:
         for firewall in config.firewalls.values()
         for authenticator in firewall.authenticators
     )
+
+
+def _build_oidc_token_command(builder: ContainerBuilder) -> None:
+    """Build ``security:oidc:generate-token`` through the factory naming what it is handed.
+
+    The console registers the command as its class, whose clock is an
+    optional the container leaves at its default. Built instead through the
+    factory, it is handed every firewall's generator and, while the clock
+    bundle is active, the application's clock — so a relative not-before is
+    counted on the clock the generators date the token by.
+    """
+    from xtr_security_http.command import (  # noqa: PLC0415 -- only with a console, behind the oidc extra
+        OidcTokenGenerateCommand,
+    )
+
+    definition = builder.get_definition(OidcTokenGenerateCommand)
+    definition.provider = oidc_token_generate_command_factory(
+        clock_active=bundle_active(builder, "clock")
+    )
+    definition.kind = "factory"
 
 
 def _add_security_translations(config: object) -> object:

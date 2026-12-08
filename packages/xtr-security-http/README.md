@@ -1661,6 +1661,19 @@ refusal, the generator's included, is reported as the run's error. The command r
 `oidc` extra with its generator and runs on the application's console: the bundle loads
 it only when one is active.
 
+Built by hand, it takes the generators as a `Mapping[Hashable, OidcTokenGenerator]` — the
+shape the container collects them in, keyed by qualifier — and a clock, the system clock when
+none is given:
+
+```python
+from xtr_security_http.command import OidcTokenGenerateCommand
+
+command = OidcTokenGenerateCommand({"main": generator}, clock)
+```
+
+The bundle builds it with every firewall's generator and, while the clock bundle is active,
+the application's clock — the one the generators date a token by.
+
 ### OAuth2 scopes
 
 A scope requirement is written as an access-control attribute. `oauth2_scope("books:read",
