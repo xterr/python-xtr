@@ -60,6 +60,7 @@ __all__ = [
     "PREPARE_ON_LOGIN_ENV",
     "REAL_FACTORS_ENV",
     "SHARED_CONTEXT_ENV",
+    "SHARED_CONTEXT_ONE_FACTOR_ENV",
     "TOTP_ISSUER",
     "TRUSTED_DEVICE_ENV",
     "TRUSTED_DEVICE_WITHOUT_SECRET_ENV",
@@ -92,6 +93,12 @@ CODE_LIMIT: Final = 3
 #: How many seconds a pending sign-in lasts.
 PENDING_LIFETIME: Final = 600
 
+#: How the codes of every firewall running the step on the main context are counted.
+_THROTTLING: Final = TwoFactorThrottlingConfig(
+    secret="fixture-throttling-secret-of-32-bytes",
+    limit=CODE_LIMIT,
+)
+
 #: The second step proves every factor the user enrolled.
 MULTI_FACTOR_ENV: Final = "multi_factor"
 
@@ -121,6 +128,9 @@ TRUSTED_DEVICE_WITHOUT_SECRET_ENV: Final = "trusted_device_without_secret"
 
 #: ``other`` runs the second step too, in the security context of ``main``.
 SHARED_CONTEXT_ENV: Final = "shared_context"
+
+#: As :data:`SHARED_CONTEXT_ENV`, ``main`` proving every factor and ``other`` any one: refused.
+SHARED_CONTEXT_ONE_FACTOR_ENV: Final = "shared_context_one_factor"
 
 #: The application's name, as an authenticator app shows it.
 TOTP_ISSUER: Final = "Fixture Shop"
@@ -166,10 +176,7 @@ def security() -> SecurityConfig:
                     RememberMeConfig(secret="fixture-remember-secret"),
                     TwoFactorAuthenticatorConfig(
                         pending_lifetime=PENDING_LIFETIME,
-                        throttling=TwoFactorThrottlingConfig(
-                            secret="fixture-throttling-secret-of-32-bytes",
-                            limit=CODE_LIMIT,
-                        ),
+                        throttling=_THROTTLING,
                     ),
                 ),
             ),
@@ -193,7 +200,7 @@ def _with_main(config: SecurityConfig, **changes: object) -> SecurityConfig:
 
 
 @configure
-@when(MULTI_FACTOR_ENV)
+@when(MULTI_FACTOR_ENV, SHARED_CONTEXT_ONE_FACTOR_ENV)
 def proving_every_factor(config: SecurityConfig) -> SecurityConfig:
     """Ask a user for every factor they enrolled."""
     return _with_main(config, multi_factor=True)
@@ -268,13 +275,15 @@ def signing_in_over_json(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(SHARED_CONTEXT_ENV)
+@when(SHARED_CONTEXT_ENV, SHARED_CONTEXT_ONE_FACTOR_ENV)
 def sharing_one_context(config: SecurityConfig) -> SecurityConfig:
     """Have ``other`` read the security context of ``main``, running a second step of its own.
 
     A sign-in begun on either firewall is the other's too; the pages under
     ``/other/signed-in`` are open to anyone signed in, as those under
-    ``/signed-in`` are.
+    ``/signed-in`` are. The step of ``other`` counts codes as the one of
+    ``main`` does — one count, under one secret and limit — and decides as
+    it does by default.
     """
     other = replace(
         config.firewalls["other"],
@@ -284,9 +293,7 @@ def sharing_one_context(config: SecurityConfig) -> SecurityConfig:
             TwoFactorAuthenticatorConfig(
                 check_path="/other/2fa_check",
                 auth_form_path="/other/2fa",
-                throttling=TwoFactorThrottlingConfig(
-                    secret="fixture-throttling-secret-of-32-bytes",
-                ),
+                throttling=_THROTTLING,
             ),
         ),
     )

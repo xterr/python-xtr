@@ -610,9 +610,13 @@ builder.prepend_extension_config("security", add_authenticator_factory(TwoFactor
   disabled between the two steps is refused by the account check. A submission with no pending
   sign-in is refused.
 - **A security context shared.** Firewalls naming one `context_key` restore one another's
-  sign-ins, a pending one among them. Each such firewall must run the step under the same `realm`
-  — the bundle refuses the build otherwise, naming `context_key` — and each holds back, and
-  finishes, a sign-in pending on any of them.
+  sign-ins, a pending one among them: each holds back, and finishes, a sign-in pending on any of
+  them, so the weakest of their steps would decide every one. Each such firewall must run the step,
+  and their steps must agree on what finishes a sign-in — `realm`, `multi_factor`,
+  `pending_lifetime`, `post_only`, `enable_csrf` and `throttling`, its `limit`, `interval` and
+  `secret` too; the bundle refuses the build otherwise, naming the setting and both firewalls.
+  Their paths, field names, forgery-token ids and answers may differ. The codes submitted on any of
+  them count in one count of the account ([Throttling](#throttling)).
 - **A pending sign-in kept too long.** One older than `pending_lifetime` seconds — 600 unless told
   otherwise — is dropped, and its code refused with `ExpiredTwoFactorAuthenticationError`: the
   sign-in starts again from its first factor.
@@ -673,9 +677,11 @@ TwoFactorAuthenticatorConfig(
 
 - **Counted before anything checks it.** `TwoFactorThrottlingListener`, on the passport check at
   2072 — just below the login throttling at 2080 — counts every code submitted on the firewall
-  under the account the pending sign-in is for, in the firewall's realm. One over the limit is
-  refused with the same `TooManyLoginAttemptsAuthenticationError` a throttled password is, carrying
-  the minutes to wait, and announced as a `RateLimitExceededEvent` on the firewall's dispatcher.
+  under the account the pending sign-in is for, in the firewall's realm and security context: the
+  firewalls sharing a `context_key` finish one another's sign-ins, so they count in one count, and
+  a firewall naming none counts in its own. One over the limit is refused with the same
+  `TooManyLoginAttemptsAuthenticationError` a throttled password is, carrying the minutes to wait,
+  and announced as a `RateLimitExceededEvent` on the firewall's dispatcher.
 - **Forgotten by a proven code alone.** Only a sign-in a code finished forgets the count. Proving
   the password again forgets nothing, and neither does a login that proved no code — a
   remember-me cookie, a trusted browser, a login that started no step: the count outlives every
@@ -683,7 +689,7 @@ TwoFactorAuthenticatorConfig(
 - **On unless told otherwise.** Five codes a quarter of an hour; `throttling=None` counts nothing,
   and leaves the step to the guesses of whoever holds a password.
 - **A secret only the application supplies.** The counting key is the whole keyed digest of the
-  firewall, the realm and the account, so a store shared across servers keeps no readable
+  security context, the realm and the account, so a store shared across servers keeps no readable
   account. The secret is never generated: the step builds and boots without it, and the listener
   refuses to be built — at the first login of the firewall — naming `throttling.secret`, as it
   refuses a secret shorter than 32 bytes. `python -c "import secrets; print(secrets.token_urlsafe(32))"`
@@ -1324,8 +1330,10 @@ no configuration at all; its settings are in [Configure](#configure).
   one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
   registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
   firewall carries — the security bundle checks a passport's forgery token only there; one whose
-  security context another firewall reads (`context_key`) without running the step under the same
-  realm — there a pending sign-in would pass for a signed-in user; a store
+  security context another firewall reads (`context_key`) without running the step — there a
+  pending sign-in would pass for a signed-in user — or running one setting `realm`,
+  `multi_factor`, `pending_lifetime`, `post_only`, `enable_csrf` or `throttling` otherwise —
+  each finishes a sign-in the other began; a store
   named under `persistence` that is not a registered service; a `CustomPersistenceConfig` naming
   no store for a factor switched on — `totp_credential_repository` with `totp`,
   `backup_code_repository` with `backup_codes`, `trusted_device_repository` with

@@ -55,6 +55,7 @@ def _listener(
     *,
     secret: str = _SECRET,
     firewall_name: str = "main",
+    context_key: str = "main",
     realm: str = "default",
     announcements: Announcements | None = None,
 ) -> TwoFactorThrottlingListener:
@@ -68,6 +69,7 @@ def _listener(
         ),
         secret,
         firewall_name=firewall_name,
+        context_key=context_key,
         realm=realm,
         limiter_name="main#two_factor_throttling",
         event_dispatcher=announcements.dispatcher if announcements is not None else None,
@@ -120,6 +122,7 @@ def test_it_refuses_to_count_without_a_secret_naming_the_setting(secret: str | N
             ),
             secret,
             firewall_name="main",
+            context_key="main",
             realm="default",
         )
 
@@ -179,24 +182,35 @@ async def test_each_account_counts_its_own_codes() -> None:
 
 
 @pytest.mark.parametrize(
-    ("realm", "firewall_name", "secret"),
+    ("realm", "context_key", "secret"),
     [
         ("admins", "main", _SECRET),
         ("default", "admin", _SECRET),
         ("default", "main", "another-secret-of-32-bytes-at-least"),
     ],
-    ids=["realm", "firewall", "secret"],
+    ids=["realm", "context", "secret"],
 )
-async def test_a_count_is_kept_apart_per_realm_firewall_and_secret(
+async def test_a_count_is_kept_apart_per_realm_security_context_and_secret(
     realm: str,
-    firewall_name: str,
+    context_key: str,
     secret: str,
 ) -> None:
     storage = InMemoryStorage(_clock())
     await _submit(_listener(storage), _LIMIT)
-    apart = _listener(storage, realm=realm, firewall_name=firewall_name, secret=secret)
+    apart = _listener(storage, realm=realm, context_key=context_key, secret=secret)
 
     await _submit(apart, _LIMIT)
+
+
+async def test_firewalls_sharing_a_security_context_share_one_count() -> None:
+    # Either firewall checks a code for a sign-in the other began, so a count
+    # of its own would hand each firewall a fresh set of guesses.
+    storage = InMemoryStorage(_clock())
+    await _submit(_listener(storage, firewall_name="main", context_key="shared"), _LIMIT)
+    other = _listener(storage, firewall_name="admin", context_key="shared")
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await other.check_passport(_code_for())
 
 
 async def test_a_finished_sign_in_forgets_the_accounts_count() -> None:

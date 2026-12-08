@@ -56,10 +56,10 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     A code is a few digits: guessed often enough, any code is right. So every
     code submitted on the firewall is counted on the passport check, before
     it is checked, under the account the pending sign-in is for, in its
-    realm; one over the limit is refused with the core's too-many-attempts
-    error — the one a throttled password is refused with — carrying the
-    minutes to wait, and announced as an exceeded rate limit on the
-    dispatcher given.
+    realm and security context; one over the limit is refused with the
+    core's too-many-attempts error — the one a throttled password is refused
+    with — carrying the minutes to wait, and announced as an exceeded rate
+    limit on the dispatcher given.
 
     A sign-in a code finished forgets the account's count. The first
     factor's success never does, nor does a sign-in still owing a code, nor
@@ -68,12 +68,19 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     holds the password or the cookie would buy a fresh set of guesses with
     every sign-in.
 
-    The counting key is a keyed digest of the firewall, the realm and the
-    account, derived with a secret the application supplies — 32 bytes at
+    The counting key is a keyed digest of the security context, the realm and
+    the account, derived with a secret the application supplies — 32 bytes at
     least, a key of an HMAC's own length — so a store shared across servers
     keeps no readable account, and the whole digest is the key, so two
     accounts never share a count. Without the secret, or with a shorter one,
     the listener refuses to be built, naming the setting.
+
+    The context rather than the firewall: firewalls sharing one finish one
+    another's pending sign-ins, so a count per firewall would hand whoever
+    holds a password a fresh set of guesses on each of them. The firewalls
+    sharing a context count under one limit, realm and secret — the bundle
+    refuses them otherwise — and one naming none keeps a context of its own,
+    named after it.
 
     A plain class: the wiring registers one per firewall, on that firewall's
     own dispatcher, where its passports are checked and its logins announced.
@@ -81,8 +88,8 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
 
     __slots__ = (
         "_clock",
+        "_context_key",
         "_event_dispatcher",
-        "_firewall_name",
         "_limiter_name",
         "_rate_limiter_factory",
         "_realm",
@@ -95,18 +102,22 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
         secret: str | None,
         *,
         firewall_name: str,
+        context_key: str,
         realm: str,
         limiter_name: str | None = None,
         event_dispatcher: EventDispatcherInterface | None = None,
         clock: ClockInterface | None = None,
     ) -> None:
-        """Record the limit the codes count under, the secret of its keys, and the realm.
+        """Record the limit the codes count under, the secret of its keys, the context and realm.
 
         Args:
             rate_limiter_factory: Hands out the limiter an account's codes
                 count under.
             secret: The secret the counting keys are derived with.
             firewall_name: The firewall the codes are submitted on.
+            context_key: The security context the firewall keeps its token
+                in — its ``context_key``, or its own name when it names
+                none — which every firewall sharing it counts the codes of.
             realm: The realm the firewall keeps its users' second factors
                 under.
             limiter_name: The configured limit's name, for the readers of a
@@ -137,7 +148,7 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
             )
         self._rate_limiter_factory = rate_limiter_factory
         self._secret = secret
-        self._firewall_name = firewall_name
+        self._context_key = context_key
         self._realm = realm
         self._limiter_name = limiter_name
         self._event_dispatcher = event_dispatcher
@@ -193,11 +204,11 @@ class TwoFactorThrottlingListener(EventSubscriberInterface):
     def _key_of(self, user_identifier: str) -> str:
         """Return the key the codes of ``user_identifier`` count under: the whole HMAC.
 
-        A keyed digest of the firewall, the realm and the account, so the
-        store a count lives in learns nothing about what it counts and two
-        firewalls or realms never share a count; whole, so two accounts never
-        do either.
+        A keyed digest of the security context, the realm and the account, so
+        the store a count lives in learns nothing about what it counts, the
+        firewalls sharing a context share a count, and two contexts or realms
+        never do; whole, so two accounts never do either.
         """
-        counted = json.dumps([self._firewall_name, self._realm, user_identifier])
+        counted = json.dumps([self._context_key, self._realm, user_identifier])
         digest = hmac.new(self._secret.encode(), counted.encode(), sha256).digest()
         return base64.b64encode(digest).decode("ascii").rstrip("=").translate(_KEY_ALPHABET)

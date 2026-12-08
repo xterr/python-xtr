@@ -5,6 +5,10 @@ the rate limiter over the storage the application registered — the same
 storage every other limiter of the application counts in. The counting keys
 are derived from a secret the application supplies: the step builds and boots
 without it, and the listener fails naming it the first time it is asked for.
+
+The limit is the security context's rather than the firewall's: every firewall
+sharing a context finishes the sign-ins pending on it, so all of them count an
+account's codes in one count.
 """
 
 from __future__ import annotations
@@ -34,11 +38,12 @@ if TYPE_CHECKING:
 __all__ = ["register_throttling"]
 
 
-def register_throttling(
+def register_throttling(  # noqa: PLR0913 -- the firewall, its settings and context, and the two peers its wiring reads
     services: ServiceConfigurator,
     firewall_name: str,
     settings: TwoFactorAuthenticatorConfig,
     *,
+    context_key: str,
     lock_active: bool,
     clock_active: bool,
 ) -> None:
@@ -46,18 +51,19 @@ def register_throttling(
 
     The listener runs on the firewall's own dispatcher, ahead of every check a
     passport answers to but the login throttling. Its limit is its own — a
-    fixed window per account and realm — built over the application's storage
-    when the listener is first asked for. With the lock bundle active, the
-    limit locks through its default factory, so a count shared across
-    processes is read and written by one of them at a time; without it, it
-    locks within this process only. With the clock bundle active, the codes
-    are counted on the application's clock.
+    fixed window per account and realm — named after the security context
+    ``context_key``, so the firewalls sharing it count in one count, and
+    built over the application's storage when the listener is first asked
+    for. With the lock bundle active, the limit locks through its default
+    factory, so a count shared across processes is read and written by one of
+    them at a time; without it, it locks within this process only. With the
+    clock bundle active, the codes are counted on the application's clock.
     """
     throttling = settings.throttling
     if throttling is None:
         return
     dispatcher = firewall_dispatcher_name(firewall_name)
-    limiter_name = f"{firewall_name}#two_factor_throttling"
+    limiter_name = f"{context_key}#two_factor_throttling"
 
     def two_factor_throttling_listener(
         storage: StorageInterface,
@@ -75,6 +81,7 @@ def register_throttling(
             ),
             throttling.secret,
             firewall_name=firewall_name,
+            context_key=context_key,
             realm=settings.realm,
             limiter_name=limiter_name,
             event_dispatcher=firewall_dispatcher,

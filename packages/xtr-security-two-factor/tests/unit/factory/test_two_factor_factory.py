@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Annotated, cast
 
 import pytest
-from xtr_clock import ClockInterface
+from xtr_clock import ClockInterface, MockClock
 from xtr_dependency_injection import Target
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message.factory import HttpFactory
+from xtr_rate_limiter import InMemoryStorage
 from xtr_security.bundle import (
     AuthenticatorFactoryInterface,
     FirewallConfig,
@@ -16,10 +17,14 @@ from xtr_security.bundle import (
     SecurityConfig,
 )
 from xtr_security_core.authentication.token.storage.token_storage import TokenStorage
+from xtr_security_core.exception import TooManyLoginAttemptsAuthenticationError
+from xtr_security_http.event.check_passport_event import CheckPassportEvent
 from xtr_security_http.http_utils import HttpUtils
 
+from tests.support.logins import FirstFactorAuthenticator
+from tests.support.sign_in import a_first_factor_token, a_passport
 from tests.support.submissions import a_submission
-from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers, with_security
+from tests.support.wiring import RecordingConfigurator, with_security
 from xtr_security_two_factor.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
 )
@@ -29,9 +34,16 @@ from xtr_security_two_factor.authentication.default_authentication_required_hand
 from xtr_security_two_factor.authentication.default_authentication_success_handler import (
     DefaultAuthenticationSuccessHandler,
 )
+from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
+from xtr_security_two_factor.authenticator.passport.credentials.two_factor_code_credentials import (
+    TwoFactorCodeCredentials,
+)
 from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFactorAuthenticator
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
+)
+from xtr_security_two_factor.bundle.two_factor_throttling_config import (
+    TwoFactorThrottlingConfig,
 )
 from xtr_security_two_factor.event_listener.authentication_token_listener import (
     AuthenticationTokenListener,
@@ -49,19 +61,77 @@ from xtr_security_two_factor.provider.two_factor_provider_preparation_listener i
     TwoFactorProviderPreparationListener,
 )
 
+#: What the code counts of these tests are keyed with: 32 bytes and more.
+_SECRET = "a-throttling-secret-of-32-bytes-at-least"
+
+
+def _security_of(settings: TwoFactorAuthenticatorConfig) -> SecurityConfig:
+    """Return a configuration whose one firewall, ``main``, runs the step as ``settings`` say."""
+    return SecurityConfig(firewalls={"main": FirewallConfig(authenticators=(settings,))})
+
 
 def _created(
     settings: TwoFactorAuthenticatorConfig | None = None,
 ) -> tuple[RecordingConfigurator, tuple[object, ...]]:
     configurator = RecordingConfigurator()
+    settings = settings if settings is not None else TwoFactorAuthenticatorConfig()
     keys = TwoFactorFactory().create_authenticator(
         configurator.as_configurator(),
-        NO_PEERS,
+        with_security(_security_of(settings)),
         "main",
-        settings if settings is not None else TwoFactorAuthenticatorConfig(),
+        settings,
         None,
     )
     return configurator, tuple(keys)
+
+
+def _counting_listeners(
+    main_context_key: str | None,
+    admin_context_key: str | None,
+) -> tuple[TwoFactorThrottlingListener, TwoFactorThrottlingListener]:
+    """Build the code counts of ``main`` and ``admin``, each in the context named, over one store.
+
+    Each firewall lets one code through.
+    """
+    settings = TwoFactorAuthenticatorConfig(
+        throttling=TwoFactorThrottlingConfig(secret=_SECRET, limit=1),
+    )
+    security = SecurityConfig(
+        firewalls={
+            name: FirewallConfig(authenticators=(settings,), context_key=context_key)
+            for name, context_key in (("main", main_context_key), ("admin", admin_context_key))
+        },
+    )
+    configurator = RecordingConfigurator()
+    for name in ("main", "admin"):
+        _ = TwoFactorFactory().create_authenticator(
+            configurator.as_configurator(),
+            with_security(security),
+            name,
+            settings,
+            None,
+        )
+    clock = MockClock()
+    storage = InMemoryStorage(clock)
+    main, admin = (
+        cast(
+            "TwoFactorThrottlingListener",
+            configurator.registered(
+                TwoFactorThrottlingListener,
+                f"security.event_dispatcher.{name}",
+            ).provider(storage=storage, clock=clock, firewall_dispatcher=EventDispatcher()),
+        )
+        for name in ("main", "admin")
+    )
+    return main, admin
+
+
+def _code() -> CheckPassportEvent:
+    """Return the check of a code submitted for a pending sign-in of ``main``."""
+    pending = TwoFactorToken(a_first_factor_token(), "main", ["totp"], 1_700_000_000)
+    passport = a_passport(pending.get_user(), methods=())
+    _ = passport.add_badge(TwoFactorCodeCredentials(pending, "123456"))
+    return CheckPassportEvent(FirstFactorAuthenticator(), passport)
 
 
 def test_it_is_an_authenticator_factory_contributing_firewall_listeners() -> None:
@@ -120,11 +190,13 @@ def test_the_authenticator_measures_a_pending_sign_in_on_the_applications_clock(
     clock_active: bool,
 ) -> None:
     configurator = RecordingConfigurator()
+    settings = TwoFactorAuthenticatorConfig()
+    security = _security_of(settings)
     _ = TwoFactorFactory().create_authenticator(
         configurator.as_configurator(),
-        with_peers("clock") if clock_active else NO_PEERS,
+        with_security(security, "clock") if clock_active else with_security(security),
         "main",
-        TwoFactorAuthenticatorConfig(),
+        settings,
         None,
     )
 
@@ -150,6 +222,33 @@ def test_a_firewall_listing_the_step_twice_is_refused_before_anything_is_registe
         )
 
     assert configurator.definitions == []
+
+
+@pytest.mark.anyio
+async def test_firewalls_sharing_a_security_context_share_their_code_count() -> None:
+    main, admin = _counting_listeners("shared", "shared")
+    await main.check_passport(_code())
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await admin.check_passport(_code())
+
+
+@pytest.mark.anyio
+async def test_a_firewall_naming_no_context_counts_under_its_own() -> None:
+    main, admin = _counting_listeners(None, None)
+    await main.check_passport(_code())
+
+    await admin.check_passport(_code())
+
+
+@pytest.mark.anyio
+async def test_a_firewall_naming_another_firewalls_context_counts_with_it() -> None:
+    # The context a firewall naming none keeps is named after it.
+    main, admin = _counting_listeners(None, "main")
+    await main.check_passport(_code())
+
+    with pytest.raises(TooManyLoginAttemptsAuthenticationError):
+        await admin.check_passport(_code())
 
 
 def test_the_authenticator_is_built_over_the_firewalls_settings() -> None:

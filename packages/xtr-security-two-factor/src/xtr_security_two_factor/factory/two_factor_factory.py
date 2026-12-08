@@ -30,6 +30,7 @@ from ._access_listener_wiring import register_access_listener
 from ._handler_wiring import register_handlers
 from ._kernel_listener_wiring import register_kernel_listeners
 from ._listener_wiring import register_listeners
+from ._security_context import security_context_of
 from ._throttling_wiring import register_throttling
 
 if TYPE_CHECKING:
@@ -66,12 +67,13 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
     application's, or the defaults, redirecting or speaking JSON — the
     listeners the firewall's login runs the step through, on the firewall's
     own dispatcher — the counting of its codes among them, unless its
-    throttling is off, and the acceptance of a backup code when the
-    deployment offers them — the listeners of the lifecycle answering a denied
-    pending sign-in and preparing its providers, on the main one, the
-    authenticator checking a submitted code, built per request over the
-    request's storage, and the step of the firewall's chain holding a pending
-    sign-in to the paths of its second step.
+    throttling is off, in the count of the firewall's security context, and
+    the acceptance of a backup code when the deployment offers them — the
+    listeners of the lifecycle answering a denied pending sign-in and
+    preparing its providers, on the main one, the authenticator checking a
+    submitted code, built per request over the request's storage, and the
+    step of the firewall's chain holding a pending sign-in to the paths of its
+    second step.
 
     The authenticator never answers a request nothing authenticated: it is
     no entry point. Beside a first factor that is one — a form login — the
@@ -124,6 +126,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
         del user_provider
         _refuse_a_second_step_listed_twice(builder, firewall_name)
         settings = cast("TwoFactorAuthenticatorConfig", config)
+        firewall = builder.get_extension_config(SecurityConfig).firewalls[firewall_name]
         clock_active = bundle_active(builder, "clock")
         handlers = register_handlers(
             services,
@@ -142,6 +145,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             services,
             firewall_name,
             settings,
+            context_key=security_context_of(firewall_name, firewall),
             lock_active=bundle_active(builder, "lock"),
             clock_active=clock_active,
         )
