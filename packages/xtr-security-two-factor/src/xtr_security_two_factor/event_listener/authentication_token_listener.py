@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_event_dispatcher import EventSubscriberInterface
+from xtr_security_http.authentication.authentication_utils import AuthenticationUtils
 from xtr_security_http.event.authentication_token_created_event import (
     AuthenticationTokenCreatedEvent,
 )
@@ -51,7 +52,10 @@ class AuthenticationTokenListener(EventSubscriberInterface):
     passport, the firewall — asks the conditions whether a second step may
     start at all, then the providers whether the user has a factor to prove,
     and puts the pending token the initiator created in the first factor's
-    place.
+    place. A first factor answering a re-authentication marks the pending
+    token with what was asked for
+    (:attr:`TwoFactorTokenAttributes.RE_AUTHENTICATION`), so the request
+    outlives the login form ending it.
 
     Three tokens are left as they are, asking nothing of anyone:
 
@@ -133,5 +137,9 @@ class AuthenticationTokenListener(EventSubscriberInterface):
         ):
             return
         pending = await self._two_factor_provider_initiator.begin_two_factor_authentication(context)
-        if pending is not None:
-            event.set_authenticated_token(pending)
+        if pending is None:
+            return
+        asked = await AuthenticationUtils(request).get_re_authentication_attribute()
+        if asked is not None:
+            pending.set_attribute(TwoFactorTokenAttributes.RE_AUTHENTICATION, asked)
+        event.set_authenticated_token(pending)

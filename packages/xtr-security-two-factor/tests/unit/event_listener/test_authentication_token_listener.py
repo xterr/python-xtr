@@ -11,6 +11,7 @@ from xtr_event_dispatcher import EventDispatcher
 from xtr_security_http.event.authentication_token_created_event import (
     AuthenticationTokenCreatedEvent,
 )
+from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from tests.support.providers import FakeProvider
 from tests.support.sign_in import a_first_factor_token, a_passport, a_request
@@ -244,3 +245,28 @@ async def test_a_dispatcher_it_subscribes_to_settles_on_the_pending_token() -> N
     event = await dispatcher.dispatch(_created())
 
     assert isinstance(event.get_authenticated_token(), TwoFactorToken)
+
+
+async def test_a_first_factor_answering_a_re_authentication_marks_the_pending_token() -> None:
+    first_factor = a_first_factor_token()
+    event = AuthenticationTokenCreatedEvent(
+        first_factor,
+        a_passport(first_factor.get_user()),
+        a_request("/login").with_attribute(
+            SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE,
+            "oidc_prompt_login",
+        ),
+    )
+
+    await _listener().on_authentication_token_created(event)
+
+    pending = _pending_of(event)
+    assert pending.get_attribute(TwoFactorTokenAttributes.RE_AUTHENTICATION) == "oidc_prompt_login"
+
+
+async def test_a_first_factor_answering_no_re_authentication_leaves_no_mark() -> None:
+    event = _created()
+
+    await _listener().on_authentication_token_created(event)
+
+    assert not _pending_of(event).has_attribute(TwoFactorTokenAttributes.RE_AUTHENTICATION)

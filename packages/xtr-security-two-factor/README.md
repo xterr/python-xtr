@@ -507,7 +507,7 @@ in the bundle's `two_factor_condition` — it is asked after the built-in ones.
 
 ## Starting the step on a firewall
 
-A firewall's login runs the step through three listeners, each a subscriber on that firewall's own
+A firewall's login runs the step through these listeners, each a subscriber on that firewall's own
 dispatcher — a firewall without the second step never meets them. `TwoFactorFactory` registers
 them for every firewall listing the step ([Checking the code](#checking-the-code)).
 
@@ -516,6 +516,7 @@ them for every firewall listing the step ([Checking the code](#checking-the-code
 | `AuthenticationTokenListener` | the token a login created | 0 | builds the first factor's context, asks the conditions and then the providers, and puts the pending token in place of the first factor's |
 | `AuthenticationSuccessEventSuppressor` | the settled authentication | 255 | stops the event for a pending token: the account check at 256 still weighs the first factor, and nothing after it hears a sign-in that is not finished |
 | `SuppressRememberMeListener` | the login's success | -48 | withdraws the remember-me ask of a pending login — the cookie is set at -64 — and marks the pending token, so the step asks for the cookie again when it completes |
+| `ReAuthenticationListener` | the login's success | 0 | puts back the re-authentication a pending login's password answered — the login form ends it — and ends it once a proven code finishes the login |
 | `TrustedDeviceListener` | the login's success | 0 | trusts the browser of a login that finished its second step and asked to — only where users may trust one ([Trusted devices](#trusted-devices)) |
 
 ```python
@@ -525,6 +526,7 @@ from xtr_security_two_factor import (
     AuthenticationContextFactory,
     AuthenticationSuccessEventSuppressor,
     AuthenticationTokenListener,
+    ReAuthenticationListener,
     SuppressRememberMeListener,
 )
 
@@ -534,6 +536,7 @@ firewall_dispatcher.add_subscriber(
 )
 firewall_dispatcher.add_subscriber(AuthenticationSuccessEventSuppressor())
 firewall_dispatcher.add_subscriber(SuppressRememberMeListener())
+firewall_dispatcher.add_subscriber(ReAuthenticationListener())
 ```
 
 - **A remembered cookie waits for the second factor.** Issued after the first factor alone, it
@@ -541,8 +544,8 @@ firewall_dispatcher.add_subscriber(SuppressRememberMeListener())
   once the step completes.
 - **The marks are flags a session keeps.** `TwoFactorTokenAttributes` names them:
   `USE_REMEMBER_ME` on a pending token whose login asked to be remembered, `COMPLETE` on the first
-  factor's token the second step hands back finished — a token carrying it, or a pending token, is
-  never weighed for a second step again.
+  factor's token the second step hands back finished, `RE_AUTHENTICATION` on a pending token whose
+  password answered a re-authentication — what was asked for.
 - **No request, no step.** Every condition and provider reads the request the first factor arrived
   with, so a token announced without one — an event built by hand, outside a firewall's login —
   starts no second step.
@@ -1111,7 +1114,9 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
   marked `TwoFactorTokenAttributes.TRUSTED_DEVICE`.
 - **Never on a sign-in asked for afresh.** While a re-authentication is pending — an
   authorization server's `prompt=login` or exceeded `max_age`, a recent sign-in demanded — the
-  browser is not even weighed, unless `honored_on_re_authentication=True`.
+  browser is not even weighed, unless `honored_on_re_authentication=True`. It stays pending until
+  the code is proven: the login form ends it with the password, and the pending step asks for it
+  again, so a password typed again over an abandoned step still owes the code.
 - **A cookie changed each time it is used.** Honouring the browser draws a new validator — in one
   step only one request wins — and hands the browser the new cookie. The one it replaced still
   works for a minute, for a second tab; afterwards it is a copy: every browser of the user is

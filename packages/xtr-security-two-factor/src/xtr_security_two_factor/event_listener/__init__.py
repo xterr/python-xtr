@@ -6,6 +6,8 @@
   being announced as a successful authentication.
 - :class:`SuppressRememberMeListener` holds a remembered login's cookie back
   until its second step is done.
+- :class:`ReAuthenticationListener` keeps a re-authentication asked for until
+  the second factor of the login answering it is proven too.
 - :class:`CheckTwoFactorCodeListener` proves a submitted code with the provider
   a pending sign-in asks for now.
 - :class:`CheckBackupCodeListener` accepts one of the user's backup codes in
@@ -25,6 +27,7 @@ from .authentication_token_listener import AuthenticationTokenListener
 from .check_backup_code_listener import CheckBackupCodeListener
 from .check_two_factor_code_listener import CheckTwoFactorCodeListener
 from .pending_token_refresh_listener import PendingTokenRefreshListener
+from .re_authentication_listener import ReAuthenticationListener
 from .suppress_remember_me_listener import SuppressRememberMeListener
 from .trusted_device_listener import TrustedDeviceListener
 from .two_factor_throttling_listener import TwoFactorThrottlingListener
@@ -35,6 +38,7 @@ __all__ = [
     "CheckBackupCodeListener",
     "CheckTwoFactorCodeListener",
     "PendingTokenRefreshListener",
+    "ReAuthenticationListener",
     "SuppressRememberMeListener",
     "TrustedDeviceListener",
     "TwoFactorThrottlingListener",

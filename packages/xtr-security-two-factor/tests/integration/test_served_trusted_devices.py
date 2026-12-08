@@ -317,6 +317,24 @@ async def test_a_sign_in_asked_for_afresh_owes_the_code_and_spends_no_trust(
     assert await _signed_in_again(served)
 
 
+async def test_a_sign_in_asked_for_afresh_and_abandoned_still_owes_the_code(
+    served: _Served,
+) -> None:
+    # The login form ends a re-authentication as its password is proven; the
+    # pending step keeps it asked for until the code is, so a password typed
+    # again over an abandoned step does not let the trusted browser skip it.
+    _ = await _trusting(served)
+    _ = await served.client.get("/logout")
+    _ = await served.client.post("/public/re-authentication")
+    _ = await log_in(served.client)
+
+    answered = await log_in(served.client)
+    home = await served.client.get("/")
+
+    assert path_of(home) == TWO_FACTOR_FORM_PATH
+    assert _trust_cookie(answered) is None
+
+
 async def test_where_users_may_trust_no_browser_asking_to_sets_no_cookie() -> None:
     async with serving(served_application()) as client:
         _ = await log_in(client)

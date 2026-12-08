@@ -40,3 +40,13 @@ class TwoFactorTokenAttributes:
     needs one asks again: the trust resolver, when a recent second factor is
     required, counts such a sign-in recent only once a second factor is.
     """
+
+    RE_AUTHENTICATION: Final[str] = "two_factor_re_authentication"
+    """Set on a pending token whose first factor answered a re-authentication.
+
+    Holds what the re-authentication asked for — an authorization server's
+    ``prompt=login``, a recent sign-in demanded. The login form ends a
+    re-authentication as its password is proven; the pending step puts the
+    request back in the session until the second factor is proven too, so a
+    password typed again over an abandoned step is still a re-authentication.
+    """

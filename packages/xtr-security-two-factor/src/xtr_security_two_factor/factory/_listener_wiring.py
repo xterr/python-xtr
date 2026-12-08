@@ -33,6 +33,9 @@ from xtr_security_two_factor.event_listener.check_backup_code_listener import (
 from xtr_security_two_factor.event_listener.check_two_factor_code_listener import (
     CheckTwoFactorCodeListener,
 )
+from xtr_security_two_factor.event_listener.re_authentication_listener import (
+    ReAuthenticationListener,
+)
 from xtr_security_two_factor.event_listener.suppress_remember_me_listener import (
     SuppressRememberMeListener,
 )
@@ -81,6 +84,7 @@ def register_listeners(
         _authentication_token_listener(firewall_name, realm),
         AuthenticationSuccessEventSuppressor,
         SuppressRememberMeListener,
+        ReAuthenticationListener,
         _check_two_factor_code_listener(firewall_name, realm),
     ]
     if backup_codes:
