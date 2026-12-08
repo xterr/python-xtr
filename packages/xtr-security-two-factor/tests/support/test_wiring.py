@@ -1,0 +1,71 @@
+"""The configurator and the builder wiring code is exercised with, without a kernel."""
+
+from __future__ import annotations
+
+import pytest
+from xtr_dependency_injection import bundle_active
+
+from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers
+
+
+class _Service:
+    """A service registered by its class."""
+
+
+def _service() -> _Service:
+    return _Service()
+
+
+_service.__annotations__ = {"return": _Service}
+
+
+def test_a_class_is_registered_as_itself() -> None:
+    configurator = RecordingConfigurator()
+
+    definition = configurator.set(_Service, qualifier="main")
+
+    assert definition.key == (_Service, "main")
+
+
+def test_a_factory_is_registered_as_what_it_returns() -> None:
+    configurator = RecordingConfigurator()
+
+    definition = configurator.set(_service)
+
+    assert definition.key == (_Service, None)
+
+
+def test_a_service_is_a_singleton_unless_told_otherwise() -> None:
+    configurator = RecordingConfigurator()
+
+    assert configurator.set(_Service).lifetime == "singleton"
+    assert configurator.set(_service, lifetime="scoped").lifetime == "scoped"
+
+
+def test_the_tags_given_are_kept() -> None:
+    definition = RecordingConfigurator().set(_Service).add_tag("listener", dispatcher="main")
+
+    assert definition.tags == [("listener", {"dispatcher": "main"})]
+
+
+def test_a_registered_service_is_found_by_its_key() -> None:
+    configurator = RecordingConfigurator()
+    definition = configurator.set(_Service, qualifier="main")
+
+    assert configurator.registered(_Service, "main") is definition
+
+
+def test_a_service_never_registered_is_not_found() -> None:
+    with pytest.raises(LookupError, match="_Service"):
+        _ = RecordingConfigurator().registered(_Service, "main")
+
+
+def test_a_builder_with_peers_reports_them_active() -> None:
+    builder = with_peers("translation")
+
+    assert bundle_active(builder, "translation")
+    assert not bundle_active(builder, "lock")
+
+
+def test_a_builder_with_no_peers_reports_none_active() -> None:
+    assert not bundle_active(NO_PEERS, "translation")

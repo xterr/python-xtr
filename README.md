@@ -256,6 +256,9 @@ graph LR
     twofactor --> httpmsgcon
     twofactor --> httpfoundation
     twofactor --> clock
+    twofactor --> security
+    twofactor --> di
+    twofactor --> translationcon
     storage[xtr-storage] -. optional .-> di
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console

@@ -1,0 +1,182 @@
+"""The factory that builds a firewall's second step from configuration."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast, final, override
+
+from xtr_dependency_injection import bundle_active, named_factory
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
+from xtr_security.bundle import AuthenticatorFactoryInterface, FirewallListenerFactoryInterface
+from xtr_security_core.authentication.token.storage.token_storage_interface import (
+    TokenStorageInterface,
+)
+from xtr_security_http.http_utils import HttpUtils
+
+from xtr_security_two_factor.authenticator.two_factor_authenticator import TwoFactorAuthenticator
+from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
+    TwoFactorAuthenticatorConfig,
+)
+
+from ._handler_wiring import register_handlers
+from ._listener_wiring import register_listeners
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceKey
+    from xtr_security_http.authentication.authentication_failure_handler_interface import (
+        AuthenticationFailureHandlerInterface,
+    )
+    from xtr_security_http.authentication.authentication_success_handler_interface import (
+        AuthenticationSuccessHandlerInterface,
+    )
+
+    from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
+        AuthenticationRequiredHandlerInterface,
+    )
+
+__all__ = ["TwoFactorFactory"]
+
+#: Where the second step's authenticator sits in a firewall's order: after
+#: every first factor. Its check path is its own, so the order decides
+#: nothing a request depends on; last is where a reader looks for a step
+#: that follows the others.
+_PRIORITY = -100
+
+
+@final
+class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInterface):
+    """Builds a firewall's second step from a :class:`TwoFactorAuthenticatorConfig`.
+
+    Registered onto the security bundle's authenticator registry under the
+    key ``two_factor``. For each firewall listing the configuration it
+    registers, all of them the firewall's own: the step's three answers — the
+    application's, or the defaults, redirecting or speaking JSON — the
+    listeners the firewall's login runs the step through, on the firewall's
+    own dispatcher, and the authenticator checking a submitted code, built
+    per request over the request's storage.
+
+    The authenticator never answers a request nothing authenticated: it is
+    no entry point. Beside a first factor that is one — a form login — the
+    firewall's entry point stays that first factor's.
+    """
+
+    __slots__ = ()
+
+    @property
+    @override
+    def key(self) -> str:
+        """Name this kind of authenticator ``two_factor``."""
+        return "two_factor"
+
+    @property
+    @override
+    def priority(self) -> int:
+        """Run after every first factor."""
+        return _PRIORITY
+
+    @property
+    @override
+    def config_type(self) -> type:
+        """Build instances of :class:`TwoFactorAuthenticatorConfig`."""
+        return TwoFactorAuthenticatorConfig
+
+    def entry_point_kind(self, config: object) -> str:
+        """Answer that the authenticator never answers an unauthenticated request."""
+        del config
+        return "none"
+
+    @override
+    def create_authenticator(
+        self,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+        firewall_name: str,
+        config: object,
+        user_provider: ServiceKey | None,
+    ) -> Sequence[ServiceKey]:
+        """Register the step's answers and listeners, and the authenticator over them.
+
+        The step loads no user of its own — it proves the user the first
+        factor loaded — so the firewall's provider is not asked for.
+        """
+        del user_provider
+        settings = cast("TwoFactorAuthenticatorConfig", config)
+        handlers = register_handlers(
+            services,
+            firewall_name,
+            settings,
+            translated=bundle_active(builder, "translation"),
+        )
+        register_listeners(services, firewall_name)
+        return (_register_authenticator(services, firewall_name, settings, handlers),)
+
+    @override
+    def create_listeners(
+        self,
+        services: ServiceConfigurator,
+        builder: ContainerBuilder,
+        firewall_name: str,
+        config: object,
+    ) -> Sequence[str]:
+        """Return the firewall listeners the step adds to the chain: none of its own yet.
+
+        The chain's step holding a pending sign-in to the second step's paths
+        is the one this registers, once it exists; until then the step adds
+        no firewall listener.
+        """
+        del services, builder, firewall_name, config
+        return ()
+
+
+def _register_authenticator(
+    services: ServiceConfigurator,
+    firewall_name: str,
+    settings: TwoFactorAuthenticatorConfig,
+    handlers: Mapping[str, object],
+) -> ServiceKey:
+    """Register the authenticator over the firewall's answers.
+
+    Built per request: it reads the pending sign-in off the request's storage.
+    """
+
+    def two_factor_authenticator(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
+        token_storage: TokenStorageInterface,
+        event_dispatcher: EventDispatcherInterface,
+        http_utils: HttpUtils,
+        success_handler: object,
+        failure_handler: object,
+        authentication_required_handler: object,
+    ) -> TwoFactorAuthenticator:
+        return TwoFactorAuthenticator(
+            token_storage,
+            event_dispatcher,
+            http_utils,
+            success_handler=cast("AuthenticationSuccessHandlerInterface", success_handler),
+            failure_handler=cast("AuthenticationFailureHandlerInterface", failure_handler),
+            authentication_required_handler=cast(
+                "AuthenticationRequiredHandlerInterface",
+                authentication_required_handler,
+            ),
+            firewall_name=firewall_name,
+            check_path=settings.check_path,
+            post_only=settings.post_only,
+            auth_code_parameter_name=settings.auth_code_parameter_name,
+            multi_factor=settings.multi_factor,
+            enable_csrf=settings.enable_csrf,
+            csrf_parameter=settings.csrf_parameter,
+            csrf_token_id=settings.csrf_token_id,
+        )
+
+    two_factor_authenticator.__annotations__ = {
+        "token_storage": TokenStorageInterface,
+        "event_dispatcher": EventDispatcherInterface,
+        "http_utils": HttpUtils,
+        **handlers,
+        "return": TwoFactorAuthenticator,
+    }
+    return services.set(
+        named_factory(two_factor_authenticator, f"two_factor_authenticator_{firewall_name}"),
+        qualifier=firewall_name,
+        lifetime="scoped",
+    ).key

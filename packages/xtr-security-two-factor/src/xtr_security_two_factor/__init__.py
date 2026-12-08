@@ -19,6 +19,20 @@ announced as a finished sign-in, and :class:`SuppressRememberMeListener` holds
 its remember-me cookie back until the second step is done — the marks those
 steps leave on a token are named by :class:`TwoFactorTokenAttributes`.
 
+The code form is submitted to :class:`TwoFactorAuthenticator`, whose passport
+carries the code as :class:`TwoFactorCodeCredentials`;
+:class:`CheckTwoFactorCodeListener` proves it with the provider asked for now.
+A finished sign-in, a code that failed and a code still owed are answered by
+:class:`DefaultAuthenticationSuccessHandler`,
+:class:`DefaultAuthenticationFailureHandler` and
+:class:`DefaultAuthenticationRequiredHandler` — the last an
+:class:`AuthenticationRequiredHandlerInterface` — or, for a client speaking
+JSON, by :class:`JsonAuthenticationSuccessHandler`,
+:class:`JsonAuthenticationFailureHandler` and
+:class:`JsonAuthenticationRequiredHandler`. A firewall's configuration lives in
+:mod:`xtr_security_two_factor.bundle`, and the factory wiring it in
+:mod:`xtr_security_two_factor.factory`.
+
 A provider is one way of proving the second factor
 (:class:`TwoFactorProviderInterface`), declared with
 :func:`as_two_factor_provider` and found by name in a
@@ -45,6 +59,15 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .authentication import (
+    AuthenticationRequiredHandlerInterface,
+    DefaultAuthenticationFailureHandler,
+    DefaultAuthenticationRequiredHandler,
+    DefaultAuthenticationSuccessHandler,
+    JsonAuthenticationFailureHandler,
+    JsonAuthenticationRequiredHandler,
+    JsonAuthenticationSuccessHandler,
+)
 from .authentication.token import (
     TwoFactorToken,
     TwoFactorTokenAttributes,
@@ -59,6 +82,7 @@ from .authentication_context import AuthenticationContext
 from .authentication_context_factory import AuthenticationContextFactory
 from .authentication_context_factory_interface import AuthenticationContextFactoryInterface
 from .authentication_context_interface import AuthenticationContextInterface
+from .authenticator import TwoFactorAuthenticator, TwoFactorCodeCredentials
 from .authorization import TwoFactorAccessDecider, TwoFactorInProgressVoter
 from .condition import (
     AuthenticatedTokenCondition,
@@ -89,6 +113,7 @@ from .event import (
 from .event_listener import (
     AuthenticationSuccessEventSuppressor,
     AuthenticationTokenListener,
+    CheckTwoFactorCodeListener,
     PendingTokenRefreshListener,
     SuppressRememberMeListener,
 )
@@ -111,12 +136,20 @@ __all__ = [
     "AuthenticationContextFactory",
     "AuthenticationContextFactoryInterface",
     "AuthenticationContextInterface",
+    "AuthenticationRequiredHandlerInterface",
     "AuthenticationSuccessEventSuppressor",
     "AuthenticationTokenListener",
     "BackupCodeConsumedEvent",
+    "CheckTwoFactorCodeListener",
+    "DefaultAuthenticationFailureHandler",
+    "DefaultAuthenticationRequiredHandler",
+    "DefaultAuthenticationSuccessHandler",
     "DefaultIpWhitelistProvider",
     "IpWhitelistCondition",
     "IpWhitelistProviderInterface",
+    "JsonAuthenticationFailureHandler",
+    "JsonAuthenticationRequiredHandler",
+    "JsonAuthenticationSuccessHandler",
     "MultiFactorProofCondition",
     "PendingTokenRefreshListener",
     "PreferredProviderInterface",
@@ -136,7 +169,9 @@ __all__ = [
     "TwoFactorAuthenticationSkippedEvent",
     "TwoFactorAuthenticationSuccessEvent",
     "TwoFactorAuthenticationTrustResolver",
+    "TwoFactorAuthenticator",
     "TwoFactorCodeCheckEvent",
+    "TwoFactorCodeCredentials",
     "TwoFactorCodeEvent",
     "TwoFactorCodeInvalidEvent",
     "TwoFactorCodeReusedEvent",

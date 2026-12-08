@@ -1,0 +1,121 @@
+"""Registering the listeners one firewall's second step adds to its login."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from xtr_dependency_injection import named_factory
+from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
+from xtr_security.bundle import firewall_dispatcher_name
+
+from xtr_security_two_factor.authentication_context_factory_interface import (
+    AuthenticationContextFactoryInterface,
+)
+from xtr_security_two_factor.condition.two_factor_condition_registry import (
+    TwoFactorConditionRegistry,
+)
+from xtr_security_two_factor.event_listener.authentication_success_event_suppressor import (
+    AuthenticationSuccessEventSuppressor,
+)
+from xtr_security_two_factor.event_listener.authentication_token_listener import (
+    AuthenticationTokenListener,
+)
+from xtr_security_two_factor.event_listener.check_two_factor_code_listener import (
+    CheckTwoFactorCodeListener,
+)
+from xtr_security_two_factor.event_listener.suppress_remember_me_listener import (
+    SuppressRememberMeListener,
+)
+from xtr_security_two_factor.provider.two_factor_provider_initiator import (
+    TwoFactorProviderInitiator,
+)
+from xtr_security_two_factor.provider.two_factor_provider_registry import (
+    TwoFactorProviderRegistry,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from xtr_dependency_injection import ServiceConfigurator
+
+__all__ = ["register_listeners"]
+
+
+def register_listeners(services: ServiceConfigurator, firewall_name: str) -> None:
+    """Register the step's listeners on the firewall's own dispatcher.
+
+    Each is a subscriber registered once per firewall, under the firewall's
+    dispatcher's name and tagged for that dispatcher alone: the main
+    dispatcher's security listeners reach every firewall, and a firewall
+    without the second step must never meet these. The shared services they
+    are built over — the conditions, the initiator, the context factory, the
+    providers — are the bundle's.
+    """
+    dispatcher = firewall_dispatcher_name(firewall_name)
+    subscribers: tuple[Callable[..., object], ...] = (
+        _authentication_token_listener(firewall_name),
+        AuthenticationSuccessEventSuppressor,
+        SuppressRememberMeListener,
+        _check_two_factor_code_listener(firewall_name),
+    )
+    for subscriber in subscribers:
+        _ = services.set(subscriber, qualifier=dispatcher).add_tag(
+            SUBSCRIBER_TAG,
+            dispatcher=dispatcher,
+        )
+
+
+def _authentication_token_listener(
+    firewall_name: str,
+) -> Callable[..., AuthenticationTokenListener]:
+    """Return the factory of the listener starting the step on the firewall's logins."""
+
+    def authentication_token_listener(
+        two_factor_condition_registry: TwoFactorConditionRegistry,
+        two_factor_provider_initiator: TwoFactorProviderInitiator,
+        authentication_context_factory: AuthenticationContextFactoryInterface,
+    ) -> AuthenticationTokenListener:
+        return AuthenticationTokenListener(
+            firewall_name,
+            two_factor_condition_registry,
+            two_factor_provider_initiator,
+            authentication_context_factory,
+        )
+
+    authentication_token_listener.__annotations__ = {
+        "two_factor_condition_registry": TwoFactorConditionRegistry,
+        "two_factor_provider_initiator": TwoFactorProviderInitiator,
+        "authentication_context_factory": AuthenticationContextFactoryInterface,
+        "return": AuthenticationTokenListener,
+    }
+    return named_factory(
+        authentication_token_listener,
+        f"two_factor_authentication_token_listener_{firewall_name}",
+    )
+
+
+def _check_two_factor_code_listener(
+    firewall_name: str,
+) -> Callable[..., CheckTwoFactorCodeListener]:
+    """Return the factory of the listener checking the firewall's submitted codes.
+
+    The code's events go to the main dispatcher, the application's: each names
+    the firewall it happened on.
+    """
+
+    def check_two_factor_code_listener(
+        provider_registry: TwoFactorProviderRegistry,
+        event_dispatcher: EventDispatcherInterface,
+    ) -> CheckTwoFactorCodeListener:
+        return CheckTwoFactorCodeListener(provider_registry, event_dispatcher)
+
+    check_two_factor_code_listener.__annotations__ = {
+        "provider_registry": TwoFactorProviderRegistry,
+        "event_dispatcher": EventDispatcherInterface,
+        "return": CheckTwoFactorCodeListener,
+    }
+    return named_factory(
+        check_two_factor_code_listener,
+        f"two_factor_check_code_listener_{firewall_name}",
+    )

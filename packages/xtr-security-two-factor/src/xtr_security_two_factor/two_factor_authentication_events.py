@@ -51,7 +51,7 @@ class TwoFactorAuthenticationEvents:
     """A code did not prove the current provider."""
 
     COMPLETE: Final[str] = event_name_of(TwoFactorAuthenticationCompleteEvent)
-    """Every provider was proven: the user is fully signed in."""
+    """The step asks for no other provider: the user is fully signed in."""
 
     SKIPPED: Final[str] = event_name_of(TwoFactorAuthenticationSkippedEvent)
     """A condition kept the second step from starting."""

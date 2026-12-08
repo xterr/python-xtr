@@ -21,9 +21,9 @@ comes out of the first step holding a *pending* token: it grants no role, it is 
 session between the two steps, and only the second factor turns it back into the token the first
 factor created.
 
-The package is being built in steps; [Layout](#layout) lists what is in place. The authenticator,
-the firewall step, the shipped providers — authenticator apps, backup codes —, trusted devices,
-throttling, storage and the bundle follow.
+The package is being built in steps; [Layout](#layout) lists what is in place. The firewall step,
+the shipped providers — authenticator apps, backup codes —, trusted devices, throttling, storage
+and the bundle follow.
 
 ## Install
 
@@ -32,8 +32,10 @@ uv add xtr-security-two-factor
 ```
 
 Requires Python 3.14.4+. It depends on the security family's [core](../xtr-security-core) and
-[HTTP edge](../xtr-security-http), the [event dispatcher](../xtr-event-dispatcher) and its
-[contracts](../xtr-event-dispatcher-contracts), the
+[HTTP edge](../xtr-security-http) and its [bundle](../xtr-security), the
+[dependency injection](../xtr-dependency-injection) kernel, the
+[event dispatcher](../xtr-event-dispatcher) and its [contracts](../xtr-event-dispatcher-contracts),
+the [translation contracts](../xtr-translation-contracts), the
 [HTTP message contracts](../xtr-http-message-contracts), the
 [HTTP foundation](../xtr-http-foundation) and the [clock](../xtr-clock) — all come with it.
 
@@ -195,8 +197,8 @@ so it may read a store.
 ## Starting the step on a firewall
 
 A firewall's login runs the step through three listeners, each a subscriber on that firewall's own
-dispatcher — a firewall without the second step never meets them. The bundle registers them per
-firewall, once it follows.
+dispatcher — a firewall without the second step never meets them. `TwoFactorFactory` registers
+them for every firewall listing the step ([Checking the code](#checking-the-code)).
 
 | Listener | Hears | Priority | Does |
 |---|---|---|---|
@@ -232,6 +234,74 @@ firewall_dispatcher.add_subscriber(SuppressRememberMeListener())
 - **No request, no step.** Every condition and provider reads the request the first factor arrived
   with, so a token announced without one — an event built by hand, outside a firewall's login —
   starts no second step.
+
+## Checking the code
+
+A firewall gains the second step by listing a `TwoFactorAuthenticatorConfig` beside its first
+factor, on a firewall that keeps a session — the pending sign-in waits there between the steps:
+
+```python
+from xtr_security.bundle import FirewallConfig, FormLoginConfig
+
+from xtr_security_two_factor.bundle import TwoFactorAuthenticatorConfig
+
+FirewallConfig(
+    pattern=r"^/",
+    stateless=False,
+    provider="users",
+    authenticators=(
+        FormLoginConfig(login_path="/login"),
+        TwoFactorAuthenticatorConfig(check_path="/2fa_check", auth_form_path="/2fa"),
+    ),
+)
+```
+
+`TwoFactorFactory`, the security bundle's `two_factor` authenticator factory, builds what the step
+needs on that firewall alone: the authenticator, its three answers and the listeners above. The
+package's bundle registers the factory once it follows; until then a bundle of the application's
+prepends it from its `prepend_extension` hook:
+
+```python
+from xtr_security.bundle import add_authenticator_factory
+
+from xtr_security_two_factor.factory import TwoFactorFactory
+
+builder.prepend_extension_config("security", add_authenticator_factory(TwoFactorFactory()))
+```
+
+- **The submission.** `TwoFactorAuthenticator` handles a POST to `check_path` — any method with
+  `post_only=False` — and reads the code under `auth_code_parameter_name` from a form or a JSON
+  body. It proves the user the pending sign-in carries, as the firewall reloaded it: an account
+  disabled between the two steps is refused by the account check. A submission with no pending
+  sign-in of the firewall is refused.
+- **The check.** `CheckTwoFactorCodeListener`, on the passport check at 48 — after every check of
+  the security family — proves the code with the provider asked for now. The provider must still be
+  registered, and prepared; a wrong code fails with `InvalidTwoFactorCodeError`. A proven provider
+  states the method of its proof on the passport, so the sign-in records `otp` beside the first
+  factor's `pwd`.
+- **Completion.** One provider proven completes the sign-in — every one the user enrolled, with
+  `multi_factor=True`. The sign-in ends with the first factor's token, marked
+  `TwoFactorTokenAttributes.COMPLETE`, and a remember-me cookie held back after the first factor is
+  asked for again.
+- **No entry point.** The authenticator never answers a request nothing authenticated, so the
+  firewall's entry point stays the first factor's. Beside a JSON login — no entry point either —
+  name the firewall's `entry_point` when an access rule needs authentication.
+- **A forgery token.** `enable_csrf=True` puts the form's token on the passport; the security
+  bundle checks forgery tokens on a firewall whose form login asks for one, so enable it there too.
+
+Each outcome has its answer, a redirect by default and a JSON body with `json=True`:
+
+| Outcome | Default | `json=True` |
+|---|---|---|
+| finished | `DefaultAuthenticationSuccessHandler`: to the page kept for the return trip, or `default_target_path` | `JsonAuthenticationSuccessHandler`: `200`, `{"two_factor_complete": true}` |
+| failed | `DefaultAuthenticationFailureHandler`: the error kept for the form, back to `auth_form_path` | `JsonAuthenticationFailureHandler`: `401`, `{"error": "two_factor_failed", "message": ...}` |
+| still owed | `DefaultAuthenticationRequiredHandler`: the page a plain `GET` asked for kept, to `auth_form_path` | `JsonAuthenticationRequiredHandler`: `401`, `{"error": "two_factor_required", "providers": [...]}` |
+
+A service type of the application's own in `success_handler`, `failure_handler` or
+`authentication_required_handler` — the last an `AuthenticationRequiredHandlerInterface` — answers
+instead. A JSON failure's message is the error's public text, translated when the translation bundle
+is active: in the `two_factor` domain for the step's own errors, the security family's for the
+family's.
 
 ## While the step is pending
 
@@ -278,17 +348,18 @@ decider once it follows.
 
 Every moment of the second step is announced as an event of its own class, naming the firewall it
 happened on; a listener subscribes to the class, or to the name `TwoFactorAuthenticationEvents`
-holds for it. The conditions announce a skipped step; the authenticator, the firewall step and the
-providers announcing the rest follow.
+holds for it. The conditions announce a skipped step, the authenticator every submitted code and
+what came of it, and the code check the code's own moments; the firewall step and the providers
+announcing the rest follow.
 
 | Event | Name | Carries | Announced when |
 |---|---|---|---|
-| `TwoFactorAuthenticationRequiredEvent` | `REQUIRE` | request, pending token, firewall | a pending sign-in reaches a path it may not use yet |
+| `TwoFactorAuthenticationRequiredEvent` | `REQUIRE` | request, pending token, firewall | a pending sign-in reaches a path it may not use yet, or still owes a provider after a code |
 | `TwoFactorAuthenticationFormEvent` | `FORM` | request, pending token, firewall | the code form is requested while the step is pending |
 | `TwoFactorAuthenticationAttemptEvent` | `ATTEMPT` | request, pending token, firewall | a code is submitted, before anything checks it |
-| `TwoFactorAuthenticationSuccessEvent` | `SUCCESS` | request, pending token, firewall | a code proved one provider |
+| `TwoFactorAuthenticationSuccessEvent` | `SUCCESS` | request, the token the code earned, firewall | a code proved one provider |
 | `TwoFactorAuthenticationFailureEvent` | `FAILURE` | request, pending token, firewall | a code did not prove the current provider |
-| `TwoFactorAuthenticationCompleteEvent` | `COMPLETE` | request, the first factor's token, firewall | every provider is proven: the user is fully signed in |
+| `TwoFactorAuthenticationCompleteEvent` | `COMPLETE` | request, the first factor's token, firewall | the step asks for no other provider: the user is fully signed in |
 | `TwoFactorAuthenticationSkippedEvent` | `SKIPPED` | request, the first factor's token, firewall | a condition kept the step from starting |
 | `TwoFactorCodeCheckEvent` | `CHECK` | user, code, firewall | a code is about to be checked |
 | `TwoFactorCodeValidEvent` | `CODE_VALID` | user, code, firewall | the provider accepted the code |
@@ -335,16 +406,21 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 
 ```
 xtr_security_two_factor/
-├── authentication/                the trust resolver telling a pending sign-in from a finished one
+├── authentication/                the trust resolver telling a pending sign-in from a finished one,
+│                                  and the step's answers: finished, failed, still owed
 │   └── token/                     the pending token, its interface, the factory creating it, and
 │                                  the marks the step leaves on a token
+├── authenticator/                 the authenticator checking a submitted code
+│   └── passport/credentials/      the code its passport carries
 ├── authorization/                 the voter and the decider of what a pending sign-in may reach
+├── bundle/                        the configuration of a firewall's second step
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name
 ├── event/                         the events the second step announces
-├── event_listener/                the listeners starting the step on a firewall's login, and the
-│                                  one keeping a pending sign-in across its user's reloads
+├── event_listener/                the listeners starting the step on a firewall's login, checking
+│                                  its codes, and keeping a pending sign-in across its user's reloads
 ├── exception/                     the errors, one family under one base
+├── factory/                       the factory wiring a firewall's second step into the security bundle
 ├── ip_whitelist/                  the allow list of addresses a sign-in may skip the step from
 ├── model/                         what a user class implements: the provider it prefers
 ├── provider/                      the provider contract, the registry, the initiator, the decider
