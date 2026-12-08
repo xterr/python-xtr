@@ -8,6 +8,9 @@ from xtr_clock import MockClock
 from xtr_security_core.authentication.authentication_trust_resolver import (
     AuthenticationTrustResolver,
 )
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,
+)
 from xtr_security_core.authentication.token.remember_me_token import RememberMeToken
 from xtr_security_core.authentication.token.username_password_token import UsernamePasswordToken
 
@@ -28,6 +31,24 @@ _HOUR = 3600
 def _core() -> AuthenticationTrustResolver:
     """Return the core resolver, its clock frozen: recent is two hours, very recent five minutes."""
     return AuthenticationTrustResolver(clock=MockClock(datetime.fromtimestamp(_NOW, tz=UTC)))
+
+
+def _questions(resolver_class: type) -> set[str]:
+    """Return the public methods ``resolver_class`` itself defines."""
+    return {name for name in vars(resolver_class) if not name.startswith("_")}
+
+
+def test_it_answers_every_question_itself() -> None:
+    """It derives from the core resolver for the container's sake alone: no answer leaks through.
+
+    A question the core resolver answers and this one does not would be
+    answered by the core resolver this one was built as — its own clock and
+    windows, blind to a pending sign-in — rather than by the one decorated.
+    """
+    contract = _questions(AuthenticationTrustResolverInterface)
+    asked = contract | _questions(AuthenticationTrustResolver)
+
+    assert asked <= _questions(TwoFactorAuthenticationTrustResolver)
 
 
 def _resolver(

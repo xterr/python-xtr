@@ -29,6 +29,8 @@ from xtr_security_two_factor.provider.two_factor_provider_registry import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from xtr_security_core.user.user_interface import UserInterface
+
     from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
         TwoFactorTokenInterface,
     )
@@ -42,6 +44,33 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 _NOW = 1_700_000_000
+
+
+@final
+class _UnreachableProvider:
+    """A provider whose store cannot be reached: asked about the user, it raises."""
+
+    async def begin_authentication(self, context: AuthenticationContextInterface) -> bool:
+        del context
+        raise ConnectionError("The second factors' store is unreachable.")
+
+    def needs_preparation(self) -> bool:
+        return False
+
+    async def prepare_authentication(self, user: UserInterface, realm: str) -> None:
+        del user, realm
+
+    async def validate_authentication_code(
+        self,
+        user: UserInterface,
+        authentication_code: str,
+        realm: str,
+    ) -> bool:
+        del user, authentication_code, realm
+        return False
+
+    def get_authentication_method(self) -> str:
+        return "otp"
 
 
 @final
@@ -167,3 +196,11 @@ async def test_the_decider_is_not_asked_when_no_step_starts() -> None:
     _ = await initiator.begin_two_factor_authentication(a_context())
 
     assert decider.asked == []
+
+
+async def test_a_provider_that_cannot_answer_fails_the_sign_in() -> None:
+    """An error is no "no": a user is never let past the step for want of an answer."""
+    initiator = _initiator({"totp": FakeProvider(), "email": _UnreachableProvider()})
+
+    with pytest.raises(ConnectionError, match="unreachable"):
+        _ = await initiator.begin_two_factor_authentication(a_context())

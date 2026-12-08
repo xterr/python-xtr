@@ -54,6 +54,19 @@ class _Announcements:
         self.skipped.append(event)
 
 
+@final
+class _UnreachableCondition(TwoFactorConditionInterface):
+    """A condition whose store cannot be reached: asked, it raises."""
+
+    @override
+    async def should_perform_two_factor_authentication(
+        self,
+        context: AuthenticationContextInterface,
+    ) -> bool:
+        del context
+        raise ConnectionError("The trusted browsers' store is unreachable.")
+
+
 async def test_a_sign_in_every_condition_allows_goes_through_a_second_step() -> None:
     registry = TwoFactorConditionRegistry(
         [_Condition(answer=True), _Condition(answer=True)],
@@ -129,5 +142,16 @@ async def test_a_step_that_goes_ahead_is_not_announced() -> None:
     registry = TwoFactorConditionRegistry([_Condition(answer=True)], announcements.dispatcher)
 
     _ = await registry.should_perform_two_factor_authentication(a_context())
+
+    assert announcements.skipped == []
+
+
+async def test_a_condition_that_cannot_answer_fails_the_sign_in_and_skips_nothing() -> None:
+    """An error is no "no": nothing is skipped, nor announced, for want of an answer."""
+    announcements = _Announcements()
+    registry = TwoFactorConditionRegistry([_UnreachableCondition()], announcements.dispatcher)
+
+    with pytest.raises(ConnectionError, match="unreachable"):
+        _ = await registry.should_perform_two_factor_authentication(a_context())
 
     assert announcements.skipped == []

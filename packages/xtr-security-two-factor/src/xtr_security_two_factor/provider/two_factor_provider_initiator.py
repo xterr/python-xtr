@@ -41,6 +41,11 @@ class TwoFactorProviderInitiator:
     that never asks for one — an application speaking JSON — submits its code
     straight away. A provider that sends something is prepared when its form
     is first shown.
+
+    A provider that cannot answer — its store unreachable — raises, and the
+    login fails with it: an error is never read as "no factor", so a user is
+    never let past the second step because nobody could tell whether they
+    hold one.
     """
 
     __slots__ = ("_provider_registry", "_two_factor_provider_decider", "_two_factor_token_factory")

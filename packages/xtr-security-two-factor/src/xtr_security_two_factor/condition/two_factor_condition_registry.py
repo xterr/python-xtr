@@ -33,6 +33,10 @@ class TwoFactorConditionRegistry:
     :class:`~xtr_security_two_factor.event.two_factor_authentication_skipped_event.TwoFactorAuthenticationSkippedEvent`
     carrying the request, the first factor's token, the firewall and the
     condition that said no.
+
+    A condition that cannot answer raises, and the login fails with it: an
+    error is never read as a no, so a step is never skipped — nor announced
+    skipped — because a condition could not be weighed.
     """
 
     __slots__ = ("_conditions", "_event_dispatcher")
