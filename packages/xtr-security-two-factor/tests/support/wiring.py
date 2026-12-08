@@ -112,22 +112,27 @@ class RecordingConfigurator:
 
 @final
 class _Builder:
-    """Answers ``kernel.bundles`` as the names given, and the security configuration.
+    """Answers ``kernel.bundles`` as the names given, the security configuration, and parameters.
 
     The bundles are all ``bundle_active`` reads; the configuration is what
-    a factory reads the firewall it builds from.
+    a factory reads the firewall it builds from; a parameter set is kept, and
+    answered when asked for.
     """
 
     def __init__(self, names: tuple[str, ...], security: SecurityConfig) -> None:
-        self._bundles = dict.fromkeys(names, True)
+        self._parameters: dict[str, object] = {}
+        if names:
+            self._parameters["kernel.bundles"] = dict.fromkeys(names, True)
         self._security = security
 
     def has_parameter(self, name: str) -> bool:
-        return name == "kernel.bundles" and bool(self._bundles)
+        return name in self._parameters
 
     def get_parameter(self, name: str) -> object:
-        del name
-        return self._bundles
+        return self._parameters[name]
+
+    def set_parameter(self, name: str, value: object, /) -> None:
+        self._parameters[name] = value
 
     def get_extension_config(self, bundle: object) -> object:
         if bundle not in (SecurityConfig, "security"):

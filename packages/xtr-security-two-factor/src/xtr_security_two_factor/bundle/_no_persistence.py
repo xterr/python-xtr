@@ -89,5 +89,6 @@ def refuse_without_persistence() -> NoReturn:
         'The setting "persistence" is not configured, so there is nowhere for the users\' '
         f"second factors to live. Write it in {CONFIG_FILE}: "
         "persistence=InMemoryPersistenceConfig() for a test or a demonstration, "
-        "CustomPersistenceConfig(...) for stores the application already has.",
+        "OrmPersistenceConfig() for a database, CustomPersistenceConfig(...) for stores the "
+        "application already has.",
     )

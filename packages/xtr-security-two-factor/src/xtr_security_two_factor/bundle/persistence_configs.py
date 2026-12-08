@@ -30,7 +30,41 @@ from xtr_security_two_factor.service.credentials_revoker_interface import (  # n
     CredentialsRevokerInterface,
 )
 
-__all__ = ["CustomPersistenceConfig", "InMemoryPersistenceConfig"]
+__all__ = ["CustomPersistenceConfig", "InMemoryPersistenceConfig", "OrmPersistenceConfig"]
+
+
+@dataclass(frozen=True, slots=True)
+class OrmPersistenceConfig:
+    """The users' second factors in a database, through the ORM integration.
+
+    Needs the package's ``orm`` extra and the orm bundle active: the build is
+    refused, naming both, without them. The package ships the mapping, not the
+    revisions: the tables join the definitions of the named connection while
+    the container is compiled, and the application writes its own revision
+    with ``orm:migrations:diff``.
+
+    Attributes:
+        connection: The name of the connection the tables belong to and the
+            repositories read and write through.
+        table_prefix: What every table of this package is named under, so its
+            tables cannot collide with an application's own.
+        type: The discriminator, always ``"orm"``.
+
+    Raises:
+        InvalidConfigurationError: When ``connection`` is empty.
+    """
+
+    connection: str = "default"
+    table_prefix: str = "two_factor_"
+    type: Literal["orm"] = "orm"
+
+    def __post_init__(self) -> None:
+        """Refuse a connection that names nothing."""
+        if self.connection == "":
+            raise InvalidConfigurationError(
+                'The setting "persistence.connection" must name the connection the tables '
+                "belong to; it is empty.",
+            )
 
 
 @dataclass(frozen=True, slots=True)

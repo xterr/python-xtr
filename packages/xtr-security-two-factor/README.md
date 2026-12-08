@@ -41,6 +41,13 @@ the [translation contracts](../xtr-translation-contracts), the
 [rate limiter](../xtr-rate-limiter) and the [clock](../xtr-clock) — all come with it, FastAPI
 with the kernel.
 
+Keeping the users' second factors in a database takes the `orm` extra, which brings the
+[ORM](../xtr-orm):
+
+```sh
+uv add "xtr-security-two-factor[orm]"
+```
+
 ## Quick start
 
 Follows with the shipped providers. Until then a firewall gains the step through the
@@ -523,6 +530,7 @@ def two_factor() -> TwoFactorConfig:
 
 | `persistence` | The factors live |
 |---|---|
+| `OrmPersistenceConfig(connection="default", table_prefix="two_factor_")` | in a database, on the ORM's connection of that name — needs the `orm` extra and the orm bundle active |
 | `InMemoryPersistenceConfig()` | in this process, forgotten when it ends — for tests and demonstrations |
 | `CustomPersistenceConfig(...)` | in stores the application answers for, each a service it registers: `totp_credential_repository`, `backup_code_repository`, `trusted_device_repository`, `credentials_revoker` — each optional |
 | unset | nowhere: every store refuses when first asked for, naming `persistence` |
@@ -531,14 +539,26 @@ def two_factor() -> TwoFactorConfig:
   must not both get in. Each repository makes the write two requests could race over a
   compare-and-set that reports which caller won: `claim_time_step` records a time step only where
   no code as late was accepted, `spend` marks a backup code spent only where it was not, `rotate`
-  changes a trusted browser's validator only where it is still the one expected. The in-process
-  repositories decide each without awaiting anything in between: exactly one caller wins within
-  the process, and nothing is shared across processes.
+  changes a trusted browser's validator only where it is still the one expected. In a database,
+  each is one conditional statement; the in-process repositories decide each without awaiting
+  anything in between — exactly one caller wins within the process, and nothing is shared across
+  processes.
 - **A user has one authenticator app per realm.** Saving another enrolment replaces the first;
   issuing backup codes replaces every code the user had, spent or not.
 - **The application's own stores.** A store named in `CustomPersistenceConfig` must be a
   registered service — the build is refused naming any that is not; a store left unnamed refuses
   when it is first asked for, naming its setting.
+- **In a database, in units of their own.** The stored repositories — `repository.orm` — are
+  singletons holding no session: each read and each write opens a unit of work of its own through
+  the kernel's scope factory, reaches its session through the ORM's connection registry, and
+  commits — never the unit of the request being served, so a time step claimed is stored before
+  the sign-in it lets in goes on, and nothing the application has pending is committed with it.
+- **The tables are the application's to migrate.** `{prefix}totp_credential` (one row per user
+  and realm, held by a unique key), `{prefix}backup_code` and `{prefix}trusted_device` join the
+  named connection's table definitions while the container is compiled, so
+  `orm:migrations:diff` writes them into the application's next revision; none points at another
+  table, nor at the users'. Without the orm bundle active, the build is refused naming it and the
+  `orm` extra.
 - **Forgetting a user's factors.** `CredentialsRevoker` forgets the trusted browsers, the backup
   codes and the authenticator app of a user in a realm —
   `await revoker.revoke_credentials_for_user("default", "ada")` — through the repositories, the
@@ -548,7 +568,38 @@ def two_factor() -> TwoFactorConfig:
 - **Classes of the application's own.** `totp_credential`, `backup_code` and `trusted_device`
   each take a `classname`: a class deriving from `AbstractTotpCredential`, `AbstractBackupCode`
   or `AbstractTrustedDevice`, carrying what the application adds — the shipped `TotpCredential`,
-  `BackupCode` and `TrustedDevice` add nothing.
+  `BackupCode` and `TrustedDevice` add nothing. In a database the application maps its class
+  itself, with the model's mapping mixin for the package's columns, and the shipped table is left
+  out:
+
+  ```python
+  from sqlalchemy import String, UniqueConstraint
+  from sqlalchemy.orm import Mapped, mapped_column
+
+  from xtr_security_two_factor import AbstractTotpCredential
+  from xtr_security_two_factor.bundle import (
+      OrmPersistenceConfig,
+      TotpCredentialConfig,
+      TwoFactorConfig,
+  )
+  from xtr_security_two_factor.persistence.mapping import TotpCredentialMappingMixin
+
+  from app.models import Base
+
+
+  class AppTotpCredential(TotpCredentialMappingMixin, AbstractTotpCredential, Base):
+      __tablename__ = "app_totp_credential"
+      __table_args__ = (UniqueConstraint("realm", "user_identifier"),)
+
+      _identifier: Mapped[str] = mapped_column("identifier", String(64), primary_key=True)
+      device_name: Mapped[str | None] = mapped_column("device_name", String(64), nullable=True)
+
+
+  TwoFactorConfig(
+      persistence=OrmPersistenceConfig(),
+      totp_credential=TotpCredentialConfig(classname=AppTotpCredential),
+  )
+  ```
 
 ## Use in an application
 
@@ -607,8 +658,13 @@ constructor, and the application does not register it itself — the stores a
 - **Refused as the application is built:** a firewall listing `TwoFactorAuthenticatorConfig` twice;
   one keeping no session; one counting its codes (`throttling`) with no `StorageInterface` service
   registered; one whose code form carries a forgery token (`enable_csrf`) no form login of the
-  firewall carries — the security bundle checks a passport's forgery token only there; and a store
-  named under `persistence` that is not a registered service.
+  firewall carries — the security bundle checks a passport's forgery token only there; a store
+  named under `persistence` that is not a registered service; and a database `persistence` with
+  the orm bundle inactive.
+- **The orm bundle is never brought along**, only probed: keeping the factors in a database is the
+  application's choice, and listing the bundle would register connections for an application
+  keeping them in memory. With it active, the tables of a database `persistence` join its
+  connection's definitions.
 - **Translated** when the translation bundle is active: the step's messages are read from the
   package's own catalogue, in the `two_factor` domain, and the application's translations directory
   overrides them.
@@ -632,7 +688,7 @@ public texts are keys of the `two_factor` translation domain, `TwoFactorError.TR
 | `TwoFactorProviderLogicError` | `TwoFactorError` | A provider completed before it was prepared: a mistake in the code driving the step |
 | `UnexpectedTokenError` | `TwoFactorError` | A token that is not pending, where a pending one was expected |
 | `InvalidConfigurationError` | `TwoFactorError`, `ValueError` | A setting only the application can supply, missing or unusable — the message names it |
-| `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's |
+| `InvalidArgumentError` | `TwoFactorError`, `ValueError` | A value the storage cannot keep as asked: backup codes of another user handed in as one user's, an instant with no time zone, a shipped model mapped by a second deployment of the process |
 
 ## Layout
 
@@ -662,11 +718,16 @@ xtr_security_two_factor/
 ├── model/                         what the second step keeps about a user's factors — each as a
 │                                  contract, an abstract base and a shipped class — and what a user
 │                                  class implements: the provider it prefers
+├── persistence/                   the tables of a database persistence, with the orm extra
+│   ├── mapping/                   the driver building and mapping them, and a mixin per model for
+│   │                              the application's own classes
+│   └── type/                      the column an instant is kept in, in UTC
 ├── provider/                      the provider contract, the registry, the initiator, the decider
 │                                  and the preparation: what asks for it, what does it, what records it
 ├── recipe/                        what an application applying the package is given
 ├── repository/                    one contract per stored model, each race decided once
-│   └── in_memory/                 the repositories keeping everything in this process
+│   ├── in_memory/                 the repositories keeping everything in this process
+│   └── orm/                       the repositories keeping it in a database, with the orm extra
 ├── service/                       the revoker forgetting every factor of a user at once
 ├── translations/                  the step's messages, in the two_factor domain
 ├── authentication_context*.py     the first factor's outcome, handed to what decides the step

@@ -17,11 +17,28 @@ from tests.support.custom_repositories import (
 from xtr_security_two_factor.bundle.persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
+    OrmPersistenceConfig,
 )
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+
+def test_the_stored_persistence_defaults_to_the_default_connection() -> None:
+    stored = OrmPersistenceConfig()
+
+    assert stored.connection == "default"
+    assert stored.table_prefix == "two_factor_"
+
+
+def test_the_stored_persistence_is_told_apart_by_its_type() -> None:
+    assert OrmPersistenceConfig().type == "orm"
+
+
+def test_a_stored_persistence_naming_no_connection_is_refused() -> None:
+    with pytest.raises(InvalidConfigurationError, match=re.escape('"persistence.connection"')):
+        _ = OrmPersistenceConfig(connection="")
 
 
 def test_the_in_process_persistence_is_told_apart_by_its_type() -> None:

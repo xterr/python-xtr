@@ -9,26 +9,42 @@ from __future__ import annotations
 import inspect
 from typing import cast
 
+import pytest
+from xtr_orm.bundle import OrmMappingsPass
+
 from tests.support.custom_repositories import (
     ApplicationCredentialsRevoker,
     ApplicationTotpCredentialStore,
 )
-from tests.support.wiring import RecordingConfigurator
+from tests.support.wiring import RecordingConfigurator, with_peers
 from xtr_security_two_factor.bundle._no_persistence import UNCONFIGURED_STORES
 from xtr_security_two_factor.bundle._persistence_wiring import (
+    PERSISTENCE_ORM_CONNECTION,
+    PERSISTENCE_ORM_ENABLED,
     PersistenceWiring,
     credentials_revoker_factory,
 )
 from xtr_security_two_factor.bundle.persistence_configs import (
     CustomPersistenceConfig,
     InMemoryPersistenceConfig,
+    OrmPersistenceConfig,
 )
 from xtr_security_two_factor.bundle.two_factor_config import TwoFactorConfig
+from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
 from xtr_security_two_factor.repository.in_memory.trusted_device_repository import (
     TrustedDeviceRepository,
+)
+from xtr_security_two_factor.repository.orm import (
+    BackupCodeRepository as StoredBackupCodeRepository,
+)
+from xtr_security_two_factor.repository.orm import (
+    TotpCredentialRepository as StoredTotpCredentialRepository,
+)
+from xtr_security_two_factor.repository.orm import (
+    TrustedDeviceRepository as StoredTrustedDeviceRepository,
 )
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
@@ -45,8 +61,11 @@ from xtr_security_two_factor.service.credentials_revoker_interface import (
 def _registered(config: TwoFactorConfig) -> RecordingConfigurator:
     """Return what the wiring registers for ``config``."""
     services = RecordingConfigurator()
-    PersistenceWiring().register(config, services.as_configurator())
+    PersistenceWiring().register(config, services.as_configurator(), with_peers())
     return services
+
+
+_STORED = TwoFactorConfig(persistence=OrmPersistenceConfig(connection="reports"))
 
 
 def test_with_no_persistence_every_store_stands_in() -> None:
@@ -146,3 +165,59 @@ def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
     )
 
     assert isinstance(cast("object", factory()), CredentialsRevoker)
+
+
+def test_with_the_orm_bundle_active_the_mappings_pass_is_built() -> None:
+    assert isinstance(PersistenceWiring().mappings_pass(with_peers("orm")), OrmMappingsPass)
+
+
+def test_without_the_orm_bundle_no_mappings_pass_is_built() -> None:
+    assert PersistenceWiring().mappings_pass(with_peers()) is None
+
+
+def test_in_a_database_every_interface_reaches_a_stored_repository() -> None:
+    services = RecordingConfigurator()
+
+    PersistenceWiring().register(_STORED, services.as_configurator(), with_peers("orm"))
+
+    assert services.aliases == {
+        (TotpCredentialRepositoryInterface, None): (StoredTotpCredentialRepository, None),
+        (BackupCodeRepositoryInterface, None): (StoredBackupCodeRepository, None),
+        (TrustedDeviceRepositoryInterface, None): (StoredTrustedDeviceRepository, None),
+        (CredentialsRevokerInterface, None): (CredentialsRevoker, None),
+    }
+
+
+def test_in_a_database_the_mappings_pass_is_told_the_connection() -> None:
+    builder = with_peers("orm")
+
+    PersistenceWiring().register(_STORED, RecordingConfigurator().as_configurator(), builder)
+
+    assert builder.get_parameter(PERSISTENCE_ORM_ENABLED) is True
+    assert builder.get_parameter(PERSISTENCE_ORM_CONNECTION) == "reports"
+
+
+def test_in_a_database_without_the_orm_bundle_nothing_is_registered() -> None:
+    services = RecordingConfigurator()
+
+    PersistenceWiring().register(_STORED, services.as_configurator(), with_peers())
+
+    assert services.definitions == []
+    assert services.aliases == {}
+
+
+def test_in_a_database_without_the_orm_bundle_the_build_is_refused() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers()
+    wiring.register(_STORED, RecordingConfigurator().as_configurator(), builder)
+
+    with pytest.raises(InvalidConfigurationError, match="orm bundle is not active"):
+        wiring.refuse_what_nothing_can_serve(builder)
+
+
+def test_in_a_database_with_the_orm_bundle_nothing_is_refused() -> None:
+    wiring = PersistenceWiring()
+    builder = with_peers("orm")
+    wiring.register(_STORED, RecordingConfigurator().as_configurator(), builder)
+
+    wiring.refuse_what_nothing_can_serve(builder)

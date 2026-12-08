@@ -85,4 +85,5 @@ def test_the_refusal_names_the_file_and_the_persistences_to_choose_from() -> Non
     message = str(refused.value)
     assert "config/packages/two_factor.py" in message
     assert "InMemoryPersistenceConfig()" in message
+    assert "OrmPersistenceConfig()" in message
     assert "CustomPersistenceConfig(...)" in message

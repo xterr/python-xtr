@@ -22,7 +22,11 @@ class TrustedDeviceConfig:
     The shipped :class:`~xtr_security_two_factor.model.TrustedDevice` is enough
     for a deployment that needs nothing of its own. One that needs columns
     beside the browser names its own class here, and every trusted browser
-    the second step stores is one of it.
+    the second step stores is one of it. Kept in a database, the class is the
+    application's to map, with
+    :class:`~xtr_security_two_factor.persistence.mapping.TrustedDeviceMappingMixin`
+    for the browser's columns; the stored repository reads and writes it, and
+    the shipped table is left out.
 
     Attributes:
         classname: The class trusted browsers are, which must carry

@@ -32,7 +32,11 @@ from xtr_security_two_factor.provider.two_factor_provider_decider_interface impo
 )
 
 from .backup_code_config import BackupCodeConfig
-from .persistence_configs import CustomPersistenceConfig, InMemoryPersistenceConfig
+from .persistence_configs import (
+    CustomPersistenceConfig,
+    InMemoryPersistenceConfig,
+    OrmPersistenceConfig,
+)
 from .totp_credential_config import TotpCredentialConfig
 from .trusted_device_config import TrustedDeviceConfig
 
@@ -79,10 +83,11 @@ class TwoFactorConfig:
         second_factor_methods: The methods a proof of the second factor is
             recorded under — the ones the providers name — weighed when
             ``recency_requires_second_factor`` is on.
-        persistence: Where the users' second factors live: in this process,
-            or in stores the application answers for. Left unset, every store
-            refuses when first asked for, naming this setting — keeping a
-            user's factors in memory only is a choice, never a default.
+        persistence: Where the users' second factors live: in a database, in
+            this process, or in stores the application answers for. Left
+            unset, every store refuses when first asked for, naming this
+            setting — keeping a user's factors in memory only is a choice,
+            never a default.
         totp_credential: Which class the authenticator-app enrolments are.
         backup_code: Which class the backup codes are.
         trusted_device: Which class the trusted browsers are.
@@ -107,7 +112,9 @@ class TwoFactorConfig:
     two_factor_token_factory: type[TwoFactorTokenFactoryInterface] | None = None
     recency_requires_second_factor: bool = False
     second_factor_methods: tuple[str, ...] = (AuthenticationMethod.ONE_TIME_PASSWORD,)
-    persistence: InMemoryPersistenceConfig | CustomPersistenceConfig | None = None
+    persistence: (
+        OrmPersistenceConfig | InMemoryPersistenceConfig | CustomPersistenceConfig | None
+    ) = None
     totp_credential: TotpCredentialConfig = field(default_factory=TotpCredentialConfig)
     backup_code: BackupCodeConfig = field(default_factory=BackupCodeConfig)
     trusted_device: TrustedDeviceConfig = field(default_factory=TrustedDeviceConfig)
@@ -164,10 +171,10 @@ def _refuse_unless_a_persistence(configured: object) -> None:
     """
     if configured is not None and not isinstance(
         configured,
-        InMemoryPersistenceConfig | CustomPersistenceConfig,
+        OrmPersistenceConfig | InMemoryPersistenceConfig | CustomPersistenceConfig,
     ):
         raise InvalidConfigurationError(
             f'The setting "persistence" is {configured!r}; name one of the places a deployment '
-            "keeps its users' second factors: InMemoryPersistenceConfig() or "
-            "CustomPersistenceConfig(...).",
+            "keeps its users' second factors: OrmPersistenceConfig(), "
+            "InMemoryPersistenceConfig() or CustomPersistenceConfig(...).",
         )

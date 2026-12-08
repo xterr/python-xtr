@@ -22,7 +22,11 @@ class BackupCodeConfig:
     The shipped :class:`~xtr_security_two_factor.model.BackupCode` is enough
     for a deployment that needs nothing of its own. One that needs columns
     beside the code names its own class here, and every backup code the
-    second step stores is one of it.
+    second step stores is one of it. Kept in a database, the class is the
+    application's to map, with
+    :class:`~xtr_security_two_factor.persistence.mapping.BackupCodeMappingMixin`
+    for the code's columns; the stored repository reads and writes it, and
+    the shipped table is left out.
 
     Attributes:
         classname: The class backup codes are, which must carry

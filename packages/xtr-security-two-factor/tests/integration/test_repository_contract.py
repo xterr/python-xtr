@@ -9,6 +9,11 @@ a trust counts as ended. Every assertion below runs against each
 implementation; the stores an application answers for itself in the test
 support run beside them, since they delegate to the shipped ones.
 
+The stored repositories run against a real SQLite file, each read and write in
+a unit of work of its own, as a deployment runs them; the application's own
+classes, mapped on its own base, are the suite of
+``tests/integration/test_application_models.py``.
+
 The races are run twice over: once as two callers who both read before either
 wrote — the window a compare-and-set closes — and once as callers let loose
 together.
@@ -37,8 +42,12 @@ from tests.support.models import (
     a_totp_credential,
     a_trusted_device,
 )
+from tests.support.orm import CONNECTION, stored
 from xtr_security_two_factor.exception import InvalidArgumentError
-from xtr_security_two_factor.repository import in_memory
+from xtr_security_two_factor.model.backup_code import BackupCode
+from xtr_security_two_factor.model.totp_credential import TotpCredential
+from xtr_security_two_factor.model.trusted_device import TrustedDevice
+from xtr_security_two_factor.repository import in_memory, orm
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -88,6 +97,20 @@ async def _own_totp_credentials(
 
 
 @asynccontextmanager
+async def _stored_totp_credentials(
+    tmp_path: Path,
+) -> AsyncGenerator[TotpCredentialRepositoryInterface]:
+    async with stored(tmp_path) as database:
+        scope_factory, connection_registry = await database.units()
+        yield orm.TotpCredentialRepository(
+            scope_factory,
+            connection_registry,
+            CONNECTION,
+            TotpCredential,
+        )
+
+
+@asynccontextmanager
 async def _held_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeRepositoryInterface]:
     del tmp_path
     yield in_memory.BackupCodeRepository()
@@ -97,6 +120,13 @@ async def _held_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeReposit
 async def _own_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeRepositoryInterface]:
     del tmp_path
     yield ApplicationBackupCodeStore()
+
+
+@asynccontextmanager
+async def _stored_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeRepositoryInterface]:
+    async with stored(tmp_path) as database:
+        scope_factory, connection_registry = await database.units()
+        yield orm.BackupCodeRepository(scope_factory, connection_registry, CONNECTION, BackupCode)
 
 
 @asynccontextmanager
@@ -115,9 +145,24 @@ async def _own_trusted_devices(
     yield ApplicationTrustedDeviceStore(MockClock(NOW))
 
 
-_TOTP_CREDENTIALS = [_held_totp_credentials, _own_totp_credentials]
-_BACKUP_CODES = [_held_backup_codes, _own_backup_codes]
-_TRUSTED_DEVICES = [_held_trusted_devices, _own_trusted_devices]
+@asynccontextmanager
+async def _stored_trusted_devices(
+    tmp_path: Path,
+) -> AsyncGenerator[TrustedDeviceRepositoryInterface]:
+    async with stored(tmp_path) as database:
+        scope_factory, connection_registry = await database.units()
+        yield orm.TrustedDeviceRepository(
+            scope_factory,
+            connection_registry,
+            CONNECTION,
+            TrustedDevice,
+            MockClock(NOW),
+        )
+
+
+_TOTP_CREDENTIALS = [_held_totp_credentials, _own_totp_credentials, _stored_totp_credentials]
+_BACKUP_CODES = [_held_backup_codes, _own_backup_codes, _stored_backup_codes]
+_TRUSTED_DEVICES = [_held_trusted_devices, _own_trusted_devices, _stored_trusted_devices]
 
 
 @pytest.mark.parametrize("open_totp_credentials", _TOTP_CREDENTIALS)

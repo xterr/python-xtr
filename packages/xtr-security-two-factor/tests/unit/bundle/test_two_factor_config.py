@@ -17,6 +17,7 @@ from tests.fixtures.bundle_settings.services import OfficeNetworks
 from xtr_security_two_factor.bundle import (
     BackupCodeConfig,
     InMemoryPersistenceConfig,
+    OrmPersistenceConfig,
     TotpCredentialConfig,
     TrustedDeviceConfig,
     TwoFactorConfig,
@@ -88,9 +89,8 @@ def test_second_factor_methods_naming_none_or_an_empty_one_are_refused(
 
 
 def test_a_persistence_is_kept() -> None:
-    persistence = InMemoryPersistenceConfig()
-
-    assert TwoFactorConfig(persistence=persistence).persistence is persistence
+    for persistence in (InMemoryPersistenceConfig(), OrmPersistenceConfig()):
+        assert TwoFactorConfig(persistence=persistence).persistence is persistence
 
 
 def test_a_persistence_that_is_none_of_the_places_is_refused() -> None:

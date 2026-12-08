@@ -22,7 +22,11 @@ class TotpCredentialConfig:
     The shipped :class:`~xtr_security_two_factor.model.TotpCredential` is
     enough for a deployment that needs nothing of its own. One that needs
     columns beside the enrolment names its own class here, and every
-    enrolment the second step stores is one of it.
+    enrolment the second step stores is one of it. Kept in a database, the
+    class is the application's to map, with
+    :class:`~xtr_security_two_factor.persistence.mapping.TotpCredentialMappingMixin`
+    for the enrolment's columns; the stored repository reads and writes it,
+    and the shipped table is left out.
 
     Attributes:
         classname: The class enrolments are, which must carry

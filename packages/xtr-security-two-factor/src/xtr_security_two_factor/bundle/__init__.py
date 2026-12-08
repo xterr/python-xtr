@@ -9,8 +9,8 @@ that step lets an account try. A condition's service carries
 :data:`TWO_FACTOR_CONDITION_TAG` to be asked whether a second step starts.
 
 Where the users' second factors live is the configuration's ``persistence``:
-:class:`InMemoryPersistenceConfig` or :class:`CustomPersistenceConfig`. Which
-class each stored model is — :class:`TotpCredentialConfig`,
+:class:`OrmPersistenceConfig`, :class:`InMemoryPersistenceConfig` or
+:class:`CustomPersistenceConfig`. Which class each stored model is — :class:`TotpCredentialConfig`,
 :class:`BackupCodeConfig`, :class:`TrustedDeviceConfig` — is a setting of its own.
 """
 
@@ -18,7 +18,11 @@ from __future__ import annotations
 
 from ._tagged_services import TWO_FACTOR_CONDITION_TAG
 from .backup_code_config import BackupCodeConfig
-from .persistence_configs import CustomPersistenceConfig, InMemoryPersistenceConfig
+from .persistence_configs import (
+    CustomPersistenceConfig,
+    InMemoryPersistenceConfig,
+    OrmPersistenceConfig,
+)
 from .totp_credential_config import TotpCredentialConfig
 from .trusted_device_config import TrustedDeviceConfig
 from .two_factor_authenticator_config import TwoFactorAuthenticatorConfig
@@ -31,6 +35,7 @@ __all__ = [
     "BackupCodeConfig",
     "CustomPersistenceConfig",
     "InMemoryPersistenceConfig",
+    "OrmPersistenceConfig",
     "TotpCredentialConfig",
     "TrustedDeviceConfig",
     "TwoFactorAuthenticatorConfig",

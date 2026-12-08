@@ -6424,8 +6424,14 @@ dependencies = [
     { name = "xtr-translation-contracts" },
 ]
 
+[package.optional-dependencies]
+orm = [
+    { name = "xtr-orm" },
+]
+
 [package.dev-dependencies]
 dev = [
+    { name = "aiosqlite" },
     { name = "anyio" },
     { name = "basedpyright" },
     { name = "httpx" },
@@ -6454,15 +6460,18 @@ requires-dist = [
     { name = "xtr-http-foundation", editable = "packages/xtr-http-foundation" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
+    { name = "xtr-orm", marker = "extra == 'orm'", editable = "packages/xtr-orm" },
     { name = "xtr-rate-limiter", editable = "packages/xtr-rate-limiter" },
     { name = "xtr-security", editable = "packages/xtr-security" },
     { name = "xtr-security-core", editable = "packages/xtr-security-core" },
     { name = "xtr-security-http", editable = "packages/xtr-security-http" },
     { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
 ]
+provides-extras = ["orm"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aiosqlite", specifier = ">=0.20" },
     { name = "anyio", specifier = ">=4.10" },
     { name = "basedpyright", specifier = ">=1.31.7" },
     { name = "httpx", specifier = ">=0.27" },

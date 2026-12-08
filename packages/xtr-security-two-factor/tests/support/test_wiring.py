@@ -89,6 +89,20 @@ def test_a_builder_with_no_peers_reports_none_active() -> None:
     assert not bundle_active(NO_PEERS, "translation")
 
 
+def test_a_parameter_set_is_answered() -> None:
+    builder = with_peers()
+    flag: object = True
+
+    builder.set_parameter("two_factor.flag", flag)
+
+    assert builder.has_parameter("two_factor.flag")
+    assert builder.get_parameter("two_factor.flag") is flag
+
+
+def test_a_parameter_never_set_is_not_there() -> None:
+    assert not with_peers("orm").has_parameter("two_factor.flag")
+
+
 def test_a_builder_answers_the_security_configuration_it_was_given() -> None:
     security = SecurityConfig(firewalls={"main": FirewallConfig(security=False)})
 

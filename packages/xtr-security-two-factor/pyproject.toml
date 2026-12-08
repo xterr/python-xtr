@@ -53,6 +53,13 @@ dependencies = [
     "xtr-rate-limiter>=7.7,<8",
 ]
 
+[project.optional-dependencies]
+# The users' second factors kept in a database: the stored repositories and
+# the mapping of their tables, on the connections the ORM configures.
+orm = [
+    "xtr-orm>=7.7,<8",
+]
+
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
 # Advertising activates nothing: an application lists the bundles it wants.
 [project.entry-points."xtr_dependency_injection.bundles"]
@@ -90,9 +97,13 @@ dev = [
     "xtr-security-oauth2-server>=7.7,<8",
     "xtr-security-openid-connect-server>=7.7,<8",
     "xtr-security-jwt>=7.7,<8",
-    # The authorization server's bundle imports its database stores as it is
-    # imported, and they import SQLAlchemy, which the ORM brings.
+    # The stored repositories are tested against the ORM, as the orm extra
+    # brings it; the authorization server's bundle imports its database stores
+    # as it is imported, and they import SQLAlchemy, which the ORM brings too.
     "xtr-orm>=7.7,<8",
+    # The stored repositories are tested against a real database: a SQLite
+    # file in the test's own directory, which needs an async driver for it.
+    "aiosqlite>=0.20",
 ]
 
 [build-system]

@@ -18,7 +18,7 @@ store is asked for.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_dependency_injection import Bundle, as_bundle, required_bundle
 
@@ -41,6 +41,12 @@ if TYPE_CHECKING:
 
 __all__ = ["TwoFactorBundle"]
 
+#: Where the mappings pass runs: after every bundle's own ``process`` (at
+#: -10000), so a database persistence with no orm bundle to read it through is
+#: reported by this bundle's refusal, and the tables are loaded once every
+#: setting the driver is built from is final.
+_PASS_PRIORITY: Final = -10100
+
 
 @final
 @required_bundle("xtr_security.bundle:SecurityBundle")
@@ -60,6 +66,12 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     comes along when its package is installed, so the throttling of a
     firewall's codes locks across processes.
 
+    The orm bundle is never brought along — keeping the users' factors in a
+    database is the application's choice, and listing it would register
+    connections for an application keeping them in memory — so it is probed:
+    a database persistence with the orm bundle inactive is refused, naming the
+    bundle and the package's ``orm`` extra.
+
     Each peer is named by its ``"module:Class"`` string, so a peer that is not
     installed is reported by name as the kernel resolves the bundles.
     """
@@ -72,13 +84,15 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
 
     @override
     def build(self, builder: ContainerBuilder) -> None:
-        """Register every declared provider, and tag every condition.
+        """Register every declared provider, tag every condition, and add the mappings pass.
 
         A class declared with ``@as_two_factor_provider`` is registered once
         and tagged under each name it was declared under; a service whose
         class derives from
         :class:`~xtr_security_two_factor.condition.TwoFactorConditionInterface`
-        is tagged a condition.
+        is tagged a condition. With the orm bundle active, the pass loading the
+        tables of a database persistence is added; it loads nothing unless the
+        configuration chooses one.
         """
         declared: dict[type, Definition] = {}
 
@@ -98,6 +112,9 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         _ = builder.register_for_autoconfiguration(TwoFactorConditionInterface).add_tag(
             TWO_FACTOR_CONDITION_TAG,
         )
+        mappings = self._persistence.mappings_pass(builder)
+        if mappings is not None:
+            builder.add_compiler_pass(mappings, priority=_PASS_PRIORITY)
 
     @override
     def prepend_extension(self, builder: ContainerBuilder) -> None:
@@ -120,9 +137,8 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         builder: ContainerBuilder,
     ) -> None:
         """Register what every firewall's second step is built over, and where it keeps factors."""
-        del builder
         register_shared_services(services, config)
-        self._persistence.register(config, services)
+        self._persistence.register(config, services, builder)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:
@@ -136,10 +152,11 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
             InvalidConfigurationError: When a firewall runs the second step
                 without a session; when its throttling has no
                 ``StorageInterface`` service to count in; when its code form
-                carries a forgery token nothing on the firewall checks; when a
-                store the application named under ``persistence`` is not a
-                registered service; or when a provider's tag names none, or two
-                providers share a name.
+                carries a forgery token nothing on the firewall checks; when
+                the users' second factors are kept in a database and the orm
+                bundle is not active; when a store the application named under
+                ``persistence`` is not a registered service; or when a
+                provider's tag names none, or two providers share a name.
         """
         refuse_unservable_firewalls(builder)
         self._persistence.refuse_what_nothing_can_serve(builder)
