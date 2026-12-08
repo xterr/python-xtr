@@ -1,4 +1,4 @@
-"""The quick start's pages: the login page, the code form, and the enrolment pages."""
+"""The quick start's pages: the login page, the code form, the home page and the enrolment pages."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from fastapi import Body
 from xtr_dependency_injection import Injected
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_csrf import CsrfTokenManagerInterface
-from xtr_security_http import CurrentUser
+from xtr_security_http import CurrentUser, LogoutUrlGenerator
 
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
@@ -52,8 +52,14 @@ def route_the_pages(app: FastAPI) -> None:
         }
 
     @app.get("/")
-    async def home(user: Annotated[UserInterface, CurrentUser()]) -> dict[str, str]:
-        return {"user": user.get_user_identifier()}
+    async def home(
+        user: Annotated[UserInterface, CurrentUser()],
+        logout_url_generator: Injected[LogoutUrlGenerator],
+    ) -> dict[str, object]:
+        return {
+            "user": user.get_user_identifier(),
+            "logout": await logout_url_generator.get_logout_form(),
+        }
 
     @app.post("/account/totp")
     async def begin_totp(

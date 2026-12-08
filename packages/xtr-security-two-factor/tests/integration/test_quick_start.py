@@ -41,6 +41,9 @@ _ENVIRON: Final = {
 #: The length of one time step of the app's codes.
 _PERIOD: Final = 30
 
+#: The status a refused logout is answered with.
+_FORBIDDEN: Final = 403
+
 
 @final
 class _Served:
@@ -125,7 +128,7 @@ async def test_a_user_with_no_factor_signs_in_with_the_password(served: _Served)
         home = await browser.get("/")
 
     assert path_of(logged_in) == "/"
-    assert home.json() == {"user": "ada"}
+    assert home.json()["user"] == "ada"
 
 
 async def test_an_enrolled_user_is_asked_for_the_apps_code(served: _Served) -> None:
@@ -141,7 +144,7 @@ async def test_an_enrolled_user_is_asked_for_the_apps_code(served: _Served) -> N
     assert path_of(held) == TWO_FACTOR_FORM_PATH
     assert form["provider"] == "totp"
     assert path_of(finished) == "/"
-    assert home.json() == {"user": "ada"}
+    assert home.json()["user"] == "ada"
 
 
 async def test_a_backup_code_finishes_the_step(served: _Served) -> None:
@@ -153,7 +156,7 @@ async def test_a_backup_code_finishes_the_step(served: _Served) -> None:
         home = await browser.get("/")
 
     assert path_of(finished) == "/"
-    assert home.json() == {"user": "ada"}
+    assert home.json()["user"] == "ada"
 
 
 async def test_a_trusted_browser_signs_in_with_the_password_alone(served: _Served) -> None:
@@ -167,4 +170,40 @@ async def test_a_trusted_browser_signs_in_with_the_password_alone(served: _Serve
         home = await browser.get("/")
 
     assert path_of(logged_in) == "/"
-    assert home.json() == {"user": "ada"}
+    assert home.json()["user"] == "ada"
+
+
+async def test_the_logout_the_home_page_renders_carries_its_forgery_token(
+    served: _Served,
+) -> None:
+    async with served.browser() as browser:
+        _ = await _log_in(browser)
+        logout = cast("dict[str, object]", (await browser.get("/")).json()["logout"])
+
+    assert logout["action"] == "/logout"
+    assert logout["csrf_field"] == "_csrf_token"
+    assert cast("dict[str, str]", logout["fields"])["_csrf_token"] != ""
+
+
+async def test_the_logout_the_home_page_renders_signs_the_user_out(served: _Served) -> None:
+    async with served.browser() as browser:
+        _ = await _log_in(browser)
+        logout = cast("dict[str, object]", (await browser.get("/")).json()["logout"])
+        logged_out = await browser.post(
+            cast("str", logout["action"]),
+            data=cast("dict[str, str]", logout["fields"]),
+        )
+        home = await browser.get("/")
+
+    assert path_of(logged_out) == "/"
+    assert path_of(home) == "/login"
+
+
+async def test_a_logout_carrying_no_forgery_token_is_refused(served: _Served) -> None:
+    async with served.browser() as browser:
+        _ = await _log_in(browser)
+        refused = await browser.post("/logout")
+        home = await browser.get("/")
+
+    assert refused.status_code == _FORBIDDEN
+    assert home.json()["user"] == "ada"
