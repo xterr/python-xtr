@@ -9,12 +9,13 @@ hash of the validator is stored, so a copy of the store forges no cookie.
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import hmac
 import json
 import secrets
 from typing import Final
+
+from xtr_security_two_factor._base64url import decoded_base64url
 
 __all__ = [
     "SELECTOR_BYTES",
@@ -89,12 +90,12 @@ def _encoded(raw: bytes) -> str:
 
 
 def _decoded_length(text: str) -> int | None:
-    """Return how many bytes the unpadded base64url ``text`` decodes to, or ``None``."""
-    if text == "" or not text.isascii():
-        return None
-    try:
-        decoded = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    except binascii.Error, ValueError:
+    """Return how many bytes the unpadded base64url ``text`` decodes to, or ``None``.
+
+    Text outside the base64url alphabet is refused before it is decoded.
+    """
+    decoded = decoded_base64url(text)
+    if decoded is None:
         return None
     # Only the canonical spelling counts: a value written here reads back as itself.
     return len(decoded) if _encoded(decoded) == text else None

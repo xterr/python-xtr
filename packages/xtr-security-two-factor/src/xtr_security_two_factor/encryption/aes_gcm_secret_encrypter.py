@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import hmac
-import re
 import secrets
 from dataclasses import dataclass
 from hashlib import sha256
@@ -14,6 +12,7 @@ from typing import TYPE_CHECKING, Final, final, override
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from xtr_security_two_factor._base64url import decoded_base64url
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
@@ -46,9 +45,6 @@ _HEADER_LENGTH: Final = 1 + _KEY_ID_LENGTH
 
 _KEY_ID_LABEL: Final = b"xtr-security-two-factor secret key identifier"
 """What a key's identifier is derived from, keyed with the key: it tells nothing of the key."""
-
-_BASE64URL: Final = re.compile(r"[A-Za-z0-9_-]+={0,2}")
-"""Base64url as RFC 4648 section 5 writes it, padding optional."""
 
 _SETTING: Final = "encryption_keys"
 """The setting the keys are configured under, named by every refusal of them."""
@@ -181,18 +177,12 @@ def _decoded(key: str, position: int) -> bytes:
         InvalidConfigurationError: When ``key`` is not base64url, or decodes to
             another number of bytes. The key itself is never quoted.
     """
-    if not isinstance(key, str) or _BASE64URL.fullmatch(key) is None:  # pyright: ignore[reportUnnecessaryIsInstance] -- the keys come from configuration, which nothing type-checks
+    raw = decoded_base64url(key) if isinstance(key, str) else None  # pyright: ignore[reportUnnecessaryIsInstance] -- the keys come from configuration, which nothing type-checks
+    if raw is None:
         raise InvalidConfigurationError(
             f'The key at position {position} of the setting "{_SETTING}" is not base64url; mint '
             "it as the base64url of 32 random bytes, which secrets.token_urlsafe(32) writes.",
         )
-    padded = key + "=" * (-len(key) % 4)
-    try:
-        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (binascii.Error, ValueError) as error:
-        raise InvalidConfigurationError(
-            f'The key at position {position} of the setting "{_SETTING}" is not base64url.',
-        ) from error
     if len(raw) != _KEY_LENGTH:
         raise InvalidConfigurationError(
             f'The key at position {position} of the setting "{_SETTING}" decodes to {len(raw)} '
@@ -215,10 +205,7 @@ def _token_bytes(token: str) -> bytes:
     Raises:
         SecretDecryptionError: When ``token`` is not base64url at all.
     """
-    if _BASE64URL.fullmatch(token) is None:
+    raw = decoded_base64url(token)
+    if raw is None:
         raise SecretDecryptionError("The stored secret is not one this encrypter wrote.")
-    padded = token + "=" * (-len(token) % 4)
-    try:
-        return base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (binascii.Error, ValueError) as error:
-        raise SecretDecryptionError("The stored secret is not one this encrypter wrote.") from error
+    return raw
