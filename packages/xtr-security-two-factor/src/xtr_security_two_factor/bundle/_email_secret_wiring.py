@@ -103,8 +103,8 @@ def email_send_limiter(
 ) -> Callable[..., EmailSendLimiter]:
     """Return the factory of what holds the codes back, over the application's storage.
 
-    Three counts: the send slot — one code per ``resend_interval``, none
-    when it is ``0`` — and the two limits. With the lock bundle active, the
+    Three counts: the send slot — one code per ``resend_interval``, a
+    second at least — and the two limits. With the lock bundle active, the
     counts lock through its default factory, so counts shared across
     processes are read and written by one of them at a time; without it,
     within this process only.
@@ -121,9 +121,7 @@ def email_send_limiter(
         return EmailSendLimiter(
             RateLimiterFactory(
                 "two_factor_email_resend",
-                LimiterConfig("fixed_window", limit=1, interval=timedelta(seconds=resend_interval))
-                if resend_interval > 0
-                else LimiterConfig("no_limit"),
+                LimiterConfig("fixed_window", limit=1, interval=timedelta(seconds=resend_interval)),
                 storage,
                 lock_factory,
                 clock=clock,

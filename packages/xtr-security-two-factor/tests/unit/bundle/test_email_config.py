@@ -66,7 +66,7 @@ def test_a_code_of_another_length_than_six_to_eight_digits_is_refused(digits: in
 
 @pytest.mark.parametrize(
     ("setting", "value"),
-    [("lifetime", 0), ("max_attempts", 0), ("resend_interval", -1)],
+    [("lifetime", 0), ("max_attempts", 0), ("resend_interval", 0), ("resend_interval", -1)],
 )
 def test_a_count_out_of_range_is_refused_naming_it(setting: str, value: int) -> None:
     # Built as an application that is never type-checked would build it.
@@ -74,6 +74,15 @@ def test_a_count_out_of_range_is_refused_naming_it(setting: str, value: int) -> 
 
     with pytest.raises(InvalidConfigurationError, match=re.escape(f'"email.{setting}"')):
         _ = build(**{setting: value})
+
+
+def test_a_resend_interval_of_zero_is_refused_saying_what_the_send_slot_does() -> None:
+    with pytest.raises(InvalidConfigurationError, match=r"at least 1.*one code at a time"):
+        _ = EmailConfig(resend_interval=0)
+
+
+def test_a_resend_interval_of_one_second_is_kept() -> None:
+    assert EmailConfig(resend_interval=1).resend_interval == 1
 
 
 def test_a_mailer_of_the_applications_own_is_kept() -> None:

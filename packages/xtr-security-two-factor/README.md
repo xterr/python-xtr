@@ -381,7 +381,7 @@ excepted, which are the application's own services.
 | | `digits` | `6` | Six to eight |
 | | `lifetime` | `600` | Seconds a code lasts |
 | | `max_attempts` | `5` | Wrong codes a code takes before it is spent |
-| | `resend_interval` | `60` | Seconds between two codes sent for one thing |
+| | `resend_interval` | `60` | Seconds between two codes sent for one thing; one at least |
 | | `send_limit` | `EmailSendLimitConfig(5)` | Codes one user may be sent in a window, for each thing a code is sent for |
 | | `recipient_send_limit` | `EmailSendLimitConfig(3)` | Enrolment codes one address may be sent in a window, whoever asks |
 | | `subject`, `text_template`, `html_template` | a subject, a text, no HTML | The email of a code — `%%code%%` and `%%minutes%%` written in |
@@ -1280,6 +1280,11 @@ async def confirm(
 - **One at a time.** A code's send slot — one per `resend_interval` — is claimed before the email
   is handed to the mailer, a claim only one request wins: two asking at once send one email. A
   send the mailer refuses still uses its slot, so a failing mailer is not asked again at once.
+  The interval is a second at least — `0` is refused as the configuration is read, since without
+  a slot nothing would keep two sends apart. Within one process this holds as it is; a
+  deployment of several processes needs the lock bundle ([xtr-lock](../xtr-lock)) active for one
+  code per interval and for the limits below to hold across them — without it, each process
+  claims and counts on its own.
 - **Limited.** Beside `resend_interval`, `send_limit` caps the codes one user is sent for one
   thing — five an hour — and `recipient_send_limit` the enrolment codes one address is sent,
   whoever asks — three an hour, the address read as the mailbox it delivers to, its domain in

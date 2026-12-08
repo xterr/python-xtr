@@ -64,7 +64,10 @@ class EmailConfig:
         max_attempts: How many wrong codes a code takes before it is spent;
             the account's throttling applies besides.
         resend_interval: How many seconds must pass between two codes sent for
-            one thing.
+            one thing, one at least: the send slot it opens is what lets one
+            code at a time go out, two requests at once sending one email.
+            Within one process that holds as it is; across several, the lock
+            bundle (xtr-lock) is what makes the slot and the limits hold.
         sender: The address the emails are sent from. Checked where it is
             used: the first email sent names ``email.sender``.
         subject: The subject of the email, translated in the ``two_factor``
@@ -88,8 +91,8 @@ class EmailConfig:
 
     Raises:
         InvalidConfigurationError: When the digits are out of range, the
-            lifetime or the tries are not positive, the resend interval is
-            negative, or ``mailer`` names something that is not a class.
+            lifetime, the tries or the resend interval are not positive, or
+            ``mailer`` names something that is not a class.
     """
 
     enabled: bool = False
@@ -131,10 +134,10 @@ class EmailConfig:
                 raise InvalidConfigurationError(
                     f'The setting "email.{setting}" is {value}; it must be at least 1.',
                 )
-        if self.resend_interval < 0:
+        if self.resend_interval < 1:
             raise InvalidConfigurationError(
-                f'The setting "email.resend_interval" is {self.resend_interval}; it counts '
-                "seconds, zero or more.",
+                f'The setting "email.resend_interval" is {self.resend_interval}; it must be at '
+                "least 1 second: its send slot is what lets one code at a time go out.",
             )
         if self.mailer is not None and not isinstance(self.mailer, type):  # pyright: ignore[reportUnnecessaryIsInstance] -- the annotation is not checked where the configuration is written
             raise InvalidConfigurationError(

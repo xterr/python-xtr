@@ -64,7 +64,7 @@ def two_factor() -> TwoFactorConfig:
             secret=env("TWO_FACTOR_EMAIL_SECRET"),  # 32 bytes at least, no other secret's
             sender="no-reply@example.com",
             lifetime=600,  # seconds a code lasts
-            resend_interval=60,  # seconds between two codes sent for one thing
+            resend_interval=60,  # seconds between two codes sent for one thing; 1 at least
             send_limit=EmailSendLimitConfig(5),  # codes per user and purpose, an hour
             recipient_send_limit=EmailSendLimitConfig(3),  # enrolment codes per address, an hour
         ),
@@ -90,6 +90,9 @@ def two_factor() -> TwoFactorConfig:
   email; `CodeGeneratorInterface.available_in(credential, purpose)` reads the wait. The limits
   count codes that went out (a refused send costs none); the address is counted as its mailbox —
   domain in punycode, unquoted, lower-cased, `+tag` dropped.
+- `resend_interval=0` is refused at build. Within one process the slot and the limits hold as they
+  are; with several processes, activate the lock bundle (xtr-lock) or each process claims and
+  counts on its own.
 - A transport refusing the email: `AuthCodeNotSentError`, logged with the error's type and the
   address masked; the form says the code could not be sent until one is, routes answer
   `503 {"error": "send_failed"}`, the live code stays unspent, and the slot stays used. A limit
