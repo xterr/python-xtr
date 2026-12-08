@@ -11,6 +11,8 @@ from xtr_security_two_factor.repository.totp_credential_repository_interface imp
     TotpCredentialRepositoryInterface,
 )
 
+from ._own_unit import OwnUnits
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -50,7 +52,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
     claiming a step commits nothing the application has pending.
     """
 
-    __slots__ = ("_connection", "_connection_registry", "_credential_class", "_scope_factory")
+    __slots__ = ("_credential_class", "_units")
 
     def __init__(
         self,
@@ -68,9 +70,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
             connection: Which connection's session the unit reads and writes.
             credential_class: The class an enrolment row is read into.
         """
-        self._scope_factory = scope_factory
-        self._connection_registry = connection_registry
-        self._connection = connection
+        self._units = OwnUnits(scope_factory, connection_registry, connection)
         self._credential_class = credential_class
 
     @override
@@ -96,8 +96,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
     ) -> TotpCredentialInterface | None:
         """Return ``user_identifier``'s enrolment of that standing in ``realm``, or ``None``."""
         credentials = mapped_table(self._credential_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             read = await session.execute(
                 select(self._credential_class).where(
                     credentials.c["realm"] == realm,
@@ -111,8 +110,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
     async def save(self, credential: TotpCredentialInterface) -> None:
         """Store ``credential``, replacing the user's enrolment of its standing; commit."""
         credentials = mapped_table(self._credential_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             _ = await session.execute(
                 delete(credentials).where(
                     credentials.c["realm"] == credential.get_realm(),
@@ -128,8 +126,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
     async def remove(self, credential: TotpCredentialInterface) -> None:
         """Forget ``credential``, and commit; one that replaced it since stays."""
         credentials = mapped_table(self._credential_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             _ = await session.execute(
                 delete(credentials).where(
                     credentials.c["identifier"] == credential.get_identifier(),
@@ -153,8 +150,7 @@ class TotpCredentialRepository(TotpCredentialRepositoryInterface):
         """
         credentials = mapped_table(self._credential_class)
         last_used = credentials.c["last_used_time_step"]
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             claimed = await session.execute(
                 update(credentials)
                 .where(

@@ -95,7 +95,7 @@ def test_each_factory_builds_its_repository_on_the_connection_and_class_named() 
     )
 
     assert isinstance(totp_credentials, TotpCredentialRepository)
-    assert totp_credentials._connection == "reports"
+    assert totp_credentials._units.connection == "reports"
     assert totp_credentials._credential_class is AppTotpCredential
     assert isinstance(backup_codes, BackupCodeRepository)
     assert backup_codes._code_class is AppBackupCode

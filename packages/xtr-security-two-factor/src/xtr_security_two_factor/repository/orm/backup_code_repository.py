@@ -12,6 +12,8 @@ from xtr_security_two_factor.repository.backup_code_repository_interface import 
     BackupCodeRepositoryInterface,
 )
 
+from ._own_unit import OwnUnits
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
@@ -44,7 +46,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
     scope factory, its session reached through the connection registry.
     """
 
-    __slots__ = ("_code_class", "_connection", "_connection_registry", "_scope_factory")
+    __slots__ = ("_code_class", "_units")
 
     def __init__(
         self,
@@ -62,17 +64,14 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
             connection: Which connection's session the unit reads and writes.
             code_class: The class a backup code row is read into.
         """
-        self._scope_factory = scope_factory
-        self._connection_registry = connection_registry
-        self._connection = connection
+        self._units = OwnUnits(scope_factory, connection_registry, connection)
         self._code_class = code_class
 
     @override
     async def find_unused(self, realm: str, user_identifier: str) -> Sequence[BackupCodeInterface]:
         """Return the codes of ``user_identifier`` in ``realm`` not spent yet."""
         codes = mapped_table(self._code_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             read = await session.execute(
                 select(self._code_class)
                 .where(
@@ -98,8 +97,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
         """
         refuse_codes_of_another_user(realm, user_identifier, codes)
         table = mapped_table(self._code_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             _ = await session.execute(
                 delete(table).where(
                     table.c["realm"] == realm,
@@ -120,8 +118,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
             not stored.
         """
         codes = mapped_table(self._code_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             spent = await session.execute(
                 update(codes)
                 .where(
@@ -141,8 +138,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
     async def remove_all(self, realm: str, user_identifier: str) -> None:
         """Forget every code of ``user_identifier`` in ``realm``, spent or not, and commit."""
         codes = mapped_table(self._code_class)
-        async with self._scope_factory.unit_of_work(join=False):
-            session = await self._connection_registry.session(self._connection)
+        async with self._units.session() as session:
             _ = await session.execute(
                 delete(codes).where(
                     codes.c["realm"] == realm,
