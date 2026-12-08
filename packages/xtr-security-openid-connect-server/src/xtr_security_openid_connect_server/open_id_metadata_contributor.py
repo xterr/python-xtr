@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Final, cast, final, override
 
 from xtr_dependency_injection.exception import FastapiIntegrationError
 from xtr_dependency_injection.integration.fastapi import current_connection
+from xtr_http_kernel.routing import paths_by_endpoint
 from xtr_security_oauth2_server.metadata_contributor_interface import (
     MetadataContributorInterface,
 )
-from xtr_security_oauth2_server.routing import paths_by_endpoint
 
 from xtr_security_openid_connect_server.claim_extractor import (
     ClaimExtractor,  # noqa: TC001 -- container hydrates this constructor at runtime

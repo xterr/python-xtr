@@ -6,6 +6,14 @@
 one, and its ID tokens say how the end-user signed in. Every package moves to 7.8 together; only
 the changes below are ones you can observe.
 
+### xtr-http-kernel
+
+- `paths_by_endpoint` is new in `xtr_http_kernel.routing`: the path every route of an application
+  is served at, keyed by the endpoint function it calls, prefixes applied. It moved here from
+  xtr-security-oauth2-server, so any package can find a route of its own wherever a routes file
+  moved or renamed it. See
+  [Finding where a route is mounted](packages/xtr-http-kernel/README.md#finding-where-a-route-is-mounted).
+
 ### xtr-security
 
 - A firewall's login throttling is handed the clock bundle's clock: a refused attempt is told the
@@ -105,6 +113,10 @@ the changes below are ones you can observe.
   a deployment whose resolver does sees a difference.
 - `AuthorizationController` takes a required `trust_resolver` after `security`. The bundle hands
   it the application's resolver; a controller built by hand passes one.
+- `paths_by_endpoint` lives in `xtr_http_kernel.routing`, and
+  `xtr_security_oauth2_server.routing` still exports it, the same function. The module
+  `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
+  package instead.
 
 ## To 7.7
 
