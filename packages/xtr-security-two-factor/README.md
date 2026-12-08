@@ -828,6 +828,20 @@ shows when `TwoFactorFormContext.display_trusted_option` says so; with
   compatible with reauthenticating at an assurance level of two factors; anything longer is the
   application's call.
 
+## Commands
+
+With the [console](../xtr-console) bundle active, the bundle registers the commands of the
+factors offered — the console is probed, never brought along:
+
+| Command | Registered | Does |
+|---|---|---|
+| `two-factor:status <user> [--realm]` | always | shows the authenticator app (confirmed, begun, none), the backup codes left and the trusted browsers, for the factors offered |
+| `two-factor:disable <user> [--realm]` | always | forgets every factor of the user through the revoker — trusted browsers first |
+| `two-factor:backup-codes:generate <user> [--realm]` | with `backup_codes` | issues a new set, replacing the old, and prints it once |
+| `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` | lists the user's browsers: identifier, label, firewall, trusted, last used, until |
+| `two-factor:trusted-devices:forget <user> [<identifier> \| --all] [--realm]` | with `trusted_device` | forgets one browser of the user, or every one |
+| `two-factor:clear-expired` | with `trusted_device` | sweeps the trusted browsers whose trust has ended — the one to run on a schedule |
+
 ## Use in an application
 
 Follows with the shipped providers, as the Install, Recipe, Activate, Brings along, Configure,
@@ -947,6 +961,8 @@ xtr_security_two_factor/
 ├── backup_code/                   backup codes: issued as hashes, told apart, spent once
 ├── bundle/                        the bundle and its configuration, and the configuration of a
 │                                  firewall's second step and of its throttling
+├── command/                       the console commands: a user's factors shown and forgotten,
+│                                  backup codes issued, trusted browsers listed, forgotten, swept
 ├── condition/                     what keeps a second step from starting, and the registry asking
 ├── decorator/                     as_two_factor_provider: a provider declared under its name, and
 │                                  TwoFactorForm: what a route rendering the code form is handed

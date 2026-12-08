@@ -49,6 +49,18 @@ def test_the_tags_given_are_kept() -> None:
     assert definition.tags == [("listener", {"dispatcher": "main"})]
 
 
+def test_the_arguments_given_are_kept() -> None:
+    definition = RecordingConfigurator().set(_Service).set_argument("names", ())
+
+    assert definition.arguments == {"names": ()}
+
+
+def test_the_service_decorated_is_kept() -> None:
+    definition = RecordingConfigurator().set(_service).set_decorated_service(_Service)
+
+    assert definition.decorates is _Service
+
+
 def test_a_registered_service_is_found_by_its_key() -> None:
     configurator = RecordingConfigurator()
     definition = configurator.set(_Service, qualifier="main")

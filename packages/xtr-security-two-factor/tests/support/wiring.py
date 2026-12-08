@@ -35,6 +35,8 @@ class RecordedDefinition:
         self.qualifier = qualifier
         self.lifetime = lifetime
         self.tags: list[tuple[str, dict[str, object]]] = []
+        self.arguments: dict[str, object] = {}
+        self.decorates: type | None = None
 
     @property
     def service_type(self) -> type:
@@ -51,6 +53,16 @@ class RecordedDefinition:
     def add_tag(self, name: str, **attributes: object) -> RecordedDefinition:
         """Record the tag ``name`` with ``attributes``, and return this definition."""
         self.tags.append((name, attributes))
+        return self
+
+    def set_argument(self, name: str, value: object, /) -> RecordedDefinition:
+        """Record ``value`` as the argument ``name`` is given, and return this definition."""
+        self.arguments[name] = value
+        return self
+
+    def set_decorated_service(self, target: type, /) -> RecordedDefinition:
+        """Record ``target`` as the service this one decorates, and return this definition."""
+        self.decorates = target
         return self
 
 

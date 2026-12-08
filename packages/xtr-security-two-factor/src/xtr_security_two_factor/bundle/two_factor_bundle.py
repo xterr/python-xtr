@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, final, override
 
-from xtr_dependency_injection import Bundle, as_bundle, required_bundle
+from xtr_dependency_injection import Bundle, as_bundle, bundle_active, required_bundle
 
 from xtr_security_two_factor.condition.two_factor_condition_interface import (
     TwoFactorConditionInterface,
@@ -31,6 +31,7 @@ from xtr_security_two_factor.decorator.as_two_factor_provider import (
 )
 
 from ._backup_code_wiring import register_backup_codes
+from ._command_wiring import register_commands
 from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
 from ._shared_services import register_shared_services
@@ -73,7 +74,9 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
     database is the application's choice, and listing it would register
     connections for an application keeping them in memory — so it is probed:
     a database persistence with the orm bundle inactive is refused, naming the
-    bundle and the package's ``orm`` extra.
+    bundle and the package's ``orm`` extra. Nor is the console bundle — a
+    console kept to development must stay there — so it is probed too: with
+    it active, the commands of the factors offered are registered.
 
     Each peer is named by its ``"module:Class"`` string, so a peer that is not
     installed is reported by name as the kernel resolves the bundles.
@@ -139,12 +142,18 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         services: ServiceConfigurator,
         builder: ContainerBuilder,
     ) -> None:
-        """Register what every firewall's second step is built over, and where it keeps factors."""
+        """Register what every firewall's second step is built over, and where it keeps factors.
+
+        With the console bundle active, the commands of the factors offered
+        join them.
+        """
         register_shared_services(services, config)
         register_totp(services, config)
         register_backup_codes(services, config)
         register_trusted_devices(services, config)
         self._persistence.register(config, services, builder)
+        if bundle_active(builder, "console"):
+            register_commands(services, config)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:
