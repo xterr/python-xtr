@@ -24,7 +24,7 @@ from xtr_security_two_factor.controller.email_code_resend_controller import (
     EmailCodeResendController,
 )
 from xtr_security_two_factor.decorator.two_factor_form_context import TwoFactorFormContext
-from xtr_security_two_factor.email._send_notices import SendNotice, take_send_notice
+from xtr_security_two_factor.email._send_notices import SendNotice, read_send_notice
 from xtr_security_two_factor.email.email_code_resender import EmailCodeResender
 from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
     EmailCredentialRepository,
@@ -106,18 +106,12 @@ async def _controller(
     enabled: bool = True,
     translator: TranslatorInterface | None = None,
 ) -> EmailCodeResendController:
-    resender = EmailCodeResender(
-        await _addresses(),
-        sent.codes,
-        sent.generator(),
-        clock=sent.clock,
-    )
+    resender = EmailCodeResender(await _addresses(), sent.generator())
     return EmailCodeResendController(
         OneServiceLocator(resender).as_locator(),
         an_empty_locator(CsrfTokenManagerInterface)
         if manager is None
         else OneServiceLocator[CsrfTokenManagerInterface](manager).as_locator(),
-        sent.clock,
         enabled=enabled,
         translator=translator,
     )
@@ -132,7 +126,7 @@ async def _document(response: Response) -> object:
 
 
 async def _notice(session: Session) -> SendNotice:
-    return await take_send_notice(session)
+    return await read_send_notice(session)
 
 
 async def test_a_form_asking_again_is_sent_a_code_and_sent_back_to_the_form() -> None:
@@ -147,7 +141,7 @@ async def test_a_form_asking_again_is_sent_a_code_and_sent_back_to_the_form() ->
     assert await _notice(served.session) == SendNotice(resent=True)
 
 
-async def test_a_form_asking_again_too_soon_is_told_the_wait_on_the_form() -> None:
+async def test_a_form_asking_again_too_soon_keeps_nothing_the_sender_tells_the_wait() -> None:
     sent, served = sending(), _Served()
     controller = await _controller(sent, served.manager)
     _ = await controller.index_action(await served.with_token(), _response())
@@ -158,9 +152,20 @@ async def test_a_form_asking_again_too_soon_is_told_the_wait_on_the_form() -> No
 
     assert answered.get_status_code() == 303
     assert len(sent.mailer.sent) == 1
-    assert await _notice(served.session) == SendNotice(
-        retry_until=int(sent.clock.now().timestamp()) + 50,
-    )
+    assert await _notice(served.session) == SendNotice()
+
+
+async def test_a_form_asking_again_too_soon_after_a_failure_still_tells_the_failure() -> None:
+    sent, served = sending(), _Served()
+    sent.mailer.refusing = True
+    controller = await _controller(sent, served.manager)
+    _ = await controller.index_action(await served.with_token(), _response())
+    sent.mailer.refusing = False
+    sent.clock.sleep(10)
+
+    _ = await controller.index_action(await served.with_token(), _response())
+
+    assert await _notice(served.session) == SendNotice(send_failed=True)
 
 
 async def test_a_form_whose_code_the_mailer_could_not_send_is_told_so_on_the_form() -> None:
@@ -217,15 +222,9 @@ async def test_a_client_speaking_json_with_no_confirmed_address_is_told_so() -> 
     sent, served = sending(), _Served(media_type=JSON)
     controller = EmailCodeResendController(
         OneServiceLocator(
-            EmailCodeResender(
-                EmailCredentialRepository(),
-                sent.codes,
-                sent.generator(),
-                clock=sent.clock,
-            ),
+            EmailCodeResender(EmailCredentialRepository(), sent.generator()),
         ).as_locator(),
         an_empty_locator(CsrfTokenManagerInterface),
-        sent.clock,
         enabled=True,
     )
 
@@ -307,6 +306,15 @@ async def test_a_pending_sign_in_owing_no_emailed_code_is_denied() -> None:
         _ = await controller.index_action(await served.with_token(), _response())
 
 
+async def test_a_pending_sign_in_asked_for_another_providers_code_now_is_denied() -> None:
+    sent, served = sending(), _Served(providers=("totp", "email"))
+    controller = await _controller(sent, served.manager)
+
+    with pytest.raises(AccessDeniedError):
+        _ = await controller.index_action(await served.with_token(), _response())
+    assert sent.mailer.sent == []
+
+
 async def test_a_request_with_no_state_is_denied() -> None:
     sent = sending()
     controller = await _controller(sent, None)
@@ -360,15 +368,9 @@ async def test_a_form_of_a_user_with_no_confirmed_address_is_sent_back_told_noth
     sent, served = sending(), _Served()
     controller = EmailCodeResendController(
         OneServiceLocator(
-            EmailCodeResender(
-                EmailCredentialRepository(),
-                sent.codes,
-                sent.generator(),
-                clock=sent.clock,
-            ),
+            EmailCodeResender(EmailCredentialRepository(), sent.generator()),
         ).as_locator(),
         OneServiceLocator[CsrfTokenManagerInterface](served.manager).as_locator(),
-        sent.clock,
         enabled=True,
     )
 

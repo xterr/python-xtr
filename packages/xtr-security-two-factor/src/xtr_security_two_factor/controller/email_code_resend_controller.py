@@ -11,11 +11,7 @@ from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
-from xtr_security_two_factor.email._send_notices import (
-    note_resent,
-    note_retry_until,
-    note_send_failed,
-)
+from xtr_security_two_factor.email._send_notices import note_resent, note_send_failed
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
 
 from ._answers import error_answer, json_answer, not_found, see_other, wants_json
@@ -23,7 +19,6 @@ from ._forgery import DEFAULT_CSRF_HEADER, is_unforged
 from ._messages import FORGED, NO_ADDRESS, SEND_FAILED, TOO_SOON
 
 if TYPE_CHECKING:
-    from xtr_clock import ClockInterface
     from xtr_dependency_injection import ServiceLocator
     from xtr_http_kernel.bridge import Response
     from xtr_http_message_contracts import ServerRequestInterface
@@ -41,18 +36,20 @@ __all__ = ["EmailCodeResendController"]
 class EmailCodeResendController:
     """Sends a pending sign-in's emailed code again, from the code form.
 
-    Answers only a request carrying a pending sign-in that owes a code by
-    email — the one the firewall's step parked on the request; any other is
-    denied as the firewall denies any request, its user and realm read from
-    that sign-in alone, never from what the request carries. The request must
-    prove it was not forged: the code form's forgery token, or a JSON body
-    (see :mod:`xtr_security_two_factor.controller._forgery`).
+    Answers only a request carrying a pending sign-in asked for a code by
+    email now — the one the firewall's step parked on the request; a code for
+    a provider not being asked would prove nothing, and any other request is
+    denied as the firewall denies any, its user and realm read from that
+    sign-in alone, never from what the request carries. The request must prove
+    it was not forged: the code form's forgery token, or a JSON body (see
+    :mod:`xtr_security_two_factor.controller._forgery`).
 
     A client speaking JSON is answered ``202`` when a code went out, ``429``
     with ``retry_after`` when it is too soon or a limit was reached, ``503``
     when the mailer could not send it. A form is answered with a ``303`` back
-    to the code form, the outcome kept for the page to tell once — through
-    :class:`~xtr_security_two_factor.decorator.EmailResendContext`.
+    to the code form, the outcome kept for the page to tell — through
+    :class:`~xtr_security_two_factor.decorator.EmailResendContext`, which
+    reads how long to wait from the sender itself.
 
     It answers ``404`` when the deployment sends no code by email. The route
     exists either way, because the route loader contributing it is built
@@ -61,7 +58,6 @@ class EmailCodeResendController:
     """
 
     __slots__ = (
-        "_clock",
         "_csrf_header",
         "_csrf_token_managers",
         "_email_code_resenders",
@@ -69,11 +65,10 @@ class EmailCodeResendController:
         "_translator",
     )
 
-    def __init__(  # noqa: PLR0913 -- the sender, the token manager, the clock, the switch, the header and the translator
+    def __init__(
         self,
         email_code_resenders: ServiceLocator[EmailCodeResender],
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
-        clock: ClockInterface,
         *,
         enabled: bool,
         csrf_header: str = DEFAULT_CSRF_HEADER,
@@ -86,7 +81,6 @@ class EmailCodeResendController:
                 only while codes are sent by email.
             csrf_token_managers: Holds the family's token manager, when one is
                 registered.
-            clock: The reader of the instant a wait is counted from.
             enabled: Whether the deployment sends codes by email.
             csrf_header: The header a script sends the forgery token in.
             translator: Translates the message of a refusal, or ``None`` to
@@ -94,7 +88,6 @@ class EmailCodeResendController:
         """
         self._email_code_resenders = email_code_resenders
         self._csrf_token_managers = csrf_token_managers
-        self._clock = clock
         self._enabled = enabled
         self._csrf_header = csrf_header
         self._translator = translator
@@ -113,11 +106,11 @@ class EmailCodeResendController:
 
         Raises:
             AccessDeniedError: When the request carries no pending sign-in
-                owing a code by email.
+                asked for a code by email now.
         """
         if not self._enabled:
             return not_found(response)
-        parked = _owing_an_emailed_code(request)
+        parked = _asked_for_an_emailed_code(request)
         user = parked.token.get_user()
         if user is None:
             raise AccessDeniedError("The pending sign-in carries no user.")
@@ -175,7 +168,10 @@ class EmailCodeResendController:
         )
 
     async def _noted(self, request: ServerRequestInterface, result: EmailResendResult) -> None:
-        """Keep what came of the code sent again in the session, for the code form to tell once."""
+        """Keep what came of the code sent again in the session, for the code form to tell.
+
+        A wait is not kept: the page reads it from the sender.
+        """
         session = parked_session_of(request)
         if session is None:
             return
@@ -183,18 +179,13 @@ class EmailCodeResendController:
             await note_resent(session)
         elif result.send_failed:
             await note_send_failed(session)
-        elif result.retry_after > 0:
-            await note_retry_until(
-                session,
-                int(self._clock.now().timestamp()) + result.retry_after,
-            )
 
 
-def _owing_an_emailed_code(request: ServerRequestInterface) -> ParkedSignIn:
-    """Return the pending sign-in ``request`` carries, when it owes a code sent by email.
+def _asked_for_an_emailed_code(request: ServerRequestInterface) -> ParkedSignIn:
+    """Return the pending sign-in ``request`` carries, when it is asked for an emailed code now.
 
     Raises:
-        AccessDeniedError: When it carries none, or one owing no such code.
+        AccessDeniedError: When it carries none, or one asked for another provider's code.
     """
     bag = request.get_attribute(SecurityRequestAttributes.STATE_BAG)
     parked = (
@@ -202,7 +193,9 @@ def _owing_an_emailed_code(request: ServerRequestInterface) -> ParkedSignIn:
         if isinstance(bag, MutableMapping)
         else None
     )
-    owed = () if parked is None else parked.token.get_two_factor_providers()
-    if parked is None or EmailTwoFactorProvider.ALIAS not in owed:
-        raise AccessDeniedError("The request carries no pending sign-in owing an emailed code.")
+    current = None if parked is None else parked.token.get_current_two_factor_provider()
+    if parked is None or current != EmailTwoFactorProvider.ALIAS:
+        raise AccessDeniedError(
+            "The request carries no pending sign-in asked for an emailed code now.",
+        )
     return parked

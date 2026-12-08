@@ -14,7 +14,6 @@ from xtr_http_kernel.routing import paths_by_endpoint
 from xtr_http_kernel.routing.decorator import route_resources_of
 from xtr_security_csrf import CsrfTokenManagerInterface
 
-from tests.support.emails import sending
 from tests.support.enrollments import Enrolling
 from tests.support.sign_in import a_request
 from tests.support.wiring import an_empty_locator
@@ -119,11 +118,9 @@ def test_the_route_is_found_by_its_endpoint_once_moved_and_renamed() -> None:
 
 
 async def test_the_resend_hands_the_controller_the_request_with_its_state_bag() -> None:
-    sent = sending()
     controller = EmailCodeResendController(
         an_empty_locator(EmailCodeResender),
         an_empty_locator(CsrfTokenManagerInterface),
-        sent.clock,
         enabled=False,
     )
 

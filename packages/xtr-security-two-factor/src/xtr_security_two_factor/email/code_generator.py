@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import math
 import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast, final, override
 
 from xtr_clock import SystemClock
-from xtr_logging_contracts import EXCEPTION_KEY, NullLogger
+from xtr_logging_contracts import NullLogger
 
 from xtr_security_two_factor.event.email_code_sent_event import EmailCodeSentEvent
 from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.model.email_auth_code import EmailAuthCode
 
+from ._failure_report import failure_report
 from .code_generator_interface import CodeGeneratorInterface
 
 if TYPE_CHECKING:
@@ -41,19 +41,27 @@ class CodeGenerator(CodeGeneratorInterface):
 
     A code is drawn from the operating system's random source, every one of
     its digits as likely as any other, and written zero-padded to its length.
-    It is handed to the mailer first, then kept, as the keyed hash the hasher
-    makes of it and of what it is for — keeping it spends the one sent before
-    for the same purpose — then announced without the code. Kept only once
-    its email left: a mailer that cannot send it — its transport refusing,
+    Its send slot is claimed first — one code per resend interval, a claim
+    only one caller wins — so two asking at once never both send. The code is
+    handed to the mailer, counted under the limits on the codes sent, then
+    kept, as the keyed hash the hasher makes of it and of what it is for —
+    keeping it spends the one sent before for the same purpose — then
+    announced without the code.
+
+    A mailer that cannot send it — its transport refusing,
     :class:`~xtr_security_two_factor.exception.AuthCodeNotSentError` — leaves
-    nothing kept and nothing announced, and the code sent before stays the
-    live one. The refusal is logged and raised for the caller to answer.
+    nothing kept, nothing counted against the limits and nothing announced,
+    and the code sent before stays the live one; its send slot stays used, so
+    a failing mailer is not asked again before the interval passes. A code
+    that went out and could not be kept is answered the same way: it would
+    never be accepted. Either is logged — the error's type and the address
+    masked, never the address or the transport's own words — and raised for
+    the caller to answer.
 
     Two things hold a code back, each answered with the seconds to wait rather
-    than an error, so a sign-in owing a code is never failed by them: the last
-    code of the purpose went out less than ``resend_interval`` ago, or a
-    limit on the codes sent refuses another. Nothing is kept then, and the code
-    sent before keeps working.
+    than an error, so a sign-in owing a code is never failed by them: its send
+    slot is taken, or a limit on the codes sent refuses another. Nothing is
+    kept then, and the code sent before keeps working.
     """
 
     __slots__ = (
@@ -67,7 +75,6 @@ class CodeGenerator(CodeGeneratorInterface):
         "_event_dispatcher",
         "_lifetime",
         "_logger",
-        "_resend_interval",
     )
 
     def __init__(  # noqa: PLR0913 -- what keeps, hashes, sends, counts, announces and logs a code, and its shape
@@ -80,7 +87,6 @@ class CodeGenerator(CodeGeneratorInterface):
         *,
         digits: int = 6,
         lifetime: int = 600,
-        resend_interval: int = 60,
         code_class: type[AbstractEmailAuthCode] = EmailAuthCode,
         clock: ClockInterface | None = None,
         logger: LoggerInterface | None = None,
@@ -88,20 +94,18 @@ class CodeGenerator(CodeGeneratorInterface):
         """Send codes of ``digits`` digits lasting ``lifetime`` seconds through these.
 
         Args:
-            email_auth_code_repository: Where a code is kept, and the last one
-                sent read.
+            email_auth_code_repository: Where a code is kept.
             email_code_hasher: Makes the keyed hash a code is kept as.
             auth_code_mailer: Writes and sends the email.
-            email_send_limiter: Counts the codes sent, and refuses past a limit.
+            email_send_limiter: Holds a code back while its send slot is taken
+                or past a limit, and counts the codes sent.
             event_dispatcher: Where a code sent is announced.
             digits: How many digits a code has.
             lifetime: How many seconds a code lasts.
-            resend_interval: How many seconds must pass between two codes
-                sent for one purpose.
             code_class: The class a kept code is created as.
             clock: The reader of the instant a code is sent at; the system
                 clock when left out.
-            logger: Where an email the mailer could not send is reported;
+            logger: Where a code that could not be sent or kept is reported;
                 nowhere when left out.
         """
         self._email_auth_code_repository = email_auth_code_repository
@@ -111,7 +115,6 @@ class CodeGenerator(CodeGeneratorInterface):
         self._event_dispatcher = event_dispatcher
         self._digits = digits
         self._lifetime = lifetime
-        self._resend_interval = resend_interval
         self._code_class = code_class
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
         self._logger: LoggerInterface = logger if logger is not None else NullLogger()
@@ -128,7 +131,7 @@ class CodeGenerator(CodeGeneratorInterface):
         credential: EmailCredentialInterface,
         purpose: str,
     ) -> int:
-        """Send ``user`` a fresh code for ``purpose``, unless it is too soon.
+        """Send ``user`` a fresh code for ``purpose``, unless something holds it back.
 
         Returns:
             ``0`` when the code was sent; otherwise how many seconds must
@@ -137,36 +140,25 @@ class CodeGenerator(CodeGeneratorInterface):
         Raises:
             InvalidConfigurationError: When ``email.secret`` is unset, too
                 short, or another setting's.
-            AuthCodeNotSentError: When the mailer could not send the email:
-                nothing is kept, and the code sent before stays the live one.
+            AuthCodeNotSentError: When the mailer could not send the email, or
+                the code sent could not be kept: the code sent before stays
+                the live one.
         """
         realm, user_identifier = credential.get_realm(), credential.get_user_identifier()
         recipient = credential.get_recipient()
-        now = self._clock.now()
-        last = await self._email_auth_code_repository.find_last(realm, user_identifier, purpose)
-        if last is not None:
-            elapsed = now.timestamp() - last.get_sent_at().timestamp()
-            waited = math.ceil(self._resend_interval - elapsed)
-            if waited > 0:
-                return waited
-        waited = await self._email_send_limiter.consume(
-            realm=realm,
-            user_identifier=user_identifier,
-            purpose=purpose,
-            recipient=recipient,
-        )
+        counted = {
+            "realm": realm,
+            "user_identifier": user_identifier,
+            "purpose": purpose,
+            "recipient": recipient,
+        }
+        waited = await self._email_send_limiter.claim(**counted)
         if waited:
             return waited
+        now = self._clock.now()
         code = f"{secrets.randbelow(cast('int', 10**self._digits)):0{self._digits}d}"
         identifier = secrets.token_hex(16)
         expires_at = now + timedelta(seconds=self._lifetime)
-        code_hash = self._email_code_hasher.hash(
-            code,
-            purpose=purpose,
-            realm=realm,
-            user_identifier=user_identifier,
-            identifier=identifier,
-        )
         try:
             await self._auth_code_mailer.send_auth_code(
                 recipient,
@@ -177,25 +169,75 @@ class CodeGenerator(CodeGeneratorInterface):
                 purpose=purpose,
             )
         except AuthCodeNotSentError as error:
-            self._logger.error(  # noqa: TRY400 -- the logging contract has no exception(); the error rides the context
-                "The email carrying a second-factor code could not be sent; the code sent before "
-                "stays the live one.",
-                {"realm": realm, "purpose": purpose, EXCEPTION_KEY: error},
+            self._report(
+                "The email carrying a second-factor code could not be sent.",
+                error,
+                realm,
+                purpose,
+                recipient,
             )
             raise
-        await self._email_auth_code_repository.issue(
-            self._code_class(
-                identifier,
-                realm,
-                user_identifier,
-                credential_identifier=credential.get_identifier(),
+        await self._email_send_limiter.count_sent(**counted)
+        kept = self._code_class(
+            identifier,
+            realm,
+            user_identifier,
+            credential_identifier=credential.get_identifier(),
+            purpose=purpose,
+            code_hash=self._email_code_hasher.hash(
+                code,
                 purpose=purpose,
-                code_hash=code_hash,
-                sent_at=now,
-                expires_at=expires_at,
+                realm=realm,
+                user_identifier=user_identifier,
+                identifier=identifier,
             ),
+            sent_at=now,
+            expires_at=expires_at,
         )
+        try:
+            await self._email_auth_code_repository.issue(kept)
+        except Exception as error:
+            self._report(
+                "A second-factor code was emailed but could not be kept.",
+                error,
+                realm,
+                purpose,
+                recipient,
+            )
+            raise AuthCodeNotSentError(
+                "A second-factor code was emailed but could not be kept, so it would never be "
+                "accepted.",
+            ) from error
         _ = await self._event_dispatcher.dispatch(
             EmailCodeSentEvent(user, realm, purpose, recipient, expires_at),
         )
         return 0
+
+    @override
+    async def available_in(self, credential: EmailCredentialInterface, purpose: str) -> int:
+        """Return how many seconds must pass before a code for ``purpose`` may be sent.
+
+        Raises:
+            InvalidConfigurationError: When ``email.secret`` is unset, too
+                short, or another setting's.
+        """
+        return await self._email_send_limiter.available_in(
+            realm=credential.get_realm(),
+            user_identifier=credential.get_user_identifier(),
+            purpose=purpose,
+            recipient=credential.get_recipient(),
+        )
+
+    def _report(
+        self,
+        message: str,
+        error: BaseException,
+        realm: str,
+        purpose: str,
+        recipient: str,
+    ) -> None:
+        """Log ``message``, with the error's type and the address masked, and no more."""
+        self._logger.error(
+            message,
+            {"realm": realm, "purpose": purpose, **failure_report(error, recipient)},
+        )

@@ -2,30 +2,22 @@
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING, Final, final, override
 
-from xtr_clock import SystemClock
-
-from xtr_security_two_factor.exception.auth_code_not_sent_error import AuthCodeNotSentError
 from xtr_security_two_factor.model.email_auth_code_purpose import EmailAuthCodePurpose
 
+from ._codes import confirmed_credential, resend_result_of
 from ._masked_recipient import masked_recipient
-from .email_resend_result import EmailResendResult
 
 if TYPE_CHECKING:
-    from xtr_clock import ClockInterface
     from xtr_security_core.user.user_interface import UserInterface
 
-    from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
-    from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
-        EmailAuthCodeRepositoryInterface,
-    )
     from xtr_security_two_factor.repository.email_credential_repository_interface import (
         EmailCredentialRepositoryInterface,
     )
 
     from .code_generator_interface import CodeGeneratorInterface
+    from .email_resend_result import EmailResendResult
 
 __all__ = ["EmailCodeResender"]
 
@@ -48,52 +40,34 @@ class EmailCodeResender:
     email.
 
     The page showing the form reads, from here too, how long until a code may
-    be sent again and where the code went — the address masked, since the
-    sign-in asking has proven a password and nothing more. Public: an
-    application writing its own route sends a code again through it.
+    be sent again — the sender's own answer — and where the code went — the
+    address masked, since the sign-in asking has proven a password and
+    nothing more. Public: an application writing its own route sends a code
+    again through it.
     """
 
-    __slots__ = (
-        "_clock",
-        "_code_generator",
-        "_email_auth_code_repository",
-        "_email_credential_repository",
-        "_resend_interval",
-    )
+    __slots__ = ("_code_generator", "_email_credential_repository")
 
     def __init__(
         self,
         email_credential_repository: EmailCredentialRepositoryInterface,
-        email_auth_code_repository: EmailAuthCodeRepositoryInterface,
         code_generator: CodeGeneratorInterface,
-        *,
-        resend_interval: int = 60,
-        clock: ClockInterface | None = None,
     ) -> None:
         """Send codes again through ``code_generator``, to the addresses kept here.
 
         Args:
             email_credential_repository: Where the users' confirmed addresses
                 are read.
-            email_auth_code_repository: Where the last code sent is read, to
-                tell how long until another may be.
-            code_generator: Sends the fresh code.
-            resend_interval: How many seconds must pass between two codes —
-                the sender's own setting, read here to tell the wait before
-                anything is asked.
-            clock: The reader of the instant a wait is measured from; the
-                system clock when left out.
+            code_generator: Sends the fresh code, and tells how long until one
+                may be.
         """
         self._email_credential_repository = email_credential_repository
-        self._email_auth_code_repository = email_auth_code_repository
         self._code_generator = code_generator
-        self._resend_interval = resend_interval
-        self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     @override
     def __repr__(self) -> str:
-        """Name the type and the wait between two codes."""
-        return f"{type(self).__name__}(resend_interval={self._resend_interval})"
+        """Name the type; what it holds says nothing a reader needs."""
+        return f"{type(self).__name__}()"
 
     async def resend(self, user: UserInterface, realm: str) -> EmailResendResult:
         """Send ``user`` a fresh sign-in code at their confirmed address in ``realm``.
@@ -102,37 +76,34 @@ class EmailCodeResender:
             InvalidConfigurationError: When ``email.secret`` or
                 ``email.sender`` is missing or unusable.
         """
-        credential = await self._confirmed(user, realm)
-        if credential is None:
-            return EmailResendResult(sent=False)
-        try:
-            waited = await self._code_generator.generate_and_send(user, credential, _SIGN_IN)
-        except AuthCodeNotSentError:
-            return EmailResendResult(sent=False, send_failed=True)
-        return EmailResendResult(sent=waited == 0, retry_after=waited)
+        credential = await confirmed_credential(
+            self._email_credential_repository,
+            realm,
+            user.get_user_identifier(),
+        )
+        return await resend_result_of(self._code_generator, user, credential, _SIGN_IN)
 
     async def available_in(self, user: UserInterface, realm: str) -> int:
         """Return how many seconds must pass before a code may be sent again; ``0`` for none.
 
-        Only the wait between two codes is told: a limit on the codes sent is
-        learned by asking, as it counts the asking.
+        Raises:
+            InvalidConfigurationError: When ``email.secret`` is missing or
+                unusable.
         """
-        last = await self._email_auth_code_repository.find_last(
+        credential = await confirmed_credential(
+            self._email_credential_repository,
             realm,
             user.get_user_identifier(),
-            _SIGN_IN,
         )
-        if last is None:
+        if credential is None:
             return 0
-        elapsed = self._clock.now().timestamp() - last.get_sent_at().timestamp()
-        return max(0, math.ceil(self._resend_interval - elapsed))
+        return await self._code_generator.available_in(credential, _SIGN_IN)
 
     async def masked_recipient(self, user: UserInterface, realm: str) -> str | None:
         """Return the confirmed address of ``user`` in ``realm``, masked; ``None`` without one."""
-        credential = await self._confirmed(user, realm)
+        credential = await confirmed_credential(
+            self._email_credential_repository,
+            realm,
+            user.get_user_identifier(),
+        )
         return None if credential is None else masked_recipient(credential.get_recipient())
-
-    async def _confirmed(self, user: UserInterface, realm: str) -> EmailCredentialInterface | None:
-        """Return the user's address in ``realm`` when it is confirmed, ``None`` otherwise."""
-        credential = await self._email_credential_repository.find(realm, user.get_user_identifier())
-        return credential if credential is not None and credential.is_confirmed() else None

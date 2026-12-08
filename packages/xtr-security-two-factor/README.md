@@ -820,9 +820,13 @@ context — and leaves every other request alone:
 - **Prepared when asked.** `TwoFactorProviderPreparationListener` hears the moments that ask for a
   provider to be prepared: the code form shown, always; the first factor's success, with
   `prepare_on_login`; a pending sign-in sent to the form, with `prepare_on_access_denied` — the way
-  a client speaking JSON, never shown a form, has its code sent. `prepare_two_factor_provider`, a
-  listener of the response at 16 the container fills per call, prepares it once the response is
-  decided, before the session keeps the token, and records it prepared on the pending token.
+  a client speaking JSON, never shown a form, has its code sent. The code form's ask is answered as
+  the form is announced, before the page renders — `prepare_two_factor_provider_for_the_form`, a
+  listener of `TwoFactorAuthenticationFormEvent` at -16 — so its first display tells what became
+  of the code; every other ask once the response is decided — `prepare_two_factor_provider`, a
+  listener of the response at 16. Both are filled by the container per call, prepare before the
+  session keeps the token, and record the provider prepared on the pending token: once per sign-in,
+  a provider whose message could not be sent included.
 
 The page rendering the form takes what it shows through the `TwoFactorForm` route marker:
 
@@ -1241,28 +1245,33 @@ async def confirm(
   every code sent to them. `begin` and `resend` answer an `EmailResendResult` — sent, the seconds
   to wait, or that the mailer could not send it.
 - **Sent when the step asks.** The provider `email` asks a user with a confirmed address for a
-  code, and sends one when its firewall prepares it — as the code form is shown, or earlier with
-  `prepare_on_login` or `prepare_on_access_denied` — once per sign-in: the form shown again sends
-  nothing, and a sign-in started again within `resend_interval` is sent nothing either, the code
-  sent before still working.
+  code, and sends one when its firewall prepares it — as the code form is shown, before the page
+  renders, or earlier with `prepare_on_login` or `prepare_on_access_denied` — once per sign-in:
+  the form shown again sends nothing, and a sign-in started again within `resend_interval` is sent
+  nothing either, the code sent before still working.
 - **Checked once.** A code is checked by its keyed hash against the one live code sent to the
   address confirmed now — a code sent to an address replaced since proves nothing. A wrong code
   counts against the live one, which the `max_attempts`-th wrong try spends; the account's
   throttling counts every code besides. The right one is spent in one step only one sign-in wins,
   and the use is written on that address alone. Every refusal reads as a wrong code.
 - **Sent again on asking.** `EmailCodeResender` — served at `/2fa/email/resend` — sends a pending
-  sign-in a fresh code once `resend_interval` has passed, ending the one before; `available_in`
-  says how long to wait. `Annotated[EmailResendContext, EmailResendForm()]` hands the code page
-  what to show: the route's path (`None` when it is not served), the wait, whether a code was just
-  sent or could not be, and the address masked — `a***@e***.com`, all a sign-in proven by its
-  password alone ever learns of it.
+  sign-in asked for its emailed code now a fresh code once `resend_interval` has passed, ending
+  the one before; `available_in` says how long to wait, as the sender of the codes reads it — the
+  interval and the limits both. `Annotated[EmailResendContext, EmailResendForm()]` hands the code
+  page what to show: the route's path (`None` when it is not served, or the sign-in is asked for
+  another provider's code now), the wait, whether a code was just sent or could not be, and the
+  address masked — `a***@e***.com`, all a sign-in proven by its password alone ever learns of it.
+- **One at a time.** A code's send slot — one per `resend_interval` — is claimed before the email
+  is handed to the mailer, a claim only one request wins: two asking at once send one email. A
+  send the mailer refuses still uses its slot, so a failing mailer is not asked again at once.
 - **Limited.** Beside `resend_interval`, `send_limit` caps the codes one user is sent for one
   thing — five an hour — and `recipient_send_limit` the enrolment codes one address is sent,
   whoever asks — three an hour, the address read as a mailbox reads it, a `+tag` dropped — so an
-  enrolment cannot mail a stranger without end. They are counted in the application's
-  `StorageInterface` under keyed hashes naming neither user nor address. A limit reached never
-  fails a sign-in: nothing is sent, and the code sent before keeps working; a route answers `429`
-  with `retry_after`.
+  enrolment cannot mail a stranger without end. They count the codes that went out — a send the
+  mailer refused costs neither, and one the user's limit holds back costs the address nothing —
+  in the application's `StorageInterface`, as the send slot does, under keyed hashes naming
+  neither user nor address. A limit reached never fails a sign-in: nothing is sent, and the code
+  sent before keeps working; a route answers `429` with `retry_after`.
 - **The email.** `MailerAuthCodeMailer` writes it from `subject`, `text_template` and, when set,
   `html_template` — `%code%` and `%minutes%` written in — and hands it to the mailer, which sends
   it in the request or queues it as the application routes `SendEmailMessage`. With the
@@ -1272,10 +1281,12 @@ async def confirm(
   not needed.
 - **An email that could not be sent.** A transport refusing the email raises
   `AuthCodeNotSentError`, which the step reports to the application's logger — with the
-  [logging](../xtr-logging) bundle active — and answers as a code that could not be sent: the
-  code form is told once (`EmailResendContext.send_failed`) and still offers every other
-  provider, a route answers `503` `{"error": "send_failed"}`, and the code sent before stays
-  live. Nothing is announced as sent, and no request fails for it.
+  [logging](../xtr-logging) bundle active, naming the error's type and the address masked, never
+  the address or the transport's own words — and answers as a code that could not be sent: the
+  code form is told so until a code goes out (`EmailResendContext.send_failed`) and still offers
+  every other provider, a route answers `503` `{"error": "send_failed"}`, and the code sent
+  before stays live. A code that went out but could not be kept is answered the same way. Nothing
+  is announced as sent, and no request fails for it.
 - **Changes told.** With `notify_factor_changes` — on by default — enrolling or removing a factor
   through the step's routes, or issuing backup codes there, emails the user's confirmed address,
   or the address replaced or removed when it is the address that changes, from the `notice_*`
@@ -1450,9 +1461,10 @@ application's enrolment page, mounted beside the routes and behind the same rule
   forgery-token manager registered, only a JSON request gets through. A CORS policy allowing
   credentials on `^/2fa` or `^/account/two-factor` lifts what the preflight guards: keep both out
   of it.
-- **The resend, for a sign-in owing an emailed code.** Only a request carrying a pending sign-in
-  that waits on `email` is served, the firewall's denial answering any other; the user and the
-  realm are the pending sign-in's, never read off the body.
+- **The resend, for a sign-in asked for an emailed code.** Only a request carrying a pending
+  sign-in whose provider asked for now is `email` is served — a code for a provider not being
+  asked would prove nothing — the firewall's denial answering any other; the user and the realm
+  are the pending sign-in's, never read off the body.
 - **Enrolment, for a finished and recent sign-in.** A sign-in not finished is denied as the
   firewall answers any denial — never with an answer of the route's own: a remembered sign-in is
   sent to sign in through the firewall's entry point, a pending one to its code form. A firewall

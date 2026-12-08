@@ -60,8 +60,10 @@ In the firewall's chain, :class:`TwoFactorAccessListener` holds a pending
 sign-in to those paths, sending it to its code form from any other, and
 :class:`TwoFactorExceptionListener` answers an access a route denies it with
 that form too. :class:`TwoFactorProviderPreparationListener` hears the moments
-that ask for a provider to be prepared, and :func:`prepare_two_factor_provider`
-prepares it as the response is decided. The page rendering the form takes a
+that ask for a provider to be prepared:
+:func:`prepare_two_factor_provider_for_the_form` prepares it as the code form is
+announced, before the page renders, and :func:`prepare_two_factor_provider` as
+the response is decided for every other moment. The page rendering the form takes a
 :class:`TwoFactorFormContext` through the :class:`TwoFactorForm` route marker.
 
 What the second step keeps about a user's factors are its stored models — an
@@ -248,6 +250,7 @@ from .provider import (
     TwoFactorProviderPreparationListener,
     TwoFactorProviderRegistry,
     prepare_two_factor_provider,
+    prepare_two_factor_provider_for_the_form,
 )
 from .repository import (
     BackupCodeRepositoryInterface,
@@ -404,6 +407,7 @@ __all__ = [
     "as_two_factor_provider",
     "email_resend_context_of",
     "prepare_two_factor_provider",
+    "prepare_two_factor_provider_for_the_form",
     "two_factor_form_context_of",
 ]
 

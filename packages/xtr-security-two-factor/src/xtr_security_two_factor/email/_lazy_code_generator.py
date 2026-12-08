@@ -5,7 +5,7 @@ built. The provider is built with every other provider, the first time a
 sign-in asks for any of them: handed the sender itself, a mailer the deployment
 misconfigured would fail every second step, the authenticator app's included.
 It is handed this stand-in instead, which builds the sender the first time a
-code is sent.
+code is sent, or the wait before one is read.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ __all__ = ["LazyCodeGenerator", "code_generator_on_first_use"]
 
 @final
 class LazyCodeGenerator(CodeGeneratorInterface):
-    """Stands in for the sender a locator holds, building it the first time a code is sent."""
+    """Stands in for the sender a locator holds, building it the first time it is asked."""
 
     __slots__ = ("_code_generator", "_code_generators")
 
@@ -47,9 +47,18 @@ class LazyCodeGenerator(CodeGeneratorInterface):
         purpose: str,
     ) -> int:
         """Have the sender send ``user`` a fresh code for ``purpose``."""
+        return await (await self._built()).generate_and_send(user, credential, purpose)
+
+    @override
+    async def available_in(self, credential: EmailCredentialInterface, purpose: str) -> int:
+        """Have the sender tell how long until a code for ``purpose`` may be sent."""
+        return await (await self._built()).available_in(credential, purpose)
+
+    async def _built(self) -> CodeGeneratorInterface:
+        """Return the sender, built the first time it is needed."""
         if self._code_generator is None:
             self._code_generator = await self._code_generators.get(None)
-        return await self._code_generator.generate_and_send(user, credential, purpose)
+        return self._code_generator
 
 
 def code_generator_on_first_use(

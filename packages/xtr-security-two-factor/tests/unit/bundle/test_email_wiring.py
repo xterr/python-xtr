@@ -40,6 +40,7 @@ from xtr_security_two_factor import (
     TwoFactorProviderRegistry,
 )
 from xtr_security_two_factor.bundle import TwoFactorBundle
+from xtr_security_two_factor.email.email_send_limiter import EmailSendLimiter
 from xtr_security_two_factor.email.mailer import MailerAuthCodeMailer
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
@@ -102,7 +103,22 @@ async def test_an_application_sending_codes_by_email_sends_them_again_on_asking(
     async with await _kernel(EMAIL_ENV).boot() as booted:
         resender = await booted.container.get(EmailCodeResender)
 
-    assert repr(resender) == "EmailCodeResender(resend_interval=60)"
+    assert isinstance(resender, EmailCodeResender)
+
+
+async def test_a_codes_send_slot_lasts_the_resend_interval() -> None:
+    sent_by = {
+        "realm": "default",
+        "user_identifier": "ada",
+        "purpose": "sign_in",
+        "recipient": "ada@example.com",
+    }
+    async with await _kernel(EMAIL_ENV).boot() as booted:
+        limiter = await booted.container.get(EmailSendLimiter)
+
+        claims = [await limiter.claim(**sent_by), await limiter.claim(**sent_by)]
+
+    assert claims == [0, 60]
 
 
 async def test_sending_a_code_again_builds_no_mailer_before_a_code_is_sent() -> None:

@@ -16,11 +16,19 @@ from tests.support.providers import FakeProvider
 from tests.support.sign_in import a_first_factor_token, a_request
 from tests.support.submissions import in_a_session
 from xtr_security_two_factor.authentication.token.two_factor_token import TwoFactorToken
-from xtr_security_two_factor.email._send_notices import take_send_notice
+from xtr_security_two_factor.email._send_notices import (
+    SendNotice,
+    note_send_failed,
+    read_send_notice,
+)
+from xtr_security_two_factor.event.two_factor_authentication_form_event import (
+    TwoFactorAuthenticationFormEvent,
+)
 from xtr_security_two_factor.exception import AuthCodeNotSentError
 from xtr_security_two_factor.provider._preparation_asks import ask_for_preparation
 from xtr_security_two_factor.provider.prepare_two_factor_provider import (
     prepare_two_factor_provider,
+    prepare_two_factor_provider_for_the_form,
 )
 from xtr_security_two_factor.provider.two_factor_provider_interface import (
     TwoFactorProviderInterface,
@@ -213,7 +221,9 @@ def _answered_in_a_session(asked: TwoFactorToken) -> tuple[ResponseEvent, Sessio
     return event, session
 
 
-async def test_a_code_the_mailer_could_not_send_fails_nothing_and_is_told_once() -> None:
+async def test_a_code_the_mailer_could_not_send_fails_nothing_and_is_told_until_one_goes_out() -> (
+    None
+):
     pending = _pending()
     answered, session = _answered_in_a_session(pending)
 
@@ -223,11 +233,11 @@ async def test_a_code_the_mailer_could_not_send_fails_nothing_and_is_told_once()
         _storing(pending),
     )
 
-    assert (await take_send_notice(session)).send_failed is True
-    assert (await take_send_notice(session)).send_failed is False
+    assert (await read_send_notice(session)).send_failed is True
+    assert (await read_send_notice(session)).send_failed is True
 
 
-async def test_a_provider_whose_code_could_not_be_sent_is_left_unprepared() -> None:
+async def test_a_provider_whose_code_could_not_be_sent_is_not_asked_again() -> None:
     pending = _pending()
 
     await prepare_two_factor_provider(
@@ -236,7 +246,7 @@ async def test_a_provider_whose_code_could_not_be_sent_is_left_unprepared() -> N
         _storing(pending),
     )
 
-    assert not pending.is_two_factor_provider_prepared("email")
+    assert pending.is_two_factor_provider_prepared("email")
 
 
 async def test_a_code_not_sent_on_a_request_with_no_session_fails_nothing() -> None:
@@ -248,4 +258,93 @@ async def test_a_code_not_sent_on_a_request_with_no_session_fails_nothing() -> N
         _storing(pending),
     )
 
-    assert not pending.is_two_factor_provider_prepared("email")
+    assert pending.is_two_factor_provider_prepared("email")
+
+
+async def test_a_first_preparation_forgets_what_an_earlier_sign_in_was_told() -> None:
+    pending = _pending()
+    answered, session = _answered_in_a_session(pending)
+    await note_send_failed(session)
+
+    await prepare_two_factor_provider(
+        answered,
+        TwoFactorProviderRegistry({"email": FakeProvider(preparation=True)}),
+        _storing(pending),
+    )
+
+    assert await read_send_notice(session) == SendNotice()
+
+
+# As the code form is announced
+
+
+def test_the_code_form_is_prepared_as_it_is_announced_after_the_ask() -> None:
+    assert listeners_declared_on(prepare_two_factor_provider_for_the_form) == (
+        EventListenerDeclaration(TwoFactorAuthenticationFormEvent, priority=-16),
+    )
+
+
+def _announced(asked: TwoFactorToken) -> tuple[TwoFactorAuthenticationFormEvent, ResponseEvent]:
+    """Return the code form's announcement asking to prepare ``asked``, and its response."""
+    bag: dict[str, object] = {}
+    request = a_request("/2fa").with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
+    ask_for_preparation(request, asked)
+    return (
+        TwoFactorAuthenticationFormEvent(request, asked, "main"),
+        ResponseEvent(request, bag, 200, MutableHeaders()),
+    )
+
+
+async def test_the_code_form_prepares_its_provider_before_the_page_renders() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+    announced, _ = _announced(pending)
+
+    await prepare_two_factor_provider_for_the_form(
+        announced,
+        TwoFactorProviderRegistry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.prepared == ["ada"]
+    assert pending.is_two_factor_provider_prepared("email")
+
+
+async def test_a_code_form_prepared_as_announced_is_not_prepared_again_by_its_response() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+    announced, answered = _announced(pending)
+    registry = TwoFactorProviderRegistry({"email": email})
+
+    await prepare_two_factor_provider_for_the_form(announced, registry, _storing(pending))
+    await prepare_two_factor_provider(answered, registry, _storing(pending))
+
+    assert email.prepared == ["ada"]
+
+
+async def test_a_code_form_announced_with_no_ask_prepares_nothing() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+    bag: dict[str, object] = {}
+    request = a_request("/2fa").with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
+
+    await prepare_two_factor_provider_for_the_form(
+        TwoFactorAuthenticationFormEvent(request, pending, "main"),
+        TwoFactorProviderRegistry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.prepared == []
+
+
+async def test_a_code_form_announced_with_no_state_prepares_nothing() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+
+    await prepare_two_factor_provider_for_the_form(
+        TwoFactorAuthenticationFormEvent(a_request("/2fa"), pending, "main"),
+        TwoFactorProviderRegistry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.prepared == []

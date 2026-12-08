@@ -41,6 +41,18 @@ async def test_the_sender_is_built_once_and_sends() -> None:
     assert len(sent.mailer.sent) == 2
 
 
+async def test_the_wait_is_read_from_the_sender_built_once() -> None:
+    sent = sending()
+    locator = _held(sent.generator(resend_interval=60))
+    lazy = code_generator_on_first_use(locator.as_locator())
+    credential = an_email_credential(confirmed_at=NOW)
+
+    assert await lazy.available_in(credential, "sign_in") == 0
+    assert await lazy.generate_and_send(a_user(), credential, "sign_in") == 0
+    assert await lazy.available_in(credential, "sign_in") == 60
+    assert locator.asked == 1
+
+
 def test_its_reading_names_only_the_type() -> None:
     lazy = LazyCodeGenerator(_held(sending().generator()).as_locator())
 

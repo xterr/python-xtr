@@ -1,4 +1,4 @@
-"""What a page learns, once, of the last email of a sign-in code."""
+"""What a page learns of the last email of a sign-in code: sent again, or not sent at all."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ from xtr_http_foundation import MemorySessionStorage, Session
 
 from xtr_security_two_factor.email._send_notices import (
     SendNotice,
+    forget_send_notice,
     note_resent,
-    note_retry_until,
     note_send_failed,
-    take_send_notice,
+    read_send_notice,
 )
 
 pytestmark = pytest.mark.anyio
@@ -21,45 +21,48 @@ async def test_a_code_sent_again_is_told() -> None:
 
     await note_resent(session)
 
-    assert await take_send_notice(session) == SendNotice(resent=True)
+    assert await read_send_notice(session) == SendNotice(resent=True)
 
 
-async def test_a_code_the_mailer_could_not_send_is_told() -> None:
-    session = Session(MemorySessionStorage())
-
-    await note_send_failed(session)
-
-    assert await take_send_notice(session) == SendNotice(send_failed=True)
-
-
-async def test_a_wait_is_told_with_its_end() -> None:
-    session = Session(MemorySessionStorage())
-
-    await note_retry_until(session, 1_700_000_060)
-
-    assert await take_send_notice(session) == SendNotice(retry_until=1_700_000_060)
-
-
-async def test_a_notice_is_told_once() -> None:
+async def test_a_code_sent_again_is_told_once() -> None:
     session = Session(MemorySessionStorage())
     await note_resent(session)
 
-    _ = await take_send_notice(session)
+    _ = await read_send_notice(session)
 
-    assert await take_send_notice(session) == SendNotice()
+    assert await read_send_notice(session) == SendNotice()
+
+
+async def test_a_code_the_mailer_could_not_send_is_told_until_one_goes_out() -> None:
+    session = Session(MemorySessionStorage())
+    await note_send_failed(session)
+
+    first = await read_send_notice(session)
+    again = await read_send_notice(session)
+
+    assert (first, again) == (SendNotice(send_failed=True), SendNotice(send_failed=True))
+
+
+async def test_a_code_sent_again_ends_the_failure_told_before() -> None:
+    session = Session(MemorySessionStorage())
+    await note_send_failed(session)
+
+    await note_resent(session)
+
+    assert await read_send_notice(session) == SendNotice(resent=True)
+
+
+async def test_a_notice_forgotten_tells_nothing() -> None:
+    session = Session(MemorySessionStorage())
+    await note_send_failed(session)
+
+    await forget_send_notice(session)
+
+    assert await read_send_notice(session) == SendNotice()
 
 
 async def test_a_session_keeping_something_else_under_the_key_tells_nothing() -> None:
     session = Session(MemorySessionStorage())
     await session.set("_two_factor.email_send_notice", "garbled")
 
-    assert await take_send_notice(session) == SendNotice()
-
-
-async def test_the_last_notice_replaces_the_one_before() -> None:
-    session = Session(MemorySessionStorage())
-    await note_send_failed(session)
-
-    await note_resent(session)
-
-    assert await take_send_notice(session) == SendNotice(resent=True)
+    assert await read_send_notice(session) == SendNotice()

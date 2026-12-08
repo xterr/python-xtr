@@ -29,13 +29,7 @@ def _resender(
     *,
     resend_interval: int = 60,
 ) -> EmailCodeResender:
-    return EmailCodeResender(
-        credentials,
-        sent.codes,
-        sent.generator(resend_interval=resend_interval),
-        resend_interval=resend_interval,
-        clock=sent.clock,
-    )
+    return EmailCodeResender(credentials, sent.generator(resend_interval=resend_interval))
 
 
 async def test_a_fresh_code_goes_to_the_confirmed_address() -> None:
@@ -123,6 +117,25 @@ async def test_once_the_interval_passed_no_wait_is_told() -> None:
     assert await resender.available_in(a_user(), "default") == 0
 
 
+async def test_the_wait_told_is_the_senders_a_limit_reached_included() -> None:
+    sent = sending(send_limit=1)
+    resender = _resender(sent, await _confirmed())
+    _ = await resender.resend(a_user(), "default")
+    sent.clock.sleep(90)
+
+    assert await resender.available_in(a_user(), "default") == 3600 - 90
+
+
+async def test_no_wait_is_told_without_a_confirmed_address() -> None:
+    assert (
+        await _resender(sending(), EmailCredentialRepository()).available_in(
+            a_user(),
+            "default",
+        )
+        == 0
+    )
+
+
 async def test_the_confirmed_address_is_told_masked() -> None:
     resender = _resender(sending(), await _confirmed("jane@example.com"))
 
@@ -135,7 +148,5 @@ async def test_no_address_is_told_without_a_confirmed_one() -> None:
     assert await resender.masked_recipient(a_user(), "default") is None
 
 
-def test_its_reading_names_the_wait_between_two_codes() -> None:
-    resender = _resender(sending(), EmailCredentialRepository(), resend_interval=30)
-
-    assert repr(resender) == "EmailCodeResender(resend_interval=30)"
+def test_its_reading_names_only_the_type() -> None:
+    assert repr(_resender(sending(), EmailCredentialRepository())) == "EmailCodeResender()"

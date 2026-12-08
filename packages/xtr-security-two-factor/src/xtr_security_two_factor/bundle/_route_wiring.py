@@ -144,13 +144,11 @@ def _email_code_resend_controller(
     def two_factor_email_code_resend_controller(
         email_code_resenders: ServiceLocator[EmailCodeResender],
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
-        clock: ClockInterface,
         translator: object | None = None,
     ) -> EmailCodeResendController:
         return EmailCodeResendController(
             email_code_resenders,
             csrf_token_managers,
-            clock,
             enabled=enabled,
             csrf_header=csrf_header,
             translator=cast("TranslatorInterface | None", translator),
@@ -159,7 +157,6 @@ def _email_code_resend_controller(
     annotations: dict[str, object] = {
         "email_code_resenders": ServiceLocator[EmailCodeResender],
         "csrf_token_managers": ServiceLocator[CsrfTokenManagerInterface],
-        "clock": ClockInterface,
         "return": EmailCodeResendController,
     }
     # Named only when the translation bundle is active, and never as an

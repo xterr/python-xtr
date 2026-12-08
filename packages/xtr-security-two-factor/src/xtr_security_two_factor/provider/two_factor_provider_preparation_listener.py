@@ -46,12 +46,15 @@ class TwoFactorProviderPreparationListener(EventSubscriberInterface):
       form, and a user proving every factor they enrolled is sent on to the
       next one this way.
 
-    The listener only asks: the preparation happens once the response is
-    decided, after anything else the request does to the token, and before
-    the session keeps it.
-    :func:`~xtr_security_two_factor.provider.prepare_two_factor_provider.prepare_two_factor_provider`
-    does it, and records the provider prepared on the pending token, so
-    asking twice sends nothing twice.
+    The listener only asks. The code form's ask is answered as the form is
+    announced, before the page rendering it runs, so its first display tells
+    what became of the code
+    (:func:`~xtr_security_two_factor.provider.prepare_two_factor_provider.prepare_two_factor_provider_for_the_form`);
+    every other ask once the response is decided, after anything else the
+    request does to the token
+    (:func:`~xtr_security_two_factor.provider.prepare_two_factor_provider.prepare_two_factor_provider`).
+    Either way before the session keeps the token, the provider recorded
+    prepared on it, so asking twice sends nothing twice.
 
     A plain class: the wiring registers one per firewall on the main
     dispatcher, where the step's own moments are announced and which hands

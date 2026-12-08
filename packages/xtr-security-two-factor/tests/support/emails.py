@@ -7,11 +7,13 @@ rate limiter's in-process storage, and the clock is frozen where a test puts it.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_clock import MockClock
-from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory
+from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory, StorageInterface
 
 from tests.support.announcements import Announcements
 from tests.support.models import NOW
@@ -81,13 +83,17 @@ class RecordingAuthCodeMailer(AuthCodeMailerInterface):
     """Writes down every code it is asked to email, in order, rather than mailing it.
 
     Told to refuse, it raises what a transport refusing the email makes a
-    mailer raise, and writes nothing down.
+    mailer raise, and writes nothing down. Told to yield, it lets every other
+    task run before it writes a code down, as a mailer waiting on a server
+    does.
     """
 
     def __init__(self) -> None:
         self.sent: list[EmailedCode] = []
         self.notices: list[FactorChangeNotice] = []
+        self.attempts = 0
         self.refusing = False
+        self.yielding = False
 
     @override
     async def send_auth_code(
@@ -100,6 +106,9 @@ class RecordingAuthCodeMailer(AuthCodeMailerInterface):
         realm: str,
         purpose: str,
     ) -> None:
+        self.attempts += 1
+        if self.yielding:
+            await asyncio.sleep(0)
         if self.refusing:
             raise AuthCodeNotSentError("The transport refused the email.")
         self.sent.append(
@@ -128,21 +137,35 @@ def a_send_limiter(
     *,
     send_limit: int = 5,
     recipient_send_limit: int = 3,
+    resend_interval: int = 60,
     secret: str = SECRET,
+    storage: StorageInterface | None = None,
 ) -> EmailSendLimiter:
-    """Return hourly limits: ``send_limit`` codes a user, ``recipient_send_limit`` an address."""
-    storage = InMemoryStorage(clock)
+    """Return one code per ``resend_interval``, and hourly limits on top of it.
+
+    ``send_limit`` codes a user, ``recipient_send_limit`` an address; no send
+    slot at all with a ``resend_interval`` of ``0``.
+    """
+    kept = storage if storage is not None else InMemoryStorage(clock)
     return EmailSendLimiter(
+        RateLimiterFactory(
+            "two_factor_email_resend",
+            LimiterConfig("fixed_window", limit=1, interval=timedelta(seconds=resend_interval))
+            if resend_interval
+            else LimiterConfig("no_limit"),
+            kept,
+            clock=clock,
+        ),
         RateLimiterFactory(
             "two_factor_email_send",
             LimiterConfig("fixed_window", limit=send_limit, interval="1 hour"),
-            storage,
+            kept,
             clock=clock,
         ),
         RateLimiterFactory(
             "two_factor_email_recipient_send",
             LimiterConfig("fixed_window", limit=recipient_send_limit, interval="1 hour"),
-            storage,
+            kept,
             clock=clock,
         ),
         secret,
@@ -161,6 +184,7 @@ class Sending:
     mailer: RecordingAuthCodeMailer = field(default_factory=RecordingAuthCodeMailer)
     announcements: Announcements = field(default_factory=lambda: Announcements(EmailCodeSentEvent))
     send_limit: int = 5
+    recipient_send_limit: int = 3
 
     def generator(
         self,
@@ -174,15 +198,23 @@ class Sending:
             self.codes,
             self.hasher,
             self.mailer,
-            a_send_limiter(self.clock, send_limit=self.send_limit),
+            a_send_limiter(
+                self.clock,
+                send_limit=self.send_limit,
+                recipient_send_limit=self.recipient_send_limit,
+                resend_interval=resend_interval,
+            ),
             self.announcements.dispatcher,
             digits=digits,
-            resend_interval=resend_interval,
             clock=self.clock,
             logger=logger,
         )
 
 
-def sending(*, send_limit: int = 5) -> Sending:
+def sending(*, send_limit: int = 5, recipient_send_limit: int = 3) -> Sending:
     """Return a sender of codes on a clock frozen at :data:`~tests.support.models.NOW`."""
-    return Sending(MockClock(NOW), send_limit=send_limit)
+    return Sending(
+        MockClock(NOW),
+        send_limit=send_limit,
+        recipient_send_limit=recipient_send_limit,
+    )

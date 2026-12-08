@@ -25,15 +25,15 @@ class EmailResendContext:
     Attributes:
         path: Where the form asking for the code again posts, or ``None``
             when no route serves it — the routes file leaves it out, or the
-            sign-in owes no code by email.
+            sign-in is not asked for a code by email now.
         available_in: How many seconds until a code may be sent again; ``0``
             when one may be now.
         resent: Whether a code was just sent again, told once.
         send_failed: Whether the mailer could not send the last code, told
-            once: the code sent before, if any, still works, and another
-            factor may be proven meanwhile.
+            until a code goes out: the code sent before, if any, still works,
+            and another factor may be proven meanwhile.
         recipient: The address the code went to, masked, or ``None`` when
-            the sign-in owes no code by email.
+            the sign-in is not asked for a code by email now.
         csrf_token_id: The id the code form's forgery token is minted under,
             or ``None`` when the form carries none — a form then cannot ask
             for the code again, a client speaking JSON still can.

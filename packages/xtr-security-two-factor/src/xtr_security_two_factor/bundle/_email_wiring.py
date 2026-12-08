@@ -25,6 +25,7 @@ to fill each parameter.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final, cast
 
 from xtr_clock import ClockInterface
@@ -130,7 +131,7 @@ def register_email(
         TWO_FACTOR_PROVIDER_TAG,
         alias=EmailTwoFactorProvider.ALIAS,
     )
-    _ = services.set(_email_code_resender(config))
+    _ = services.set(_email_code_resender())
     _ = services.set(_email_enrollment(config))
     if email.notify_factor_changes:
         # On the main dispatcher, where the enrolment routes announce a change;
@@ -238,12 +239,15 @@ def _email_send_limiter(
     *,
     lock_active: bool,
 ) -> Callable[..., EmailSendLimiter]:
-    """Return the factory of the limits on the codes sent, over the application's storage.
+    """Return the factory of what holds the codes back, over the application's storage.
 
-    With the lock bundle active, the counts lock through its default factory,
-    so counts shared across processes are read and written by one of them at
-    a time; without it, within this process only.
+    Three counts: the send slot — one code per ``resend_interval``, none
+    when it is ``0`` — and the two limits. With the lock bundle active, the
+    counts lock through its default factory, so counts shared across
+    processes are read and written by one of them at a time; without it,
+    within this process only.
     """
+    resend_interval = email.resend_interval
     send_limit = email.send_limit
     recipient_send_limit = email.recipient_send_limit
 
@@ -253,7 +257,22 @@ def _email_send_limiter(
         lock_factory: LockFactory | None = None,
     ) -> EmailSendLimiter:
         return EmailSendLimiter(
-            _limiter_factory("two_factor_email_send", send_limit, storage, lock_factory, clock),
+            RateLimiterFactory(
+                "two_factor_email_resend",
+                LimiterConfig("fixed_window", limit=1, interval=timedelta(seconds=resend_interval))
+                if resend_interval > 0
+                else LimiterConfig("no_limit"),
+                storage,
+                lock_factory,
+                clock=clock,
+            ),
+            _limiter_factory(
+                "two_factor_email_send",
+                send_limit,
+                storage,
+                lock_factory,
+                clock,
+            ),
             _limiter_factory(
                 "two_factor_email_recipient_send",
                 recipient_send_limit,
@@ -377,7 +396,6 @@ def _code_generator(
             event_dispatcher,
             digits=email.digits,
             lifetime=email.lifetime,
-            resend_interval=email.resend_interval,
             code_class=code_class,
             clock=clock,
             logger=logger,
@@ -436,35 +454,26 @@ def _email_provider(config: TwoFactorConfig) -> Callable[..., EmailTwoFactorProv
     return named_factory(two_factor_email_provider, "two_factor_email_provider")
 
 
-def _email_code_resender(config: TwoFactorConfig) -> Callable[..., EmailCodeResender]:
+def _email_code_resender() -> Callable[..., EmailCodeResender]:
     """Return the factory of the service sending a pending sign-in's code again.
 
     The sender is reached through a locator, the first time a code is sent
-    again: the page showing the code form reads where the code went and how
-    long until another, and a mailer the deployment misconfigured must not
-    keep it from being shown.
+    again or the wait before one read: the page showing the code form reads
+    where the code went from the addresses alone.
     """
-    resend_interval = config.email.resend_interval
 
     def two_factor_email_code_resender(
         email_credential_repository: EmailCredentialRepositoryInterface,
-        email_auth_code_repository: EmailAuthCodeRepositoryInterface,
         code_generators: ServiceLocator[CodeGeneratorInterface],
-        clock: ClockInterface,
     ) -> EmailCodeResender:
         return EmailCodeResender(
             email_credential_repository,
-            email_auth_code_repository,
             code_generator_on_first_use(code_generators),
-            resend_interval=resend_interval,
-            clock=clock,
         )
 
     two_factor_email_code_resender.__annotations__ = {
         "email_credential_repository": EmailCredentialRepositoryInterface,
-        "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
         "code_generators": ServiceLocator[CodeGeneratorInterface],
-        "clock": ClockInterface,
         "return": EmailCodeResender,
     }
     return named_factory(two_factor_email_code_resender, "two_factor_email_code_resender")

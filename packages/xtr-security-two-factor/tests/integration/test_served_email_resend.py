@@ -374,6 +374,47 @@ async def test_a_code_the_mailer_cannot_send_is_told_on_the_form_while_it_cannot
     assert (shown["send_failed"], again["send_failed"]) == (True, True)
 
 
+async def test_the_first_display_of_the_form_tells_a_code_the_mailer_could_not_send(
+    clock: MockClock,
+) -> None:
+    mailer = RecordingAuthCodeMailer()
+    mailer.refusing = True
+    overrides = await _overrides(clock, mailer=mailer)
+
+    async with serving(served_application(EMAIL_ENV), overrides) as served:
+        resend = _resend_of(await _pending(served))
+
+    assert resend["send_failed"] is True
+
+
+async def test_the_first_display_of_the_form_tells_the_wait_before_another_code(
+    client: httpx.AsyncClient,
+) -> None:
+    resend = _resend_of(await _pending(client))
+
+    assert (resend["available_in"], resend["send_failed"]) == (60, False)
+
+
+async def test_a_failing_mailer_is_asked_once_however_often_the_form_is_shown(
+    clock: MockClock,
+) -> None:
+    mailer = RecordingAuthCodeMailer()
+    mailer.refusing = True
+    overrides = await _overrides(clock, mailer=mailer)
+
+    async with serving(served_application(EMAIL_ENV), overrides) as served:
+        _ = await _pending(served)
+        for _ in range(5):
+            _ = await _code_form(served)
+        attempts = mailer.attempts
+        mailer.refusing = False
+        clock.sleep(61)
+        answered = await served.post(_RESEND, json={})
+
+    assert attempts == 1
+    assert answered.status_code == 202
+
+
 async def test_a_client_speaking_json_is_told_the_code_could_not_be_sent(
     clock: MockClock,
 ) -> None:

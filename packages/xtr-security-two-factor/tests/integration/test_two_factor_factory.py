@@ -53,6 +53,7 @@ from xtr_security_two_factor.firewall.two_factor_exception_listener import (
 )
 from xtr_security_two_factor.provider.prepare_two_factor_provider import (
     prepare_two_factor_provider,
+    prepare_two_factor_provider_for_the_form,
 )
 from xtr_security_two_factor.provider.two_factor_provider_preparation_listener import (
     TwoFactorProviderPreparationListener,
@@ -216,7 +217,8 @@ async def test_the_form_shown_is_heard_by_the_preparation_on_the_main_dispatcher
 ) -> None:
     listed = await _main_listeners_of(container, TwoFactorAuthenticationFormEvent)
 
-    assert [type(owner) for owner, _ in listed] == [TwoFactorProviderPreparationListener]
+    assert [type(owner) for owner, _ in listed][:1] == [TwoFactorProviderPreparationListener]
+    assert listed[1:] == [(prepare_two_factor_provider_for_the_form, -16)]
 
 
 async def test_a_login_reaches_the_preparation_through_the_firewalls_dispatcher(

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
+from typing import TYPE_CHECKING, final, override
 
 import pytest
 from xtr_logging_contracts import EXCEPTION_KEY, Level
@@ -13,8 +15,71 @@ from tests.support.recording_logger import RecordingLogger
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.event.email_code_sent_event import EmailCodeSentEvent
 from xtr_security_two_factor.exception import AuthCodeNotSentError
+from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
+    EmailAuthCodeRepositoryInterface,
+)
+from xtr_security_two_factor.repository.in_memory.email_auth_code_repository import (
+    EmailAuthCodeRepository,
+)
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from xtr_security_two_factor.model.email_auth_code_interface import EmailAuthCodeInterface
 
 pytestmark = pytest.mark.anyio
+
+
+@final
+class _UnkeepableCodes(EmailAuthCodeRepositoryInterface):
+    """A store of codes that is down when a code is kept, and reads as an empty one otherwise."""
+
+    def __init__(self) -> None:
+        self._read = EmailAuthCodeRepository()
+
+    @override
+    async def find_active(
+        self,
+        realm: str,
+        user_identifier: str,
+        purpose: str,
+        now: datetime,
+    ) -> EmailAuthCodeInterface | None:
+        return await self._read.find_active(realm, user_identifier, purpose, now)
+
+    @override
+    async def find_last(
+        self,
+        realm: str,
+        user_identifier: str,
+        purpose: str,
+    ) -> EmailAuthCodeInterface | None:
+        return await self._read.find_last(realm, user_identifier, purpose)
+
+    @override
+    async def issue(self, code: EmailAuthCodeInterface) -> None:
+        raise ConnectionError("ada@example.com: the store is down")
+
+    @override
+    async def spend(self, code: EmailAuthCodeInterface, used_at: datetime) -> bool:
+        return await self._read.spend(code, used_at)
+
+    @override
+    async def record_failure(
+        self,
+        code: EmailAuthCodeInterface,
+        max_attempts: int,
+        failed_at: datetime,
+    ) -> int:
+        return await self._read.record_failure(code, max_attempts, failed_at)
+
+    @override
+    async def remove_all(self, realm: str, user_identifier: str) -> None:
+        await self._read.remove_all(realm, user_identifier)
+
+    @override
+    async def clear_expired(self, now: datetime) -> int:
+        return await self._read.clear_expired(now)
 
 
 async def test_a_code_is_emailed_to_the_address_of_the_credential() -> None:
@@ -196,10 +261,10 @@ async def test_a_code_the_mailer_could_not_send_is_logged_with_its_cause() -> No
     sent.mailer.refusing = True
     logger = RecordingLogger()
 
-    with pytest.raises(AuthCodeNotSentError) as refused:
+    with pytest.raises(AuthCodeNotSentError):
         _ = await sent.generator(logger=logger).generate_and_send(
             a_user(),
-            an_email_credential(confirmed_at=NOW),
+            an_email_credential(recipient="ada@example.com", confirmed_at=NOW),
             "enrollment",
         )
 
@@ -208,8 +273,109 @@ async def test_a_code_the_mailer_could_not_send_is_logged_with_its_cause() -> No
     assert record.context == {
         "realm": "default",
         "purpose": "enrollment",
-        EXCEPTION_KEY: refused.value,
+        "error": "AuthCodeNotSentError",
+        "recipient": "a***@e***.com",
     }
+    assert EXCEPTION_KEY not in record.context
+
+
+async def test_two_asking_at_once_send_one_email_and_keep_one_live_code() -> None:
+    sent = sending()
+    sent.mailer.yielding = True
+    generator = sent.generator()
+    credential = an_email_credential(confirmed_at=NOW)
+
+    waits = await asyncio.gather(
+        generator.generate_and_send(a_user(), credential, "sign_in"),
+        generator.generate_and_send(a_user(), credential, "sign_in"),
+    )
+
+    assert sorted(waits) == [0, 60]
+    assert len(sent.mailer.sent) == 1
+    live = await sent.codes.find_active("default", "ada", "sign_in", NOW)
+    assert live is not None
+    assert live is await sent.codes.find_last("default", "ada", "sign_in")
+
+
+async def test_a_code_the_mailer_could_not_send_holds_the_next_back_for_the_interval() -> None:
+    sent = sending()
+    generator = sent.generator(resend_interval=60)
+    credential = an_email_credential(confirmed_at=NOW)
+    sent.mailer.refusing = True
+    with pytest.raises(AuthCodeNotSentError):
+        _ = await generator.generate_and_send(a_user(), credential, "sign_in")
+    sent.mailer.refusing = False
+    sent.clock.sleep(10)
+
+    waited = await generator.generate_and_send(a_user(), credential, "sign_in")
+
+    assert waited == 50
+    assert sent.mailer.sent == []
+
+
+async def test_a_code_the_mailer_could_not_send_is_not_counted_against_the_limit() -> None:
+    sent = sending(send_limit=1)
+    generator = sent.generator(resend_interval=60)
+    credential = an_email_credential(confirmed_at=NOW)
+    sent.mailer.refusing = True
+    with pytest.raises(AuthCodeNotSentError):
+        _ = await generator.generate_and_send(a_user(), credential, "sign_in")
+    sent.mailer.refusing = False
+    sent.clock.sleep(60)
+
+    waited = await generator.generate_and_send(a_user(), credential, "sign_in")
+
+    assert waited == 0
+    assert len(sent.mailer.sent) == 1
+
+
+async def test_a_code_sent_that_could_not_be_kept_is_answered_as_not_sent() -> None:
+    sent = sending()
+    sent.codes = _UnkeepableCodes()
+
+    with pytest.raises(AuthCodeNotSentError) as refused:
+        _ = await sent.generator().generate_and_send(
+            a_user(),
+            an_email_credential(confirmed_at=NOW),
+            "sign_in",
+        )
+
+    assert isinstance(refused.value.__cause__, ConnectionError)
+    assert sent.announcements.events == []
+
+
+async def test_a_code_sent_that_could_not_be_kept_is_logged_without_the_address() -> None:
+    sent = sending()
+    sent.codes = _UnkeepableCodes()
+    logger = RecordingLogger()
+
+    with pytest.raises(AuthCodeNotSentError):
+        _ = await sent.generator(logger=logger).generate_and_send(
+            a_user(),
+            an_email_credential(recipient="ada@example.com", confirmed_at=NOW),
+            "sign_in",
+        )
+
+    [record] = logger.records
+    assert record.context == {
+        "realm": "default",
+        "purpose": "sign_in",
+        "error": "ConnectionError",
+        "recipient": "a***@e***.com",
+    }
+    assert "ada@example.com" not in record.message
+
+
+async def test_the_wait_before_a_code_is_told_without_sending_one() -> None:
+    sent = sending()
+    generator = sent.generator(resend_interval=60)
+    credential = an_email_credential(confirmed_at=NOW)
+    _ = await generator.generate_and_send(a_user(), credential, "sign_in")
+    sent.clock.sleep(25)
+
+    assert await generator.available_in(credential, "sign_in") == 35
+    assert await generator.available_in(credential, "enrollment") == 0
+    assert len(sent.mailer.sent) == 1
 
 
 def test_the_secret_of_these_tests_is_long_enough() -> None:

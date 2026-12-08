@@ -10,9 +10,6 @@ from fastapi.params import Depends as DependsParam
 
 # The framework reads the dependency's signature at runtime to fill it from the
 # container, so the injection marker and the types it fills stay importable here.
-from xtr_clock import (
-    ClockInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
-)
 from xtr_dependency_injection import (  # noqa: TC002 -- the framework and the container read this annotation at runtime
     Injected,
     ServiceLocator,
@@ -26,7 +23,7 @@ from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
-from xtr_security_two_factor.email._send_notices import SendNotice, take_send_notice
+from xtr_security_two_factor.email._send_notices import SendNotice, read_send_notice
 from xtr_security_two_factor.email.email_code_resender import (
     EmailCodeResender,  # noqa: TC001 -- the framework and the container read this annotation at runtime
 )
@@ -71,7 +68,6 @@ class EmailResendForm(DependsParam):
         request: Request,
         served: Injected[ServerRequestInterface],
         email_code_resenders: Injected[ServiceLocator[EmailCodeResender]],
-        clock: Injected[ClockInterface],
     ) -> EmailResendContext:
         """Return what the pending sign-in the request carries is offered.
 
@@ -93,7 +89,6 @@ class EmailResendForm(DependsParam):
             served.with_attribute(SecurityRequestAttributes.STATE_BAG, bag),
             await email_code_resenders.get(None) if None in email_code_resenders else None,
             resend_path=paths_by_endpoint(routes).get(email_resend),
-            clock=clock,
         )
 
 
@@ -102,13 +97,15 @@ async def email_resend_context_of(
     email_code_resender: EmailCodeResender | None,
     *,
     resend_path: str | None,
-    clock: ClockInterface,
 ) -> EmailResendContext:
     """Return what the pending sign-in ``request`` carries is offered to get its code again.
 
-    What became of the last email is read the way the code form reads its
-    last error — off the session, where the step left it — and forgotten as
-    it is read: a page tells it once, not on every reload.
+    Only a sign-in asked for its emailed code now is offered one again: a
+    code for a provider not being asked would prove nothing. What became of
+    the last email is read the way the code form reads its last error — off
+    the session, where the step left it — a code sent again told once, one the
+    mailer could not send told until one goes out; how long until another may
+    be sent is the sender's own answer.
 
     Args:
         request: The request rendering the code form, carrying the state bag
@@ -117,7 +114,6 @@ async def email_resend_context_of(
             deployment sends none by email.
         resend_path: Where the route asking for a code again is mounted, or
             ``None`` when no routes file includes it.
-        clock: The reader of the instant a wait is counted from.
 
     Raises:
         AccessDeniedError: When the request carries no pending sign-in.
@@ -132,22 +128,21 @@ async def email_resend_context_of(
         raise AccessDeniedError("The request carries no pending two-factor sign-in.")
     form = parked.form
     user = parked.token.get_user()
-    session = parked_session_of(request)
-    notice = await take_send_notice(session) if session is not None else SendNotice()
     if (
         email_code_resender is None
         or user is None
-        or EmailTwoFactorProvider.ALIAS not in parked.token.get_two_factor_providers()
+        or parked.token.get_current_two_factor_provider() != EmailTwoFactorProvider.ALIAS
     ):
         return EmailResendContext(
             path=None,
             csrf_token_id=form.csrf_token_id,
             csrf_parameter_name=form.csrf_parameter_name,
         )
-    waited = max(0, notice.retry_until - int(clock.now().timestamp()))
+    session = parked_session_of(request)
+    notice = await read_send_notice(session) if session is not None else SendNotice()
     return EmailResendContext(
         path=resend_path,
-        available_in=max(waited, await email_code_resender.available_in(user, parked.realm)),
+        available_in=await email_code_resender.available_in(user, parked.realm),
         resent=notice.resent,
         send_failed=notice.send_failed,
         recipient=await email_code_resender.masked_recipient(user, parked.realm),

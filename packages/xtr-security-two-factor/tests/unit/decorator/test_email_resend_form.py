@@ -25,11 +25,7 @@ from xtr_security_two_factor.decorator.email_resend_form import (
     email_resend_context_of,
 )
 from xtr_security_two_factor.decorator.two_factor_form_context import TwoFactorFormContext
-from xtr_security_two_factor.email._send_notices import (
-    note_resent,
-    note_retry_until,
-    note_send_failed,
-)
+from xtr_security_two_factor.email._send_notices import note_resent, note_send_failed
 from xtr_security_two_factor.email.email_code_resender import EmailCodeResender
 from xtr_security_two_factor.repository.in_memory.email_credential_repository import (
     EmailCredentialRepository,
@@ -75,7 +71,7 @@ def _pending_request(
 async def _resender(sent: Sending) -> EmailCodeResender:
     credentials = EmailCredentialRepository()
     await credentials.save(an_email_credential(recipient="ada@example.com", confirmed_at=EARLIER))
-    return EmailCodeResender(credentials, sent.codes, sent.generator(), clock=sent.clock)
+    return EmailCodeResender(credentials, sent.generator())
 
 
 async def test_the_route_asking_again_is_offered_with_the_address_masked() -> None:
@@ -86,7 +82,6 @@ async def test_the_route_asking_again_is_offered_with_the_address_masked() -> No
         request,
         await _resender(sent),
         resend_path="/2fa/email/resend",
-        clock=sent.clock,
     )
 
     assert context == EmailResendContext(
@@ -104,24 +99,21 @@ async def test_the_wait_since_the_last_code_is_told() -> None:
     _ = await resender.resend(a_user(), "default")
     sent.clock.sleep(25)
 
-    context = await email_resend_context_of(request, resender, resend_path="/r", clock=sent.clock)
+    context = await email_resend_context_of(request, resender, resend_path="/r")
 
     assert context.available_in == 35
 
 
-async def test_a_limits_wait_kept_in_the_session_is_told_when_longer() -> None:
-    sent = sending()
-    request, session = _pending_request()
-    await note_retry_until(session, int(sent.clock.now().timestamp()) + 600)
+async def test_a_limits_wait_is_told_by_the_sender() -> None:
+    sent = sending(send_limit=1)
+    resender = await _resender(sent)
+    request, _ = _pending_request()
+    _ = await resender.resend(a_user(), "default")
+    sent.clock.sleep(600)
 
-    context = await email_resend_context_of(
-        request,
-        await _resender(sent),
-        resend_path="/r",
-        clock=sent.clock,
-    )
+    context = await email_resend_context_of(request, resender, resend_path="/r")
 
-    assert context.available_in == 600
+    assert context.available_in == 3000
 
 
 async def test_a_code_sent_again_is_told_once() -> None:
@@ -130,22 +122,22 @@ async def test_a_code_sent_again_is_told_once() -> None:
     request, session = _pending_request()
     await note_resent(session)
 
-    first = await email_resend_context_of(request, resender, resend_path="/r", clock=sent.clock)
-    again = await email_resend_context_of(request, resender, resend_path="/r", clock=sent.clock)
+    first = await email_resend_context_of(request, resender, resend_path="/r")
+    again = await email_resend_context_of(request, resender, resend_path="/r")
 
     assert (first.resent, again.resent) == (True, False)
 
 
-async def test_a_code_the_mailer_could_not_send_is_told_once() -> None:
+async def test_a_code_the_mailer_could_not_send_is_told_until_one_goes_out() -> None:
     sent = sending()
     resender = await _resender(sent)
     request, session = _pending_request()
     await note_send_failed(session)
 
-    first = await email_resend_context_of(request, resender, resend_path="/r", clock=sent.clock)
-    again = await email_resend_context_of(request, resender, resend_path="/r", clock=sent.clock)
+    first = await email_resend_context_of(request, resender, resend_path="/r")
+    again = await email_resend_context_of(request, resender, resend_path="/r")
 
-    assert (first.send_failed, again.send_failed) == (True, False)
+    assert (first.send_failed, again.send_failed) == (True, True)
 
 
 async def test_a_route_no_routes_file_includes_is_offered_as_none() -> None:
@@ -156,7 +148,6 @@ async def test_a_route_no_routes_file_includes_is_offered_as_none() -> None:
         request,
         await _resender(sent),
         resend_path=None,
-        clock=sent.clock,
     )
 
     assert context.path is None
@@ -171,16 +162,25 @@ async def test_a_sign_in_owing_no_emailed_code_is_offered_nothing() -> None:
         request,
         await _resender(sent),
         resend_path="/r",
-        clock=sent.clock,
     )
 
     assert (context.path, context.recipient) == (None, None)
 
 
+async def test_a_sign_in_asked_for_another_providers_code_now_is_offered_nothing() -> None:
+    sent = sending()
+    request, session = _pending_request(providers=("totp", "email"))
+    await note_send_failed(session)
+
+    context = await email_resend_context_of(request, await _resender(sent), resend_path="/r")
+
+    assert (context.path, context.recipient, context.send_failed) == (None, None, False)
+
+
 async def test_a_deployment_sending_no_code_by_email_offers_nothing() -> None:
     request, _ = _pending_request()
 
-    context = await email_resend_context_of(request, None, resend_path="/r", clock=sending().clock)
+    context = await email_resend_context_of(request, None, resend_path="/r")
 
     assert context == EmailResendContext(
         path=None,
@@ -193,7 +193,7 @@ async def test_a_request_carrying_no_pending_sign_in_is_refused() -> None:
     request, _ = in_a_session(a_request("/2fa"))
 
     with pytest.raises(AccessDeniedError):
-        _ = await email_resend_context_of(request, None, resend_path=None, clock=sending().clock)
+        _ = await email_resend_context_of(request, None, resend_path=None)
 
 
 def test_the_marker_is_a_dependency_of_the_route() -> None:
@@ -216,7 +216,6 @@ async def test_the_marker_finds_the_route_wherever_the_routes_file_put_it() -> N
         connection,
         a_request("/2fa"),
         OneServiceLocator(await _resender(sent)).as_locator(),
-        sent.clock,
     )
 
     assert context.path == "/account/2fa/email/resend"
@@ -231,7 +230,6 @@ async def test_the_marker_offers_nothing_while_no_code_is_sent_by_email() -> Non
         connection,
         a_request("/2fa"),
         an_empty_locator(EmailCodeResender),
-        sending().clock,
     )
 
     assert context.path is None
@@ -245,5 +243,4 @@ async def test_the_marker_refuses_a_connection_with_no_state() -> None:
             connection,
             a_request("/2fa"),
             an_empty_locator(EmailCodeResender),
-            sending().clock,
         )

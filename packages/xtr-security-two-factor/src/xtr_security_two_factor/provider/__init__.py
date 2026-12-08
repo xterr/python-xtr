@@ -9,14 +9,19 @@
 - :class:`PreparationRecorderInterface` and :class:`TokenPreparationRecorder` —
   which providers of a pending sign-in were prepared.
 - :class:`TwoFactorProviderPreparationListener` — asks for a provider to be
-  prepared at the moments its firewall chose, and
-  :func:`prepare_two_factor_provider` prepares it once the response is decided.
+  prepared at the moments its firewall chose;
+  :func:`prepare_two_factor_provider_for_the_form` prepares it as the code form
+  is announced, and :func:`prepare_two_factor_provider` once the response is
+  decided for every other moment.
 """
 
 from __future__ import annotations
 
 from .preparation_recorder_interface import PreparationRecorderInterface
-from .prepare_two_factor_provider import prepare_two_factor_provider
+from .prepare_two_factor_provider import (
+    prepare_two_factor_provider,
+    prepare_two_factor_provider_for_the_form,
+)
 from .token_preparation_recorder import TokenPreparationRecorder
 from .two_factor_provider_decider import TwoFactorProviderDecider
 from .two_factor_provider_decider_interface import TwoFactorProviderDeciderInterface
@@ -35,4 +40,5 @@ __all__ = [
     "TwoFactorProviderPreparationListener",
     "TwoFactorProviderRegistry",
     "prepare_two_factor_provider",
+    "prepare_two_factor_provider_for_the_form",
 ]
