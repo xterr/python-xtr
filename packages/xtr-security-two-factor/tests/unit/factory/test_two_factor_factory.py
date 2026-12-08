@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, cast
 
 import pytest
+from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message.factory import HttpFactory
@@ -18,7 +19,7 @@ from xtr_security_core.authentication.token.storage.token_storage import TokenSt
 from xtr_security_http.http_utils import HttpUtils
 
 from tests.support.submissions import a_submission
-from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_security
+from tests.support.wiring import NO_PEERS, RecordingConfigurator, with_peers, with_security
 from xtr_security_two_factor.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
 )
@@ -112,6 +113,24 @@ def test_the_authenticator_is_built_per_request() -> None:
     configurator, _ = _created()
 
     assert configurator.registered(TwoFactorAuthenticator, "main").lifetime == "scoped"
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_authenticator_measures_a_pending_sign_in_on_the_applications_clock(
+    clock_active: bool,
+) -> None:
+    configurator = RecordingConfigurator()
+    _ = TwoFactorFactory().create_authenticator(
+        configurator.as_configurator(),
+        with_peers("clock") if clock_active else NO_PEERS,
+        "main",
+        TwoFactorAuthenticatorConfig(),
+        None,
+    )
+
+    build = configurator.registered(TwoFactorAuthenticator, "main").provider
+
+    assert (build.__annotations__.get("clock") is ClockInterface) is clock_active
 
 
 def test_a_firewall_listing_the_step_twice_is_refused_before_anything_is_registered() -> None:

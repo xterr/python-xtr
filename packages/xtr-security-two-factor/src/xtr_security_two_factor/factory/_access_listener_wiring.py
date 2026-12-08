@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from xtr_clock import ClockInterface
-from xtr_dependency_injection import named_factory
+from xtr_dependency_injection import bundle_active, named_factory
 from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
 from xtr_security.bundle import SecurityConfig
@@ -53,6 +53,8 @@ def register_access_listener(
     ask. It answers a path that waits for the second factor with the
     firewall's required handler, the very service the authenticator is handed.
     Built per request: it reads the pending sign-in off the request's storage.
+    With the clock bundle active, a pending sign-in's age is measured on the
+    application's clock; without it, on the system clock.
     """
     security = builder.get_extension_config(SecurityConfig)
     access_map = AccessMap()
@@ -96,7 +98,7 @@ def register_access_listener(
             clock=clock,
         )
 
-    two_factor_access_listener.__annotations__ = {
+    annotations: dict[str, object] = {
         "token_storage": TokenStorageInterface,
         "access_decision_manager": AccessDecisionManagerInterface,
         "authentication_required_handler": handler_annotations(firewall_name, settings)[
@@ -105,9 +107,11 @@ def register_access_listener(
         "event_dispatcher": EventDispatcherInterface,
         "http_utils": HttpUtils,
         "bridge": StarletteHttpFactoryInterface,
-        "clock": ClockInterface | None,
         "return": TwoFactorAccessListener,
     }
+    if bundle_active(builder, "clock"):
+        annotations["clock"] = ClockInterface
+    two_factor_access_listener.__annotations__ = annotations
     _ = services.set(
         named_factory(two_factor_access_listener, f"two_factor_access_listener_{firewall_name}"),
         qualifier=qualifier,

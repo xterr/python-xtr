@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 import pytest
-from xtr_clock import MockClock
+from xtr_clock import ClockInterface, MockClock
 from xtr_event_dispatcher import EventDispatcher
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_lock import LockFactory
@@ -40,6 +40,7 @@ def _registered(
     settings: TwoFactorAuthenticatorConfig | None = None,
     *,
     lock_active: bool = False,
+    clock_active: bool = False,
 ) -> RecordingConfigurator:
     configurator = RecordingConfigurator()
     register_throttling(
@@ -49,6 +50,7 @@ def _registered(
         if settings is not None
         else TwoFactorAuthenticatorConfig(throttling=TwoFactorThrottlingConfig(secret="s3cret")),
         lock_active=lock_active,
+        clock_active=clock_active,
     )
     return configurator
 
@@ -113,4 +115,17 @@ def test_the_limit_locks_through_the_lock_bundle_when_it_is_active(lock_active: 
         .provider
     )
 
-    assert (build.__annotations__.get("lock_factory") == LockFactory | None) is lock_active
+    assert (build.__annotations__.get("lock_factory") is LockFactory) is lock_active
+
+
+@pytest.mark.parametrize("clock_active", [True, False], ids=["clock-active", "no-clock"])
+def test_the_codes_are_counted_on_the_applications_clock_when_it_has_one(
+    clock_active: bool,
+) -> None:
+    build = (
+        _registered(clock_active=clock_active)
+        .registered(TwoFactorThrottlingListener, _DISPATCHER)
+        .provider
+    )
+
+    assert (build.__annotations__.get("clock") is ClockInterface) is clock_active

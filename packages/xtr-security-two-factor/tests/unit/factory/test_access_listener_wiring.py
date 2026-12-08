@@ -58,11 +58,12 @@ _SECURITY = SecurityConfig(
 def _registered(
     firewall_name: str = "main",
     settings: TwoFactorAuthenticatorConfig | None = None,
+    *peers: str,
 ) -> tuple[RecordingConfigurator, str]:
     configurator = RecordingConfigurator()
     qualifier = register_access_listener(
         configurator.as_configurator(),
-        with_security(_SECURITY),
+        with_security(_SECURITY, *peers),
         firewall_name,
         settings if settings is not None else TwoFactorAuthenticatorConfig(),
     )
@@ -172,8 +173,16 @@ def test_the_step_answers_with_the_firewalls_required_handler() -> None:
 
 
 def test_the_step_reads_the_applications_clock_when_it_has_one() -> None:
+    configurator, qualifier = _registered("main", None, "clock")
+
+    build = configurator.registered(TwoFactorAccessListener, qualifier).provider
+
+    assert build.__annotations__["clock"] is ClockInterface
+
+
+def test_the_step_reads_the_system_clock_without_the_clock_bundle() -> None:
     configurator, qualifier = _registered()
 
     build = configurator.registered(TwoFactorAccessListener, qualifier).provider
 
-    assert build.__annotations__["clock"] == ClockInterface | None
+    assert "clock" not in build.__annotations__

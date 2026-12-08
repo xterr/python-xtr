@@ -40,6 +40,7 @@ def register_throttling(
     settings: TwoFactorAuthenticatorConfig,
     *,
     lock_active: bool,
+    clock_active: bool,
 ) -> None:
     """Register the listener counting the firewall's codes, unless its throttling is off.
 
@@ -49,7 +50,8 @@ def register_throttling(
     when the listener is first asked for. With the lock bundle active, the
     limit locks through its default factory, so a count shared across
     processes is read and written by one of them at a time; without it, it
-    locks within this process only.
+    locks within this process only. With the clock bundle active, the codes
+    are counted on the application's clock.
     """
     throttling = settings.throttling
     if throttling is None:
@@ -81,14 +83,17 @@ def register_throttling(
 
     annotations: dict[str, object] = {
         "storage": StorageInterface,
-        "clock": ClockInterface | None,
         "firewall_dispatcher": Annotated[EventDispatcherInterface, Target(dispatcher)],
         "return": TwoFactorThrottlingListener,
     }
+    # Named only when its bundle is active, and never as an optional: the
+    # container leaves a parameter annotated ``T | None`` to its default.
+    if clock_active:
+        annotations["clock"] = ClockInterface
     if lock_active:
         from xtr_lock import LockFactory  # noqa: PLC0415 — only with the lock bundle active
 
-        annotations["lock_factory"] = LockFactory | None
+        annotations["lock_factory"] = LockFactory
     two_factor_throttling_listener.__annotations__ = annotations
     _ = services.set(
         named_factory(

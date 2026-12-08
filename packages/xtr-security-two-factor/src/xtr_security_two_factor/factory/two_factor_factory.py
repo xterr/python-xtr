@@ -122,6 +122,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
         del user_provider
         _refuse_a_second_step_listed_twice(builder, firewall_name)
         settings = cast("TwoFactorAuthenticatorConfig", config)
+        clock_active = bundle_active(builder, "clock")
         handlers = register_handlers(
             services,
             firewall_name,
@@ -134,6 +135,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             firewall_name,
             settings,
             lock_active=bundle_active(builder, "lock"),
+            clock_active=clock_active,
         )
         register_kernel_listeners(
             services,
@@ -141,7 +143,15 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             settings,
             authentication_required_handler=handlers["authentication_required_handler"],
         )
-        return (_register_authenticator(services, firewall_name, settings, handlers),)
+        return (
+            _register_authenticator(
+                services,
+                firewall_name,
+                settings,
+                handlers,
+                clock_active=clock_active,
+            ),
+        )
 
     @override
     def create_listeners(
@@ -197,10 +207,15 @@ def _register_authenticator(
     firewall_name: str,
     settings: TwoFactorAuthenticatorConfig,
     handlers: Mapping[str, object],
+    *,
+    clock_active: bool,
 ) -> ServiceKey:
     """Register the authenticator over the firewall's answers.
 
     Built per request: it reads the pending sign-in off the request's storage.
+    With the clock bundle active, a pending sign-in's age is measured on the
+    application's clock — the one its start was read from; without it, on the
+    system clock.
     """
 
     def two_factor_authenticator(  # noqa: PLR0913, PLR0917 -- one parameter per service the container hands over
@@ -234,14 +249,16 @@ def _register_authenticator(
             clock=clock,
         )
 
-    two_factor_authenticator.__annotations__ = {
+    annotations: dict[str, object] = {
         "token_storage": TokenStorageInterface,
         "event_dispatcher": EventDispatcherInterface,
         "http_utils": HttpUtils,
         **handlers,
-        "clock": ClockInterface | None,
         "return": TwoFactorAuthenticator,
     }
+    if clock_active:
+        annotations["clock"] = ClockInterface
+    two_factor_authenticator.__annotations__ = annotations
     return services.set(
         named_factory(two_factor_authenticator, f"two_factor_authenticator_{firewall_name}"),
         qualifier=firewall_name,
