@@ -481,6 +481,21 @@ async def test_the_address_replaced_is_told_of_the_change(
     assert len(notices) == 2
 
 
+async def test_each_change_of_the_factors_is_told_once(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _signed_in(client)
+    await _address_enrolled(client, clock, "jane@example.com")
+    _ = await _app_enrolled(client, clock)
+
+    removed = await client.post(_TOTP_REMOVE, json={})
+
+    notices = [email for email in _emails() if email.get_subject() == "A change to your sign-in"]
+    assert removed.status_code == 200, removed.text
+    assert len(notices) == 3
+
+
 async def test_an_address_is_removed(client: httpx.AsyncClient, clock: MockClock) -> None:
     _ = await _signed_in(client)
     await _address_enrolled(client, clock, "jane@example.com")

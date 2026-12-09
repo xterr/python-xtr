@@ -907,6 +907,12 @@ enrolment routes announce the rest, naming the realm.
 | `TwoFactorEnrolledEvent` | `ENROLLED` | user, realm, factor, the address replaced | a factor was enrolled through the step's routes, or backup codes issued there |
 | `TwoFactorRemovedEvent` | `REMOVED` | user, realm, factor, the address removed | a factor was removed through the step's routes |
 
+Right after `TwoFactorEnrolledEvent` and `TwoFactorRemovedEvent`, the enrolment routes announce
+the same change on the security family's `FactorChangedEvent` (xtr-security-http): `kind` the
+factor, `change` `"enrolled"` — a replacement and a fresh set of backup codes included — or
+`"removed"`, and `notice_recipient` the address replaced or removed. Every package changing what
+protects an account announces on it, so one listener hears of them all; the step's notice is one.
+
 The code events keep the code out of their text form — a one-time code is a secret until it is
 spent — and a listener writing a log line leaves it out too. `TwoFactorAuthenticationCompleteEvent`,
 not the login events the first factor raised, is the moment a user is really signed in.
@@ -1324,7 +1330,11 @@ async def confirm(
   or the address replaced or removed when it is the address that changes, from the `notice_*`
   templates. A notice that could not be sent — the transport refusing it, the sender left unset,
   anything else — is logged, redacted as a code's failure is, and undoes nothing: the request that
-  made the change never fails for it.
+  made the change never fails for it. The notice follows the family's `FactorChangedEvent`, once
+  per change: any package announcing a change through it is told too — a passkey added or removed
+  is mailed to the address confirmed in the realm the event names, so register passkeys in the
+  realm the step keeps that address in. An application dispatching `TwoFactorEnrolledEvent` or
+  `TwoFactorRemovedEvent` itself dispatches `FactorChangedEvent` too, to keep its notices.
 - **The secret is what protects the stored codes.** A code is kept as an HMAC-SHA256 under
   `email.secret` of the code and what it was sent for — the purpose, the realm, the user and the
   code's identifier, after a prefix of its own — compared in constant time. Whoever holds the store

@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING, final, override
 
 from xtr_event_dispatcher import EventSubscriberInterface
 from xtr_logging_contracts import NullLogger
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.email._failure_report import failure_report
-from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
-from xtr_security_two_factor.event.two_factor_removed_event import TwoFactorRemovedEvent
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -25,16 +24,10 @@ if TYPE_CHECKING:
 
 __all__ = ["FactorChangeNoticeListener"]
 
-_ENROLLED = "enrolled"
-"""What happened to a factor enrolled, replaced or issued again."""
-
-_REMOVED = "removed"
-"""What happened to a factor removed."""
-
 
 @final
 class FactorChangeNoticeListener(EventSubscriberInterface):
-    """Tells a user's confirmed address that one of their second factors changed.
+    """Tells a user's confirmed address that one of their factors changed.
 
     A factor enrolled, replaced, removed, or backup codes issued again: a
     change the user made is noise to them, and one they did not make is the
@@ -43,6 +36,12 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
     a removal took away, which the event names, since the address replacing
     it may be the one who made the change. A user with no confirmed address
     is told nothing: there is nowhere to tell them.
+
+    It listens to the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent`, which the step
+    dispatches beside its own events and any other package changing what
+    protects an account dispatches too: a passkey added or removed is told to
+    the address confirmed in the realm the event names, as a second factor is.
 
     A notice that cannot be sent — whatever stops it: the transport refusing
     the email, the sender left unset, the address unreadable — is logged and
@@ -83,30 +82,17 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
     @classmethod
     @override
     def get_subscribed_events(cls) -> Mapping[str | type, SubscribedEvents]:
-        """Listen to a factor enrolled and a factor removed."""
-        return {
-            TwoFactorEnrolledEvent: "on_enrolled",
-            TwoFactorRemovedEvent: "on_removed",
-        }
+        """Listen to every change of a user's factors, whichever package announces it."""
+        return {FactorChangedEvent: "on_factor_changed"}
 
-    async def on_enrolled(self, event: TwoFactorEnrolledEvent) -> None:
-        """Tell the address confirmed — or the one replaced — that a factor was enrolled."""
+    async def on_factor_changed(self, event: FactorChangedEvent) -> None:
+        """Tell the address confirmed — or the one the event names — that a factor changed."""
         await self._tell(
             event.get_user(),
             event.get_realm(),
-            event.get_provider(),
-            _ENROLLED,
-            event.get_replaced_recipient(),
-        )
-
-    async def on_removed(self, event: TwoFactorRemovedEvent) -> None:
-        """Tell the address confirmed — or the one removed — that a factor was removed."""
-        await self._tell(
-            event.get_user(),
-            event.get_realm(),
-            event.get_provider(),
-            _REMOVED,
-            event.get_removed_recipient(),
+            event.get_kind(),
+            event.get_change(),
+            event.get_notice_recipient(),
         )
 
     async def _tell(

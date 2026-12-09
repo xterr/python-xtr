@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from xtr_http_kernel.bridge import Response
 from xtr_password_hasher import PlaintextPasswordHasher
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 from tests.support.enrollments import PAGE, Enrolling, a_response
@@ -95,3 +96,22 @@ async def test_with_the_codes_or_the_routes_off_it_is_not_found() -> None:
 
 def test_its_reading_names_whether_codes_are_issued_here() -> None:
     assert repr(_controller(Enrolling())) == "BackupCodeEnrollmentController(enabled=True)"
+
+
+async def test_a_fresh_set_is_announced_enrolled_on_the_shared_event_after_its_own() -> None:
+    enrolling = Enrolling()
+    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+    _ = enrolling.signed_in()
+
+    _ = await _controller(enrolling, announcements).generate_action(
+        await enrolling.request(),
+        a_response(),
+    )
+
+    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert (changed.get_realm(), changed.get_kind(), changed.get_change()) == (
+        "default",
+        "backup_codes",
+        "enrolled",
+    )

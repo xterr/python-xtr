@@ -112,8 +112,10 @@ and :class:`BackupCodeManagerInterface`; the enrolment page reads a
 :class:`TwoFactorEnrollmentContext` — the user's
 :class:`TwoFactorEnrollmentStatus` among it — through the
 :class:`TwoFactorEnrollmentForm` route marker. A change is announced with a
-:class:`TwoFactorEnrolledEvent` or a :class:`TwoFactorRemovedEvent`, which
-:class:`FactorChangeNoticeListener` tells the user's address of.
+:class:`TwoFactorEnrolledEvent` or a :class:`TwoFactorRemovedEvent`, and on the
+security family's ``FactorChangedEvent`` beside it, which
+:class:`FactorChangeNoticeListener` tells the user's address of — whichever
+package announced the change.
 
 A browser the user trusted skips the second step: a
 :class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it

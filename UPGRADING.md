@@ -145,6 +145,13 @@ the changes below are ones you can observe.
   request — one without the step included. The reader of what a user enrolled is registered
   whether or not `enrollment.enabled`, and built only the first time a user's factors are asked.
   See [The step's routes](packages/xtr-security-two-factor/README.md#the-steps-routes).
+- The enrolment routes announce every change on the family's `FactorChangedEvent` too, right
+  after `TwoFactorEnrolledEvent` or `TwoFactorRemovedEvent`, and the notice of a change
+  (`email.notify_factor_changes`) follows that event alone: `FactorChangeNoticeListener` listens
+  to `FactorChangedEvent`, its `on_enrolled` and `on_removed` replaced by `on_factor_changed`.
+  An application dispatching `TwoFactorEnrolledEvent` or `TwoFactorRemovedEvent` itself
+  dispatches `FactorChangedEvent` too to keep its notices; a change another package announces
+  there — a passkey — is mailed to the address confirmed in the realm the event names.
 
 ## To 7.7
 

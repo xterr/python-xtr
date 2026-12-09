@@ -105,6 +105,10 @@ def two_factor() -> TwoFactorConfig:
 - `notify_factor_changes` (on): enrolling, replacing or removing a factor through the step's
   routes, or issuing backup codes there, is told to the confirmed address — the old one when the
   address changes. A notice that fails for any reason is logged and fails nothing.
+  The notice follows `FactorChangedEvent` (`xtr_security_http.event`), once per change, so a
+  passkey or any other package's change announced on it is told to the address confirmed in the
+  event's realm. Dispatching `TwoFactorEnrolledEvent` / `TwoFactorRemovedEvent` by hand sends no
+  notice: dispatch `FactorChangedEvent` too.
 - Low assurance only: not AAL2, not ASVS level 3, never where password reset uses the same
   mailbox. `amr` cannot tell an emailed code from an app's.
 
