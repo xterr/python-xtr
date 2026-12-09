@@ -7,6 +7,7 @@ from typing import Final
 import pytest
 from xtr_dependency_injection import Kernel, unit_of_work
 from xtr_mailer.bundle import MailerBundle
+from xtr_security_http.authentication import FactorChangeGuardInterface
 
 from tests.fixtures.email_settings.environments import (
     EMAIL_ENV,
@@ -23,6 +24,7 @@ from tests.support.emails import SECRET
 from xtr_security_two_factor.bundle import TwoFactorBundle
 from xtr_security_two_factor.bundle._second_factor_methods import SECOND_FACTOR_METHODS
 from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
+from xtr_security_two_factor.enrollment import TwoFactorChangeGuard
 from xtr_security_two_factor.exception import InvalidConfigurationError
 
 pytestmark = pytest.mark.anyio
@@ -62,6 +64,14 @@ def test_the_argument_is_named_for_the_setting() -> None:
 
 async def test_left_out_they_are_the_methods_the_shipped_providers_record() -> None:
     assert await _methods_of(_sending_codes_by_email(EMAIL_ENV)) == frozenset({"otp"})
+
+
+async def test_the_guard_of_a_change_of_factors_weighs_the_same_methods() -> None:
+    async with await _sending_codes_by_email(EMAIL_ENV).boot() as booted:
+        guard = await booted.container.get(FactorChangeGuardInterface)
+
+    assert isinstance(guard, TwoFactorChangeGuard)
+    assert guard._second_factor_methods == frozenset({"otp"})
 
 
 async def test_left_out_they_take_the_method_a_providers_tag_names() -> None:

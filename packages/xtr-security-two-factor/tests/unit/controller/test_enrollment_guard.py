@@ -10,6 +10,7 @@ from xtr_http_kernel.bridge import Response
 from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory
 from xtr_security_core.authorization.voter.access import Access
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.authentication import FactorChangeStanding
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.util.target_path import get_target_path
 
@@ -19,11 +20,6 @@ from tests.support.submissions import FORM
 from tests.support.translators import DomainNamingTranslator
 from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
 from xtr_security_two_factor.controller._admitted import Admitted
-from xtr_security_two_factor.controller._standings import (
-    REAUTHENTICATION_REQUIRED,
-    RECENT,
-    SECOND_FACTOR_REQUIRED,
-)
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,
     keep_result,
@@ -43,12 +39,16 @@ _RECENT_WINDOW = 2 * 3600
 
 _ACTION = "two_factor_totp_begin"
 
+RECENT = FactorChangeStanding.RECENT
+SECOND_FACTOR_REQUIRED = FactorChangeStanding.SECOND_FACTOR_REQUIRED
+REAUTHENTICATION_REQUIRED = FactorChangeStanding.REAUTHENTICATION_REQUIRED
+
 
 async def _document(answered: Response) -> dict[str, object]:
     return cast("dict[str, object]", json.loads(await answered.get_body().get_contents()))
 
 
-async def _standing(enrolling: Enrolling, token: TokenInterface) -> str:
+async def _standing(enrolling: Enrolling, token: TokenInterface) -> FactorChangeStanding:
     user, firewall = token.get_user(), enrolling.firewall
     assert user is not None
     assert firewall is not None

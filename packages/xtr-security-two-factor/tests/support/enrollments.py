@@ -40,6 +40,7 @@ from xtr_security_two_factor.authentication.two_factor_authentication_trust_reso
 )
 from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
 from xtr_security_two_factor.controller._enrollment_settings import EnrollmentSettings
+from xtr_security_two_factor.enrollment import TwoFactorChangeGuard
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
@@ -176,6 +177,21 @@ class Enrolling:
             backup_code_repository=self.backup_codes,
         )
 
+    def trust_resolver(self) -> TwoFactorAuthenticationTrustResolver:
+        """Return the step's trust resolver, a sign-in recent only while its second factor is."""
+        return TwoFactorAuthenticationTrustResolver(
+            AuthenticationTrustResolver(clock=self.clock),
+            recency_requires_second_factor=True,
+        )
+
+    def change_guard(self) -> TwoFactorChangeGuard:
+        """Return the guard weighing whether a sign-in may change the factors, over these stores."""
+        return TwoFactorChangeGuard(
+            self.trust_resolver(),
+            OneServiceLocator(self.factors()).as_locator(),
+            second_factor_methods=("otp",),
+        )
+
     def guard(
         self,
         *,
@@ -200,11 +216,9 @@ class Enrolling:
             OneServiceLocator[CsrfTokenManagerInterface](self.manager()).as_locator()
             if csrf
             else an_empty_locator(CsrfTokenManagerInterface),
-            TwoFactorAuthenticationTrustResolver(
-                AuthenticationTrustResolver(clock=self.clock),
-                recency_requires_second_factor=True,
-            ),
+            self.trust_resolver(),
             OneServiceLocator(self.factors()).as_locator(),
+            self.change_guard(),
             settings=EnrollmentSettings(
                 page=PAGE,
                 csrf_token_id=TOKEN_ID,

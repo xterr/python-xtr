@@ -20,12 +20,12 @@ from xtr_security_core.authorization.voter.access import Access
 from xtr_security_core.authorization.voter.authenticated_voter import AuthenticatedVoter
 from xtr_security_core.authorization.voter.vote import Vote
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.authentication.factor_change_standing import FactorChangeStanding
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.util.target_path import save_target_path
 
 from ._answers import error_answer
 from ._messages import SIGN_IN_AGAIN
-from ._standings import REAUTHENTICATION_REQUIRED
 
 if TYPE_CHECKING:
     from xtr_http_kernel.bridge import Response
@@ -63,7 +63,7 @@ async def sign_in_again(
         return await error_answer(
             response,
             HTTPStatus.FORBIDDEN,
-            REAUTHENTICATION_REQUIRED,
+            FactorChangeStanding.REAUTHENTICATION_REQUIRED.value,
             SIGN_IN_AGAIN,
             translator,
         )

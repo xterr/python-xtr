@@ -74,13 +74,12 @@ def test_every_controller_is_registered_per_request() -> None:
         assert services.registered(controller, None).lifetime == "scoped"
 
 
-def test_what_a_user_enrolled_is_read_only_while_the_routes_serve() -> None:
+def test_what_a_user_enrolled_is_registered_whether_or_not_the_routes_serve() -> None:
     services = RecordingConfigurator()
 
     register_routes(services.as_configurator(), TwoFactorConfig(), with_peers())
 
-    with pytest.raises(LookupError):
-        _ = services.registered(EnrolledFactors, None)
+    assert services.registered(EnrolledFactors, None).lifetime == "singleton"
 
 
 @pytest.mark.parametrize("env", ["test", EMAIL_ENV])

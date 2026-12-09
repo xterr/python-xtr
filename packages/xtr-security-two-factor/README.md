@@ -1517,6 +1517,17 @@ application's enrolment page, mounted beside the routes and behind the same rule
   proof on it — dated at its latest proof, never later, so a confirmation never keeps a sign-in
   recent longer — and the same session goes on to issue backup codes. A confirmation counts on
   the firewall's code throttling, as a code at the code form does.
+- **One rule for every package managing factors.** **`TwoFactorChangeGuard`**
+  (`xtr_security_two_factor.enrollment`) answers that question — `second_factor_required`,
+  `reauthentication_required` or `recent` — and is what the security family's
+  `FactorChangeGuardInterface` resolves to whenever the bundle is active: it is registered from
+  the bundle's `load_extension`, before any package registers the recency-only fallback. Another
+  package changing what protects an account — passkeys, say — weighs a sign-in by the same rule,
+  in the realm the change is made in, and a factor held there asks for its proof **whether or not
+  the firewall serving the request runs the step**: a session that skipped it, or one made on a
+  firewall without it on the same realm, changes nothing the step protects. So manage passkeys
+  and second factors on a firewall where the step runs. What a user enrolled is read the first
+  time a sign-in proving no second factor is weighed, whether or not the enrolment routes serve.
 - **Removing a factor** ends the user's trusted browsers — their factor generation changes — and,
   for an address, every code sent to it; removing the last factor takes the backup codes too.
 - **Secrets shown once.** An app's secret is answered in JSON once; a form's page shows it, read

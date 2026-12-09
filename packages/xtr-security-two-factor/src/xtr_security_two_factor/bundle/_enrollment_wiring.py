@@ -1,11 +1,19 @@
-"""Registering the controllers of the enrolment routes, and the guard they share.
+"""Registering the controllers of the enrolment routes, the guard they share, and the family's.
 
 Every enrolment controller is registered whatever the configuration, each
 answering ``404`` while its feature is off; the services they act through are
 reached through locators. The controllers share one guard, built per request
-too, checking each request as the routes promise. The reader of what a user
-enrolled is registered only while the enrolment routes serve: it reads the
-stores, which refuse to be built until the deployment says where they live.
+too, checking each request as the routes promise.
+
+The step's guard of a change of factors is registered whenever the bundle is
+active, as what the family's
+:class:`~xtr_security_http.authentication.FactorChangeGuardInterface` resolves
+to — here, in ``load_extension``, before any bundle's ``process`` registers a
+fallback. Another package's routes weigh a sign-in by it whether or not the
+step's routes serve, so the reader of what a user enrolled is registered
+whatever the configuration too, and reached through a locator: it reads the
+stores, which refuse to be built until the deployment says where they live,
+and so is built only the first time a user's factors are asked.
 
 Every factory here states its annotations as objects: the container reads them
 to fill each parameter.
@@ -25,6 +33,9 @@ from xtr_security_core.authentication.token.storage.token_storage_interface impo
     TokenStorageInterface,
 )
 from xtr_security_csrf import CsrfTokenManagerInterface
+from xtr_security_http.authentication.factor_change_guard_interface import (
+    FactorChangeGuardInterface,
+)
 from xtr_security_http.firewall_map_interface import FirewallMapInterface
 from xtr_translation_contracts import TranslatorInterface
 
@@ -49,6 +60,7 @@ from xtr_security_two_factor.controller.totp_enrollment_controller import (
 )
 from xtr_security_two_factor.email.email_enrollment import EmailEnrollment
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
+from xtr_security_two_factor.enrollment.two_factor_change_guard import TwoFactorChangeGuard
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
 )
@@ -81,20 +93,21 @@ def register_enrollment(
     *,
     translated: bool,
 ) -> None:
-    """Register every enrolment controller, the guard they share and the page's reader.
+    """Register every enrolment controller, the guards, and the reader of what a user enrolled.
 
     With ``translated``, the message of a refusal is translated in the step's
     domain.
     """
     enrollment = config.enrollment
-    # The methods a second factor is proven by are written once every
-    # provider is registered.
+    # The methods a second factor is proven by are written into both guards
+    # once every provider is registered.
+    _ = services.set(_two_factor_change_guard).set_argument("second_factor_methods", ())
+    services.alias(FactorChangeGuardInterface, TwoFactorChangeGuard)
     _ = services.set(
         _enrollment_guard(config, translated=translated),
         lifetime="scoped",
     ).set_argument("second_factor_methods", ())
-    if enrollment.enabled:
-        _ = services.set(_enrolled_factors(KeptFactors.of(config)))
+    _ = services.set(_enrolled_factors(KeptFactors.of(config)))
     for controller in (
         _enrollment_page(enabled=enrollment.enabled),
         _enrollment_status_controller(enabled=enrollment.enabled),
@@ -105,6 +118,27 @@ def register_enrollment(
         _email_enrollment_controller(enabled=enrollment.enabled and config.email.enabled),
     ):
         _ = services.set(controller, lifetime="scoped")
+
+
+def _two_factor_change_guard(
+    trust_resolver: AuthenticationTrustResolverInterface,
+    enrolled_factors: ServiceLocator[EnrolledFactors],
+    second_factor_methods: tuple[str, ...],
+) -> TwoFactorChangeGuard:
+    """Build the guard weighing whether a finished sign-in may change the user's factors."""
+    return TwoFactorChangeGuard(
+        trust_resolver,
+        enrolled_factors,
+        second_factor_methods=second_factor_methods,
+    )
+
+
+_two_factor_change_guard.__annotations__ = {
+    "trust_resolver": AuthenticationTrustResolverInterface,
+    "enrolled_factors": ServiceLocator[EnrolledFactors],
+    "second_factor_methods": tuple[str, ...],
+    "return": TwoFactorChangeGuard,
+}
 
 
 def _enrollment_guard(
@@ -123,6 +157,7 @@ def _enrollment_guard(
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
         trust_resolver: AuthenticationTrustResolverInterface,
         enrolled_factors: ServiceLocator[EnrolledFactors],
+        factor_change_guard: TwoFactorChangeGuard,
         clock: ClockInterface,
         second_factor_methods: tuple[str, ...],
         translator: object | None = None,
@@ -135,6 +170,7 @@ def _enrollment_guard(
             csrf_token_managers,
             trust_resolver,
             enrolled_factors,
+            factor_change_guard,
             settings=EnrollmentSettings(
                 page=enrollment.page,
                 csrf_token_id=enrollment.csrf_token_id,
@@ -156,6 +192,7 @@ def _enrollment_guard(
         "csrf_token_managers": ServiceLocator[CsrfTokenManagerInterface],
         "trust_resolver": AuthenticationTrustResolverInterface,
         "enrolled_factors": ServiceLocator[EnrolledFactors],
+        "factor_change_guard": TwoFactorChangeGuard,
         "clock": ClockInterface,
         "second_factor_methods": tuple[str, ...],
         "return": EnrollmentGuard,

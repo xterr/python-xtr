@@ -11,14 +11,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final, override
 
+from xtr_security_http.authentication.factor_change_standing import FactorChangeStanding
 from xtr_security_http.parked_session import parked_session_of
 
 from xtr_security_two_factor.decorator.two_factor_enrollment_context import (
     TwoFactorEnrollmentContext,
 )
 from xtr_security_two_factor.enrollment._enrollment_results import take_result
-
-from ._standings import RECENT, SECOND_FACTOR_REQUIRED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -110,7 +109,8 @@ class EnrollmentPage:
             else await take_result(session, int(self._clock.now().timestamp()))
         )
         shown = None
-        if standing == RECENT and status.totp_pending and None in self._totp_enrollments:
+        recent = standing is FactorChangeStanding.RECENT
+        if recent and status.totp_pending and None in self._totp_enrollments:
             enrollment = await self._totp_enrollments.get(None)
             shown = await enrollment.pending_state(
                 user,
@@ -123,8 +123,8 @@ class EnrollmentPage:
             csrf_token_id=settings.csrf_token_id,
             csrf_parameter_name=settings.csrf_parameter,
             csrf_header_name=settings.csrf_header,
-            recent=standing == RECENT,
-            second_factor_required=standing == SECOND_FACTOR_REQUIRED,
+            recent=recent,
+            second_factor_required=standing is FactorChangeStanding.SECOND_FACTOR_REQUIRED,
             action=None if result is None else result.action,
             outcome=None if result is None else result.outcome,
             error=None if result is None else result.error,

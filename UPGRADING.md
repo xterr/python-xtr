@@ -136,6 +136,16 @@ the changes below are ones you can observe.
   `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
   package instead.
 
+### xtr-security-two-factor
+
+- `TwoFactorChangeGuard` is public, in `xtr_security_two_factor.enrollment`, and is what the
+  family's `FactorChangeGuardInterface` resolves to whenever the bundle is active: the enrolment
+  routes, and any other package managing factors, weigh a finished sign-in by it. A user holding a
+  factor in the realm a change is made in is asked for its proof whichever firewall serves the
+  request — one without the step included. The reader of what a user enrolled is registered
+  whether or not `enrollment.enabled`, and built only the first time a user's factors are asked.
+  See [The step's routes](packages/xtr-security-two-factor/README.md#the-steps-routes).
+
 ## To 7.7
 
 7.7 measures what building the kernel costs and keeps the costliest step from one start to the

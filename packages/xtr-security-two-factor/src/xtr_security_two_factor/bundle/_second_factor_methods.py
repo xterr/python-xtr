@@ -22,6 +22,7 @@ from xtr_security_two_factor.authentication.two_factor_authentication_trust_reso
     TwoFactorAuthenticationTrustResolver,
 )
 from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
+from xtr_security_two_factor.enrollment.two_factor_change_guard import TwoFactorChangeGuard
 from xtr_security_two_factor.event_listener.check_backup_code_listener import BACKUP_CODE_METHOD
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
@@ -37,14 +38,14 @@ if TYPE_CHECKING:
 __all__ = ["SECOND_FACTOR_METHODS", "settle_second_factor_methods"]
 
 SECOND_FACTOR_METHODS: Final = "second_factor_methods"
-"""The argument the trust resolver's and the enrolment guard's factories take the methods by."""
+"""The argument the trust resolver's and the two guards' factories take the methods by."""
 
-_READERS: Final = (TwoFactorAuthenticationTrustResolver, EnrollmentGuard)
+_READERS: Final = (TwoFactorAuthenticationTrustResolver, EnrollmentGuard, TwoFactorChangeGuard)
 """The services told the methods a second factor is proven by."""
 
 
 def settle_second_factor_methods(builder: ContainerBuilder, recorded: Mapping[str, str]) -> None:
-    """Hand the trust resolver and the enrolment guard the methods a second factor is proven by.
+    """Hand the trust resolver and the two guards the methods a second factor is proven by.
 
     Args:
         builder: The container being built, every provider offered.
