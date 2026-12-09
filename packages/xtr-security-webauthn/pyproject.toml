@@ -97,6 +97,9 @@ dev = [
     # The library speaks the message contracts; the tests need a request to
     # hand an event, which is what the implementation is for.
     "xtr-http-message>=7.7,<8",
+    # The served tests read what a refused ceremony logs, through the logging
+    # bundle's logger, to see every credential id masked.
+    "xtr-logging>=7.7,<8",
     # debug:firewall lists the options listener in the chain of the firewall
     # that runs it, and the commands run in the console.
     "xtr-console>=7.7,<8",

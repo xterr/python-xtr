@@ -1,4 +1,4 @@
-"""The fixture's routes file: the passkey routes at their default paths, and a page of the user."""
+"""The fixture's routes file: the passkey routes at their default paths, and pages of the user."""
 
 from __future__ import annotations
 
@@ -31,3 +31,7 @@ def passkeys(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
             "attributes": dict(token.get_attributes()),
             "proofs": sorted(token.get_authentication_proofs()),
         }
+
+    @app.get("/verified")
+    async def verified() -> dict[str, bool]:
+        return {"verified": True}
