@@ -17,13 +17,13 @@ from xtr_security_http.authenticator.passport.credentials.password_credentials i
 )
 from xtr_security_http.authenticator.passport.passport import Passport
 from xtr_security_http.event.check_passport_event import CheckPassportEvent
+from xtr_security_http.util import base64url
 
 from tests.support.announcements import Announcements
 from tests.support.ceremonies import CHALLENGE, USER_HANDLE, record_of, request_options
 from tests.support.locators import OneServiceLocator
 from tests.support.records import a_user_entity
 from tests.support.virtual_authenticator import Flags, VirtualAuthenticator
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (
     WebauthnTokenAttributes,
 )

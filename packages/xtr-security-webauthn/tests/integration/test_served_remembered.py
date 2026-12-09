@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 
 import pytest
+from xtr_security_http.util import base64url
 
 from tests.fixtures.remembered_passkeys.config import REMEMBERED_ENV
 from tests.support.served_passkeys import (
@@ -22,7 +23,6 @@ from tests.support.served_passkeys import (
     options,
     serving,
 )
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._endpoint_paths import LIST_PATH, REMOVE_PATH
 
 if TYPE_CHECKING:

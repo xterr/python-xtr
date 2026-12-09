@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from xtr_security_core.exception import BadCredentialsError
+from xtr_security_http.util import base64url
 
 from tests.support.ceremonies import CHALLENGE, USER_HANDLE, record_of, request_options
 from tests.support.locators import OneServiceLocator
 from tests.support.records import a_user_entity
 from tests.support.virtual_authenticator import VirtualAuthenticator, VirtualCredential
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._dummy_key import dummy_public_key
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE
 from xtr_security_webauthn.authenticator._assertion_lookup import AssertionLookup

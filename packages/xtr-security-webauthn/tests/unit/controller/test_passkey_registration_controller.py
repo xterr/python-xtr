@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from xtr_security_http.event.factor_changed_event import FactorChangedEvent
+from xtr_security_http.util import decoded_base64url
 
 from tests.support.locators import KeyedServiceLocator, OneServiceLocator
 from tests.support.passkey_routes import PasskeyRoutes, answered
 from tests.support.records import a_credential_record
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn.controller.passkey_registration_controller import (
     PasskeyRegistrationController,
 )

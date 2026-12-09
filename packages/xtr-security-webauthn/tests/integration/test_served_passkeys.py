@@ -11,6 +11,7 @@ import asyncio
 from typing import cast
 
 import pytest
+from xtr_security_http.util import base64url, decoded_base64url
 
 from tests.fixtures.refused_passkeys.config import (
     DECOY_SECRET_VARIABLE,
@@ -34,7 +35,6 @@ from tests.support.served_passkeys import (
     signed_in,
 )
 from tests.support.virtual_authenticator import Flags
-from xtr_security_webauthn._base64url import base64url, decoded_base64url
 from xtr_security_webauthn.fake_credential.fake_credential_generator_interface import (
     FakeCredentialGeneratorInterface,
 )

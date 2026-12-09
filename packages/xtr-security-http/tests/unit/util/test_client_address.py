@@ -1,11 +1,11 @@
-"""The key a client's requests for options are counted under."""
+"""The client a request is counted as: an IPv4 address, or an IPv6 /64."""
 
 from __future__ import annotations
 
 import pytest
 from xtr_http_message import ServerRequest
 
-from xtr_security_webauthn._client_key import client_key
+from xtr_security_http.util import client_key
 
 
 def _from(client: object) -> ServerRequest:

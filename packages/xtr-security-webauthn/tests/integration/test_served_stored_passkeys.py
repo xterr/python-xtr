@@ -18,6 +18,7 @@ from sqlalchemy.orm import class_mapper
 from sqlalchemy.orm.exc import UnmappedClassError
 from xtr_dependency_injection import Kernel
 from xtr_orm.bundle import OrmBundle
+from xtr_security_http.util import base64url
 
 from tests.fixtures.stored_passkeys.config import BIND_KEY, URL_VARIABLE
 from tests.support.records import a_user_entity
@@ -31,7 +32,6 @@ from tests.support.served_passkeys import (
     serving,
     signed_in,
 )
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._endpoint_paths import LIST_PATH, REMOVE_PATH
 from xtr_security_webauthn.bundle import WebauthnBundle
 from xtr_security_webauthn.model.credential_record import CredentialRecord

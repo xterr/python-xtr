@@ -18,6 +18,7 @@ import pytest
 from xtr_mailer.bundle import MailerBundle
 from xtr_mailer.event import MessageEvents
 from xtr_mime import Email
+from xtr_security_http.util import base64url
 from xtr_security_two_factor import (
     EmailCredentialRepositoryInterface,
     TotpCredentialRepositoryInterface,
@@ -36,7 +37,6 @@ from tests.fixtures.passkeys_beside_the_step.listeners import SentMail
 from tests.support.second_factors import ADDRESS, code_now, holding_an_address, holding_an_app
 from tests.support.served_passkeys import Stores, json_of, registered, serving, signed_in
 from tests.support.virtual_authenticator import Flags
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._endpoint_paths import (
     REGISTRATION_OPTIONS_PATH,
     REMOVE_PATH,

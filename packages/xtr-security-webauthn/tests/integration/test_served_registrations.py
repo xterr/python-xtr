@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
+from xtr_security_http.util import decoded_base64url
 
 from tests.fixtures.passkey_app.config import KEPT_SESSION_ENV
 from tests.support.served_passkeys import (
@@ -24,7 +25,6 @@ from tests.support.served_passkeys import (
     serving,
     signed_in,
 )
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn._endpoint_paths import (
     REGISTRATION_OPTIONS_PATH,
     REGISTRATION_RESULT_PATH,

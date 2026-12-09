@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, final
 
 import pytest
 from xtr_clock import ClockInterface, MockClock
+from xtr_security_http.util import base64url
 
 from tests.fixtures.passkey_app.config import THROTTLED_ENV
 from tests.fixtures.passkey_app.listeners import FactorChanges
@@ -27,7 +28,6 @@ from tests.support.served_passkeys import (
     serving,
     signed_in,
 )
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._endpoint_paths import (
     REGISTRATION_OPTIONS_PATH,
     REMOVE_PATH,

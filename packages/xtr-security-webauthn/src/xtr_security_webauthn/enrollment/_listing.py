@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

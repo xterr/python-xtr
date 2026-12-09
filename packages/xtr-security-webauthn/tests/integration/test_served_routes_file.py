@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import Final, cast
 
 import pytest
+from xtr_security_http.util import base64url
 
 from tests.fixtures.rerouted_passkeys.routes import MOVED_UNDER, PLAIN_LIST
 from tests.support.served_passkeys import Stores, json_of, serving, signed_in
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._endpoint_paths import LIST_PATH, REMOVE_PATH, RENAME_PATH, ROUTE_NAMES
 
 pytestmark = pytest.mark.anyio

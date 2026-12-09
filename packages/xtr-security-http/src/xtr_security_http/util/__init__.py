@@ -2,11 +2,16 @@
 
 The target path keeps a login's return trip; the JSON answers, the forgery
 check and the state bag serve a route of a package built on the family — or of
-the application — the way the family's own routes are served.
+the application — the way the family's own routes are served. The base64url
+writer and its strict reader carry the family's binary values, and the client
+key counts a request's client, the way the family's own routes carry and count
+them.
 """
 
 from __future__ import annotations
 
+from .base64url import BASE64URL, base64url, decoded_base64url
+from .client_address import client_key
 from .json_answers import (
     UNCACHED,
     json_answer,
@@ -21,8 +26,12 @@ from .state_bag import with_state_bag
 from .target_path import get_target_path, remove_target_path, save_target_path
 
 __all__ = [
+    "BASE64URL",
     "DEFAULT_CSRF_HEADER",
     "UNCACHED",
+    "base64url",
+    "client_key",
+    "decoded_base64url",
     "get_target_path",
     "is_unforged",
     "json_answer",

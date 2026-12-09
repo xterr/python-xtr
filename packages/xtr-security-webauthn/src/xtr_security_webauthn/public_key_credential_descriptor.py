@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Self, final
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
+
 from xtr_security_webauthn._json_reading import (
     PUBLIC_KEY,
     json_array,

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from xtr_security_http.util import base64url
 
 from tests.support.records import CREDENTIAL_ID, HANDLE, LATER, a_credential_record
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.enrollment._listing import listed_passkey, signal_data
 from xtr_security_webauthn.public_key_credential_user_entity import PublicKeyCredentialUserEntity
 

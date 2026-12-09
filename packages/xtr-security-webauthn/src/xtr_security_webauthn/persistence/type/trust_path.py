@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, final, override
 
 from sqlalchemy import Text
 from sqlalchemy.types import TypeDecorator
+from xtr_security_http.util import base64url, decoded_base64url
 
-from xtr_security_webauthn._base64url import base64url, decoded_base64url
 from xtr_security_webauthn.exception.invalid_data_error import InvalidDataError
 
 if TYPE_CHECKING:

@@ -14,12 +14,12 @@ from xtr_http_kernel.bridge import Response, ResponseFactory, StarletteHttpFacto
 from xtr_http_message import ServerRequest
 from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory
 from xtr_security_http import HttpUtils
+from xtr_security_http.util import base64url, decoded_base64url
 
 from tests.support.announcements import Announcements
 from tests.support.locators import KeyedServiceLocator, OneServiceLocator
 from tests.support.records import CREDENTIAL_ID, a_credential_record, a_user_entity
 from tests.support.sessions import a_state_bag, in_a_session
-from xtr_security_webauthn._base64url import base64url, decoded_base64url
 from xtr_security_webauthn._options_limiter import OptionsLimiter
 from xtr_security_webauthn.fake_credential.simple_fake_credential_generator import (
     SimpleFakeCredentialGenerator,

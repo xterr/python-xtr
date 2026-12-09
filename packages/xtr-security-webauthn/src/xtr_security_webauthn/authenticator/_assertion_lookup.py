@@ -6,8 +6,8 @@ import hashlib
 from typing import TYPE_CHECKING, final
 
 from xtr_security_core.exception import BadCredentialsError
+from xtr_security_http.util import base64url
 
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._dummy_key import dummy_public_key
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import base64
 from typing import TYPE_CHECKING, Final
+
+from xtr_security_http.util import base64url
 
 from xtr_security_two_factor.encryption.aes_gcm_secret_encrypter import AesGcmSecretEncrypter
 from xtr_security_two_factor.totp._secret_binding import secret_binding
@@ -14,15 +15,10 @@ if TYPE_CHECKING:
 __all__ = ["KEY", "OTHER_KEY", "opened", "sealed"]
 
 
-def _base64url(raw: bytes) -> str:
-    """Return ``raw`` as unpadded base64url, the way a key is supplied."""
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
-KEY: Final = _base64url(bytes(range(32)))
+KEY: Final = base64url(bytes(range(32)))
 """A key of 32 bytes, as base64url — the one a test encrypts with."""
 
-OTHER_KEY: Final = _base64url(bytes(range(32, 64)))
+OTHER_KEY: Final = base64url(bytes(range(32, 64)))
 """Another key of 32 bytes — the one a test rotates away from, or to."""
 
 

@@ -7,11 +7,11 @@ import json
 from typing import cast
 
 import pytest
+from xtr_security_http.util import base64url
 
 from tests.support.ceremonies import CHALLENGE
 from tests.support.records import EARLIER, HANDLE
 from tests.unit.options_storage._items import ISSUED_AT, a_login_item, a_registration_item
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE
 from xtr_security_webauthn.exception import InvalidDataError
 from xtr_security_webauthn.options_storage.options_item import OptionsItem

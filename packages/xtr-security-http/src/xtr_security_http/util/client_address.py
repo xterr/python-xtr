@@ -1,9 +1,12 @@
-"""The client a request for options is counted as: an IPv4 address, or an IPv6 /64.
+"""The client a request is counted as: an IPv4 address, or an IPv6 /64.
 
-A private copy of how xtr-security-http's ``DefaultLoginRateLimiter`` reads the
-address the server reported, widened for IPv6: one subscriber is handed a whole
-/64, and picks any address in it at will, so counting each address would let one
-client count as many.
+Nothing about a request itself says where it came from — only the server
+that accepted it knows, and it says so among the environment parameters.
+One subscriber is handed a whole /64 and picks any address in it at will,
+so counting each address would let one client count as many: an IPv6
+address counts as the /64 it belongs to, and every request whose address
+the server did not report readable counts under one shared key rather
+than under none.
 """
 
 from __future__ import annotations

@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, cast
 
-from xtr_security_webauthn._base64url import decoded_base64url
+from xtr_security_http.util import decoded_base64url
+
 from xtr_security_webauthn.exception.invalid_data_error import InvalidDataError
 
 if TYPE_CHECKING:

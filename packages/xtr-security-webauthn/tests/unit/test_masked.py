@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
+
 from xtr_security_webauthn._masked import masked
 
 

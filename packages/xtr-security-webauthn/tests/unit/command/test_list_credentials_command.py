@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 from xtr_console import CommandTester, ExitCode
+from xtr_security_http.util import base64url
 
 from tests.support.console import console_kernel, running
 from tests.support.records import EARLIER, a_credential_record, a_user_entity
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.repository.credential_record_repository_interface import (
     CredentialRecordRepositoryInterface,
 )

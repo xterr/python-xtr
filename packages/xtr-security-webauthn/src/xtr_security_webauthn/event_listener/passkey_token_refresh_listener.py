@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from xtr_security_core.exception import BadCredentialsError
+from xtr_security_http.util import decoded_base64url
 
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (
     WebauthnTokenAttributes,

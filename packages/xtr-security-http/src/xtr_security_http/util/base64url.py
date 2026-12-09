@@ -1,13 +1,13 @@
-"""Base64url text read strictly, any other alphabet refused first, and written unpadded.
+"""Base64url text written without padding, and read back strictly.
 
-A private copy of xtr-security-two-factor's reader, with the writer WebAuthn's
-JSON needs beside it. WebAuthn writes every binary value of its JSON — a
-challenge, a credential id, a user handle, a signature — as base64url without
-padding (RFC 4648, section 5). A lenient decoder drops characters outside the
-alphabet it decodes, so text no browser wrote, a ``+`` or a ``/`` of plain
-base64 among them, could read as other bytes than it shows. So the text is
-matched against the alphabet in full before it is decoded, and anything else is
-no base64url at all.
+A binary value the family carries as text — a challenge a browser echoes,
+a credential id a page posts, an encryption key an application mints —
+travels as base64url without padding (RFC 4648, section 5). A lenient
+decoder drops characters outside the alphabet it decodes, so text no
+encoder here wrote, a ``+`` or a ``/`` of plain base64 among them, could
+read as other bytes than it shows. So the text is matched against the
+alphabet in full before it is decoded, and anything else is no base64url
+at all.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ BASE64URL: Final = re.compile(r"[A-Za-z0-9_-]+={0,2}")
 
 
 def base64url(data: bytes) -> str:
-    """Return ``data`` as base64url text without padding, the way WebAuthn's JSON writes it."""
+    """Return ``data`` as base64url text without padding."""
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 

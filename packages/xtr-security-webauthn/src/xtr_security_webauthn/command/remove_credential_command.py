@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Annotated, final
 
 from xtr_console import Argument, ConsoleStyle, ExitCode, as_command, escape
+from xtr_security_http.util import decoded_base64url
 
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn.repository.credential_record_repository_interface import (  # noqa: TC001 -- the container hydrates this constructor at runtime
     CredentialRecordRepositoryInterface,
 )

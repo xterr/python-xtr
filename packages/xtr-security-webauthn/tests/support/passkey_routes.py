@@ -32,12 +32,12 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
 )
 from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util import base64url
 
 from tests.support.announcements import Announcements
 from tests.support.locators import KeyedServiceLocator, OneServiceLocator
 from tests.support.sessions import a_state_bag
 from tests.support.virtual_authenticator import VirtualAuthenticator
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._options_limiter import OptionsLimiter
 from xtr_security_webauthn._webauthn_firewall import WebauthnFirewall
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (

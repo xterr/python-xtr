@@ -15,6 +15,8 @@ FORBIDDEN = (
 )
 
 SHARED_HELPERS = (
+    "xtr_security_http.util.base64url",
+    "xtr_security_http.util.client_address",
     "xtr_security_http.util.json_answers",
     "xtr_security_http.util.request_forgery",
     "xtr_security_http.util.state_bag",

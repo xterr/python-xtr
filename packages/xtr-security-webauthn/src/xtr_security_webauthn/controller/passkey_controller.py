@@ -6,9 +6,8 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
 from xtr_security_http.event.factor_changed_event import FactorChangedEvent
-from xtr_security_http.util import json_answer
+from xtr_security_http.util import decoded_base64url, json_answer
 
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn._label import normalized_label
 from xtr_security_webauthn.event.credential_record_removed_event import (
     CredentialRecordRemovedEvent,

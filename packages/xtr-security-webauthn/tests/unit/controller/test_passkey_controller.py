@@ -8,11 +8,11 @@ from typing import cast
 import pytest
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.event.factor_changed_event import FactorChangedEvent
+from xtr_security_http.util import base64url
 
 from tests.support.passkey_routes import PasskeyRoutes, answered
 from tests.support.records import CREDENTIAL_ID, a_credential_record, a_user_entity
 from tests.unit.options_storage._items import a_login_item
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.event.credential_record_removed_event import (
     CredentialRecordRemovedEvent,
 )

@@ -29,8 +29,8 @@ from fido2.cose import ES256, CoseKey
 from fido2.webauthn import AttestationObject as Fido2AttestationObject
 from fido2.webauthn import AuthenticatorData as Fido2AuthenticatorData
 from fido2.webauthn import CollectedClientData as Fido2CollectedClientData
+from xtr_security_http.util import BASE64URL
 
-from xtr_security_webauthn._base64url import BASE64URL
 from xtr_security_webauthn._cose_public_key import cose_public_key
 from xtr_security_webauthn.attestation_object import AttestationObject
 from xtr_security_webauthn.attestation_type import AttestationType

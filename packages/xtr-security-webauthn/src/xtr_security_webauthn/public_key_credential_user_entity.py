@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Self, final
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
+
 from xtr_security_webauthn._json_reading import json_object, required_bytes, required_text
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE
 from xtr_security_webauthn.exception.invalid_data_error import InvalidDataError

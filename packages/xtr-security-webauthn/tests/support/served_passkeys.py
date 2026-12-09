@@ -17,11 +17,11 @@ from fastapi import FastAPI
 from xtr_dependency_injection import Kernel
 from xtr_http_kernel import setup
 from xtr_http_kernel.testing import override_services
+from xtr_security_http.util import decoded_base64url
 
 from tests.support.locators import OneServiceLocator
 from tests.support.records import EARLIER, a_user_entity
 from tests.support.virtual_authenticator import Flags, VirtualAuthenticator, VirtualCredential
-from xtr_security_webauthn._base64url import decoded_base64url
 from xtr_security_webauthn._endpoint_paths import (
     REGISTRATION_OPTIONS_PATH,
     REGISTRATION_RESULT_PATH,

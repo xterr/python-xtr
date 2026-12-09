@@ -15,6 +15,7 @@ from xtr_clock import ClockInterface, MockClock
 from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
 from xtr_logging.bundle import LoggingBundle
 from xtr_logging_contracts import LoggerInterface
+from xtr_security_http.util import base64url
 
 from tests.fixtures.passkey_app.config import STAFF_CHECK, STAFF_OPTIONS, TWO_FIREWALLS_ENV
 from tests.support.recording_logger import RecordingLogger
@@ -31,7 +32,6 @@ from tests.support.served_passkeys import (
     signed_in,
 )
 from tests.support.virtual_authenticator import Flags, VirtualAuthenticator
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn.options_storage._session_items import PENDING_KEY
 

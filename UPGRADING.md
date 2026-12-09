@@ -68,6 +68,13 @@ the changes below are ones you can observe.
   (the forgery check: exact `application/json`, or a validated token), and `with_state_bag`. New
   only; nothing that exists changes. See
   [Helpers for routes of your own](packages/xtr-security-http/README.md#helpers-for-routes-of-your-own).
+- `xtr_security_http.util` also publishes the base64url pair — `base64url`, the writer of unpadded
+  base64url, and `decoded_base64url`, its strict reader (text holding any character outside the
+  alphabet, padding anywhere but at its end, or a length no encoding has reads `None`), with
+  `BASE64URL`, the alphabet itself — and `client_key`, the client a request is counted as: its
+  IPv4 address, its IPv6 /64 (an IPv4-mapped one read as the IPv4 address it carries), or one
+  shared key when the server reported nothing readable. The family's own packages read these
+  published helpers now, their private copies removed. New only; nothing that exists changes.
 - `FactorChangeGuardInterface`, `FactorChangeStanding` and `RecencyFactorChangeGuard` are new in
   `xtr_security_http.authentication`, and `FactorChangedEvent` in `xtr_security_http.event`: the
   guard every package weighs a change of a user's factors with, and the event announcing one.

@@ -11,10 +11,10 @@ from xtr_security_http.authenticator.token.post_authentication_token import (
     PostAuthenticationToken,
 )
 from xtr_security_http.event.check_refreshed_user_event import CheckRefreshedUserEvent
+from xtr_security_http.util import base64url
 
 from tests.support.locators import OneServiceLocator
 from tests.support.records import CREDENTIAL_ID, a_credential_record
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (
     WebauthnTokenAttributes,
 )

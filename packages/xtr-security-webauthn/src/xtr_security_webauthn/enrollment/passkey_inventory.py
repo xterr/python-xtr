@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
+
 from xtr_security_webauthn.options_storage._session_items import drop_pending
 
 from ._listing import listed_passkey, signal_data

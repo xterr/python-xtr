@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.util import base64url
 
 from tests.support.locators import OneServiceLocator
 from tests.support.passkey_routes import PasskeyRoutes
 from tests.support.records import CREDENTIAL_ID, a_credential_record, a_user_entity
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.controller._passkey_page import PasskeyPage
 
 pytestmark = pytest.mark.anyio

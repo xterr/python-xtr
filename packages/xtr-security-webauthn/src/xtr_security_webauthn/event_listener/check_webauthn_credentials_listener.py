@@ -11,8 +11,8 @@ from xtr_security_http.authenticator.passport.badge.authentication_method_badge 
     AuthenticationMethodBadge,
 )
 from xtr_security_http.event.check_passport_event import CheckPassportEvent
+from xtr_security_http.util import base64url
 
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn._digest import digest
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn._proof_methods import proof_methods

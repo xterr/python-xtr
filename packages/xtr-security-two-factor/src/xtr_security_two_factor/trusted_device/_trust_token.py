@@ -15,7 +15,7 @@ import json
 import secrets
 from typing import Final
 
-from xtr_security_two_factor._base64url import decoded_base64url
+from xtr_security_http.util import decoded_base64url
 
 __all__ = [
     "SELECTOR_BYTES",

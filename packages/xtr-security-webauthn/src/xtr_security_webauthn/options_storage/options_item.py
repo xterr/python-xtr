@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final, Self, final
 
-from xtr_security_webauthn._base64url import base64url
+from xtr_security_http.util import base64url
+
 from xtr_security_webauthn._json_reading import (
     json_object,
     optional_object,

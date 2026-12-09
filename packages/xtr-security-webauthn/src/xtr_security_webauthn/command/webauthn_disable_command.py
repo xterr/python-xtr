@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Annotated, final
 
 from xtr_console import Argument, ConsoleStyle, ExitCode, as_command, escape
+from xtr_security_http.util import base64url
 
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.repository.public_key_credential_user_entity_repository_interface import (  # noqa: E501, TC001 -- a module path cannot wrap; the container hydrates this constructor at runtime
     PublicKeyCredentialUserEntityRepositoryInterface,
 )

@@ -9,8 +9,8 @@ from hashlib import sha256
 from typing import TYPE_CHECKING, Final, final
 
 from xtr_clock import SystemClock
+from xtr_security_http.util import client_key
 
-from xtr_security_webauthn._client_key import client_key
 from xtr_security_webauthn.exception.invalid_configuration_error import InvalidConfigurationError
 
 if TYPE_CHECKING:

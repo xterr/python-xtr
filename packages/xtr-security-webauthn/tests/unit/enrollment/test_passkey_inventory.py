@@ -9,6 +9,7 @@ import pytest
 from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_lock import InMemoryStore, LockFactory
 from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.util import base64url
 
 from tests.support.records import (
     AAGUID,
@@ -18,7 +19,6 @@ from tests.support.records import (
     a_user_entity,
 )
 from tests.unit.options_storage._items import a_login_item
-from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.current_user_entity_guesser import CurrentUserEntityGuesser
 from xtr_security_webauthn.enrollment.passkey_inventory import PasskeyInventory
 from xtr_security_webauthn.enrollment.passkey_removal import PasskeyRemoval

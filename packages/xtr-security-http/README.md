@@ -1719,6 +1719,16 @@ application writes — answers and guards the way the family's routes do, throug
 - **`with_state_bag(request, connection)`** hands the request message an endpoint was given the
   state bag the firewall parked the token and the session on, read off the framework's
   `Request`, so the route reads them as the firewall's steps do.
+- **`base64url(data)`** writes bytes as base64url without padding, the way the family's JSON
+  carries a binary value; **`decoded_base64url(text)`** reads it back strictly — text holding any
+  character outside the alphabet, padding anywhere but at its end, or a length no encoding has
+  is no base64url at all and reads `None`, never other bytes than it shows. `BASE64URL` is the
+  alphabet itself, matched in full.
+- **`client_key(request)`** returns the client a request is counted as: its IPv4 address, or its
+  IPv6 /64 — one subscriber is handed a whole /64 and picks any address in it at will, so
+  counting each address would let one client count as many — with an IPv4-mapped address read
+  as the IPv4 address it carries, and every request whose address the server did not report
+  readable counted under one shared key.
 
 ```python
 from http import HTTPStatus
@@ -1923,7 +1933,8 @@ xtr_security_http/
 ├── command/                    the console command: security:oidc:generate-token
 ├── util/                       the target path a login returns to, and the helpers a route of
 │                              your own answers and guards with: JSON answers kept out of
-│                              every cache, the forgery check, the state bag
+│                              every cache, the forgery check, the state bag, the base64url
+│                              pair, the client key
 └── exception/                  the errors this package adds
 ```
 

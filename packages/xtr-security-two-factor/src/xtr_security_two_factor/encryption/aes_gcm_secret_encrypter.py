@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Final, final, override
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from xtr_security_http.util import decoded_base64url
 
-from xtr_security_two_factor._base64url import decoded_base64url
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
