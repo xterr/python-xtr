@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from xtr_security_webauthn.public_key_credential_descriptor import (
         PublicKeyCredentialDescriptor,
     )
+    from xtr_security_webauthn.user_verification_requirement import UserVerificationRequirement
 
 __all__ = ["PublicKeyCredentialRequestOptionsFactory"]
 
@@ -65,6 +66,7 @@ class PublicKeyCredentialRequestOptionsFactory:
         profile_name: str,
         *,
         allow_credentials: Sequence[PublicKeyCredentialDescriptor] = (),
+        user_verification: UserVerificationRequirement | None = None,
     ) -> PublicKeyCredentialRequestOptions:
         """Return the options of a sign-in, as ``profile_name`` says.
 
@@ -72,6 +74,9 @@ class PublicKeyCredentialRequestOptionsFactory:
             profile_name: The name of the profile the options are made from.
             allow_credentials: The passkeys a username-first sign-in offers;
                 none for a usernameless one.
+            user_verification: Whether the authenticator must verify its user,
+                over the profile's — a firewall's own setting; ``None`` keeps
+                the profile's.
 
         Raises:
             InvalidConfigurationError: When no profile is named ``profile_name``.
@@ -87,7 +92,9 @@ class PublicKeyCredentialRequestOptionsFactory:
             timeout=profile.timeout,
             rp_id=self._rp_id,
             allow_credentials=tuple(allow_credentials),
-            user_verification=profile.user_verification,
+            user_verification=(
+                user_verification if user_verification is not None else profile.user_verification
+            ),
             hints=profile.hints,
         )
         _ = await self._event_dispatcher.dispatch(

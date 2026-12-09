@@ -12,6 +12,7 @@ from xtr_security_webauthn._dummy_key import dummy_public_key
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE
 from xtr_security_webauthn.authenticator_assertion_response import AuthenticatorAssertionResponse
+from xtr_security_webauthn.ceremony_step.check_credential_id import MAX_CREDENTIAL_ID_LENGTH
 from xtr_security_webauthn.exception.unknown_credential_error import UnknownCredentialError
 from xtr_security_webauthn.public_key_credential_request_options import (
     PublicKeyCredentialRequestOptions,
@@ -52,6 +53,9 @@ class AssertionLookup:
     verifies against). Only then is the answer given, so how long a refusal
     takes says nothing about which refusal it is, and no rejected id reaches
     the user provider.
+
+    An id longer than WebAuthn lets any credential be is refused before any of
+    that: no registration stores one, and its length is all the refusal tells.
 
     The stores are reached through locators: one left unconfigured refuses
     when it is first asked, naming its setting, never when a request's
@@ -102,12 +106,17 @@ class AssertionLookup:
                 — the authenticator offered one it holds, which the page may
                 tell it to forget.
             BadCredentialsError: For every other refusal: an id the store
-                lacks, a user missing or of another realm, a signature that
-                does not verify.
+                lacks or no credential could have, a user missing or of
+                another realm, a signature that does not verify.
         """
         response = credential.response
         if not isinstance(response, AuthenticatorAssertionResponse):
             raise BadCredentialsError("The credential posted carries no assertion.")
+        if len(credential.raw_id) > MAX_CREDENTIAL_ID_LENGTH:
+            raise BadCredentialsError(
+                f"A credential id has {MAX_CREDENTIAL_ID_LENGTH} bytes at most; "
+                f"{masked(credential.raw_id)} has more."
+            )
         records = await self._credential_records.get(None)
         entities = await self._user_entities.get(None)
         record = await records.find_one_by_credential_id(credential.raw_id)

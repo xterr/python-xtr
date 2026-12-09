@@ -68,6 +68,19 @@ async def test_the_passkeys_a_username_first_sign_in_offers_are_allowed() -> Non
     assert options.allow_credentials == (_ALLOWED,)
 
 
+async def test_a_firewall_may_ask_another_user_verification_than_its_profile() -> None:
+    announcements = Announcements(PublicKeyCredentialRequestOptionsCreatedEvent)
+
+    options = await _factory(announcements).create(
+        "default", user_verification=UserVerificationRequirement.REQUIRED
+    )
+
+    assert options.user_verification is UserVerificationRequirement.REQUIRED
+    (event,) = announcements.events
+    assert isinstance(event, PublicKeyCredentialRequestOptionsCreatedEvent)
+    assert event.get_options() is options
+
+
 async def test_every_options_carry_a_challenge_of_their_own() -> None:
     factory = _factory(Announcements())
 

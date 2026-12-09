@@ -12,7 +12,7 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ServerRequestInterface
 
-__all__ = ["a_request", "in_a_session", "reattached"]
+__all__ = ["a_request", "a_state_bag", "in_a_session", "reattached"]
 
 
 def a_request() -> ServerRequestInterface:
@@ -20,11 +20,16 @@ def a_request() -> ServerRequestInterface:
     return ServerRequest("POST", "https://testserver/login/passkey", {})
 
 
-def in_a_session(session: Session) -> ServerRequestInterface:
-    """Return a request with ``session`` parked on its state, as a stateful firewall parks one."""
+def a_state_bag(session: Session) -> dict[str, object]:
+    """Return a state bag with ``session`` parked on it, as a stateful firewall parks one."""
     bag: dict[str, object] = {}
     security_state_of(bag).attributes[SecurityRequestAttributes.SESSION] = session
-    return a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
+    return bag
+
+
+def in_a_session(session: Session) -> ServerRequestInterface:
+    """Return a request with ``session`` parked on its state, as a stateful firewall parks one."""
+    return a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, a_state_bag(session))
 
 
 def reattached(storage: MemorySessionStorage, session: Session) -> Session:

@@ -8,6 +8,7 @@ lookup, one handle lookup and one signature check, in that order.
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
@@ -165,6 +166,26 @@ async def test_the_signature_is_checked_over_the_raw_bytes_posted() -> None:
 
     digest = hashlib.sha256(response.client_data_json).digest()
     assert work.signed == [response.authenticator_data + digest]
+
+
+async def test_an_id_longer_than_any_passkey_holds_is_refused_before_any_lookup() -> None:
+    posted, credential = _signed_in()
+    work = _Work(record_of(credential), _owner())
+
+    with pytest.raises(BadCredentialsError) as refused:
+        _ = await _find(work.lookup(), replace(posted, raw_id=b"\x01" * 1024))
+
+    assert not isinstance(refused.value, UnknownCredentialError)
+    assert work.calls == []
+
+
+async def test_an_id_of_the_longest_length_a_passkey_holds_is_looked_up() -> None:
+    posted, credential = _signed_in()
+    work = _Work(record_of(credential), _owner())
+
+    _ = await _find(work.lookup(), replace(posted, raw_id=b"\x01" * 1023))
+
+    assert work.calls == _EQUAL_WORK
 
 
 async def test_a_decoy_gets_the_generic_answer_after_the_same_work() -> None:

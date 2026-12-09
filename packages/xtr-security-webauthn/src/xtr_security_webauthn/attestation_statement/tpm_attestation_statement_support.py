@@ -19,4 +19,5 @@ class TpmAttestationStatementSupport(Fido2AttestationStatementSupport):
 
     __slots__ = ()
 
+    # A statement signed with RS1 is verified too: it is never trusted and grants nothing.
     FORMAT: ClassVar[str] = "tpm"
