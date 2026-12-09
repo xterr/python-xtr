@@ -362,6 +362,17 @@ async def test_a_sign_in_proven_by_a_second_factor_keeps_its_proofs() -> None:
     assert token.get_authentication_proofs() == {"pwd": now, "otp": now - 60}
 
 
+async def test_a_sign_in_stating_mfa_gains_no_proof_from_a_confirmed_code() -> None:
+    enrolling = Enrolling()
+    now = int(enrolling.clock.now().timestamp())
+    token = enrolling.signed_in({"pop": now, "mfa": now})
+    admitted = await _admitted(enrolling)
+
+    enrolling.guard().prove_second_factor(admitted)
+
+    assert token.get_authentication_proofs() == {"pop": now, "mfa": now}
+
+
 async def test_a_first_factor_confirmed_lets_the_same_session_go_on_changing_factors() -> None:
     enrolling = Enrolling()
     token = enrolling.signed_in()

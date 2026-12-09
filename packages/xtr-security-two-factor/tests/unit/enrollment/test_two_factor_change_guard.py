@@ -82,6 +82,26 @@ async def test_a_second_factor_proven_with_the_password_is_recent() -> None:
     assert standing is FactorChangeStanding.RECENT
 
 
+async def test_a_first_factor_stating_mfa_may_change_a_factor_held() -> None:
+    enrolling = Enrolling()
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+    now = int(enrolling.clock.now().timestamp())
+
+    standing = await _standing(enrolling, enrolling.signed_in({"pop": now, "mfa": now}))
+
+    assert standing is FactorChangeStanding.RECENT
+
+
+async def test_a_key_proven_without_its_holder_cannot_change_a_factor_held() -> None:
+    enrolling = Enrolling()
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+    now = int(enrolling.clock.now().timestamp())
+
+    standing = await _standing(enrolling, enrolling.signed_in({"pop": now, "user": now}))
+
+    assert standing is FactorChangeStanding.SECOND_FACTOR_REQUIRED
+
+
 async def test_a_browser_trusted_to_skip_the_step_signs_in_again() -> None:
     enrolling = Enrolling()
     await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))

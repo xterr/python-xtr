@@ -34,10 +34,16 @@ class SmsTwoFactorProvider:
   (`TWO_FACTOR_PROVIDER_TAG` from `xtr_security_two_factor.decorator`); a tag with no `method`
   is refused at build, naming the service and the name.
 - `TwoFactorConfig.second_factor_methods` left out is derived from the declared methods (`otp`
-  for `totp` and `email`; none without a provider), plus `otp` while backup codes are on — a
-  backup code records `otp` whatever the providers declare. Set it, and it must hold every
+  for `totp` and `email`), plus `otp` while backup codes are on — a backup code records `otp`
+  whatever the providers declare — plus `mfa` always (alone without a provider). Set it, and it
+  is taken as written — list `mfa` to let a passkey sign-in manage factors — but must hold every
   declared method, and `otp` with backup codes on, or the build is refused naming the provider
   and its method, or backup codes.
+- `mfa` counts as the second factor: a first factor stating it skips the step, is recent while
+  its `mfa` proof is (`recency_requires_second_factor`), manages a held factor without
+  `second_factor_required`, and gains no `otp` from a confirmation. `pop` / `hwk` with `user`
+  alone is one factor. Any authenticator recording `mfa` is trusted as a multi-factor proof
+  (NIST SP 800-63B-4 App. B: WebAuthn's UV flag): state it only when several factors were proven.
 - A provider whose `get_authentication_method` returns another method than declared fails the
   step as its code is checked: `TwoFactorProviderMethodMismatchError` (an
   `AuthenticationError`), the code not checked. By hand, hand the registry the declared methods:

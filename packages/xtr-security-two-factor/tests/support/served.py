@@ -42,6 +42,8 @@ from tests.fixtures.two_factor_firewalls.config import (
     EMAIL_ENV,
     EMAIL_WITHOUT_RESEND_ENV,
     ENROLLMENT_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
     ENROLLMENT_PAGE,
     ENROLLMENT_WHITELISTED_ENV,
     JSON_BACKUP_CODES_ENV,
@@ -92,7 +94,12 @@ _FIXTURE: Final = "tests.fixtures.two_factor_firewalls"
 _REAL_FACTOR_ENVS: Final = (REAL_FACTORS_ENV, TRUSTED_DEVICE_ENV, TRUSTED_DEVICE_WITHOUT_SECRET_ENV)
 
 #: The environments serving the step's own enrolment routes.
-_ENROLLMENT_ENVS: Final = (ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
+_ENROLLMENT_ENVS: Final = (
+    ENROLLMENT_ENV,
+    ENROLLMENT_WHITELISTED_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+)
 
 #: The environments sending codes by email, through the mailer bundle.
 _EMAIL_ENVS: Final = (EMAIL_ENV, EMAIL_CSRF_ENV, EMAIL_WITHOUT_RESEND_ENV, *_ENROLLMENT_ENVS)

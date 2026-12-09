@@ -193,3 +193,10 @@ def test_a_sign_in_a_trusted_browser_let_past_its_step_is_recent_once_its_factor
 
 def test_by_default_a_sign_in_a_trusted_browser_let_past_its_step_is_recent_on_time() -> None:
     assert _resolver().is_authenticated_recently(_through_a_trusted_browser(pwd=_MINUTE))
+
+
+def test_a_sign_in_stating_mfa_is_measured_by_its_mfa_proof() -> None:
+    resolver = _resolver(recency_requires_second_factor=True, second_factor_methods=("mfa", "otp"))
+
+    assert resolver.is_authenticated_recently(_signed_in(pop=_MINUTE, mfa=_MINUTE))
+    assert not resolver.is_authenticated_recently(_signed_in(pwd=_MINUTE, mfa=3 * _HOUR))

@@ -111,7 +111,10 @@ class Enrolling:
         session: The request's session.
         firewall: The firewall serving the request, or ``None`` for one
             running no step.
-        throttling: The listener counting the firewall's codes, or ``None``.
+    throttling: The listener counting the firewall's codes, or ``None``.
+        second_factor_methods: The methods a proof of the second factor is
+            recorded under: what the bundle derives for the shipped
+            providers, ``mfa`` among them.
     """
 
     clock: MockClock = field(default_factory=lambda: MockClock(NOW))
@@ -126,6 +129,7 @@ class Enrolling:
         default_factory=lambda: TwoFactorFirewall("main", "default"),
     )
     throttling: TwoFactorThrottlingListener | None = None
+    second_factor_methods: tuple[str, ...] = ("mfa", "otp")
 
     def signed_in(
         self,
@@ -189,7 +193,7 @@ class Enrolling:
         return TwoFactorChangeGuard(
             self.trust_resolver(),
             OneServiceLocator(self.factors()).as_locator(),
-            second_factor_methods=("otp",),
+            second_factor_methods=self.second_factor_methods,
         )
 
     def guard(
@@ -224,7 +228,7 @@ class Enrolling:
                 csrf_token_id=TOKEN_ID,
                 csrf_parameter="_csrf_token",
                 csrf_header="X-CSRF-Token",
-                second_factor_methods=frozenset({"otp"}),
+                second_factor_methods=frozenset(self.second_factor_methods),
                 result_lifetime=60,
                 secret_display_lifetime=600,
             ),

@@ -152,6 +152,14 @@ the changes below are ones you can observe.
   An application dispatching `TwoFactorEnrolledEvent` or `TwoFactorRemovedEvent` itself
   dispatches `FactorChangedEvent` too to keep its notices; a change another package announces
   there — a passkey — is mailed to the address confirmed in the realm the event names.
+- A sign-in whose first factor states `mfa` — a user-verified passkey, an identity provider
+  claiming it — now counts as having proved its second factor: `second_factor_methods`, left
+  out, holds `mfa` beside the providers' methods (`("mfa",)` with no provider registered), so
+  with `recency_requires_second_factor` it is recent while its `mfa` proof is, the enrolment
+  routes let it manage a factor the user holds instead of answering `second_factor_required`,
+  and confirming a factor adds no `otp` proof to it. A `second_factor_methods` you set is taken
+  as written: list `mfa` in it for the same. Only an authenticator that really proved several
+  factors may state `mfa`.
 
 ## To 7.7
 

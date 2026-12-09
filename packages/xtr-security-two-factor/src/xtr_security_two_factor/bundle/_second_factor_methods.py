@@ -5,18 +5,26 @@ one-time code — and the trust resolver and the enrolment routes tell a sign-in
 that proved its second factor by those methods. Every provider declares its
 method — in ``@as_two_factor_provider(alias, method=...)``, or the ``method``
 of its tag — so left unset, they are the methods the registered providers
-declare: ``otp`` for both shipped ones, none at all when no provider is
-registered. A backup code is a second factor too, recorded as ``otp`` whatever
-the providers declare, so while backup codes are offered the methods hold
-``otp`` as well. Set, they must hold every one of those, or a sign-in proving
-that provider — or a backup code — would count as having proved no second
-factor — never recent once the step demands one, unable to manage factors at
-all.
+declare: ``otp`` for both shipped ones. A backup code is a second factor too,
+recorded as ``otp`` whatever the providers declare, so while backup codes are
+offered the methods hold ``otp`` as well. And they always hold ``mfa``: a first
+factor stating it proved several factors at once — a passkey checking who holds
+it — has proved a second one already, so it is measured by that proof and may
+manage the factors without the step; with no provider registered, ``mfa`` is
+the only one. Any authenticator recording ``mfa`` is trusted to have proved
+several factors, so an application's own, or an identity provider's claim,
+states it only when that holds. Set, they are taken as written — list ``mfa``
+to let such a sign-in manage factors — but must hold every method a provider
+records, or a sign-in proving that provider — or a backup code — would count as
+having proved no second factor — never recent once the step demands one, unable
+to manage factors at all.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
+
+from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 
 from xtr_security_two_factor.authentication.two_factor_authentication_trust_resolver import (
     TwoFactorAuthenticationTrustResolver,
@@ -61,7 +69,9 @@ def settle_second_factor_methods(builder: ContainerBuilder, recorded: Mapping[st
     backup_codes = (BACKUP_CODE_METHOD,) if config.backup_codes.enabled else ()
     configured = config.second_factor_methods
     if configured is None:
-        methods = tuple(sorted({*recorded.values(), *backup_codes}))
+        methods = tuple(
+            sorted({*recorded.values(), *backup_codes, AuthenticationMethod.MULTIPLE_FACTORS}),
+        )
     else:
         for name, method in recorded.items():
             if method not in configured:

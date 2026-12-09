@@ -337,7 +337,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `two_factor_provider_decider` | `None` | The application's own class picking the provider asked for first |
 | `two_factor_token_factory` | `None` | The application's own class creating the pending token |
 | `recency_requires_second_factor` | `False` | A sign-in is recent only while its second factor's proof is |
-| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers), and `otp` while backup codes are offered; set, it must hold every one of them or the build is refused, naming the provider and its method, or backup codes — and never `pwd`, the method a password records |
+| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers), `otp` while backup codes are offered, and `mfa` always — a first factor proving several at once; set, it is taken as written — list `mfa` to let a passkey sign-in manage factors — and must hold every method a provider records, and `otp` with backup codes, or the build is refused, naming the provider and its method, or backup codes — and never `pwd`, the method a password records |
 | `persistence` | `None` | Where the users' factors live ([Storage](#storage)); unset, every store refuses when first asked for |
 | `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
@@ -533,6 +533,18 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   count as one that proved a second factor. The same holds for any method a first factor of the
   application records and a provider declares too, which the step cannot tell for you: it
   collapses the two factors into one, so give each provider a method no first factor records.
+- **`mfa` counts as the second factor.** A first factor stating `mfa`
+  (`AuthenticationMethod.MULTIPLE_FACTORS`) proved several factors at once — a passkey that
+  checked who holds it — so the step starts for it no more (`MultiFactorProofCondition`), and it
+  has proved its second factor: `second_factor_methods`, left out, holds `mfa`. With
+  `recency_requires_second_factor`, such a sign-in is recent while its `mfa` proof is; it may
+  manage the factors of a user holding one, never asked for `second_factor_required`; and
+  confirming a factor adds no `otp` to it. A first factor stating a key held and no more — `pop`
+  or `hwk` with `user` — proved one factor, and is asked for the second as a password is. Any
+  authenticator recording `mfa` is trusted as a multi-factor proof — NIST SP 800-63B-4 App. B: the
+  user-verification flag makes a WebAuthn authenticator a multi-factor cryptographic authenticator
+  — so an application's own authenticator, or an identity provider's claim, states `mfa` only
+  when that holds. An application naming `second_factor_methods` lists `mfa` to keep this.
 - **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
   and `email`, a code sent to the user's confirmed address
   ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each
@@ -778,9 +790,10 @@ finished sign-in:
   is: a password entered again is not enough. The decorated resolver measures it, in its own
   windows; the methods that count are those the registered providers record — `otp` for the
   shipped ones — and `otp` while backup codes are offered, since a backup code records its proof
-  as `otp` whatever the providers declare; unless `second_factor_methods` names them, which must
-  then hold every one of those. A sign-in a trusted browser let past its step proved none, and is
-  recent only once one is.
+  as `otp` whatever the providers declare, and `mfa`, which a first factor proving several at
+  once records; unless `second_factor_methods` names them, which must then hold every one of
+  those but `mfa`. A sign-in a trusted browser let past its step proved none, and is recent only
+  once one is.
 - **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
   nothing else: the attribute of the step's own paths,
   `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.
@@ -1770,6 +1783,9 @@ login, with the family's `InvalidCsrfTokenError`.
   low-assurance step-up and account recovery, never where a sign-in must reach those levels.
   Whoever reads the mailbox holds the factor, and `amr` says `otp` of it as of an app's code, so a
   relying party cannot tell the two apart.
+- **`mfa` is taken at its word.** A first factor stating `mfa` skips the step and counts as
+  having proved its second factor, whoever states it: write it from an authenticator of your own,
+  or accept it in an identity provider's claim, only when several factors were really proven.
 - **Not where the password is reset.** An application whose password reset is sent to the same
   mailbox must not offer codes by email: one inbox then yields the password and the code both.
 - **`IS_AUTHENTICATED` is not a finished sign-in.** A pending sign-in satisfies `IS_AUTHENTICATED`,
