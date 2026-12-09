@@ -1551,6 +1551,13 @@ application's enrolment page, mounted beside the routes and behind the same rule
   firewall without it on the same realm, changes nothing the step protects. So manage passkeys
   and second factors on a firewall where the step runs. What a user enrolled is read the first
   time a sign-in proving no second factor is weighed, whether or not the enrolment routes serve.
+  The step's own routes ask `FactorChangeGuardInterface` too, never the class, so one guard
+  governs every change of factors in the application. To weigh them by a rule of your own,
+  register your guard under the interface itself, from your bundle's `load_extension`: a factory
+  annotated to return `FactorChangeGuardInterface` (`services.set(my_factor_change_guard)`). A
+  definition under the interface outranks the alias the bundle points there, so yours then
+  decides for the step's routes as for every other package's. Aliasing the interface from a
+  second bundle is refused at build: two bundles may not both claim it.
 - **Removing a factor** ends the user's trusted browsers — their factor generation changes — and,
   for an address, every code sent to it; removing the last factor takes the backup codes too.
 - **Secrets shown once.** An app's secret is answered in JSON once; a form's page shows it, read

@@ -23,6 +23,7 @@ from tests.fixtures.two_factor_firewalls.config import (
     ENROLLMENT_ENV,
     ENROLLMENT_KEY_HELD_ENV,
     ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
     ENROLLMENT_PAGE,
     ENROLLMENT_WHITELISTED_ENV,
     REAL_FACTORS_ENV,
@@ -750,6 +751,18 @@ async def test_a_key_held_without_its_holder_checked_manages_no_factor_held(
     app = served_application(ENROLLMENT_KEY_HELD_ENV, csrf=True)
 
     async with serving(app, await _with_an_address_confirmed(clock)) as client:
+        login = await _signed_in(client)
+        refused = await client.post(_TOTP, json={})
+
+    assert path_of(login) == "/"
+    assert refused.status_code == 403
+    assert refused.json()["error"] == "second_factor_required"
+
+
+async def test_an_applications_own_guard_governs_the_steps_routes(clock: MockClock) -> None:
+    app = served_application(ENROLLMENT_OWN_GUARD_ENV, csrf=True)
+
+    async with serving(app, {Clock: Clock(clock)}) as client:
         login = await _signed_in(client)
         refused = await client.post(_TOTP, json={})
 

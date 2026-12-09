@@ -44,6 +44,7 @@ from tests.fixtures.two_factor_firewalls.config import (
     ENROLLMENT_ENV,
     ENROLLMENT_KEY_HELD_ENV,
     ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
     ENROLLMENT_PAGE,
     ENROLLMENT_WHITELISTED_ENV,
     JSON_BACKUP_CODES_ENV,
@@ -53,6 +54,7 @@ from tests.fixtures.two_factor_firewalls.config import (
     TRUSTED_DEVICE_ENV,
     TRUSTED_DEVICE_WITHOUT_SECRET_ENV,
 )
+from tests.support.factor_change_guards import SecondFactorDemandingBundle
 from tests.support.providers import CODE
 from xtr_security_two_factor import (
     BackupCodeManagerInterface,
@@ -99,6 +101,7 @@ _ENROLLMENT_ENVS: Final = (
     ENROLLMENT_WHITELISTED_ENV,
     ENROLLMENT_MULTI_FACTOR_ENV,
     ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
 )
 
 #: The environments sending codes by email, through the mailer bundle.
@@ -120,6 +123,7 @@ def fixture_kernel(env: str = "test") -> Kernel:
                 **dict.fromkeys((*_REAL_FACTOR_ENVS, *_EMAIL_ENVS), False),
             },
             MailerBundle: dict.fromkeys(_EMAIL_ENVS, True),
+            SecondFactorDemandingBundle: {ENROLLMENT_OWN_GUARD_ENV: True},
         },
         concurrent_scoped_access=True,
     )

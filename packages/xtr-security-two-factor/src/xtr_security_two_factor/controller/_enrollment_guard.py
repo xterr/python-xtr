@@ -60,12 +60,14 @@ if TYPE_CHECKING:
     from xtr_security_core.authentication.token.token_interface import TokenInterface
     from xtr_security_core.user.user_interface import UserInterface
     from xtr_security_csrf import CsrfTokenManagerInterface
+    from xtr_security_http.authentication.factor_change_guard_interface import (
+        FactorChangeGuardInterface,
+    )
     from xtr_security_http.firewall_map_interface import FirewallMapInterface
     from xtr_translation_contracts import TranslatorInterface
 
     from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
     from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
-    from xtr_security_two_factor.enrollment.two_factor_change_guard import TwoFactorChangeGuard
     from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
         TwoFactorThrottlingListener,
     )
@@ -105,7 +107,7 @@ class EnrollmentGuard:
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
         trust_resolver: AuthenticationTrustResolverInterface,
         enrolled_factors: ServiceLocator[EnrolledFactors],
-        factor_change_guard: TwoFactorChangeGuard,
+        factor_change_guard: FactorChangeGuardInterface,
         *,
         settings: EnrollmentSettings,
         clock: ClockInterface,
@@ -123,8 +125,10 @@ class EnrollmentGuard:
                 registered.
             trust_resolver: Tells a finished sign-in, and a recent one.
             enrolled_factors: Holds the reader of what a user enrolled.
-            factor_change_guard: Weighs whether a finished sign-in may change
-                the factors, by the rule every package managing them asks.
+            factor_change_guard: The family's guard, weighing whether a
+                finished sign-in may change the factors: the one every package
+                managing factors asks, so one rule governs them all — the
+                step's own unless the application registers another.
             settings: What the deployment configured the routes with.
             clock: The reader of the current instant.
             translator: Translates the message of a refusal, or ``None`` to
@@ -262,8 +266,8 @@ class EnrollmentGuard:
     ) -> FactorChangeStanding:
         """Tell whether the finished sign-in ``token`` may change the factors now.
 
-        Asked of the guard every package managing factors asks, in the realm
-        the firewall keeps its users' factors under.
+        Asked of the family's guard, the one every package managing factors
+        asks, in the realm the firewall keeps its users' factors under.
 
         Returns:
             ``RECENT`` when it may; ``SECOND_FACTOR_REQUIRED`` when it proved

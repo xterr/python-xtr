@@ -9,11 +9,14 @@ The step's guard of a change of factors is registered whenever the bundle is
 active, as what the family's
 :class:`~xtr_security_http.authentication.FactorChangeGuardInterface` resolves
 to — here, in ``load_extension``, before any bundle's ``process`` registers a
-fallback. Another package's routes weigh a sign-in by it whether or not the
-step's routes serve, so the reader of what a user enrolled is registered
-whatever the configuration too, and reached through a locator: it reads the
-stores, which refuse to be built until the deployment says where they live,
-and so is built only the first time a user's factors are asked.
+fallback. The step's own guard asks that interface too, never the class, so
+one guard governs every change of factors in the application: the step's own
+by default, or one the application registers under the interface. Another
+package's routes weigh a sign-in by it whether or not the step's routes serve,
+so the reader of what a user enrolled is registered whatever the
+configuration too, and reached through a locator: it reads the stores, which
+refuse to be built until the deployment says where they live, and so is built
+only the first time a user's factors are asked.
 
 Every factory here states its annotations as objects: the container reads them
 to fill each parameter.
@@ -157,7 +160,7 @@ def _enrollment_guard(
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
         trust_resolver: AuthenticationTrustResolverInterface,
         enrolled_factors: ServiceLocator[EnrolledFactors],
-        factor_change_guard: TwoFactorChangeGuard,
+        factor_change_guard: FactorChangeGuardInterface,
         clock: ClockInterface,
         second_factor_methods: tuple[str, ...],
         translator: object | None = None,
@@ -192,7 +195,7 @@ def _enrollment_guard(
         "csrf_token_managers": ServiceLocator[CsrfTokenManagerInterface],
         "trust_resolver": AuthenticationTrustResolverInterface,
         "enrolled_factors": ServiceLocator[EnrolledFactors],
-        "factor_change_guard": TwoFactorChangeGuard,
+        "factor_change_guard": FactorChangeGuardInterface,
         "clock": ClockInterface,
         "second_factor_methods": tuple[str, ...],
         "return": EnrollmentGuard,

@@ -58,6 +58,12 @@ def test_the_guard_of_a_change_of_factors_is_the_one_the_family_asks() -> None:
     }
 
 
+def test_the_enrolment_guard_asks_the_one_guard_the_family_asks() -> None:
+    guard = _registered(TwoFactorConfig()).registered(EnrollmentGuard, None)
+
+    assert guard.provider.__annotations__["factor_change_guard"] is FactorChangeGuardInterface
+
+
 def test_what_a_user_enrolled_is_read_whether_or_not_the_routes_serve() -> None:
     off = _registered(TwoFactorConfig())
     on = _registered(

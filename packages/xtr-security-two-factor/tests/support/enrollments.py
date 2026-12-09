@@ -60,6 +60,7 @@ if TYPE_CHECKING:
 
     from xtr_http_message_contracts import ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_security_http.authentication import FactorChangeGuardInterface
     from xtr_security_http.firewall_map_interface import FirewallMapInterface
     from xtr_translation_contracts import TranslatorInterface
 
@@ -201,8 +202,13 @@ class Enrolling:
         *,
         csrf: bool = True,
         translator: TranslatorInterface | None = None,
+        factor_change_guard: FactorChangeGuardInterface | None = None,
     ) -> EnrollmentGuard:
-        """Return the guard checking the request on the firewall served."""
+        """Return the guard checking the request on the firewall served.
+
+        It asks ``factor_change_guard`` whether a sign-in may change the
+        factors — the step's own guard over these stores unless told another.
+        """
         firewall = self.firewall
         throttling = self.throttling
         return EnrollmentGuard(
@@ -222,7 +228,7 @@ class Enrolling:
             else an_empty_locator(CsrfTokenManagerInterface),
             self.trust_resolver(),
             OneServiceLocator(self.factors()).as_locator(),
-            self.change_guard(),
+            self.change_guard() if factor_change_guard is None else factor_change_guard,
             settings=EnrollmentSettings(
                 page=PAGE,
                 csrf_token_id=TOKEN_ID,

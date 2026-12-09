@@ -15,6 +15,7 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 from xtr_security_http.util.target_path import get_target_path
 
 from tests.support.enrollments import PAGE, Enrolling, a_response
+from tests.support.factor_change_guards import FixedFactorChangeGuard
 from tests.support.models import EARLIER, a_totp_credential, an_email_credential
 from tests.support.submissions import FORM
 from tests.support.translators import DomainNamingTranslator
@@ -189,6 +190,24 @@ async def test_a_password_alone_is_recent_while_no_factor_is_held() -> None:
     enrolling = Enrolling()
 
     assert await _standing(enrolling, enrolling.signed_in()) == RECENT
+
+
+async def test_the_standing_is_the_one_the_familys_guard_gives_in_the_firewalls_realm() -> None:
+    enrolling = Enrolling()
+    token = enrolling.signed_in()
+    guard = FixedFactorChangeGuard(SECOND_FACTOR_REQUIRED)
+
+    refused = await enrolling.guard(factor_change_guard=guard).admit(
+        await enrolling.request(),
+        a_response(),
+        action=_ACTION,
+    )
+
+    assert isinstance(refused, Response)
+    assert (await _document(refused))["error"] == "second_factor_required"
+    assert [(asked[0], asked[2], asked[3]) for asked in guard.asked] == [
+        (token, "main", "default"),
+    ]
 
 
 @pytest.mark.parametrize("held", ["app", "address"])

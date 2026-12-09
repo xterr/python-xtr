@@ -72,6 +72,11 @@ def two_factor(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
   active, so another package managing factors (passkeys) asks the same rule. A factor held in the
   realm asked about demands its proof even from a firewall without the step: manage passkeys and
   factors on a firewall where the step runs.
+- The step's routes ask `FactorChangeGuardInterface` itself, so one guard governs every change.
+  An application's own guard replaces it for all of them: from your bundle's `load_extension`,
+  register a factory returning `FactorChangeGuardInterface` — a definition under the interface
+  outranks the bundle's alias. A second bundle calling
+  `services.alias(FactorChangeGuardInterface, ...)` is refused (`DuplicateServiceError`).
 - Secrets: an app's secret in the JSON answer once, or on the page to a recent sign-in within
   `secret_display_lifetime`; backup codes kept for the page `result_lifetime` seconds, dropped
   unread once ended; `Cache-Control: no-store` on each. Keep sessions server-side.
