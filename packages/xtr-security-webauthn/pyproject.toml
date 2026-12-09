@@ -1,0 +1,206 @@
+[project]
+name = "xtr-security-webauthn"
+version = "7.7.0"
+description = "Passkeys and security keys for xtr security: the WebAuthn registration and sign-in ceremonies, a passkey authenticator for firewalls, and the stores its credentials are kept in."
+readme = "README.md"
+requires-python = ">=3.14.4"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Xterr", email = "me@xterr.dev" }
+]
+keywords = ["security", "webauthn", "passkeys", "fido2", "authentication"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = [
+    # The errors a failed ceremony raises, the users a passkey signs in and the
+    # authentication methods a sign-in records.
+    "xtr-security-core>=7.7,<8",
+    # The passport and the post-authentication token a passkey sign-in ends
+    # in, the events it announces, and the shared answers, forgery check and
+    # factor-change seam the passkey routes are guarded by.
+    "xtr-security-http>=7.7,<8",
+    # The factory a firewall's passkey sign-in is wired through, and the
+    # bundle seams the package plugs into.
+    "xtr-security>=7.7,<8",
+    "xtr-dependency-injection>=7.7,<8",
+    # The response bridge the options listener and the route controllers
+    # answer through, the route resource the passkey routes are filled into,
+    # and the lookup of the paths an application mounted them at.
+    "xtr-http-kernel>=7.7,<8",
+    # The routes' and the page marker's request annotations are read at
+    # runtime from the web framework the kernel serves on; the floor is the
+    # kernel's.
+    "fastapi>=0.143.1",
+    # The session pending ceremony options are kept in, and the matchers the
+    # options and check paths are told by.
+    "xtr-http-foundation>=7.7,<8",
+    "xtr-http-message-contracts>=7.7,<8",
+    # When options expire and a passkey was last used, read from a clock a
+    # test can freeze.
+    "xtr-clock>=7.7,<8",
+    # The listeners the package adds to a firewall, each a subscriber
+    # declaring the events it hears, and the events a ceremony announces.
+    "xtr-event-dispatcher>=7.7,<8",
+    "xtr-event-dispatcher-contracts>=7.7,<8",
+    # Pending ceremony options kept in a cache pool, for stateless firewalls
+    # and several workers.
+    "xtr-cache-contracts>=7.7,<8",
+    # The claim that makes taking cached options atomic, and the per-user
+    # lock a passkey is removed under.
+    "xtr-lock>=7.7,<8",
+    # The limit the options endpoints count each client under.
+    "xtr-rate-limiter>=7.7,<8",
+    # A failed ceremony is reported to the application's logger, credential
+    # ids masked, whichever logger it configures.
+    "xtr-logging-contracts>=7.7,<8",
+    # CBOR, COSE keys and the attestation formats, read behind one private
+    # module.
+    "fido2>=2.3,<3",
+    # A signature that does not verify is told apart from any other failure,
+    # and the stand-in key an unknown credential is checked against is made
+    # in memory.
+    "cryptography>=46",
+]
+
+[project.optional-dependencies]
+# Credential records and user entities kept in a database: the stored
+# repositories and the mapping of their tables, on the connections the ORM
+# configures.
+orm = [
+    "xtr-orm>=7.7,<8",
+]
+
+# Advertises the bundle so debug:bundles can name it when installed but not listed.
+# Advertising activates nothing: an application lists the bundles it wants.
+[project.entry-points."xtr_dependency_injection.bundles"]
+webauthn = "xtr_security_webauthn.bundle:WebauthnBundle"
+
+# Advertises the recipe — what *Use in an application* takes — for recipes:sync.
+[project.entry-points."xtr_recipes"]
+webauthn = "xtr_security_webauthn.recipe"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.31.7",
+    "ruff>=0.14.7",
+    "pytest>=8.4",
+    "pytest-cov>=7.1",
+    "anyio>=4.10",
+    "ty>=0.0.83",
+    # The served tests drive the application over ASGI, as a browser does.
+    "httpx>=0.27",
+    # The library speaks the message contracts; the tests need a request to
+    # hand an event, which is what the implementation is for.
+    "xtr-http-message>=7.7,<8",
+    # debug:firewall lists the options listener in the chain of the firewall
+    # that runs it, and the commands run in the console.
+    "xtr-console>=7.7,<8",
+    # Pending options kept in a cache pool are tested against a real one.
+    "xtr-cache>=7.7,<8",
+    # The stored repositories are tested against the ORM, as the orm extra
+    # brings it, on a SQLite file in the test's own directory, which needs an
+    # async driver for it.
+    "xtr-orm>=7.7,<8",
+    "aiosqlite>=0.20",
+    # A passkey sign-in is checked beside the second step, and a passkey
+    # change is checked to mail the notice its email factor sends.
+    "xtr-security-two-factor>=7.7,<8",
+    "xtr-mailer>=7.7,<8",
+    "xtr-mime>=7.7,<8",
+    # The ID token is checked to state how a passkey sign-in was proved.
+    "xtr-security-openid-connect-server>=7.7,<8",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.14"
+pythonPlatform = "All"
+include = ["src", "tests"]
+exclude = ["**/__pycache__", "**/.venv", "**/build", "**/dist", ".tmp"]
+reportUnusedCallResult = "warning"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnusedVariable = "error"
+reportMissingParameterType = "error"
+reportPrivateUsage = "error"
+
+# An error message long enough to be useful has to wrap, and a 100-column
+# limit puts the break inside the string.
+reportImplicitStringConcatenation = "none"
+
+# Tests reach into what a class keeps to itself, for the same reason ruff's
+# SLF001 is off for tests; the extra path lets them import the support package.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportPrivateUsage = "none"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", "ISC001", "D203", "D213", "CPY001", "FBT001", "FBT002", "TD002", "TD003", "FIX002",
+    # Errors compose their message from typed fields; the string at a raise site is a reason.
+    "TRY003", "EM101", "EM102",
+    # The logging contract's LoggerInterface takes a context mapping, not the standard
+    # library's format arguments; PLE1205 reads one as the other.
+    "PLE1205",
+]
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.per-file-ignores]
+# Tests carry secrets as literals (S105/S106), annotate doubles loosely (ANN),
+# and keep the annotations a container reads importable at runtime
+# (TC001/TC002), the way the library does.
+"tests/**/*.py" = [
+    "S101",
+    "S105",
+    "S106",
+    "ARG",
+    "PLR2004",
+    "PLR0913",
+    "SLF001",
+    "D",
+    "TC001",
+    "TC002",
+    "ANN001",
+    "ANN202",
+    "PT018",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+# CI runs the tests with --cov; a change taking coverage below this fails there.
+fail_under = 95
