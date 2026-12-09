@@ -1,0 +1,34 @@
+"""The package's public names, all importable from its root."""
+
+from __future__ import annotations
+
+import xtr_security_webauthn
+
+
+def test_every_exported_name_is_importable() -> None:
+    exported = xtr_security_webauthn.__all__
+
+    missing = [name for name in exported if not hasattr(xtr_security_webauthn, name)]
+
+    assert missing == []
+
+
+def test_what_it_exports_is_sorted() -> None:
+    assert list(xtr_security_webauthn.__all__) == sorted(xtr_security_webauthn.__all__)
+
+
+def test_it_exports_the_value_objects() -> None:
+    assert {
+        "AttestationType",
+        "AuthenticatorAssertionResponse",
+        "AuthenticatorAttestationResponse",
+        "PublicKeyCredential",
+        "PublicKeyCredentialCreationOptions",
+        "PublicKeyCredentialLoader",
+        "PublicKeyCredentialRequestOptions",
+        "PublicKeyCredentialUserEntity",
+    } <= set(xtr_security_webauthn.__all__)
+
+
+def test_it_has_a_version() -> None:
+    assert xtr_security_webauthn.__version__

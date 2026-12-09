@@ -4,6 +4,21 @@ A passkey is a key pair a user's device or password manager holds for one site.
 The package runs the two ceremonies of the W3C WebAuthn recommendation over it:
 registering a passkey for a signed-in user, and signing in with one.
 
+What a ceremony hands the browser are its options —
+:class:`PublicKeyCredentialCreationOptions` for a registration,
+:class:`PublicKeyCredentialRequestOptions` for a sign-in — built of
+:class:`PublicKeyCredentialRpEntity`, :class:`PublicKeyCredentialUserEntity`,
+:class:`PublicKeyCredentialParameters`, :class:`PublicKeyCredentialDescriptor`,
+:class:`AuthenticatorSelectionCriteria` and :class:`AuthenticationExtensions`, and
+written as WebAuthn's JSON. What the browser answers is a
+:class:`PublicKeyCredential`, read by a :class:`PublicKeyCredentialLoader`,
+carrying an :class:`AuthenticatorAttestationResponse` or an
+:class:`AuthenticatorAssertionResponse`. The enumerations name WebAuthn's own
+values: :class:`UserVerificationRequirement`, :class:`ResidentKeyRequirement`,
+:class:`AuthenticatorAttachment`, :class:`AttestationConveyancePreference`,
+:class:`AuthenticatorTransport`, :class:`PublicKeyCredentialHint` and
+:class:`AttestationType`. The errors live in :mod:`xtr_security_webauthn.exception`.
+
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
 """
@@ -12,7 +27,48 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
-__all__ = ["__version__"]
+from .attestation_conveyance_preference import AttestationConveyancePreference
+from .attestation_type import AttestationType
+from .authentication_extensions import AuthenticationExtensions
+from .authenticator_assertion_response import AuthenticatorAssertionResponse
+from .authenticator_attachment import AuthenticatorAttachment
+from .authenticator_attestation_response import AuthenticatorAttestationResponse
+from .authenticator_selection_criteria import AuthenticatorSelectionCriteria
+from .authenticator_transport import AuthenticatorTransport
+from .public_key_credential import PublicKeyCredential
+from .public_key_credential_creation_options import PublicKeyCredentialCreationOptions
+from .public_key_credential_descriptor import PublicKeyCredentialDescriptor
+from .public_key_credential_hint import PublicKeyCredentialHint
+from .public_key_credential_loader import PublicKeyCredentialLoader
+from .public_key_credential_parameters import PublicKeyCredentialParameters
+from .public_key_credential_request_options import PublicKeyCredentialRequestOptions
+from .public_key_credential_rp_entity import PublicKeyCredentialRpEntity
+from .public_key_credential_user_entity import PublicKeyCredentialUserEntity
+from .resident_key_requirement import ResidentKeyRequirement
+from .user_verification_requirement import UserVerificationRequirement
+
+__all__ = [
+    "AttestationConveyancePreference",
+    "AttestationType",
+    "AuthenticationExtensions",
+    "AuthenticatorAssertionResponse",
+    "AuthenticatorAttachment",
+    "AuthenticatorAttestationResponse",
+    "AuthenticatorSelectionCriteria",
+    "AuthenticatorTransport",
+    "PublicKeyCredential",
+    "PublicKeyCredentialCreationOptions",
+    "PublicKeyCredentialDescriptor",
+    "PublicKeyCredentialHint",
+    "PublicKeyCredentialLoader",
+    "PublicKeyCredentialParameters",
+    "PublicKeyCredentialRequestOptions",
+    "PublicKeyCredentialRpEntity",
+    "PublicKeyCredentialUserEntity",
+    "ResidentKeyRequirement",
+    "UserVerificationRequirement",
+    "__version__",
+]
 
 try:
     __version__ = version("xtr-security-webauthn")

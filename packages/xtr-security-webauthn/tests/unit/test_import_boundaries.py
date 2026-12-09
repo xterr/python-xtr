@@ -145,6 +145,8 @@ def _imports_private_to_another_package(root: Path, *, seams: tuple[str, ...]) -
 
 def test_the_library_modules_are_found() -> None:
     assert _IMPORT_PACKAGE in LIBRARY_MODULES
+    assert f"{_IMPORT_PACKAGE}.exception.invalid_data_error" in LIBRARY_MODULES
+    assert f"{_IMPORT_PACKAGE}.public_key_credential_loader" in LIBRARY_MODULES
 
 
 def test_an_edge_is_left_out_of_the_walk() -> None:
