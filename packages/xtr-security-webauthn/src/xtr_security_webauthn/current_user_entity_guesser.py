@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final, override
 
 from xtr_security_webauthn.public_key_credential_user_entity import PublicKeyCredentialUserEntity
 from xtr_security_webauthn.user_entity_guesser_interface import UserEntityGuesserInterface
+from xtr_security_webauthn.webauthn_display_name_interface import WebauthnDisplayNameInterface
 
 if TYPE_CHECKING:
     from xtr_security_core.user.user_interface import UserInterface
@@ -28,9 +29,10 @@ class CurrentUserEntityGuesser(UserEntityGuesserInterface):
     A user registering a first passkey has no entity yet: one is made, with a
     new handle, and left unsaved — the registration stores it once its
     response passes, so an abandoned registration leaves nothing behind. The
-    browser is told the user's identifier as both their name and their
-    display name: it is what the user signs in with, and the one name every
-    user has.
+    browser is told the user's identifier as their name — what they sign in
+    with — and, as their display name, the name a user implementing
+    :class:`~xtr_security_webauthn.webauthn_display_name_interface.WebauthnDisplayNameInterface`
+    gives, or the identifier again: the one name every user has.
     """
 
     __slots__ = ("_user_entity_generator", "_user_entity_repository")
@@ -56,7 +58,7 @@ class CurrentUserEntityGuesser(UserEntityGuesserInterface):
         stored = await self._user_entity_repository.find_one_by_user_identifier(realm, identifier)
         if stored is not None:
             return stored
-        return self._user_entity_generator.generate(realm, identifier, identifier)
+        return self._user_entity_generator.generate(realm, identifier, _display_name_of(user))
 
     @override
     def public_key_credential_user_entity(
@@ -65,5 +67,14 @@ class CurrentUserEntityGuesser(UserEntityGuesserInterface):
         """Return ``user`` as the browser is told of them, under ``user_entity``'s handle."""
         identifier = user.get_user_identifier()
         return PublicKeyCredentialUserEntity(
-            id=user_entity.get_user_handle(), name=identifier, display_name=identifier
+            id=user_entity.get_user_handle(), name=identifier, display_name=_display_name_of(user)
         )
+
+
+def _display_name_of(user: UserInterface) -> str:
+    """Return the name ``user`` gives itself, trimmed, or its identifier when it gives none."""
+    if isinstance(user, WebauthnDisplayNameInterface):
+        named = user.get_webauthn_display_name().strip()
+        if named:
+            return named
+    return user.get_user_identifier()

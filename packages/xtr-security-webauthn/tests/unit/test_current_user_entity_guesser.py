@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from xtr_security_core.user.in_memory_user import InMemoryUser
 
+from tests.support.named_users import NamedUser
 from tests.support.records import HANDLE, a_user_entity
 from xtr_security_webauthn.current_user_entity_guesser import CurrentUserEntityGuesser
 from xtr_security_webauthn.public_key_credential_user_entity import PublicKeyCredentialUserEntity
@@ -60,3 +61,31 @@ def test_the_browser_is_told_the_users_names_as_they_are_now() -> None:
     assert told == PublicKeyCredentialUserEntity(
         id=HANDLE, name="new@example.com", display_name="new@example.com"
     )
+
+
+async def test_a_user_naming_itself_is_made_an_entity_under_that_name() -> None:
+    entities = in_memory.PublicKeyCredentialUserEntityRepository()
+
+    made = await _guesser(entities).find_user_entity("default", NamedUser("ada", "Ada Lovelace"))
+
+    assert made.get_user_identifier() == "ada"
+    assert made.get_display_name() == "Ada Lovelace"
+
+
+def test_a_user_naming_itself_is_shown_under_that_name_as_it_is_now() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+    entity = a_user_entity("ada", display_name="Old")
+
+    told = guesser.public_key_credential_user_entity(entity, NamedUser("ada", "Ada Lovelace"))
+
+    assert told == PublicKeyCredentialUserEntity(id=HANDLE, name="ada", display_name="Ada Lovelace")
+
+
+async def test_a_user_naming_itself_with_nothing_is_shown_as_its_identifier() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+
+    made = await guesser.find_user_entity("default", NamedUser("ada", "  "))
+    told = guesser.public_key_credential_user_entity(made, NamedUser("ada", ""))
+
+    assert made.get_display_name() == "ada"
+    assert told.display_name == "ada"

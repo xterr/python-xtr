@@ -43,6 +43,7 @@ def test_it_exports_what_makes_a_users_entity() -> None:
         "UserEntityGenerator",
         "UserEntityGeneratorInterface",
         "UserEntityGuesserInterface",
+        "WebauthnDisplayNameInterface",
     } <= set(xtr_security_webauthn.__all__)
 
 
