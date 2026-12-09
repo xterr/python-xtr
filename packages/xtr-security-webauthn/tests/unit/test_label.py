@@ -52,3 +52,9 @@ def test_a_label_with_nothing_to_read_is_refused(text: str) -> None:
 def test_a_control_or_format_character_is_refused(text: str) -> None:
     with pytest.raises(InvalidDataError):
         _ = normalized_label(text)
+
+
+@pytest.mark.parametrize("text", ["key\ud800", "\udfffkey", "a\udbff\udc00b"])
+def test_a_lone_surrogate_is_refused(text: str) -> None:
+    with pytest.raises(InvalidDataError):
+        _ = normalized_label(text)
