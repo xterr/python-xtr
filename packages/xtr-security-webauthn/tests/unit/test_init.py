@@ -49,3 +49,11 @@ def test_it_exports_what_makes_a_users_entity() -> None:
 
 def test_it_has_a_version() -> None:
     assert xtr_security_webauthn.__version__
+
+
+def test_it_exports_what_an_application_replaces_around_the_passkey_list() -> None:
+    assert {
+        "AaguidNameProviderInterface",
+        "AlternativeSignInCheckerInterface",
+        "PasswordAlternativeSignInChecker",
+    } <= set(xtr_security_webauthn.__all__)

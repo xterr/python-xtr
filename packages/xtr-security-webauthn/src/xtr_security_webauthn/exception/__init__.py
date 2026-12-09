@@ -18,6 +18,8 @@ answers with the failure answer instead of a server error.
 - :class:`UnknownCredentialError` — a credential id the server holds no passkey
   for, carrying the id so the page can tell the browser to forget it.
 - :class:`CredentialAlreadyRegisteredError` — a credential id some user holds.
+- :class:`RegistrationConflictError` — a user's first registration, lost to
+  another made at the same time.
 - :class:`UnsupportedFeatureError` — something WebAuthn allows that the package
   does not accept.
 - :class:`InvalidConfigurationError` — a setting the application must supply,
@@ -33,6 +35,7 @@ from .credential_already_registered_error import CredentialAlreadyRegisteredErro
 from .invalid_configuration_error import InvalidConfigurationError
 from .invalid_data_error import InvalidDataError
 from .invalid_user_handle_error import InvalidUserHandleError
+from .registration_conflict_error import RegistrationConflictError
 from .unknown_credential_error import UnknownCredentialError
 from .unsupported_feature_error import UnsupportedFeatureError
 from .webauthn_error import WebauthnError
@@ -45,6 +48,7 @@ __all__ = [
     "InvalidConfigurationError",
     "InvalidDataError",
     "InvalidUserHandleError",
+    "RegistrationConflictError",
     "UnknownCredentialError",
     "UnsupportedFeatureError",
     "WebauthnError",

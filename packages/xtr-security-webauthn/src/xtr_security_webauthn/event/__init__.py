@@ -11,6 +11,10 @@ synced, or stopped being.
 The options of either ceremony are announced as they are made:
 :class:`PublicKeyCredentialCreationOptionsCreatedEvent` and
 :class:`PublicKeyCredentialRequestOptionsCreatedEvent`.
+
+A passkey a signed-in user registers or removes is announced once stored or
+gone: :class:`CredentialRecordRegisteredEvent` and
+:class:`CredentialRecordRemovedEvent`.
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ from .authenticator_attestation_response_validation_succeeded_event import (
     AuthenticatorAttestationResponseValidationSucceededEvent,
 )
 from .backup_status_changed_event import BackupStatusChangedEvent
+from .credential_record_registered_event import CredentialRecordRegisteredEvent
+from .credential_record_removed_event import CredentialRecordRemovedEvent
 from .public_key_credential_creation_options_created_event import (
     PublicKeyCredentialCreationOptionsCreatedEvent,
 )
@@ -41,6 +47,8 @@ __all__ = [
     "AuthenticatorAttestationResponseValidationFailedEvent",
     "AuthenticatorAttestationResponseValidationSucceededEvent",
     "BackupStatusChangedEvent",
+    "CredentialRecordRegisteredEvent",
+    "CredentialRecordRemovedEvent",
     "PublicKeyCredentialCreationOptionsCreatedEvent",
     "PublicKeyCredentialRequestOptionsCreatedEvent",
 ]

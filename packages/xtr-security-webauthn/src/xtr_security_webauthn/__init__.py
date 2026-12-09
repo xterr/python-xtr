@@ -51,6 +51,14 @@ the entity a signed-in user registers under — a user class implementing
 offers a username holding no passkey the decoys of
 :mod:`xtr_security_webauthn.fake_credential`.
 
+A signed-in user registers, lists, renames and removes passkeys through the
+services of :mod:`xtr_security_webauthn.enrollment`, served by the routes of
+:mod:`xtr_security_webauthn.routing`. Before a user's last passkey goes, an
+:class:`AlternativeSignInCheckerInterface` — by default a
+:class:`PasswordAlternativeSignInChecker` — tells whether they have another way
+in; an :class:`AaguidNameProviderInterface` of the application's names the
+authenticator models the list shows.
+
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
 """
@@ -59,6 +67,8 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .aaguid_name_provider_interface import AaguidNameProviderInterface
+from .alternative_sign_in_checker_interface import AlternativeSignInCheckerInterface
 from .assertion_result import AssertionResult
 from .attestation_conveyance_preference import AttestationConveyancePreference
 from .attestation_object import AttestationObject
@@ -77,6 +87,7 @@ from .authenticator_selection_criteria import AuthenticatorSelectionCriteria
 from .authenticator_transport import AuthenticatorTransport
 from .collected_client_data import CollectedClientData
 from .current_user_entity_guesser import CurrentUserEntityGuesser
+from .password_alternative_sign_in_checker import PasswordAlternativeSignInChecker
 from .public_key_credential import PublicKeyCredential
 from .public_key_credential_creation_options import PublicKeyCredentialCreationOptions
 from .public_key_credential_descriptor import PublicKeyCredentialDescriptor
@@ -94,6 +105,8 @@ from .user_verification_requirement import UserVerificationRequirement
 from .webauthn_display_name_interface import WebauthnDisplayNameInterface
 
 __all__ = [
+    "AaguidNameProviderInterface",
+    "AlternativeSignInCheckerInterface",
     "AssertionResult",
     "AttestationConveyancePreference",
     "AttestationObject",
@@ -110,6 +123,7 @@ __all__ = [
     "AuthenticatorTransport",
     "CollectedClientData",
     "CurrentUserEntityGuesser",
+    "PasswordAlternativeSignInChecker",
     "PublicKeyCredential",
     "PublicKeyCredentialCreationOptions",
     "PublicKeyCredentialDescriptor",
