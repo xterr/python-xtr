@@ -40,6 +40,7 @@ class CheckAlgorithm:
         attested = context.authenticator_data.attested_credential_data
         if not isinstance(options, PublicKeyCredentialCreationOptions) or attested is None:
             raise AuthenticatorResponseVerificationError("No new key to check the algorithm of.")
+        # The attested key's own algorithm: the client's publicKeyAlgorithm is unauthenticated.
         algorithm = public_key_algorithm(attested.public_key)
         if algorithm not in {parameters.alg for parameters in options.pub_key_cred_params}:
             raise AuthenticatorResponseVerificationError(

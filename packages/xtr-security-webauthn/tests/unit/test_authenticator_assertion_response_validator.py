@@ -175,3 +175,58 @@ async def test_a_counter_that_did_not_rise_is_refused_and_announced() -> None:
         )
 
     assert announcements.kinds() == [AuthenticatorAssertionResponseValidationFailedEvent]
+
+
+@pytest.mark.anyio
+async def test_a_record_of_another_credential_id_is_refused_and_announced() -> None:
+    announcements = Announcements(*_EVENTS)
+    authenticator = VirtualAuthenticator()
+    _, credential = authenticator.create(CHALLENGE, USER_HANDLE)
+    record = CredentialRecord(
+        b"\x09" * 32, USER_HANDLE, credential.public_key, created_at=CREATED_AT, rp_id=RP_ID
+    )
+    assertion = PublicKeyCredential.from_json(authenticator.get(credential, CHALLENGE))
+
+    with pytest.raises(AuthenticatorResponseVerificationError, match="credential id"):
+        _ = await _validator(announcements).check(
+            record, assertion, request_options(), user_handle=None
+        )
+
+    assert announcements.kinds() == [AuthenticatorAssertionResponseValidationFailedEvent]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("rp_id", ["other.example", None], ids=["another", "none"])
+async def test_a_record_made_for_another_relying_party_is_refused_and_announced(
+    rp_id: str | None,
+) -> None:
+    announcements = Announcements(*_EVENTS)
+    authenticator = VirtualAuthenticator()
+    _, credential = authenticator.create(CHALLENGE, USER_HANDLE)
+    record = CredentialRecord(
+        credential.credential_id,
+        USER_HANDLE,
+        credential.public_key,
+        created_at=CREATED_AT,
+        rp_id=rp_id,
+    )
+    assertion = PublicKeyCredential.from_json(authenticator.get(credential, CHALLENGE))
+
+    with pytest.raises(AuthenticatorResponseVerificationError, match="relying party"):
+        _ = await _validator(announcements).check(
+            record, assertion, request_options(), user_handle=None
+        )
+
+    assert announcements.kinds() == [AuthenticatorAssertionResponseValidationFailedEvent]
+
+
+@pytest.mark.anyio
+async def test_options_naming_no_relying_party_are_refused() -> None:
+    authenticator = VirtualAuthenticator()
+    _, credential = authenticator.create(CHALLENGE, USER_HANDLE)
+    assertion = PublicKeyCredential.from_json(authenticator.get(credential, CHALLENGE))
+
+    with pytest.raises(AuthenticatorResponseVerificationError, match="relying party"):
+        _ = await _validator(Announcements()).check(
+            record_of(credential), assertion, request_options(rp_id=None), user_handle=None
+        )

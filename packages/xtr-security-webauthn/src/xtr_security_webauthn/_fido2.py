@@ -31,6 +31,7 @@ from fido2.webauthn import AuthenticatorData as Fido2AuthenticatorData
 from fido2.webauthn import CollectedClientData as Fido2CollectedClientData
 
 from xtr_security_webauthn._base64url import BASE64URL
+from xtr_security_webauthn._cose_public_key import cose_public_key
 from xtr_security_webauthn.attestation_object import AttestationObject
 from xtr_security_webauthn.attestation_type import AttestationType
 from xtr_security_webauthn.attested_credential_data import AttestedCredentialData
@@ -276,8 +277,19 @@ def _parsed_attestation_object(attestation_object: bytes) -> Fido2AttestationObj
 
 
 def _authenticator_data(parsed: Fido2AuthenticatorData) -> AuthenticatorData:
-    """Return fido2's reading of authenticator data as the package's own value."""
+    """Return fido2's reading of authenticator data as the package's own value.
+
+    A credential it attests has its key built first, as its algorithm's key:
+    fido2 reads a COSE key by its algorithm alone, and builds nothing until a
+    signature is checked against it.
+
+    Raises:
+        AuthenticatorResponseVerificationError: When the attested key is no
+            valid key of its algorithm.
+    """
     credential = parsed.credential_data
+    if credential is not None:
+        _ = cose_public_key(cast("Mapping[object, object]", credential.public_key))
     return AuthenticatorData(
         rp_id_hash=bytes(parsed.rp_id_hash),
         user_present=parsed.is_user_present(),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from typing import TYPE_CHECKING, final
 
 from xtr_logging_contracts import EXCEPTION_KEY, NullLogger
@@ -12,6 +13,9 @@ from xtr_security_webauthn.event import (
     AuthenticatorAssertionResponseValidationFailedEvent,
     AuthenticatorAssertionResponseValidationSucceededEvent,
     BackupStatusChangedEvent,
+)
+from xtr_security_webauthn.exception.authenticator_response_verification_error import (
+    AuthenticatorResponseVerificationError,
 )
 from xtr_security_webauthn.exception.webauthn_error import WebauthnError
 
@@ -82,9 +86,12 @@ class AuthenticatorAssertionResponseValidator:
                 started for; ``None`` for a usernameless one.
 
         Raises:
-            AuthenticatorResponseVerificationError: When a step refuses it.
+            AuthenticatorResponseVerificationError: When a step refuses it, or
+                ``record`` is not the record of the credential posted for the
+                relying party the options name.
         """
         try:
+            _refuse_another_record(record, credential, options)
             context = self._ceremony.check(
                 credential, options, record=record, user_handle=user_handle
             )
@@ -120,3 +127,36 @@ class AuthenticatorAssertionResponseValidator:
             )
         )
         return result
+
+
+def _refuse_another_record(
+    record: CredentialRecordInterface,
+    credential: PublicKeyCredential,
+    options: PublicKeyCredentialRequestOptions,
+) -> None:
+    """Refuse ``record`` unless it holds the credential posted, made for the options' RP.
+
+    The caller looks the record up by the id posted; a lookup that found
+    another — by a prefix, a case-folding column, a digest collision — or a
+    record made for another relying party would have the response checked
+    against a key it does not belong to. Both are compared in constant time,
+    so the comparison says nothing of the stored values.
+
+    Raises:
+        AuthenticatorResponseVerificationError: When the credential ids
+            differ, or the record's relying party is not the options' — or
+            either names none.
+    """
+    if not hmac.compare_digest(record.get_credential_id(), credential.raw_id):
+        raise AuthenticatorResponseVerificationError(
+            "The record holds another credential id than the one posted."
+        )
+    rp_id, expected = record.get_rp_id(), options.rp_id
+    if (
+        rp_id is None
+        or expected is None
+        or not hmac.compare_digest(rp_id.encode(), expected.encode())
+    ):
+        raise AuthenticatorResponseVerificationError(
+            "The record was made for another relying party than the options name."
+        )

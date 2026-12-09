@@ -9,6 +9,7 @@ import pytest
 from xtr_security_webauthn.exception import InvalidDataError
 from xtr_security_webauthn.public_key_credential import PublicKeyCredential
 from xtr_security_webauthn.public_key_credential_loader import (
+    MAX_CREDENTIAL_DEPTH,
     MAX_CREDENTIAL_SIZE,
     PublicKeyCredentialLoader,
 )
@@ -55,3 +56,31 @@ def test_a_body_that_is_no_json_is_refused(body: bytes) -> None:
 def test_json_that_is_no_credential_is_refused() -> None:
     with pytest.raises(InvalidDataError):
         _ = PublicKeyCredentialLoader().load(b"[]")
+
+
+def _nested(levels: int) -> object:
+    value: object = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
+def _with_extension_results_nested(levels: int) -> bytes:
+    """Return a credential whose depth, the credential and its results counted, is ``levels``."""
+    document = {**_DOCUMENT, "clientExtensionResults": {"deep": _nested(levels - 2)}}
+    return json.dumps(document).encode()
+
+
+def test_the_depth_cap_is_thirty_two_levels() -> None:
+    assert MAX_CREDENTIAL_DEPTH == 32
+
+
+def test_a_credential_nested_thirty_two_levels_deep_is_read() -> None:
+    credential = PublicKeyCredentialLoader().load(_with_extension_results_nested(32))
+
+    assert credential.id == "AQID"
+
+
+def test_a_credential_nested_deeper_than_thirty_two_levels_is_refused() -> None:
+    with pytest.raises(InvalidDataError, match="32"):
+        _ = PublicKeyCredentialLoader().load(_with_extension_results_nested(33))

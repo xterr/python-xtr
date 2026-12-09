@@ -165,6 +165,43 @@ def test_an_attestation_object_is_read() -> None:
     assert attestation.authenticator_data.attested_credential_data is not None
 
 
+def _registration_of(key: dict[int, object]) -> bytes:
+    credential = bytes(16) + (16).to_bytes(2, "big") + b"\x01" * 16 + encode(key)
+    return encode(
+        {"fmt": "none", "attStmt": {}, "authData": _authenticator_data(0x45, rest=credential)}
+    )
+
+
+def _p256_parameters() -> tuple[bytes, bytes]:
+    numbers = ec.generate_private_key(ec.SECP256R1()).public_key().public_numbers()
+    return numbers.x.to_bytes(32, "big"), numbers.y.to_bytes(32, "big")
+
+
+def _p256_cose(**changes: object) -> dict[int, object]:
+    x, y = _p256_parameters()
+    key: dict[int, object] = {1: 2, 3: -7, -1: 1, -2: x, -3: y}
+    key.update({int(label.removeprefix("p")): value for label, value in changes.items()})
+    return {label: value for label, value in key.items() if value is not None}
+
+
+@pytest.mark.parametrize(
+    "key",
+    [_p256_cose(**{"p-3": _p256_parameters()[0]}), _p256_cose(p1=1), _p256_cose(**{"p-3": None})],
+    ids=["off-curve", "kty-mismatch", "missing-y"],
+)
+def test_a_registration_whose_new_key_is_no_valid_key_of_its_algorithm_is_refused(
+    key: dict[int, object],
+) -> None:
+    with pytest.raises(AuthenticatorResponseVerificationError):
+        _ = _fido2.read_attestation_object(_registration_of(key))
+
+
+def test_a_registration_whose_new_key_is_valid_is_read() -> None:
+    attestation = _fido2.read_attestation_object(_registration_of(_p256_cose()))
+
+    assert attestation.authenticator_data.attested_credential_data is not None
+
+
 @pytest.mark.parametrize(
     "attestation_object",
     [
