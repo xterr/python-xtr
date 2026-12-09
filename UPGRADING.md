@@ -136,31 +136,6 @@ the changes below are ones you can observe.
   `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
   package instead.
 
-### xtr-security-two-factor
-
-- `TwoFactorChangeGuard` is public, in `xtr_security_two_factor.enrollment`, and is what the
-  family's `FactorChangeGuardInterface` resolves to whenever the bundle is active: the enrolment
-  routes, and any other package managing factors, weigh a finished sign-in by it. A user holding a
-  factor in the realm a change is made in is asked for its proof whichever firewall serves the
-  request — one without the step included. The reader of what a user enrolled is registered
-  whether or not `enrollment.enabled`, and built only the first time a user's factors are asked.
-  See [The step's routes](packages/xtr-security-two-factor/README.md#the-steps-routes).
-- The enrolment routes announce every change on the family's `FactorChangedEvent` too, right
-  after `TwoFactorEnrolledEvent` or `TwoFactorRemovedEvent`, and the notice of a change
-  (`email.notify_factor_changes`) follows that event alone: `FactorChangeNoticeListener` listens
-  to `FactorChangedEvent`, its `on_enrolled` and `on_removed` replaced by `on_factor_changed`.
-  An application dispatching `TwoFactorEnrolledEvent` or `TwoFactorRemovedEvent` itself
-  dispatches `FactorChangedEvent` too to keep its notices; a change another package announces
-  there — a passkey — is mailed to the address confirmed in the realm the event names.
-- A sign-in whose first factor states `mfa` — a user-verified passkey, an identity provider
-  claiming it — now counts as having proved its second factor: `second_factor_methods`, left
-  out, holds `mfa` beside the providers' methods (`("mfa",)` with no provider registered), so
-  with `recency_requires_second_factor` it is recent while its `mfa` proof is, the enrolment
-  routes let it manage a factor the user holds instead of answering `second_factor_required`,
-  and confirming a factor adds no `otp` proof to it. A `second_factor_methods` you set is taken
-  as written: list `mfa` in it for the same. Only an authenticator that really proved several
-  factors may state `mfa`.
-
 ## To 7.7
 
 7.7 measures what building the kernel costs and keeps the costliest step from one start to the
