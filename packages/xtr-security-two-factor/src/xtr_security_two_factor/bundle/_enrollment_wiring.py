@@ -5,18 +5,13 @@ answering ``404`` while its feature is off; the services they act through are
 reached through locators. The controllers share one guard, built per request
 too, checking each request as the routes promise.
 
-The step's guard of a change of factors is registered whenever the bundle is
-active, as what the family's
-:class:`~xtr_security_http.authentication.FactorChangeGuardInterface` resolves
-to — here, in ``load_extension``, before any bundle's ``process`` registers a
-fallback. The step's own guard asks that interface too, never the class, so
-one guard governs every change of factors in the application: the step's own
-by default, or one the application registers under the interface. Another
-package's routes weigh a sign-in by it whether or not the step's routes serve,
-so the reader of what a user enrolled is registered whatever the
-configuration too, and reached through a locator: it reads the stores, which
-refuse to be built until the deployment says where they live, and so is built
-only the first time a user's factors are asked.
+The step's guard of a change of factors, and the reader of what a user
+enrolled, are registered here too, by :mod:`._factor_change_wiring`. The
+step's own guard asks the family's
+:class:`~xtr_security_http.authentication.FactorChangeGuardInterface`, never
+the class, so one guard governs every change of factors in the application:
+the step's own by default, or one the application registers under the
+interface.
 
 Every factory here states its annotations as objects: the container reads them
 to fill each parameter.
@@ -63,22 +58,12 @@ from xtr_security_two_factor.controller.totp_enrollment_controller import (
 )
 from xtr_security_two_factor.email.email_enrollment import EmailEnrollment
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
-from xtr_security_two_factor.enrollment.two_factor_change_guard import TwoFactorChangeGuard
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
 )
-from xtr_security_two_factor.repository.backup_code_repository_interface import (
-    BackupCodeRepositoryInterface,
-)
-from xtr_security_two_factor.repository.email_credential_repository_interface import (
-    EmailCredentialRepositoryInterface,
-)
-from xtr_security_two_factor.repository.totp_credential_repository_interface import (
-    TotpCredentialRepositoryInterface,
-)
 from xtr_security_two_factor.totp.totp_enrollment import TotpEnrollment
 
-from ._kept_factors import KeptFactors
+from ._factor_change_wiring import register_factor_change_guard
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -102,15 +87,13 @@ def register_enrollment(
     domain.
     """
     enrollment = config.enrollment
-    # The methods a second factor is proven by are written into both guards
+    register_factor_change_guard(services, config)
+    # The methods a second factor is proven by are written into the guard
     # once every provider is registered.
-    _ = services.set(_two_factor_change_guard).set_argument("second_factor_methods", ())
-    services.alias(FactorChangeGuardInterface, TwoFactorChangeGuard)
     _ = services.set(
         _enrollment_guard(config, translated=translated),
         lifetime="scoped",
     ).set_argument("second_factor_methods", ())
-    _ = services.set(_enrolled_factors(KeptFactors.of(config)))
     for controller in (
         _enrollment_page(enabled=enrollment.enabled),
         _enrollment_status_controller(enabled=enrollment.enabled),
@@ -121,27 +104,6 @@ def register_enrollment(
         _email_enrollment_controller(enabled=enrollment.enabled and config.email.enabled),
     ):
         _ = services.set(controller, lifetime="scoped")
-
-
-def _two_factor_change_guard(
-    trust_resolver: AuthenticationTrustResolverInterface,
-    enrolled_factors: ServiceLocator[EnrolledFactors],
-    second_factor_methods: tuple[str, ...],
-) -> TwoFactorChangeGuard:
-    """Build the guard weighing whether a finished sign-in may change the user's factors."""
-    return TwoFactorChangeGuard(
-        trust_resolver,
-        enrolled_factors,
-        second_factor_methods=second_factor_methods,
-    )
-
-
-_two_factor_change_guard.__annotations__ = {
-    "trust_resolver": AuthenticationTrustResolverInterface,
-    "enrolled_factors": ServiceLocator[EnrolledFactors],
-    "second_factor_methods": tuple[str, ...],
-    "return": TwoFactorChangeGuard,
-}
 
 
 def _enrollment_guard(
@@ -205,37 +167,6 @@ def _enrollment_guard(
         annotations["translator"] = TranslatorInterface
     two_factor_enrollment_guard.__annotations__ = annotations
     return named_factory(two_factor_enrollment_guard, "two_factor_enrollment_guard")
-
-
-def _enrolled_factors(kept: KeptFactors) -> Callable[..., EnrolledFactors]:
-    """Return the factory of the reader of what a user enrolled, over the stores kept.
-
-    A store the deployment does not keep is never asked for: its parameter
-    is left unnamed, and the container leaves it at its default.
-    """
-
-    def two_factor_enrolled_factors(
-        totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
-        email_credential_repository: EmailCredentialRepositoryInterface | None = None,
-        backup_code_repository: BackupCodeRepositoryInterface | None = None,
-    ) -> EnrolledFactors:
-        return EnrolledFactors(
-            totp_credential_repository=totp_credential_repository,
-            email_credential_repository=email_credential_repository,
-            backup_code_repository=backup_code_repository,
-        )
-
-    annotations: dict[str, object] = {"return": EnrolledFactors}
-    # Named only when kept, and never as an optional: the container leaves a
-    # parameter annotated ``T | None`` to its default.
-    if kept.totp_credentials:
-        annotations["totp_credential_repository"] = TotpCredentialRepositoryInterface
-    if kept.email:
-        annotations["email_credential_repository"] = EmailCredentialRepositoryInterface
-    if kept.backup_codes:
-        annotations["backup_code_repository"] = BackupCodeRepositoryInterface
-    two_factor_enrolled_factors.__annotations__ = annotations
-    return named_factory(two_factor_enrolled_factors, "two_factor_enrolled_factors")
 
 
 def _enrollment_page(*, enabled: bool) -> Callable[..., EnrollmentPage]:

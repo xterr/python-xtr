@@ -5,11 +5,7 @@ from __future__ import annotations
 from xtr_security_http.authentication import FactorChangeGuardInterface
 
 from tests.support.wiring import RecordingConfigurator
-from xtr_security_two_factor.bundle import (
-    EnrollmentConfig,
-    InMemoryPersistenceConfig,
-    TwoFactorConfig,
-)
+from xtr_security_two_factor.bundle import TwoFactorConfig
 from xtr_security_two_factor.bundle._enrollment_wiring import register_enrollment
 from xtr_security_two_factor.controller import (
     BackupCodeEnrollmentController,
@@ -49,30 +45,14 @@ def test_the_guard_waits_for_the_methods_a_second_factor_is_proven_by() -> None:
     assert guard.arguments == {"second_factor_methods": ()}
 
 
-def test_the_guard_of_a_change_of_factors_is_the_one_the_family_asks() -> None:
+def test_the_guard_of_a_change_of_factors_is_registered_with_the_routes() -> None:
     services = _registered(TwoFactorConfig())
 
     assert services.aliases[(FactorChangeGuardInterface, None)] == (TwoFactorChangeGuard, None)
-    assert services.registered(TwoFactorChangeGuard, None).arguments == {
-        "second_factor_methods": (),
-    }
+    assert services.registered(EnrolledFactors, None).lifetime == "singleton"
 
 
 def test_the_enrolment_guard_asks_the_one_guard_the_family_asks() -> None:
     guard = _registered(TwoFactorConfig()).registered(EnrollmentGuard, None)
 
     assert guard.provider.__annotations__["factor_change_guard"] is FactorChangeGuardInterface
-
-
-def test_what_a_user_enrolled_is_read_whether_or_not_the_routes_serve() -> None:
-    off = _registered(TwoFactorConfig())
-    on = _registered(
-        TwoFactorConfig(
-            persistence=InMemoryPersistenceConfig(),
-            recency_requires_second_factor=True,
-            enrollment=EnrollmentConfig(enabled=True),
-        ),
-    )
-
-    assert off.registered(EnrolledFactors, None).lifetime == "singleton"
-    assert on.registered(EnrolledFactors, None).lifetime == "singleton"
