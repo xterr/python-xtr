@@ -6,6 +6,7 @@ from __future__ import annotations
 # cannot hide under TYPE_CHECKING.
 from dataclasses import dataclass
 
+from xtr_security_webauthn._cose_public_key import BUILDABLE_ALGORITHMS
 from xtr_security_webauthn._timeouts import DEFAULT_TIMEOUT
 from xtr_security_webauthn.attestation_conveyance_preference import AttestationConveyancePreference
 from xtr_security_webauthn.authenticator_attachment import (  # noqa: TC001 -- read at runtime by the kernel
@@ -52,7 +53,9 @@ class CreationProfileConfig:
 
     Raises:
         InvalidConfigurationError: When the challenge is too short, the
-            timeout out of range, or no algorithm is offered.
+            timeout out of range, no algorithm is offered, or one is offered
+            that no key is built for — a key of it would be refused at
+            registration whatever the authenticator did.
     """
 
     challenge_length: int = 32
@@ -71,4 +74,12 @@ class CreationProfileConfig:
             raise InvalidConfigurationError(
                 'The setting "algorithms" of a creation profile offers none; a registration '
                 "offers at least one."
+            )
+        unbuildable = [
+            algorithm for algorithm in self.algorithms if algorithm not in BUILDABLE_ALGORITHMS
+        ]
+        if unbuildable:
+            raise InvalidConfigurationError(
+                f'The setting "algorithms" of a creation profile offers {unbuildable}, which no '
+                f"key is built for; offer only {sorted(BUILDABLE_ALGORITHMS)}."
             )

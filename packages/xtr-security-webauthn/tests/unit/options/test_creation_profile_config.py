@@ -45,3 +45,11 @@ def test_a_timeout_outside_half_a_minute_to_ten_minutes_is_refused(timeout: int)
 def test_a_profile_offering_no_algorithm_is_refused() -> None:
     with pytest.raises(InvalidConfigurationError, match='"algorithms"'):
         _ = CreationProfileConfig(algorithms=())
+
+
+@pytest.mark.parametrize("algorithm", [-65535, -999], ids=["rsa-sha1", "unknown"])
+def test_a_profile_offering_an_algorithm_no_key_is_built_for_is_refused_naming_it(
+    algorithm: int,
+) -> None:
+    with pytest.raises(InvalidConfigurationError, match=rf'"algorithms" .*{algorithm}'):
+        _ = CreationProfileConfig(algorithms=(-7, algorithm))

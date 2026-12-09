@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
     from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
 
-__all__ = ["cose_public_key"]
+__all__ = ["BUILDABLE_ALGORITHMS", "cose_public_key"]
 
 _OKP: Final = 1
 _EC2: Final = 2
@@ -38,10 +38,16 @@ _SHAPES: Final[Mapping[int, tuple[int, int]]] = MappingProxyType(
         -53: (_OKP, 7),
         -257: (_RSA, _NO_CURVE),
         -37: (_RSA, _NO_CURVE),
-        -65535: (_RSA, _NO_CURVE),
     }
 )
-"""Each algorithm a key is built for, with the key type and the curve its key must name."""
+"""Each algorithm a key is built for, with the key type and the curve its key must name.
+
+RSA over SHA-1 (``RS1``) is left out, as a SHA-1 signature is in a trust path: a
+key of it is refused at registration, and a profile cannot offer it.
+"""
+
+BUILDABLE_ALGORITHMS: Final = frozenset(_SHAPES)
+"""The COSE algorithms a new credential's key is built for, and so may be offered."""
 
 _CURVES: Final[Mapping[int, tuple[ec.EllipticCurve, int]]] = MappingProxyType(
     {

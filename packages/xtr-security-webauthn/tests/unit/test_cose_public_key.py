@@ -8,7 +8,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from xtr_security_webauthn._cose_public_key import cose_public_key
+from xtr_security_webauthn._cose_public_key import BUILDABLE_ALGORITHMS, cose_public_key
 from xtr_security_webauthn.exception import AuthenticatorResponseVerificationError
 
 if TYPE_CHECKING:
@@ -130,9 +130,19 @@ def test_a_key_whose_type_or_curve_is_not_its_algorithms_is_refused(key: CoseKey
 
 @pytest.mark.parametrize(
     "key",
-    [_with(_p256, **{"3": -999}), _with(_p256, **{"3": None}), _with(_p256, **{"3": "ES256"})],
-    ids=["unknown", "none", "text"],
+    [
+        _with(_p256, **{"3": -999}),
+        _with(_p256, **{"3": None}),
+        _with(_p256, **{"3": "ES256"}),
+        _with(_rsa, **{"3": -65535}),
+    ],
+    ids=["unknown", "none", "text", "rsa-sha1"],
 )
 def test_a_key_naming_no_algorithm_the_package_builds_is_refused(key: CoseKey) -> None:
     with pytest.raises(AuthenticatorResponseVerificationError, match="algorithm"):
         _ = cose_public_key(key)
+
+
+def test_the_algorithms_a_key_is_built_for_are_named() -> None:
+    assert {-7, -8, -35, -36, -257, -37} <= BUILDABLE_ALGORITHMS
+    assert -65535 not in BUILDABLE_ALGORITHMS
