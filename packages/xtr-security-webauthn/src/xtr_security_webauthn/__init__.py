@@ -13,7 +13,10 @@ What a ceremony hands the browser are its options —
 written as WebAuthn's JSON. What the browser answers is a
 :class:`PublicKeyCredential`, read by a :class:`PublicKeyCredentialLoader`,
 carrying an :class:`AuthenticatorAttestationResponse` or an
-:class:`AuthenticatorAssertionResponse`. The enumerations name WebAuthn's own
+:class:`AuthenticatorAssertionResponse`, whose binary members read as a
+:class:`CollectedClientData`, an :class:`AuthenticatorData` — the new credential
+in it an :class:`AttestedCredentialData` — and an :class:`AttestationObject`.
+The enumerations name WebAuthn's own
 values: :class:`UserVerificationRequirement`, :class:`ResidentKeyRequirement`,
 :class:`AuthenticatorAttachment`, :class:`AttestationConveyancePreference`,
 :class:`AuthenticatorTransport`, :class:`PublicKeyCredentialHint` and
@@ -28,13 +31,17 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError, version
 
 from .attestation_conveyance_preference import AttestationConveyancePreference
+from .attestation_object import AttestationObject
 from .attestation_type import AttestationType
+from .attested_credential_data import AttestedCredentialData
 from .authentication_extensions import AuthenticationExtensions
 from .authenticator_assertion_response import AuthenticatorAssertionResponse
 from .authenticator_attachment import AuthenticatorAttachment
 from .authenticator_attestation_response import AuthenticatorAttestationResponse
+from .authenticator_data import AuthenticatorData
 from .authenticator_selection_criteria import AuthenticatorSelectionCriteria
 from .authenticator_transport import AuthenticatorTransport
+from .collected_client_data import CollectedClientData
 from .public_key_credential import PublicKeyCredential
 from .public_key_credential_creation_options import PublicKeyCredentialCreationOptions
 from .public_key_credential_descriptor import PublicKeyCredentialDescriptor
@@ -49,13 +56,17 @@ from .user_verification_requirement import UserVerificationRequirement
 
 __all__ = [
     "AttestationConveyancePreference",
+    "AttestationObject",
     "AttestationType",
+    "AttestedCredentialData",
     "AuthenticationExtensions",
     "AuthenticatorAssertionResponse",
     "AuthenticatorAttachment",
     "AuthenticatorAttestationResponse",
+    "AuthenticatorData",
     "AuthenticatorSelectionCriteria",
     "AuthenticatorTransport",
+    "CollectedClientData",
     "PublicKeyCredential",
     "PublicKeyCredentialCreationOptions",
     "PublicKeyCredentialDescriptor",

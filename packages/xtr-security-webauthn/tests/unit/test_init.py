@@ -19,9 +19,13 @@ def test_what_it_exports_is_sorted() -> None:
 
 def test_it_exports_the_value_objects() -> None:
     assert {
+        "AttestationObject",
         "AttestationType",
+        "AttestedCredentialData",
         "AuthenticatorAssertionResponse",
         "AuthenticatorAttestationResponse",
+        "AuthenticatorData",
+        "CollectedClientData",
         "PublicKeyCredential",
         "PublicKeyCredentialCreationOptions",
         "PublicKeyCredentialLoader",
