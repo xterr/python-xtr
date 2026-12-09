@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from xtr_security_webauthn import _fido2
+from xtr_security_webauthn._fido2 import public_key_algorithm
 from xtr_security_webauthn.exception.authenticator_response_verification_error import (
     AuthenticatorResponseVerificationError,
 )
@@ -40,7 +40,7 @@ class CheckAlgorithm:
         attested = context.authenticator_data.attested_credential_data
         if not isinstance(options, PublicKeyCredentialCreationOptions) or attested is None:
             raise AuthenticatorResponseVerificationError("No new key to check the algorithm of.")
-        algorithm = _fido2.public_key_algorithm(attested.public_key)
+        algorithm = public_key_algorithm(attested.public_key)
         if algorithm not in {parameters.alg for parameters in options.pub_key_cred_params}:
             raise AuthenticatorResponseVerificationError(
                 f"The key's algorithm {algorithm} was not offered."

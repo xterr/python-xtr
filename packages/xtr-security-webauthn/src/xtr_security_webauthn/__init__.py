@@ -22,6 +22,12 @@ values: :class:`UserVerificationRequirement`, :class:`ResidentKeyRequirement`,
 :class:`AuthenticatorTransport`, :class:`PublicKeyCredentialHint` and
 :class:`AttestationType`. The errors live in :mod:`xtr_security_webauthn.exception`.
 
+An :class:`AuthenticatorAttestationResponseValidator` checks a registration's
+response and makes the record of it; an
+:class:`AuthenticatorAssertionResponseValidator` checks a sign-in's against the
+stored record and answers an :class:`AssertionResult`. Both announce what they
+found, with the events of :mod:`xtr_security_webauthn.event`.
+
 Each step of the two ceremonies is a class of its own, in
 :mod:`xtr_security_webauthn.ceremony_step`, with the attestation formats in
 :mod:`xtr_security_webauthn.attestation_statement`, the signature counter's check
@@ -37,14 +43,19 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .assertion_result import AssertionResult
 from .attestation_conveyance_preference import AttestationConveyancePreference
 from .attestation_object import AttestationObject
 from .attestation_type import AttestationType
 from .attested_credential_data import AttestedCredentialData
 from .authentication_extensions import AuthenticationExtensions
 from .authenticator_assertion_response import AuthenticatorAssertionResponse
+from .authenticator_assertion_response_validator import AuthenticatorAssertionResponseValidator
 from .authenticator_attachment import AuthenticatorAttachment
 from .authenticator_attestation_response import AuthenticatorAttestationResponse
+from .authenticator_attestation_response_validator import (
+    AuthenticatorAttestationResponseValidator,
+)
 from .authenticator_data import AuthenticatorData
 from .authenticator_selection_criteria import AuthenticatorSelectionCriteria
 from .authenticator_transport import AuthenticatorTransport
@@ -62,14 +73,17 @@ from .resident_key_requirement import ResidentKeyRequirement
 from .user_verification_requirement import UserVerificationRequirement
 
 __all__ = [
+    "AssertionResult",
     "AttestationConveyancePreference",
     "AttestationObject",
     "AttestationType",
     "AttestedCredentialData",
     "AuthenticationExtensions",
     "AuthenticatorAssertionResponse",
+    "AuthenticatorAssertionResponseValidator",
     "AuthenticatorAttachment",
     "AuthenticatorAttestationResponse",
+    "AuthenticatorAttestationResponseValidator",
     "AuthenticatorData",
     "AuthenticatorSelectionCriteria",
     "AuthenticatorTransport",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import final
 
-from xtr_security_webauthn import _fido2
+from xtr_security_webauthn._fido2 import verify_signature
 
 __all__ = ["AssertionSignatureVerifier"]
 
@@ -39,4 +39,4 @@ class AssertionSignatureVerifier:
             AuthenticatorResponseVerificationError: When the key does not parse
                 or cannot check a signature.
         """
-        return _fido2.verify_signature(public_key, signed_data, signature)
+        return verify_signature(public_key, signed_data, signature)

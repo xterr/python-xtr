@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from xtr_security_webauthn import _fido2
+from xtr_security_webauthn._fido2 import read_attestation_object, verify_attestation
 from xtr_security_webauthn.exception.unsupported_feature_error import UnsupportedFeatureError
 
 from .attestation_statement import AttestationStatement
@@ -37,14 +37,12 @@ class Fido2AttestationStatementSupport:
             UnsupportedFeatureError: When the statement is of another format,
                 or uses a scheme python-fido2 does not implement.
         """
-        fmt = _fido2.read_attestation_object(attestation_object).fmt
+        fmt = read_attestation_object(attestation_object).fmt
         if fmt != self.FORMAT:
             raise UnsupportedFeatureError(
                 f"The {self.FORMAT!r} support was handed a {fmt!r} statement."
             )
-        attestation_type, trust_path = _fido2.verify_attestation(
-            attestation_object, client_data_hash
-        )
+        attestation_type, trust_path = verify_attestation(attestation_object, client_data_hash)
         return AttestationStatement(
             fmt=fmt, attestation_type=attestation_type, trust_path=trust_path
         )

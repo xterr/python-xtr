@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from xtr_security_webauthn import _fido2
+from xtr_security_webauthn._fido2 import (
+    read_attestation_object,
+    read_authenticator_data,
+    read_client_data,
+)
 from xtr_security_webauthn.authenticator_assertion_response import AuthenticatorAssertionResponse
 from xtr_security_webauthn.authenticator_attestation_response import (
     AuthenticatorAttestationResponse,
@@ -85,13 +89,13 @@ class CeremonyStepManager:
                 package does not accept.
         """
         response = credential.response
-        client_data = _fido2.read_client_data(response.client_data_json)
+        client_data = read_client_data(response.client_data_json)
         if isinstance(options, PublicKeyCredentialCreationOptions):
             if not isinstance(response, AuthenticatorAttestationResponse):
                 raise AuthenticatorResponseVerificationError(
                     "A registration is answered with an attestation."
                 )
-            attestation_object = _fido2.read_attestation_object(response.attestation_object)
+            attestation_object = read_attestation_object(response.attestation_object)
             authenticator_data = attestation_object.authenticator_data
         else:
             if not isinstance(response, AuthenticatorAssertionResponse):
@@ -99,7 +103,7 @@ class CeremonyStepManager:
                     "A sign-in is answered with an assertion."
                 )
             attestation_object = None
-            authenticator_data = _fido2.read_authenticator_data(response.authenticator_data)
+            authenticator_data = read_authenticator_data(response.authenticator_data)
         context = CeremonyContext(
             credential=credential,
             options=options,
