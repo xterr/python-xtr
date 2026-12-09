@@ -440,6 +440,25 @@ credential check. The tokens themselves travel in the session — so a stateless
 declaring the markers, or a switch asking for a proof on one, fails the build — and a
 migration empties them with the session it rotates.
 
+## Routes of your own
+
+A route that changes or shows what protects an account answers and guards through
+`xtr_security_http.util`, as the family's packages do:
+
+- `json_answer(response, status, document)` / `json_response(response_factory, status, document)`
+  answer JSON with `Cache-Control: no-store` and `Pragma: no-cache`; `uncached(response)` sets the
+  pair on a redirect. `wants_json(request)` picks the answer's shape only — never guard on it.
+- `await is_unforged(request, csrf_token_manager, token_id=..., parameter=..., header=...)`
+  (`header` usually `DEFAULT_CSRF_HEADER`): a body of exactly `application/json` (case and
+  parameters aside; `text/plain; charset=json` is not), or a token the manager minted under
+  `token_id`, from the header or else the body field. Pass the resolved manager or `None`; with
+  `None` or no `token_id`, exact JSON alone counts.
+- `with_state_bag(request, connection)` hands an endpoint's request message the firewall's state
+  bag from the framework's `Request`.
+
+A CORS policy allowing credentials from another origin on such a path removes the exact-JSON
+proof: keep the path out of it.
+
 ## Secrets
 
 Three configurations sign or derive with a secret: the remember-me cookie (`secret`), the

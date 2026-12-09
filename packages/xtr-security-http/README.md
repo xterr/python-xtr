@@ -1693,6 +1693,57 @@ constraint when one is configured. A denial no scope took part in is not this ha
 answer: it goes to `inner`, which answering `None` hands back to the regular access-denied
 handling.
 
+### Helpers for routes of your own
+
+A route changing or showing what protects an account — a package's enrolment routes, or one the
+application writes — answers and guards the way the family's routes do, through
+`xtr_security_http.util`:
+
+- **`json_answer(response, status, document)`** answers through the response the route was
+  handed; **`json_response(response_factory, status, document)`** builds one, for a step that was
+  handed none; **`written_as_json(response, document)`** writes the body alone. Every one carries
+  `Cache-Control: no-store` and `Pragma: no-cache` — `UNCACHED`, which **`uncached(response)`**
+  sets on an answer of another kind, a redirect say: an answer about an account belongs to the one
+  client that asked.
+- **`media_type_of(request)`** reads the body's media type, its parameters dropped and its case
+  folded; **`wants_json(request)`** tells a script — a JSON body, or an `Accept` preferring JSON —
+  from a browser's form, to pick the answer's shape. It proves nothing: never guard on it.
+- **`await is_unforged(request, csrf_token_manager, token_id=..., parameter=..., header=...)`**
+  tells whether a request proves a foreign page did not forge it: a body whose media type is
+  exactly `application/json`, whatever its case and parameters — `text/plain; charset=json` is
+  not, even with a JSON body — or a forgery token the manager minted under `token_id`, read from
+  `header` (`DEFAULT_CSRF_HEADER`, `X-CSRF-Token`) or else from the body's `parameter`. A header
+  token is validated like any other, never trusted for being there. With no manager (`None`) or
+  no `token_id`, exact JSON is the only proof left. The route resolves the manager itself: the
+  helper names no container.
+- **`with_state_bag(request, connection)`** hands the request message an endpoint was given the
+  state bag the firewall parked the token and the session on, read off the framework's
+  `Request`, so the route reads them as the firewall's steps do.
+
+```python
+from http import HTTPStatus
+
+from xtr_security_http.util import DEFAULT_CSRF_HEADER, is_unforged, json_answer
+
+
+async def rename_action(request, response, csrf_token_manager):
+    unforged = await is_unforged(
+        request,
+        csrf_token_manager,  # None when the application registers no manager
+        token_id="account",
+        parameter="_csrf_token",
+        header=DEFAULT_CSRF_HEADER,
+    )
+    if not unforged:
+        return await json_answer(response, HTTPStatus.FORBIDDEN, {"error": "invalid_csrf_token"})
+    ...
+```
+
+> **CORS.** Exact JSON proves a request unforged only because a browser sends
+> `application/json` from a foreign page after a preflight the application's CORS policy
+> answers. A policy allowing credentials from another origin on the route's path removes that
+> protection: keep such paths out of it, or ask for a token.
+
 ### Security events
 
 Ten events are raised around a request's authentication — `CheckPassportEvent`,
@@ -1785,6 +1836,9 @@ xtr_security_http/
 ├── session/                    the JSON a session keeps of the token and the last error,
 │                              and what a login does to the session it reattached
 ├── command/                    the console command: security:oidc:generate-token
+├── util/                       the target path a login returns to, and the helpers a route of
+│                              your own answers and guards with: JSON answers kept out of
+│                              every cache, the forgery check, the state bag
 └── exception/                  the errors this package adds
 ```
 

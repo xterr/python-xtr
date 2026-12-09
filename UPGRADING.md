@@ -62,6 +62,12 @@ the changes below are ones you can observe.
   typed `dict[str, OidcTokenGenerator]` is refused by a type checker until it is typed
   `dict[Hashable, OidcTokenGenerator]`. A refusal lists each firewall as its key reads in
   `str()`.
+- `xtr_security_http.util` gains the helpers a route of your own answers and guards with:
+  `json_answer`, `json_response`, `written_as_json`, `uncached` and `UNCACHED` (JSON answers kept
+  out of every cache), `media_type_of` and `wants_json`, `is_unforged` and `DEFAULT_CSRF_HEADER`
+  (the forgery check: exact `application/json`, or a validated token), and `with_state_bag`. New
+  only; nothing that exists changes. See
+  [Helpers for routes of your own](packages/xtr-security-http/README.md#helpers-for-routes-of-your-own).
 
 ### xtr-security-openid-connect-server
 
