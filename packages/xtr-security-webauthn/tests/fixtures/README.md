@@ -22,4 +22,26 @@ copied unchanged; the CBOR attestation object each one is put together into is w
 [`tests/support/cbor.py`](../support/cbor.py).
 
 A `packed` attestation signed by the credential's own key — self attestation — is not
-recorded: the tests make one with a key they generate.
+recorded: the virtual authenticator in [`tests/support`](../support) makes one, as it makes
+`none` and basic `packed` attestations under a test root it mints.
+
+## Published roots
+
+[`attestation_anchors.py`](attestation_anchors.py) keeps, DER, the roots the recorded chains end
+at, as their makers publish them:
+
+| Root | Published at |
+|---|---|
+| `YUBICO_U2F_ROOT` | <https://developers.yubico.com/PKI/yubico-fido-ca-1.pem> |
+| `MICROSOFT_TPM_ROOT` | <http://www.microsoft.com/pkiops/certs/Microsoft%20TPM%20Root%20Certificate%20Authority%202014.crt> |
+| `APPLE_WEBAUTHN_ROOT` | <https://www.apple.com/certificateauthority/Apple_WebAuthn_Root_CA.pem> |
+
+The root of `PACKED_BASIC`'s certificate, a preview attestation root, is not published.
+
+## Expectations
+
+[`attestation_expectations.py`](attestation_expectations.py) gives each recorded attestation
+its type, whether it is trusted with its root configured — the attestation-authority and
+anonymisation-authority types never are in this version — a moment its whole chain is valid,
+and the possession method a sign-in with it records. The fixture's own tests check that the
+roots and the moments match the chains.
