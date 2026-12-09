@@ -265,3 +265,17 @@ def test_an_assertion_can_carry_a_signature_of_its_own() -> None:
     response = _assertion(authenticator.get(credential, _CHALLENGE, signature=b"\x30\x00"))
 
     assert response.signature == b"\x30\x00"
+
+
+def test_an_assertion_signs_client_data_given_as_is() -> None:
+    authenticator = VirtualAuthenticator()
+    _, credential = authenticator.create(_CHALLENGE, _USER_HANDLE)
+    client_data_json = b'{ "origin": "https://testserver", "type": "webauthn.get" }'
+
+    document = authenticator.get(credential, _CHALLENGE, client_data_json=client_data_json)
+
+    response = _assertion(document)
+
+    signed = response.authenticator_data + hashlib.sha256(client_data_json).digest()
+    assert response.client_data_json == client_data_json
+    assert _fido2.verify_signature(credential.public_key, signed, response.signature)

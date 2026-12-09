@@ -22,6 +22,13 @@ values: :class:`UserVerificationRequirement`, :class:`ResidentKeyRequirement`,
 :class:`AuthenticatorTransport`, :class:`PublicKeyCredentialHint` and
 :class:`AttestationType`. The errors live in :mod:`xtr_security_webauthn.exception`.
 
+Each step of the two ceremonies is a class of its own, in
+:mod:`xtr_security_webauthn.ceremony_step`, with the attestation formats in
+:mod:`xtr_security_webauthn.attestation_statement`, the signature counter's check
+in :mod:`xtr_security_webauthn.counter` and the extension outputs' in
+:mod:`xtr_security_webauthn.extension`; a registered passkey is kept as the
+record :mod:`xtr_security_webauthn.model` describes.
+
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
 """

@@ -202,6 +202,7 @@ class VirtualAuthenticator:
         user_handle: bytes | None = None,
         omit_user_handle: bool = False,
         signature: bytes | None = None,
+        client_data_json: bytes | None = None,
         client_extension_results: dict[str, object] | None = None,
         authenticator_extensions: dict[str, object] | None = None,
     ) -> dict[str, object]:
@@ -209,7 +210,9 @@ class VirtualAuthenticator:
 
         The counter rises by one per assertion unless ``sign_count`` is given
         or the authenticator does not count; the user handle is the
-        credential's unless another is given or it is left out.
+        credential's unless another is given or it is left out. Client data
+        JSON given as is replaces the one the switches would write, and is
+        signed as given.
         """
         flags = flags or Flags()
         if sign_count is None:
@@ -219,9 +222,14 @@ class VirtualAuthenticator:
         authenticator_data = self._authenticator_data(
             rp_id, flags, sign_count, None, authenticator_extensions
         )
-        client_data_json = _client_data(
-            client_data_type, challenge, origin or f"https://{self.rp_id}", top_origin, cross_origin
-        )
+        if client_data_json is None:
+            client_data_json = _client_data(
+                client_data_type,
+                challenge,
+                origin or f"https://{self.rp_id}",
+                top_origin,
+                cross_origin,
+            )
         response: dict[str, object] = {
             "clientDataJSON": _b64(client_data_json),
             "authenticatorData": _b64(authenticator_data),
