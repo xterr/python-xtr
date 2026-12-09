@@ -6,13 +6,12 @@ from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, select, update
 from xtr_clock import SystemClock
+from xtr_orm import own_unit_session
 
 from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository.trusted_device_repository_interface import (
     TrustedDeviceRepositoryInterface,
 )
-
-from ._own_unit import OwnUnits
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
     from sqlalchemy import CursorResult
     from xtr_clock import ClockInterface
     from xtr_dependency_injection import ScopeFactoryInterface
-    from xtr_orm import ConnectionRegistry
 
     from xtr_security_two_factor.model.abstract_trusted_device import AbstractTrustedDevice
     from xtr_security_two_factor.model.trusted_device_interface import TrustedDeviceInterface
@@ -47,15 +45,14 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session reached through the connection registry.
+    scope factory, its session the unit's own on the connection.
     """
 
-    __slots__ = ("_clock", "_device_class", "_units")
+    __slots__ = ("_clock", "_connection", "_device_class", "_scope_factory")
 
     def __init__(
         self,
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         connection: str,
         device_class: type[AbstractTrustedDevice],
         clock: ClockInterface | None = None,
@@ -65,13 +62,13 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
         Args:
             scope_factory: What opens the unit of work each read and write
                 runs in.
-            connection_registry: What reaches the session of that unit.
             connection: Which connection's session the unit reads and writes.
             device_class: The class a trusted browser row is read into.
             clock: What the end of a trust is read against; the system clock
                 when left out.
         """
-        self._units = OwnUnits(scope_factory, connection_registry, connection)
+        self._scope_factory = scope_factory
+        self._connection = connection
         self._device_class = device_class
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
@@ -79,7 +76,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     async def find(self, identifier: str) -> TrustedDeviceInterface | None:
         """Return the browser stored as ``identifier``, or ``None``."""
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._device_class).where(devices.c["identifier"] == identifier),
             )
@@ -88,7 +85,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     @override
     async def save(self, device: TrustedDeviceInterface) -> None:
         """Store ``device``, new or already known, and commit."""
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.merge(device)
             await session.commit()
 
@@ -96,7 +93,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     async def remove(self, device: TrustedDeviceInterface) -> None:
         """Forget ``device``, and commit; forgetting one that is not stored is no error."""
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(devices).where(devices.c["identifier"] == device.get_identifier()),
             )
@@ -106,7 +103,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     async def remove_all(self, realm: str, user_identifier: str) -> None:
         """Forget every browser ``user_identifier`` trusted in ``realm``, and commit."""
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(devices).where(
                     devices.c["realm"] == realm,
@@ -135,7 +132,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
             or the browser is not stored.
         """
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             rotated = await session.execute(
                 update(devices)
                 .where(
@@ -161,7 +158,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     async def clear_expired(self) -> int:
         """Forget every browser whose trust has ended, commit, and return how many went."""
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             swept = await session.execute(
                 delete(devices).where(devices.c["expires_at"] < self._clock.now()),
             )
@@ -173,7 +170,7 @@ class TrustedDeviceRepository(TrustedDeviceRepositoryInterface):
     async def list(self, realm: str, user_identifier: str) -> Sequence[TrustedDeviceInterface]:
         """Return every browser ``user_identifier`` trusted in ``realm``, in the order trusted."""
         devices = mapped_table(self._device_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._device_class)
                 .where(

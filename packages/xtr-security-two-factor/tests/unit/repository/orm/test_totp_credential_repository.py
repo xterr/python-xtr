@@ -29,12 +29,7 @@ async def test_a_save_commits_its_own_unit_and_nothing_of_the_one_under_way(
 ) -> None:
     async with stored(tmp_path) as database:
         scope_factory, connection_registry = await database.units()
-        repository = TotpCredentialRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TotpCredential,
-        )
+        repository = TotpCredentialRepository(scope_factory, CONNECTION, TotpCredential)
 
         async with scope_factory.unit_of_work():
             # Pending in the unit under way, which ends without committing it:
@@ -52,12 +47,7 @@ async def test_a_save_commits_its_own_unit_and_nothing_of_the_one_under_way(
 async def test_a_read_sees_nothing_the_unit_under_way_has_pending(tmp_path: Path) -> None:
     async with stored(tmp_path) as database:
         scope_factory, connection_registry = await database.units()
-        repository = TotpCredentialRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TotpCredential,
-        )
+        repository = TotpCredentialRepository(scope_factory, CONNECTION, TotpCredential)
 
         async with scope_factory.unit_of_work():
             under_way = await connection_registry.session(CONNECTION)

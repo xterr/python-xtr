@@ -6,9 +6,9 @@ count a conditional update reports, the unique keys holding one record per
 credential id and one entity per user. None of that shows against a double.
 
 The repositories open a unit of work of their own for each read and write,
-through a kernel's scope factory, and reach its session through the kernel's
-connection registry: :meth:`Database.units` boots one holding nothing but the
-orm bundle, on this very file, so every unit they open is a real one.
+through a kernel's scope factory, on the session of that unit:
+:meth:`Database.units` boots one holding nothing but the orm bundle, on this
+very file, so every unit they open is a real one.
 
 SQLite takes its write lock only once a transaction first writes, and two
 connections that both read before either writes deadlock rather than queue.

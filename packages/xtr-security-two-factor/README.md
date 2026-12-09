@@ -987,9 +987,9 @@ def two_factor() -> TwoFactorConfig:
   when it is first asked for, naming its setting.
 - **In a database, in units of their own.** The stored repositories — `repository.orm` — are
   singletons holding no session: each read and each write opens a unit of work of its own through
-  the kernel's scope factory, reaches its session through the ORM's connection registry, and
-  commits — never the unit of the request being served, so a time step claimed is stored before
-  the sign-in it lets in goes on, and nothing the application has pending is committed with it.
+  the kernel's scope factory, on the session of that unit, and commits — never the unit of the
+  request being served, so a time step claimed is stored before the sign-in it lets in goes on,
+  and nothing the application has pending is committed with it.
 - **The tables are the application's to migrate.** `{prefix}totp_credential` (a confirmed row and
   a row begun per user and realm, held by a unique key over `realm`, `user_identifier` and
   `confirmed`), `{prefix}backup_code`, `{prefix}trusted_device`, `{prefix}email_credential` (held

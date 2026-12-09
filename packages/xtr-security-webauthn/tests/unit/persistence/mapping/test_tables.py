@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import LargeBinary, MetaData, UniqueConstraint
+from xtr_orm import UtcDateTime
 
 from xtr_security_webauthn.persistence.mapping._tables import (
     CREDENTIAL_RECORD_COLUMNS,
@@ -10,7 +11,6 @@ from xtr_security_webauthn.persistence.mapping._tables import (
     credential_record_table,
     user_entity_table,
 )
-from xtr_security_webauthn.persistence.type.utc_datetime import UtcDateTime
 
 
 def test_a_record_is_keyed_by_the_digest_of_its_credential_id() -> None:

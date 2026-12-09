@@ -45,10 +45,8 @@ def test_the_applications_own_columns_are_left_beside_them() -> None:
 async def test_a_record_of_the_applications_class_round_trips(tmp_path: Path) -> None:
     driver = Driver(credential_record_class=AppCredentialRecord)
     async with stored(tmp_path, driver, AppBase.metadata) as database:
-        scope_factory, connection_registry = await database.units()
-        repository = CredentialRecordRepository(
-            scope_factory, connection_registry, CONNECTION, AppCredentialRecord
-        )
+        scope_factory, _ = await database.units()
+        repository = CredentialRecordRepository(scope_factory, CONNECTION, AppCredentialRecord)
         record = AppCredentialRecord(
             b"\x0a" * 16, b"\x01" * 32, b"key", created_at=EARLIER, aaguid=AAGUID
         )

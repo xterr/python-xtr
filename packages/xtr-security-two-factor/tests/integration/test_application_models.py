@@ -58,49 +58,28 @@ def _application_classes(tmp_path: Path) -> AbstractAsyncContextManager[Database
 
 
 async def _totp_credentials(database: Database) -> orm.TotpCredentialRepository:
-    scope_factory, connection_registry = await database.units()
-    return orm.TotpCredentialRepository(
-        scope_factory,
-        connection_registry,
-        CONNECTION,
-        AppTotpCredential,
-    )
+    scope_factory, _ = await database.units()
+    return orm.TotpCredentialRepository(scope_factory, CONNECTION, AppTotpCredential)
 
 
 async def _backup_codes(database: Database) -> orm.BackupCodeRepository:
-    scope_factory, connection_registry = await database.units()
-    return orm.BackupCodeRepository(scope_factory, connection_registry, CONNECTION, AppBackupCode)
+    scope_factory, _ = await database.units()
+    return orm.BackupCodeRepository(scope_factory, CONNECTION, AppBackupCode)
 
 
 async def _trusted_devices(database: Database) -> orm.TrustedDeviceRepository:
-    scope_factory, connection_registry = await database.units()
-    return orm.TrustedDeviceRepository(
-        scope_factory,
-        connection_registry,
-        CONNECTION,
-        AppTrustedDevice,
-        MockClock(NOW),
-    )
+    scope_factory, _ = await database.units()
+    return orm.TrustedDeviceRepository(scope_factory, CONNECTION, AppTrustedDevice, MockClock(NOW))
 
 
 async def _email_credentials(database: Database) -> orm.EmailCredentialRepository:
-    scope_factory, connection_registry = await database.units()
-    return orm.EmailCredentialRepository(
-        scope_factory,
-        connection_registry,
-        CONNECTION,
-        AppEmailCredential,
-    )
+    scope_factory, _ = await database.units()
+    return orm.EmailCredentialRepository(scope_factory, CONNECTION, AppEmailCredential)
 
 
 async def _email_auth_codes(database: Database) -> orm.EmailAuthCodeRepository:
-    scope_factory, connection_registry = await database.units()
-    return orm.EmailAuthCodeRepository(
-        scope_factory,
-        connection_registry,
-        CONNECTION,
-        AppEmailAuthCode,
-    )
+    scope_factory, _ = await database.units()
+    return orm.EmailAuthCodeRepository(scope_factory, CONNECTION, AppEmailAuthCode)
 
 
 async def test_the_driver_leaves_every_shipped_table_out(tmp_path: Path) -> None:

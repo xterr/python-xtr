@@ -2,9 +2,9 @@
 
 A factory rather than a plain registration, because each reads and writes
 through the connection the deployment named, into the class it configured.
-Each repository is handed the kernel's scope factory and the connection
-registry rather than a session: every read and write runs in a unit of work of
-its own, so counting a sign-in commits nothing the application has pending.
+Each repository is handed the kernel's scope factory rather than a session:
+every read and write runs in a unit of work of its own, so counting a sign-in
+commits nothing the application has pending.
 
 Imported only where a deployment keeps its passkeys in a database with the orm
 bundle active: everything here needs the ORM.
@@ -18,9 +18,6 @@ from collections.abc import (
 from typing import TYPE_CHECKING
 
 from xtr_dependency_injection import ScopeFactoryInterface, named_factory
-from xtr_orm import (
-    ConnectionRegistry,
-)
 
 from xtr_security_webauthn.repository.orm.credential_record_repository import (
     CredentialRecordRepository,
@@ -42,15 +39,12 @@ def credential_record_repository_factory(
     """Return a factory building the passkeys' repository on ``connection``."""
 
     def webauthn_orm_credential_record_repository(
-        scope_factory: ScopeFactoryInterface, connection_registry: ConnectionRegistry
+        scope_factory: ScopeFactoryInterface,
     ) -> CredentialRecordRepository:
-        return CredentialRecordRepository(
-            scope_factory, connection_registry, connection, record_class
-        )
+        return CredentialRecordRepository(scope_factory, connection, record_class)
 
     webauthn_orm_credential_record_repository.__annotations__ = {
         "scope_factory": ScopeFactoryInterface,
-        "connection_registry": ConnectionRegistry,
         "return": CredentialRecordRepository,
     }
     return named_factory(
@@ -64,15 +58,12 @@ def user_entity_repository_factory(
     """Return a factory building the users' repository on ``connection``."""
 
     def webauthn_orm_user_entity_repository(
-        scope_factory: ScopeFactoryInterface, connection_registry: ConnectionRegistry
+        scope_factory: ScopeFactoryInterface,
     ) -> PublicKeyCredentialUserEntityRepository:
-        return PublicKeyCredentialUserEntityRepository(
-            scope_factory, connection_registry, connection, entity_class
-        )
+        return PublicKeyCredentialUserEntityRepository(scope_factory, connection, entity_class)
 
     webauthn_orm_user_entity_repository.__annotations__ = {
         "scope_factory": ScopeFactoryInterface,
-        "connection_registry": ConnectionRegistry,
         "return": PublicKeyCredentialUserEntityRepository,
     }
     return named_factory(webauthn_orm_user_entity_repository, "webauthn_orm_user_entity_repository")

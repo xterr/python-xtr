@@ -77,10 +77,8 @@ async def _held_records(tmp_path: Path) -> AsyncGenerator[CredentialRecordReposi
 @asynccontextmanager
 async def _stored_records(tmp_path: Path) -> AsyncGenerator[CredentialRecordRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.CredentialRecordRepository(
-            scope_factory, connection_registry, CONNECTION, CredentialRecord
-        )
+        scope_factory, _ = await database.units()
+        yield orm.CredentialRecordRepository(scope_factory, CONNECTION, CredentialRecord)
 
 
 @asynccontextmanager
@@ -96,10 +94,8 @@ async def _stored_entities(
     tmp_path: Path,
 ) -> AsyncGenerator[PublicKeyCredentialUserEntityRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.PublicKeyCredentialUserEntityRepository(
-            scope_factory, connection_registry, CONNECTION, UserEntity
-        )
+        scope_factory, _ = await database.units()
+        yield orm.PublicKeyCredentialUserEntityRepository(scope_factory, CONNECTION, UserEntity)
 
 
 _RECORDS = [_held_records, _stored_records]

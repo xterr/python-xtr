@@ -9,6 +9,7 @@ from xtr_clock import ClockInterface  # noqa: TC002 — read at runtime by the c
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import own_unit_session
 
 from xtr_security_oauth2_server.manager.refresh_token_manager_interface import (
     RefreshTokenManagerInterface,
@@ -20,7 +21,6 @@ from xtr_security_oauth2_server.model.refresh_token_interface import (
 from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 from ._changed_rows import changed_rows
-from ._unit_session import unit_session
 
 __all__ = ["RefreshTokenManager"]
 
@@ -61,13 +61,13 @@ class RefreshTokenManager(RefreshTokenManagerInterface):
     @override
     async def find(self, identifier: str) -> RefreshTokenInterface | None:
         """Return the token stored as ``identifier``, or ``None``."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             return await session.get(RefreshToken, identifier)
 
     @override
     async def save(self, refresh_token: RefreshTokenInterface) -> None:
         """Store ``refresh_token``, and commit it."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(refresh_token)
             await session.commit()
 
@@ -81,7 +81,7 @@ class RefreshTokenManager(RefreshTokenManagerInterface):
             revoked or was never stored.
         """
         tokens = mapped_table(RefreshToken)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             withdrawn = await session.execute(
                 update(RefreshToken)
                 .where(tokens.c["identifier"] == identifier, tokens.c["revoked"].is_(False))
@@ -95,7 +95,7 @@ class RefreshTokenManager(RefreshTokenManagerInterface):
     async def clear_expired(self) -> int:
         """Forget every token that has expired, and return how many went."""
         tokens = mapped_table(RefreshToken)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             swept = await session.execute(
                 delete(RefreshToken).where(tokens.c["expiry"] < self._clock.now()),
             )

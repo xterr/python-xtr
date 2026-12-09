@@ -13,8 +13,7 @@ from typing import TYPE_CHECKING, Final, final
 
 from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, String, Table, UniqueConstraint
 from sqlalchemy.orm import mapped_column
-
-from xtr_security_two_factor.persistence.type.utc_datetime import UtcDateTime
+from xtr_orm import UtcDateTime
 
 if TYPE_CHECKING:
     from sqlalchemy import MetaData

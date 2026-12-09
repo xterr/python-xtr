@@ -28,12 +28,12 @@ from sqlalchemy import (
     Uuid,
 )
 from sqlalchemy.orm import mapped_column
+from xtr_orm import UtcDateTime
 
 from xtr_security_webauthn._label import MAX_LABEL_LENGTH
 from xtr_security_webauthn.attestation_type import AttestationType
 from xtr_security_webauthn.persistence.type.transports import Transports
 from xtr_security_webauthn.persistence.type.trust_path import TrustPath
-from xtr_security_webauthn.persistence.type.utc_datetime import UtcDateTime
 from xtr_security_webauthn.public_key_credential_user_entity import MAX_USER_HANDLE_LENGTH
 
 if TYPE_CHECKING:

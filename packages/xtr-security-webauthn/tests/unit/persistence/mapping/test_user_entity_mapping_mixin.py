@@ -41,9 +41,9 @@ def test_every_column_of_an_entity_lands_on_the_class_it_is_mixed_into() -> None
 async def test_an_entity_of_the_applications_class_round_trips(tmp_path: Path) -> None:
     driver = Driver(user_entity_class=AppUserEntity)
     async with stored(tmp_path, driver, AppBase.metadata) as database:
-        scope_factory, connection_registry = await database.units()
+        scope_factory, _ = await database.units()
         repository = PublicKeyCredentialUserEntityRepository(
-            scope_factory, connection_registry, CONNECTION, AppUserEntity
+            scope_factory, CONNECTION, AppUserEntity
         )
         assert await repository.save_user_entity(
             AppUserEntity(HANDLE, "default", "ada", display_name="Ada", created_at=EARLIER)

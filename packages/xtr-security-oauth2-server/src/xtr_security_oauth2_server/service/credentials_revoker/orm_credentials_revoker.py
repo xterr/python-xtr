@@ -8,12 +8,12 @@ from sqlalchemy import select, update
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import own_unit_session
 from xtr_security_oauth2_server_core.exception.invalid_argument_error import InvalidArgumentError
 
 from xtr_security_oauth2_server.manager.client_manager_interface import (
     ClientManagerInterface,  # noqa: TC001 — read at runtime by the container
 )
-from xtr_security_oauth2_server.manager.orm._unit_session import unit_session
 from xtr_security_oauth2_server.model.access_token import AccessToken
 from xtr_security_oauth2_server.model.authorization_code import AuthorizationCode
 from xtr_security_oauth2_server.model.device_code import DeviceCode
@@ -116,7 +116,7 @@ class OrmCredentialsRevoker(CredentialsRevokerInterface):
 
     async def _withdraw(self, column: str, holder: str) -> None:
         """Withdraw every credential whose ``column`` names ``holder``."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             if self._persist_access_token:
                 await self._withdraw_tokens(session, column, holder)
             codes = mapped_table(AuthorizationCode)

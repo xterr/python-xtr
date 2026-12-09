@@ -5,9 +5,9 @@ has to read and write through *the connection this deployment named*, into
 *the class it configured*, and those are configuration rather than services.
 
 Each repository is a singleton, as every other store of this package is, and is
-handed the kernel's scope factory and the connection registry rather than a
-session: every read and write runs in a unit of work of its own, so claiming a
-time step commits nothing the application has pending in the request's session.
+handed the kernel's scope factory rather than a session: every read and write
+runs in a unit of work of its own, so claiming a time step commits nothing the
+application has pending in the request's session.
 
 Imported only where a deployment keeps its factors in a database with the orm
 bundle active: everything here needs the ORM.
@@ -29,9 +29,6 @@ from xtr_clock import (
 from xtr_dependency_injection import (
     ScopeFactoryInterface,
     named_factory,
-)
-from xtr_orm import (
-    ConnectionRegistry,  # noqa: TC002 -- the container evaluates these annotations at runtime
 )
 
 from xtr_security_two_factor.repository.orm.backup_code_repository import BackupCodeRepository
@@ -72,11 +69,9 @@ def totp_credential_repository_factory(
 
     def two_factor_orm_totp_credential_repository(
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
     ) -> TotpCredentialRepository:
         return TotpCredentialRepository(
             scope_factory,
-            connection_registry,
             connection,
             credential_class,
         )
@@ -95,9 +90,8 @@ def backup_code_repository_factory(
 
     def two_factor_orm_backup_code_repository(
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
     ) -> BackupCodeRepository:
-        return BackupCodeRepository(scope_factory, connection_registry, connection, code_class)
+        return BackupCodeRepository(scope_factory, connection, code_class)
 
     return named_factory(
         two_factor_orm_backup_code_repository,
@@ -117,12 +111,10 @@ def trusted_device_repository_factory(
 
     def two_factor_orm_trusted_device_repository(
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         clock: ClockInterface,
     ) -> TrustedDeviceRepository:
         return TrustedDeviceRepository(
             scope_factory,
-            connection_registry,
             connection,
             device_class,
             clock,
@@ -142,11 +134,9 @@ def email_credential_repository_factory(
 
     def two_factor_orm_email_credential_repository(
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
     ) -> EmailCredentialRepository:
         return EmailCredentialRepository(
             scope_factory,
-            connection_registry,
             connection,
             credential_class,
         )
@@ -169,9 +159,8 @@ def email_auth_code_repository_factory(
 
     def two_factor_orm_email_auth_code_repository(
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
     ) -> EmailAuthCodeRepository:
-        return EmailAuthCodeRepository(scope_factory, connection_registry, connection, code_class)
+        return EmailAuthCodeRepository(scope_factory, connection, code_class)
 
     return named_factory(
         two_factor_orm_email_auth_code_repository,

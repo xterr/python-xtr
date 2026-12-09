@@ -101,13 +101,8 @@ async def _stored_totp_credentials(
     tmp_path: Path,
 ) -> AsyncGenerator[TotpCredentialRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.TotpCredentialRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TotpCredential,
-        )
+        scope_factory, _ = await database.units()
+        yield orm.TotpCredentialRepository(scope_factory, CONNECTION, TotpCredential)
 
 
 @asynccontextmanager
@@ -125,8 +120,8 @@ async def _own_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeReposito
 @asynccontextmanager
 async def _stored_backup_codes(tmp_path: Path) -> AsyncGenerator[BackupCodeRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.BackupCodeRepository(scope_factory, connection_registry, CONNECTION, BackupCode)
+        scope_factory, _ = await database.units()
+        yield orm.BackupCodeRepository(scope_factory, CONNECTION, BackupCode)
 
 
 @asynccontextmanager
@@ -150,14 +145,8 @@ async def _stored_trusted_devices(
     tmp_path: Path,
 ) -> AsyncGenerator[TrustedDeviceRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.TrustedDeviceRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TrustedDevice,
-            MockClock(NOW),
-        )
+        scope_factory, _ = await database.units()
+        yield orm.TrustedDeviceRepository(scope_factory, CONNECTION, TrustedDevice, MockClock(NOW))
 
 
 _TOTP_CREDENTIALS = [_held_totp_credentials, _own_totp_credentials, _stored_totp_credentials]

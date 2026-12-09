@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, select, update
+from xtr_orm import own_unit_session
 
 from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository._backup_code_owner import refuse_codes_of_another_user
@@ -12,15 +13,12 @@ from xtr_security_two_factor.repository.backup_code_repository_interface import 
     BackupCodeRepositoryInterface,
 )
 
-from ._own_unit import OwnUnits
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
     from sqlalchemy import CursorResult
     from xtr_dependency_injection import ScopeFactoryInterface
-    from xtr_orm import ConnectionRegistry
 
     from xtr_security_two_factor.model.abstract_backup_code import AbstractBackupCode
     from xtr_security_two_factor.model.backup_code_interface import BackupCodeInterface
@@ -43,15 +41,14 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session reached through the connection registry.
+    scope factory, its session the unit's own on the connection.
     """
 
-    __slots__ = ("_code_class", "_units")
+    __slots__ = ("_code_class", "_connection", "_scope_factory")
 
     def __init__(
         self,
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         connection: str,
         code_class: type[AbstractBackupCode],
     ) -> None:
@@ -60,18 +57,18 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
         Args:
             scope_factory: What opens the unit of work each read and write
                 runs in.
-            connection_registry: What reaches the session of that unit.
             connection: Which connection's session the unit reads and writes.
             code_class: The class a backup code row is read into.
         """
-        self._units = OwnUnits(scope_factory, connection_registry, connection)
+        self._scope_factory = scope_factory
+        self._connection = connection
         self._code_class = code_class
 
     @override
     async def find_unused(self, realm: str, user_identifier: str) -> Sequence[BackupCodeInterface]:
         """Return the codes of ``user_identifier`` in ``realm`` not spent yet."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._code_class)
                 .where(
@@ -97,7 +94,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
         """
         refuse_codes_of_another_user(realm, user_identifier, codes)
         table = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(table).where(
                     table.c["realm"] == realm,
@@ -118,7 +115,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
             not stored.
         """
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             spent = await session.execute(
                 update(codes)
                 .where(
@@ -138,7 +135,7 @@ class BackupCodeRepository(BackupCodeRepositoryInterface):
     async def remove_all(self, realm: str, user_identifier: str) -> None:
         """Forget every code of ``user_identifier`` in ``realm``, spent or not, and commit."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(codes).where(
                     codes.c["realm"] == realm,

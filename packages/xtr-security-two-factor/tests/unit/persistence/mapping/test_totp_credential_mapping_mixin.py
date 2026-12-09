@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import UtcDateTime
 
 from tests.support.app_models import AppTotpCredential
 from xtr_security_two_factor.persistence.mapping._fields import TOTP_CREDENTIAL
@@ -11,7 +12,6 @@ from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_tabl
 from xtr_security_two_factor.persistence.mapping.totp_credential_mapping_mixin import (
     TotpCredentialMappingMixin,
 )
-from xtr_security_two_factor.persistence.type.utc_datetime import UtcDateTime
 
 
 def test_the_mixin_has_no_table_of_its_own() -> None:

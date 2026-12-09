@@ -29,9 +29,7 @@ async def test_a_save_commits_its_own_unit_and_nothing_of_the_one_under_way(
 ) -> None:
     async with stored(tmp_path) as database:
         scope_factory, connection_registry = await database.units()
-        repository = PublicKeyCredentialUserEntityRepository(
-            scope_factory, connection_registry, CONNECTION, UserEntity
-        )
+        repository = PublicKeyCredentialUserEntityRepository(scope_factory, CONNECTION, UserEntity)
 
         async with scope_factory.unit_of_work():
             under_way = await connection_registry.session(CONNECTION)
@@ -47,10 +45,8 @@ async def test_a_saved_entity_stays_readable_though_the_sessions_expire_what_the
     tmp_path: Path,
 ) -> None:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units(expire_on_commit=True)
-        repository = PublicKeyCredentialUserEntityRepository(
-            scope_factory, connection_registry, CONNECTION, UserEntity
-        )
+        scope_factory, _ = await database.units(expire_on_commit=True)
+        repository = PublicKeyCredentialUserEntityRepository(scope_factory, CONNECTION, UserEntity)
         entity = a_user_entity()
 
         assert await repository.save_user_entity(entity)

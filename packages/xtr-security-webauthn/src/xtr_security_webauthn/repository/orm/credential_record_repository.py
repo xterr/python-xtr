@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from xtr_orm import own_unit_session
 
 from xtr_security_webauthn._digest import digest
 from xtr_security_webauthn._label import normalized_label
@@ -17,15 +18,12 @@ from xtr_security_webauthn.repository.credential_record_repository_interface imp
     CredentialRecordRepositoryInterface,
 )
 
-from ._own_unit import OwnUnits
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
     from sqlalchemy import ColumnElement, CursorResult, Delete, Table, Update
     from xtr_dependency_injection import ScopeFactoryInterface
-    from xtr_orm import ConnectionRegistry
 
     from xtr_security_webauthn.model.abstract_credential_record import AbstractCredentialRecord
     from xtr_security_webauthn.model.credential_record_interface import CredentialRecordInterface
@@ -51,15 +49,14 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session reached through the connection registry.
+    scope factory, its session the unit's own on the connection.
     """
 
-    __slots__ = ("_record_class", "_units")
+    __slots__ = ("_connection", "_record_class", "_scope_factory")
 
     def __init__(
         self,
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         connection: str,
         record_class: type[AbstractCredentialRecord],
     ) -> None:
@@ -68,11 +65,11 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
         Args:
             scope_factory: What opens the unit of work each read and write
                 runs in.
-            connection_registry: What reaches the session of that unit.
             connection: Which connection's session the unit reads and writes.
             record_class: The class a record row is read into.
         """
-        self._units = OwnUnits(scope_factory, connection_registry, connection)
+        self._scope_factory = scope_factory
+        self._connection = connection
         self._record_class = record_class
 
     @override
@@ -81,7 +78,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
     ) -> CredentialRecordInterface | None:
         """Return the record of ``credential_id``, or ``None``."""
         records = mapped_table(self._record_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._record_class).where(
                     records.c["credential_id_digest"] == digest(credential_id),
@@ -96,7 +93,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
     ) -> Sequence[CredentialRecordInterface]:
         """Return every record of the user ``user_entity`` names, oldest first."""
         records = mapped_table(self._record_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._record_class)
                 .where(records.c["user_handle"] == user_entity.get_user_handle())
@@ -116,7 +113,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
                 The store's own words are dropped rather than chained: they
                 quote the values bound, the user's handle among them.
         """
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(record)
             try:
                 await session.flush()
@@ -208,7 +205,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
 
     async def _changed(self, statement: Update | Delete) -> bool:
         """Run ``statement`` in a unit of its own, commit, and tell whether it changed one row."""
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             result = await session.execute(statement)
             await session.commit()
 

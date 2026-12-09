@@ -24,10 +24,8 @@ pytestmark = pytest.mark.anyio
 
 async def test_the_codes_it_replaces_are_committed_one_row_each(tmp_path: Path) -> None:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        repository = BackupCodeRepository(
-            scope_factory, connection_registry, CONNECTION, BackupCode
-        )
+        scope_factory, _ = await database.units()
+        repository = BackupCodeRepository(scope_factory, CONNECTION, BackupCode)
 
         await repository.replace_all("default", "ada", [a_backup_code("one"), a_backup_code("two")])
 
@@ -36,10 +34,8 @@ async def test_the_codes_it_replaces_are_committed_one_row_each(tmp_path: Path) 
 
 async def test_a_spent_code_is_kept_as_a_row(tmp_path: Path) -> None:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        repository = BackupCodeRepository(
-            scope_factory, connection_registry, CONNECTION, BackupCode
-        )
+        scope_factory, _ = await database.units()
+        repository = BackupCodeRepository(scope_factory, CONNECTION, BackupCode)
         await repository.replace_all("default", "ada", [a_backup_code()])
         code = (await repository.find_unused("default", "ada"))[0]
 

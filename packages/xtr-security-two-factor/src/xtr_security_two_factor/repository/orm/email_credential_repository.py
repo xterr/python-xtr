@@ -5,20 +5,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, select, update
+from xtr_orm import own_unit_session
 
 from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository.email_credential_repository_interface import (
     EmailCredentialRepositoryInterface,
 )
 
-from ._own_unit import OwnUnits
-
 if TYPE_CHECKING:
     from datetime import datetime
 
     from sqlalchemy import CursorResult
     from xtr_dependency_injection import ScopeFactoryInterface
-    from xtr_orm import ConnectionRegistry
 
     from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
     from xtr_security_two_factor.model.email_credential_interface import EmailCredentialInterface
@@ -53,15 +51,14 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session reached through the connection registry.
+    scope factory, its session the unit's own on the connection.
     """
 
-    __slots__ = ("_credential_class", "_units")
+    __slots__ = ("_connection", "_credential_class", "_scope_factory")
 
     def __init__(
         self,
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         connection: str,
         credential_class: type[AbstractEmailCredential],
     ) -> None:
@@ -70,11 +67,11 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
         Args:
             scope_factory: What opens the unit of work each read and write
                 runs in.
-            connection_registry: What reaches the session of that unit.
             connection: Which connection's session the unit reads and writes.
             credential_class: The class an address row is read into.
         """
-        self._units = OwnUnits(scope_factory, connection_registry, connection)
+        self._scope_factory = scope_factory
+        self._connection = connection
         self._credential_class = credential_class
 
     @override
@@ -100,7 +97,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
     ) -> EmailCredentialInterface | None:
         """Return ``user_identifier``'s address of that standing in ``realm``, or ``None``."""
         credentials = mapped_table(self._credential_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._credential_class).where(
                     credentials.c["realm"] == realm,
@@ -114,7 +111,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
     async def save(self, credential: EmailCredentialInterface) -> None:
         """Store ``credential``, replacing the user's address of its standing; commit."""
         credentials = mapped_table(self._credential_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(credentials).where(
                     credentials.c["realm"] == credential.get_realm(),
@@ -137,7 +134,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
         """
         credentials = mapped_table(self._credential_class)
         realm, user_identifier = pending.get_realm(), pending.get_user_identifier()
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             claimed = await session.execute(
                 update(credentials)
                 .where(
@@ -179,7 +176,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
         while the code was checked is gone, and is never merged back.
         """
         credentials = mapped_table(self._credential_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             marked = await session.execute(
                 update(credentials)
                 .where(
@@ -198,7 +195,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
     async def remove(self, credential: EmailCredentialInterface) -> None:
         """Forget ``credential``, and commit; one that replaced it since stays."""
         credentials = mapped_table(self._credential_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(credentials).where(
                     credentials.c["identifier"] == credential.get_identifier(),
@@ -210,7 +207,7 @@ class EmailCredentialRepository(EmailCredentialRepositoryInterface):
     async def remove_all(self, realm: str, user_identifier: str) -> None:
         """Forget every address of ``user_identifier`` in ``realm``, and commit."""
         credentials = mapped_table(self._credential_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(credentials).where(
                     credentials.c["realm"] == realm,
