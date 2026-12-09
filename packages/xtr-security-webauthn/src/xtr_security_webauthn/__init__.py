@@ -41,6 +41,8 @@ through the mapping of :mod:`xtr_security_webauthn.persistence` — each write a
 ceremony depends on one conditional statement. A :class:`UserEntityGenerator`
 makes the entity of a user registering a first passkey, and
 :mod:`xtr_security_webauthn.service` forgets every passkey of a user at once.
+The options a ceremony issued wait for its response in
+:mod:`xtr_security_webauthn.options_storage`.
 
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
