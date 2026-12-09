@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -28,6 +28,10 @@ class CredentialRecordInterface(Protocol):
 
     Every value is a plain one — bytes, text, a whole number, an instant — so a
     store of any kind keeps it as it stands.
+
+    A store changes a record with conditional statements of its own; when one
+    wins, the record it was handed learns the change through :meth:`use` or
+    :meth:`rename`, so a caller holding it reads what was stored.
     """
 
     def get_credential_id(self) -> bytes:
@@ -108,6 +112,22 @@ class CredentialRecordInterface(Protocol):
 
     def get_last_challenge_digest(self) -> str | None:
         """Return the SHA-256 of the challenge last accepted, base64url, or ``None``."""
+        ...
+
+    def use(
+        self,
+        *,
+        challenge_digest: str,
+        sign_count: int,
+        backup_state: bool,
+        uv_initialized: bool,
+        used_at: datetime,
+    ) -> Self:
+        """Record one accepted sign-in: count it, and keep what it reported; answer the record."""
+        ...
+
+    def rename(self, label: str) -> Self:
+        """Give the passkey ``label``, composed and trimmed; answer the record."""
         ...
 
     def to_public_key_credential_descriptor(self) -> PublicKeyCredentialDescriptor:

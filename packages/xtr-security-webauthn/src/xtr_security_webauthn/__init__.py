@@ -35,6 +35,13 @@ in :mod:`xtr_security_webauthn.counter` and the extension outputs' in
 :mod:`xtr_security_webauthn.extension`; a registered passkey is kept as the
 record :mod:`xtr_security_webauthn.model` describes.
 
+Records and the users they sign in are kept by the repositories of
+:mod:`xtr_security_webauthn.repository` — in this process, or in a database
+through the mapping of :mod:`xtr_security_webauthn.persistence` — each write a
+ceremony depends on one conditional statement. A :class:`UserEntityGenerator`
+makes the entity of a user registering a first passkey, and
+:mod:`xtr_security_webauthn.service` forgets every passkey of a user at once.
+
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
 """
@@ -70,6 +77,8 @@ from .public_key_credential_request_options import PublicKeyCredentialRequestOpt
 from .public_key_credential_rp_entity import PublicKeyCredentialRpEntity
 from .public_key_credential_user_entity import PublicKeyCredentialUserEntity
 from .resident_key_requirement import ResidentKeyRequirement
+from .user_entity_generator import UserEntityGenerator
+from .user_entity_generator_interface import UserEntityGeneratorInterface
 from .user_verification_requirement import UserVerificationRequirement
 
 __all__ = [
@@ -98,6 +107,8 @@ __all__ = [
     "PublicKeyCredentialRpEntity",
     "PublicKeyCredentialUserEntity",
     "ResidentKeyRequirement",
+    "UserEntityGenerator",
+    "UserEntityGeneratorInterface",
     "UserVerificationRequirement",
     "__version__",
 ]

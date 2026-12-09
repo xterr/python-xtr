@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, override
+from typing import TYPE_CHECKING, Final, Self, override
 from uuid import UUID
 
+from xtr_security_webauthn._digest import digest
+from xtr_security_webauthn._label import normalized_label
 from xtr_security_webauthn._masked import masked
 from xtr_security_webauthn.attestation_type import AttestationType
 from xtr_security_webauthn.public_key_credential_descriptor import PublicKeyCredentialDescriptor
@@ -34,6 +36,11 @@ class AbstractCredentialRecord:
 
     A record starts as its registration left it: never used, its counter at
     what the authenticator reported, its label empty until the user names it.
+    A label is kept composed and trimmed, and one breaking the label rules is
+    refused, whether it comes with the record or in a rename.
+
+    Beside the credential id the record keeps its digest, which a database
+    finds it by: an id may be longer than a key some databases index.
 
     Not slotted: a mapped class keeps its state where the mapping looks for it.
     """
@@ -81,13 +88,17 @@ class AbstractCredentialRecord:
             uv_initialized: Whether the authenticator has verified its user.
             discoverable: Whether the authenticator keeps the credential.
             rp_id: The relying party id it was made for.
-            label: The name the user gave it.
+            label: The name the user gave it, or empty.
             last_used_at: When it last signed in.
             usage_count: How many sign-ins it made.
             last_challenge_digest: The SHA-256 of the challenge last accepted,
                 base64url.
+
+        Raises:
+            InvalidDataError: When ``label`` breaks the label rules.
         """
         self._credential_id: bytes = credential_id
+        self._credential_id_digest: str = digest(credential_id)
         self._user_handle: bytes = user_handle
         self._public_key: bytes = public_key
         self._created_at: datetime = created_at
@@ -103,7 +114,7 @@ class AbstractCredentialRecord:
         self._uv_initialized: bool = uv_initialized
         self._discoverable: bool | None = discoverable
         self._rp_id: str | None = rp_id
-        self._label: str = label
+        self._label: str = normalized_label(label) if label else ""
         self._last_used_at: datetime | None = last_used_at
         self._usage_count: int = usage_count
         self._last_challenge_digest: str | None = last_challenge_digest
@@ -187,6 +198,36 @@ class AbstractCredentialRecord:
     def get_last_challenge_digest(self) -> str | None:
         """Return the SHA-256 of the challenge last accepted, base64url, or ``None``."""
         return self._last_challenge_digest
+
+    def use(
+        self,
+        *,
+        challenge_digest: str,
+        sign_count: int,
+        backup_state: bool,
+        uv_initialized: bool,
+        used_at: datetime,
+    ) -> Self:
+        """Record one accepted sign-in: count it, and keep what it reported; answer the record."""
+        self._usage_count += 1
+        self._last_challenge_digest = challenge_digest
+        self._sign_count = sign_count
+        self._backup_state = backup_state
+        self._uv_initialized = uv_initialized
+        self._last_used_at = used_at
+
+        return self
+
+    def rename(self, label: str) -> Self:
+        """Give the passkey ``label``, composed and trimmed; answer the record.
+
+        Raises:
+            InvalidDataError: When ``label`` breaks the label rules; the
+                record keeps its label then.
+        """
+        self._label = normalized_label(label)
+
+        return self
 
     def to_public_key_credential_descriptor(self) -> PublicKeyCredentialDescriptor:
         """Return the credential as options name it to the browser."""

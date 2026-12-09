@@ -5,12 +5,22 @@ from __future__ import annotations
 import datetime
 from uuid import UUID
 
+import pytest
+
 from xtr_security_webauthn.attestation_type import AttestationType
 from xtr_security_webauthn.authenticator_transport import AuthenticatorTransport
+from xtr_security_webauthn.exception import InvalidDataError
 from xtr_security_webauthn.model.abstract_credential_record import AbstractCredentialRecord
 from xtr_security_webauthn.public_key_credential_descriptor import PublicKeyCredentialDescriptor
 
 _CREATED_AT = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+_USED_AT = datetime.datetime(2026, 2, 1, tzinfo=datetime.UTC)
+
+
+def _record(label: str = "") -> AbstractCredentialRecord:
+    return AbstractCredentialRecord(
+        b"\x01" * 16, b"\x02" * 32, b"\xa0", created_at=_CREATED_AT, label=label
+    )
 
 
 def test_a_new_record_starts_unused_with_the_defaults_of_an_unattested_key() -> None:
@@ -105,3 +115,50 @@ def test_its_text_form_shows_no_key_and_the_id_masked() -> None:
     assert "AAECAw...(16 bytes)" in shown
     assert "secret-key" not in shown
     assert "AAECAwQFBgcICQoLDA0ODw" not in shown
+
+
+def test_a_label_is_kept_composed_and_trimmed() -> None:
+    assert _record("  Cafe\u0301 laptop ").get_label() == "Caf\u00e9 laptop"
+
+
+def test_a_label_breaking_the_rules_is_refused() -> None:
+    with pytest.raises(InvalidDataError, match="label"):
+        _ = _record("Phone\u202e")
+
+
+def test_a_use_records_the_sign_in_and_counts_it() -> None:
+    record = _record()
+
+    used = record.use(
+        challenge_digest="digest",
+        sign_count=9,
+        backup_state=True,
+        uv_initialized=True,
+        used_at=_USED_AT,
+    )
+
+    assert used is record
+    assert record.get_usage_count() == 1
+    assert record.get_last_challenge_digest() == "digest"
+    assert record.get_sign_count() == 9
+    assert record.is_backed_up()
+    assert record.is_uv_initialized()
+    assert record.get_last_used_at() == _USED_AT
+
+
+def test_a_rename_keeps_the_label_composed_and_trimmed() -> None:
+    record = _record("Phone")
+
+    renamed = record.rename("  Laptop ")
+
+    assert renamed is record
+    assert record.get_label() == "Laptop"
+
+
+def test_a_rename_breaking_the_rules_is_refused_and_changes_nothing() -> None:
+    record = _record("Phone")
+
+    with pytest.raises(InvalidDataError, match="label"):
+        _ = record.rename("   ")
+
+    assert record.get_label() == "Phone"

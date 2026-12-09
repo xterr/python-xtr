@@ -195,7 +195,15 @@ include = ["src", "tests"]
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # The stored repositories are tested on the orm bundle, whose database
+    # layer, advanced-alchemy, still decorates its mixins with a marker
+    # SQLAlchemy 2.1 retired; it is raised when that package is imported, so
+    # no test of a stored repository can avoid it. Named by its message alone:
+    # an environment without SQLAlchemy has no category to name it by.
+    "ignore:The declarative_mixin decorator",
+]
 
 [tool.coverage.run]
 source = ["src"]
