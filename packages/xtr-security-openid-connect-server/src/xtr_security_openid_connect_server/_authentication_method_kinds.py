@@ -39,6 +39,7 @@ FACTOR_KINDS: Final[Mapping[str, str]] = MappingProxyType(
         AuthenticationMethod.ONE_TIME_PASSWORD: POSSESSION,
         AuthenticationMethod.HARDWARE_KEY: POSSESSION,
         AuthenticationMethod.SOFTWARE_KEY: POSSESSION,
+        AuthenticationMethod.PROOF_OF_POSSESSION: POSSESSION,
         AuthenticationMethod.SMS: POSSESSION,
         AuthenticationMethod.TELEPHONE_CALL: POSSESSION,
         AuthenticationMethod.SMART_CARD: POSSESSION,

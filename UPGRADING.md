@@ -43,6 +43,10 @@ the changes below are ones you can observe.
   point instead of refusing it with a `403`. Guard a page a remembered caller must still reach
   with `IS_AUTHENTICATED_REMEMBERED` or a role rather than `IS_AUTHENTICATED_FULLY`; a resolver
   of your own overriding `is_remember_me` keeps deciding as it did.
+- `AuthenticationMethod.PROOF_OF_POSSESSION` is new: `pop`, the proof of possession of a key
+  whether hardware- or software-secured is left open, as OpenID Connect EAP ACR Values 1.0
+  registered it beside RFC 8176's methods. An authenticator that proves a key is held but cannot
+  tell where the key lives records it rather than `hwk` or `swk`.
 
 ### xtr-security-http
 
@@ -85,6 +89,9 @@ the changes below are ones you can observe.
   `OpenIdAuthorizationRequest` holds the methods (`get_amr`, `set_amr`), the authorization code
   seals them, and `IdTokenResponse.set_identity` takes them as a keyword-only `amr`; a code sealed
   before the upgrade still redeems, its ID token stating no `amr`.
+- `pop`, the proof of possession of a key, counts as something the end-user holds when `amr`
+  weighs whether a sign-in proved factors of two kinds: with `pwd` it adds `mfa`, with `otp` it
+  does not — both are possession.
 - `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
   dispatcher fills them from the container; a call made by hand passes them.
 - `max_age=0` asks what `prompt=login` asks, as OpenID Connect Core's errata reads it: the

@@ -41,12 +41,12 @@ What a sign-in does end to end, and what each request parameter changes.
 Nothing else. `name`, `email`, `address` and `phone_number` are `/userinfo`'s, never the ID token's.
 
 The kinds of factor `mfa` counts: knowledge — `pwd`, `pin`, `kba`; possession — `otp`, `hwk`,
-`swk`, `sms`, `tel`, `sc`; inherence — `fpt`, `face`, `iris`, `retina`, `vbm`. Two methods of
-one kind are one factor proven twice; a method of none of them (`geo`, `user`, `rba`, …) counts
-for nothing. A method proven at an earlier sign-in and carried over to this one's token is stated
-only while no `max_age` excludes it and no fresh sign-in was demanded since, so a client asking for
-a fresh sign-in — `prompt=login`, `max_age=0`, or a `max_age` exceeded — reads only what that
-sign-in proved.
+`swk`, `pop`, `sms`, `tel`, `sc`; inherence — `fpt`, `face`, `iris`, `retina`, `vbm`. Two
+methods of one kind are one factor proven twice; a method of none of them (`geo`, `user`, `rba`,
+…) counts for nothing. A method proven at an earlier sign-in and carried over to this one's token
+is stated only while no `max_age` excludes it and no fresh sign-in was demanded since, so a client
+asking for a fresh sign-in — `prompt=login`, `max_age=0`, or a `max_age` exceeded — reads only
+what that sign-in proved.
 
 An ID token is answered only when the grant handed the answer an identity **and** the granted
 scopes contain `openid`. The refresh grant hands none, so a refresh answer never carries one.

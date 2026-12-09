@@ -9,7 +9,7 @@ __all__ = ["AuthenticationMethod"]
 
 @final
 class AuthenticationMethod:
-    """The authentication methods a token can hold a proof of, named as RFC 8176 registers them.
+    """The authentication methods a token can hold a proof of, named as their registry lists them.
 
     They key the mapping
     :meth:`~xtr_security_core.authentication.token.token_interface.TokenInterface.get_authentication_proofs`
@@ -17,7 +17,12 @@ class AuthenticationMethod:
     those of the OpenID Connect ``amr`` claim, which a provider may extend beyond
     this list — hence a set of names rather than a closed enumeration.
 
-    See https://www.rfc-editor.org/rfc/rfc8176.html#section-2.
+    RFC 8176 opened the IANA "Authentication Method Reference Values" registry
+    and registered most of them; a later specification may add one, as
+    OpenID Connect EAP ACR Values 1.0 added ``pop``.
+
+    See https://www.rfc-editor.org/rfc/rfc8176.html#section-2 and
+    https://www.iana.org/assignments/authentication-method-reference-values.
     """
 
     UNSPECIFIED: Final[str] = "*"
@@ -52,6 +57,17 @@ class AuthenticationMethod:
 
     PIN: Final[str] = "pin"
     """Personal identification number or pattern."""
+
+    PROOF_OF_POSSESSION: Final[str] = "pop"
+    """Proof-of-possession of a key, whether hardware- or software-secured left open.
+
+    Registered in the IANA "Authentication Method Reference Values" registry by
+    OpenID Connect EAP ACR Values 1.0 (final, 2025-06-15): "Unlike the existing
+    hwk and swk methods, it is unspecified whether the proof-of-possession key
+    is hardware-secured or software-secured." It is what an authenticator
+    states when it proved a key is held but cannot tell where the key lives —
+    a device-bound passkey whose attestation nobody vouched for, say.
+    """
 
     PASSWORD: Final[str] = "pwd"  # noqa: S105 -- a registered method name, not a secret
     """Password-based authentication."""
