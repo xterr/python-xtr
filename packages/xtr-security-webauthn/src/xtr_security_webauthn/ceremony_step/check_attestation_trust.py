@@ -8,7 +8,7 @@ from xtr_clock import SystemClock
 
 from xtr_security_webauthn.attestation_type import AttestationType
 
-from ._trust_path import chains_to_anchor
+from ._trust_path import chains_to_anchor, read_trust_anchors
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,11 +40,16 @@ class CheckAttestationTrust:
         """Trust chains ending at ``trust_anchors``, DER, read as valid at the clock's now.
 
         Args:
-            trust_anchors: The root certificates trusted, DER.
+            trust_anchors: The root certificates trusted, DER; an intermediate
+                is trusted as itself when configured.
             clock: The reader of the current instant. Defaults to the system
                 clock.
+
+        Raises:
+            InvalidConfigurationError: When an anchor does not read as a
+                certificate: it would trust nothing, silently.
         """
-        self._anchors: tuple[bytes, ...] = tuple(trust_anchors)
+        self._anchors: tuple[bytes, ...] = read_trust_anchors(trust_anchors)
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     def process(self, context: CeremonyContext) -> None:

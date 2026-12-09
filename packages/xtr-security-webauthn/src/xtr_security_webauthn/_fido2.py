@@ -63,6 +63,9 @@ ATTESTATION_FORMATS: Final = frozenset({"none", "packed", "fido-u2f", "tpm", "ap
 """The attestation formats the package verifies; fido2 knows ``android-safetynet`` too,
 which is refused, and has no verifier for ``android-key``."""
 
+_FIDO_U2F: Final = "fido-u2f"
+"""The format whose statement carries exactly one certificate."""
+
 _ATTESTATION_TYPES: Mapping[Fido2AttestationType, AttestationType] = MappingProxyType(
     {
         Fido2AttestationType.NONE: AttestationType.NONE,
@@ -141,11 +144,16 @@ def verify_attestation(
         UnsupportedFeatureError: When the format is not one the package
             verifies, the statement uses a scheme fido2 does not implement, or
             the type fido2 reports maps to none of the package's.
-        AttestationStatementError: When the statement does not verify.
+        AttestationStatementError: When the statement does not verify, or a
+            ``fido-u2f`` one carries other than one certificate.
     """
     parsed = _parsed_attestation_object(attestation_object)
     if parsed.fmt not in ATTESTATION_FORMATS:
         raise UnsupportedFeatureError(f"The attestation format {parsed.fmt!r} is not accepted.")
+    if parsed.fmt == _FIDO_U2F and not _holds_one_certificate(parsed.att_stmt.get("x5c")):
+        # fido2 checks the first certificate and hands the rest on as the
+        # trust path; WebAuthn asks for exactly one (L3 8.6, step 2).
+        raise AttestationStatementError("The 'fido-u2f' statement's x5c holds one certificate.")
     try:
         result = Attestation.for_type(parsed.fmt)().verify(
             parsed.att_stmt, parsed.auth_data, client_data_hash
@@ -168,6 +176,14 @@ def verify_attestation(
     if not all(isinstance(certificate, bytes) for certificate in trust_path):
         raise AttestationStatementError(f"The {parsed.fmt!r} statement's x5c holds no certificate.")
     return attestation_type, tuple(cast("list[bytes]", trust_path))
+
+
+def _holds_one_certificate(x5c: object) -> bool:
+    """Tell whether a statement's ``x5c`` is a list of exactly one certificate's bytes."""
+    if not isinstance(x5c, list):
+        return False
+    certificates = cast("list[object]", x5c)
+    return len(certificates) == 1 and isinstance(certificates[0], bytes)
 
 
 def verify_signature(public_key: bytes, signed_data: bytes, signature: bytes) -> bool:

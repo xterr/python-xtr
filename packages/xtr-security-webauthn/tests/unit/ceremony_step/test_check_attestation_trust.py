@@ -19,6 +19,7 @@ from xtr_security_webauthn.ceremony_step.check_attestation_format_is_known_and_v
     CheckAttestationFormatIsKnownAndValid,
 )
 from xtr_security_webauthn.ceremony_step.check_attestation_trust import CheckAttestationTrust
+from xtr_security_webauthn.exception import InvalidConfigurationError
 
 _NOW = MockClock(datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC))
 
@@ -80,6 +81,11 @@ def test_an_attestation_without_a_chain_is_not(attestation: Literal["none", "sel
     CheckAttestationTrust((authority.root,), _NOW).process(context)
 
     assert not context.attestation_trusted
+
+
+def test_a_trust_anchor_that_does_not_read_is_refused_rather_than_trusting_nothing() -> None:
+    with pytest.raises(InvalidConfigurationError, match="trust_anchors"):
+        _ = CheckAttestationTrust((CertificateAuthority.mint().root, b"\x30\x00"), _NOW)
 
 
 def _with_vector(expectation: Expectation) -> CeremonyContext:

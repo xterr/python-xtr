@@ -264,6 +264,17 @@ def test_a_trust_path_holding_something_other_than_a_certificate_is_refused() ->
         _ = _fido2.verify_attestation(attestation_object, PACKED_BASIC.client_data_hash)
 
 
+def test_a_fido_u2f_statement_carrying_more_than_its_one_certificate_is_refused() -> None:
+    certificates = cast("list[object]", FIDO_U2F.statement["x5c"])
+    statement = dict(FIDO_U2F.statement, x5c=[*certificates, *certificates])
+    attestation_object = encode(
+        {"fmt": "fido-u2f", "attStmt": statement, "authData": FIDO_U2F.authenticator_data}
+    )
+
+    with pytest.raises(AttestationStatementError, match="x5c"):
+        _ = _fido2.verify_attestation(attestation_object, FIDO_U2F.client_data_hash)
+
+
 def test_a_scheme_fido2_does_not_implement_is_refused_as_unsupported() -> None:
     statement = dict(PACKED_BASIC.statement, ecdaaKeyId=b"\x01")
     attestation_object = encode(
