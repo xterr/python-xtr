@@ -789,6 +789,80 @@ uv sync --all-packages --all-extras
 uv run ruff check && uv run ruff format --check && uv run basedpyright && uv run ty check && uv run pytest --cov
 ```
 
+### Checking in a browser
+
+The tests answer every ceremony with a virtual authenticator of their own. Before a release that
+touches the ceremonies, the routes or the [Frontend](#frontend) guidance, check once by hand that
+a real browser agrees: Chromium's virtual authenticator, driven through Playwright. This check is
+not run in CI — neither Playwright nor a browser is a dependency of the package.
+
+1. Serve an application at `http://localhost:8000` with `WEBAUTHN_RP_ID=localhost` — WebAuthn
+   counts `localhost` as a secure origin, and the default origins allow it — whose firewall signs
+   in with a password and a passkey (the form login its `entry_point`), with the page and the
+   script of [Frontend](#frontend).
+2. Install the browser: `uv run --with playwright playwright install chromium`.
+3. Run a script giving the page a virtual authenticator, with
+   `uv run --with playwright python check_passkeys.py`:
+
+```python
+"""Drive passkeys through Chromium's virtual authenticator, against a served application."""
+
+import asyncio
+
+from playwright.async_api import async_playwright
+
+BASE = "http://localhost:8000"
+
+
+async def main() -> None:
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        page = await browser.new_page()
+        cdp = await page.context.new_cdp_session(page)
+        await cdp.send("WebAuthn.enable")
+        authenticator = await cdp.send(
+            "WebAuthn.addVirtualAuthenticator",
+            {
+                "options": {
+                    "protocol": "ctap2",
+                    "ctap2Version": "ctap2_1",
+                    "transport": "internal",
+                    "hasResidentKey": True,
+                    "hasUserVerification": True,
+                    "isUserVerified": True,
+                    "automaticPresenceSimulation": True,
+                },
+            },
+        )
+        await page.goto(f"{BASE}/login")
+        ...  # sign in with the password; on /account/passkeys, call addPasskey("laptop")
+        stored = await cdp.send("WebAuthn.getCredentials", authenticator)
+        print(len(stored["credentials"]), "passkey held by the browser")
+        ...  # sign out; on /login, call signIn()
+        await browser.close()
+
+
+asyncio.run(main())
+```
+
+Check, in the page or the script's own requests:
+
+- **Registration** — `201 {"status": "registered"}`; `/account/passkeys/list` shows the passkey,
+  `syncable` and `synced` false.
+- **Sign-in** — a usernameless `signIn()` answers `{"status": "signed_in"}`, and the list then
+  marks the passkey `current`.
+- **Presence only** — after `WebAuthn.setUserVerified` with `isUserVerified: false`, a sign-in
+  still succeeds, records no `mfa`, and beside two-factor is asked for the second step; with
+  `user_verification=UserVerificationRequirement.REQUIRED` on the firewall it is refused.
+- **Synced** — an authenticator added with `defaultBackupEligibility` and `defaultBackupState`
+  true registers a passkey listed `syncable` and `synced`.
+- **Removed** — remove the passkey through `/account/passkeys/remove`: the session it signed in is
+  signed out at its next request. A usernameless sign-in with it then answers
+  `401 {"error": "unknown_credential", ...}`; where the browser supports the Signal API, the
+  page's `signalUnknownCredential` call makes `WebAuthn.getCredentials` list it no more.
+- **Wrong origin** — on the same page served at `http://127.0.0.1:8000`, the browser refuses the
+  ceremony itself, as the RP id is not that origin's, and nothing reaches the check path.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
