@@ -75,15 +75,17 @@ _ORIGIN: Final = Origin("bundle", "webauthn")
 # Harmless to activate: with it, a passkey's removal and a cached option's claim
 # lock across processes, and the options counts too.
 @required_bundle("xtr_lock.bundle:LockBundle", ignore_on_invalid=True)
-@required_bundle("xtr_cache.bundle:CacheBundle", ignore_on_invalid=True)
 @as_bundle("webauthn", config=WebauthnConfig)
 class WebauthnBundle(Bundle[WebauthnConfig]):
     """Registers passkeys' shared services and opens the firewall key ``webauthn``.
 
     Requires the security, clock, event-dispatcher and HTTP-kernel bundles. The
-    lock and cache bundles come along when their packages are installed. The
-    orm bundle is never brought along — keeping passkeys in a database is the
-    application's choice — so it is probed: a database persistence with it
+    lock bundle comes along when its package is installed. The cache bundle is
+    never brought along — it is probed where the cache options storage is
+    chosen, so an application that merely installed its package is not forced
+    to run a cache. The orm bundle is never brought along either — keeping
+    passkeys in a database is the application's choice — so it is probed: a
+    database persistence with it
     inactive is refused, naming the bundle and the package's ``orm`` extra.
     The second step's package is neither declared nor probed: the family's
     factor-change guard is how the two meet.

@@ -40,7 +40,9 @@ class FactorChangeGuardInterface(Protocol):
         Args:
             token: The sign-in asking for the change.
             user: The user it signed in, as the firewall reloaded it.
-            firewall_name: The firewall serving the request.
+            firewall_name: The firewall serving the request. An application's
+                own guard may weigh it to apply a policy of its own per
+                firewall; the shipped guards decide by the realm alone.
             realm: The realm the change is made in. A guard weighs the user's
                 factors there, whichever firewall serves the request: a
                 firewall skipping a step another one runs on the same realm
