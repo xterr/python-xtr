@@ -1,0 +1,35 @@
+"""Where this application serves the passkey routes.
+
+This file is what registers them: routing is never imported automatically, and
+deleting it takes every route down. They live under /account/passkeys, behind
+a rule of their own: IS_AUTHENTICATED_FULLY. None is served at
+/account/passkeys itself — the list is at /account/passkeys/list — so this
+application's own page renders there, beside them. A page finds each route by
+the endpoint it calls, so it links to it wherever this file puts it.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from xtr_http_kernel.routing.decorator import as_routes
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from fastapi import APIRouter, FastAPI
+
+__all__ = ["webauthn"]
+
+
+@as_routes
+def webauthn(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
+    """Serve the passkey routes at their default paths."""
+    # To leave out a route this deployment does not want, filter its resource
+    # before including it:
+    # passkeys = resources["webauthn_enrollment"]
+    # passkeys.routes = [r for r in passkeys.routes if r.name != "webauthn_passkey_rename"]
+    app.include_router(resources["webauthn_enrollment"])
+    # To serve them elsewhere, include with a prefix instead — and move the
+    # access rule with them:
+    # app.include_router(resources["webauthn_enrollment"], prefix="/settings")

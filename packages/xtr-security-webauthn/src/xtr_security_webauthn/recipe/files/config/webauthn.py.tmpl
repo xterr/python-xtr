@@ -1,0 +1,38 @@
+"""Passkeys: the relying party they are made for, where they are kept, and the decoys' secret.
+
+``WEBAUTHN_RP_ID`` is the site's domain — ``shop.example.com`` — and every passkey is
+made for it: a browser signs only for the site it names. Every origin a ceremony
+may run on lies under it; with none listed, ``https://<rp_id>`` alone is.
+
+The passkeys and their users are kept in this process, which forgets them when
+it ends — swap ``InMemoryPersistenceConfig()`` for ``OrmPersistenceConfig()``
+(the package's ``orm`` extra, with the orm bundle active) and generate the
+revision with ``orm:migrations:diff`` as soon as they have to outlive a restart.
+
+``WEBAUTHN_FAKE_CREDENTIALS_SECRET`` makes the decoys a username-first sign-in
+offers for a username holding no passkey. Rotate it on exposure only, the new
+secret first and the old ones kept after it, in a tuple.
+
+No variable is read while the application builds: the first ceremony reads
+them and names a missing one. No firewall asks for a passkey until it lists
+``WebauthnAuthenticatorConfig()`` under its ``authenticators`` in
+``config/packages/security.py``. The README's *Configure* section has the rest.
+"""
+
+from __future__ import annotations
+
+from xtr_dependency_injection import configure, env
+from xtr_security_webauthn.bundle import InMemoryPersistenceConfig, WebauthnConfig
+
+__all__ = ["webauthn"]
+
+
+@configure
+def webauthn() -> WebauthnConfig:
+    """Name the relying party, keep passkeys in this process, and read the decoys' secret."""
+    return WebauthnConfig(
+        rp_id=env("WEBAUTHN_RP_ID"),
+        rp_name="Example",
+        persistence=InMemoryPersistenceConfig(),
+        fake_credentials_secret=env("WEBAUTHN_FAKE_CREDENTIALS_SECRET"),
+    )

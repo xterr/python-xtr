@@ -3,17 +3,59 @@
 
 [bundles]
 # "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
-# It brings the security, clock, event dispatcher, HTTP kernel, lock and — where
-# xtr-cache is installed — cache bundles with it.
+# An add-on: no other bundle requires it, so it only ever arrives by being
+# listed. It brings the security family, the clock, the event dispatcher, the
+# HTTP kernel and the lock bundle with it, and the cache bundle where xtr-cache
+# is installed.
 "xtr_security_webauthn.bundle:WebauthnBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle builds and boots without it, but no ceremony runs until the
+# relying party is named: this module names it from the environment, keeps the
+# passkeys in this process until a database takes them over, and reads the
+# decoys' secret.
+"config/packages/webauthn.py" = "files/config/webauthn.py.tmpl"
+# What registers the passkey routes — routing is never imported automatically:
+# registration, list, rename and removal at their default paths, with the lines
+# that move them or leave some out written beside it.
+"config/routes/webauthn.py" = "files/config/routes/webauthn.py.tmpl"
+
+[env]
+# Written commented out, with no value: each is the application's to supply,
+# never generated here. Each is read the first time it is needed, and a missing
+# one is named then — so the application builds, boots and runs its console
+# before any is set.
+#
+# The relying party id: the site's domain, every passkey is made for. The
+# written configuration reads it.
+WEBAUTHN_RP_ID = ""
+# What each client's requests for options are counted under an HMAC of; read
+# by the firewall's OptionsThrottlingConfig, which the application writes. At
+# least 32 bytes.
+WEBAUTHN_OPTIONS_THROTTLING_SECRET = ""
+# What the decoys a username-first sign-in offers are made with; the written
+# configuration reads it. At least 32 bytes, and not the throttling secret.
+WEBAUTHN_FAKE_CREDENTIALS_SECRET = ""
+
+[gitignore]
+# Nothing: passkeys write no file into the project.
+lines = []
 
 [notes]
 steps = [
-  "Write WebauthnConfig(rp_id=..., persistence=...) in config/packages/webauthn.py: the bundle builds without it, and the first ceremony names what is missing.",
-  "Add WebauthnAuthenticatorConfig(options_throttling=OptionsThrottlingConfig(secret=...)) to a firewall's authenticators in config/packages/security.py, and register a rate-limiter StorageInterface service.",
-  "Call setup(app, kernel) where the application is served, and include resources[\"webauthn_enrollment\"] in a routes file, behind the access rule ^/account/passkeys IS_AUTHENTICATED_FULLY.",
+  "Set WEBAUTHN_RP_ID to the site's domain, and WEBAUTHN_OPTIONS_THROTTLING_SECRET and WEBAUTHN_FAKE_CREDENTIALS_SECRET in .env.local or the deployment's environment — never in .env. No secret is generated for you; each is at least 32 bytes and its own: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one. Every allowed origin must lie under the RP id.",
+  "Give a stateful firewall (stateless=False) the passkey sign-in in config/packages/security.py: list WebauthnAuthenticatorConfig(options_throttling=OptionsThrottlingConfig(secret=env(\"WEBAUTHN_OPTIONS_THROTTLING_SECRET\"))) in its authenticators, and its identifier_normalizer when the user provider folds case or trims usernames.",
+  "Register the StorageInterface service (xtr-rate-limiter) the options are counted in: a firewall counting them with none registered is refused as the application is built.",
+  "Add the access rules in config/packages/security.py, narrow rules first: the options and check paths (r\"^/login/passkey\") PUBLIC_ACCESS, the passkey routes and page (r\"^/account/passkeys\") IS_AUTHENTICATED_FULLY.",
+  "Beside a form login, a passkey sign-in with a login_path is a second entry point: name the firewall's entry_point.",
+  "Call setup(app, kernel): the written config/routes/webauthn.py registers the passkey routes under /account/passkeys — none at /account/passkeys itself, where your page goes, through Annotated[PasskeyManagementContext, PasskeyManagement()]. Move them under a prefix or leave some out there; delete the file and none is served.",
+  "Never allow CORS with credentials on the options path, the check path or ^/account/passkeys: the exact-JSON rule is the routes' only proof the page sent a request.",
+  "Without xtr-security-two-factor's codes by email, listen to FactorChangedEvent (xtr_security_http.event) and tell users of every passkey added or removed. With two-factor, set recency_requires_second_factor=True and the passkey firewall's realm to the step's.",
+  "When the passkeys must outlive a restart, swap InMemoryPersistenceConfig() for OrmPersistenceConfig() in config/packages/webauthn.py — the orm extra, with the orm bundle active — then generate the revision with 'orm:migrations:diff' and apply it.",
 ]
 check = [
-  "<script> debug:bundles — webauthn is listed and active",
-  "<script> debug:firewall <name> — the firewall's webauthn authenticator and its options listener",
+  "<script> debug:bundles — webauthn is listed and active, security required",
+  "<script> debug:firewall <name> — the passkey authenticator as the entry point, and AssertionOptionsListener at 0",
+  "<script> list webauthn — the passkey commands, with xtr-console installed",
 ]
