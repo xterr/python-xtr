@@ -5,8 +5,8 @@
 # "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
 # An add-on: no other bundle requires it, so it only ever arrives by being
 # listed. It brings the security family, the clock, the event dispatcher, the
-# HTTP kernel and the lock bundle with it, and the cache bundle where xtr-cache
-# is installed.
+# HTTP kernel and the lock bundle with it; the cache bundle is probed where the
+# cache options storage is chosen, never brought along.
 "xtr_security_webauthn.bundle:WebauthnBundle" = { all = true }
 
 [files]
@@ -47,6 +47,7 @@ steps = [
   "Set WEBAUTHN_RP_ID to the site's domain, and WEBAUTHN_OPTIONS_THROTTLING_SECRET and WEBAUTHN_FAKE_CREDENTIALS_SECRET in .env.local or the deployment's environment — never in .env. No secret is generated for you; each is at least 32 bytes and its own: python -c \"import secrets; print(secrets.token_urlsafe(32))\" writes one. Every allowed origin must lie under the RP id.",
   "Give a stateful firewall (stateless=False) the passkey sign-in in config/packages/security.py: list WebauthnAuthenticatorConfig(options_throttling=OptionsThrottlingConfig(secret=env(\"WEBAUTHN_OPTIONS_THROTTLING_SECRET\"))) in its authenticators, and its identifier_normalizer when the user provider folds case or trims usernames.",
   "Register the StorageInterface service (xtr-rate-limiter) the options are counted in: a firewall counting them with none registered is refused as the application is built.",
+  "Register a SessionStorageInterface (xtr-http-foundation) for the stateful firewall: the default options storage keeps pending options in its session. A stateless firewall keeps none — choose the cache options storage for it.",
   "Add the access rules in config/packages/security.py, narrow rules first: the options and check paths (r\"^/login/passkey\") PUBLIC_ACCESS, the passkey routes and page (r\"^/account/passkeys\") IS_AUTHENTICATED_FULLY.",
   "Beside a form login, a passkey sign-in with a login_path is a second entry point: name the firewall's entry_point.",
   "Call setup(app, kernel): the written config/routes/webauthn.py registers the passkey routes under /account/passkeys — none at /account/passkeys itself, where your page goes, through Annotated[PasskeyManagementContext, PasskeyManagement()]. Move them under a prefix or leave some out there; delete the file and none is served.",

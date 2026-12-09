@@ -161,11 +161,13 @@ once.
 `OptionsThrottlingConfig(secret=None, limit=60, interval="1 minute")` counts both options
 endpoints — a sign-in's and a registration's — in one count per client: an IPv4 address, or an
 IPv6 client's /64 (an IPv4-mapped address reads as its IPv4). The client is counted under an HMAC
-keyed with `secret`, so the storage holds no address. The secret is checked at the first request,
-never generated, and may not be one of `fake_credentials_secret`. Counting needs a registered
-`StorageInterface` (xtr-rate-limiter): without one the build is refused, naming
+keyed with `secret`, so the storage holds no address. The secret is checked at the first request —
+at least 32 bytes, and none of `fake_credentials_secret` — never generated. Counting needs a
+registered `StorageInterface` (xtr-rate-limiter): without one the build is refused, naming
 `options_throttling`. Sixty a minute leaves room for a login page offering conditional mediation,
-which asks for options on every load, behind a shared NAT or a /64.
+which asks for options on every load, behind a shared NAT or a /64. The count is per address as
+the server reports it: behind a reverse proxy, configure the server to report the real client
+address (trusted proxies), or every client counts as one.
 
 ### The bundle: `WebauthnConfig`
 
@@ -173,7 +175,7 @@ which asks for options on every load, behind a shared NAT or a /64.
 |---|---|---|
 | `rp_id` | `""` | the relying party id — the site's domain; checked where a ceremony first needs it |
 | `rp_name` | `""` | the name a browser shows; the id when empty |
-| `allowed_origins` | `()` | the origins a ceremony may run on, each under the RP id; empty allows `https://<rp_id>`, and `http://localhost[:port]` for `localhost` |
+| `allowed_origins` | `()` | the origins a ceremony may run on, each under the RP id and https (`http://localhost` for a `localhost` RP id); empty allows `https://<rp_id>`, and `http://localhost[:port]` for `localhost` |
 | `allow_subdomains` | `False` | whether an origin below the RP id passes |
 | `top_origin_validator` | `None` | a `TopOriginValidatorInterface` class accepting the page a cross-origin ceremony is embedded in; `None` refuses every one |
 | `trust_anchors` | `()` | root or intermediate certificates, DER, an attestation is trusted under ([assurance](#proof-methods-and-assurance)) |
@@ -322,6 +324,8 @@ The list asks the first two only. With [xtr-security-two-factor](../xtr-security
 active its `TwoFactorChangeGuard` answers step 4; without it, a `RecencyFactorChangeGuard` over
 the trust resolver's recency does. A factor held in the realm demands its proof even on a
 firewall that runs no second step: manage passkeys on a firewall where the step runs.
+With two-factor, set its `recency_requires_second_factor=True` and the passkey firewall's `realm`
+to the step's, so a passkey change is weighed by the same rule as the step's own enrolment.
 
 A registration's options are bound to the signed-in user and the firewall: a response answering
 options another user asked for is `422 invalid_credential`, with nothing said of why. A user's
@@ -336,6 +340,11 @@ user carries a non-empty password; name a class of your own in `alternative_sign
 when users sign in by a login link or an identity provider. A user with no other way in keeps the
 passkey, `409 last_sign_in_method`; one with a password loses it, `"last_passkey": true`, for
 the page to warn.
+
+The default answers a non-empty password: where the application stores an unusable marker instead
+of a password — a `!` for an account that signs in by a link or an identity provider — name a
+checker of your own that tells a usable password from such a marker, or the last passkey of a user
+with no usable password would be removed.
 
 The count and the removal run under the xtr-lock key `webauthn:user:<handle>`, so two removals at
 once never leave a password-less user without a way in. The lock spans processes only with a
@@ -673,8 +682,10 @@ it undoes.
   `WEBAUTHN_RP_ID`, `WEBAUTHN_OPTIONS_THROTTLING_SECRET` and `WEBAUTHN_FAKE_CREDENTIALS_SECRET`
   to `.env` with no value, never generated. It prints what a recipe cannot make for you: the
   values, the firewall's authenticator, the access rules, the rate-limiter storage, calling
-  `setup(app, kernel)` so the routes file is served, the identifier rule, the notices, the page and
-  the database revision. It does not call `setup` itself.
+  `setup(app, kernel)` so the routes file is served, the identifier rule, the firewall's entry
+  point beside a form login, the CORS warning, the notices (and two-factor's
+  `recency_requires_second_factor`), the page and the database revision. It does not call `setup`
+  itself.
 - **Activate** — `WebauthnBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`,
   imported from `xtr_security_webauthn.bundle`. Then call `setup(app, kernel)` where the
   application is served: it mounts the routes file's routes.
@@ -682,9 +693,10 @@ it undoes.
   [event dispatcher](../xtr-event-dispatcher) and [HTTP kernel](../xtr-http-kernel) bundles,
   which this bundle requires; the [lock](../xtr-lock) bundle, xtr-lock being a dependency — the
   firewall's login throttling and every auto-locked rate limiter then lock across processes —
-  and the [cache](../xtr-cache) bundle where xtr-cache is installed. The orm, console and logging
-  bundles are never brought along: with one active, the package uses it. Two-factor is neither
-  brought nor probed: the family's factor-change guard is how they meet.
+  The [cache](../xtr-cache), orm, console and logging bundles are never brought along: with one
+  active, the package uses it — the cache bundle is probed where the cache options storage is
+  chosen. Two-factor is neither brought nor probed: the family's factor-change guard is how they
+  meet.
 - **Configure** — with no configuration the bundle builds and boots, and no firewall asks for a
   passkey. `<app>/config/packages/webauthn.py` returns the `WebauthnConfig` naming the RP id —
   every allowed origin under it — and where passkeys live; see [Configure](#configure). In
@@ -693,6 +705,9 @@ it undoes.
   — without the secret the first request for options fails, naming it — and its
   `identifier_normalizer` when the user provider folds case or trims. Register a `StorageInterface`
   service for the options counts: without one the build is refused, naming `options_throttling`.
+  The default options storage keeps pending options in the firewall's session: register a
+  `SessionStorageInterface` (xtr-http-foundation) for the stateful firewall, or choose the cache
+  storage for a stateless one.
   The access rules give `^/account/passkeys` `IS_AUTHENTICATED_FULLY` and the options and check
   paths (`^/login/passkey`) `PUBLIC_ACCESS`. Without two-factor's codes by email, add a
   `FactorChangedEvent` listener telling users of every passkey added or removed — NIST SP

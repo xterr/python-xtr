@@ -367,15 +367,26 @@ The firewall must keep a session, because the sign-in keeps its options there.
 
    ```python
    from xtr_dependency_injection import env
-   from xtr_security.bundle import FirewallConfig
+   from xtr_security.bundle import FirewallConfig, FormLoginConfig
+   from xtr_security_two_factor.bundle import (
+       TwoFactorAuthenticatorConfig,
+       TwoFactorThrottlingConfig,
+   )
    from xtr_security_webauthn.bundle import OptionsThrottlingConfig, WebauthnAuthenticatorConfig
 
    FIREWALL = FirewallConfig(
        pattern=r"^/",
        stateless=False,
        provider="staff",
+       entry_point="form_login",
        authenticators=(
+           FormLoginConfig(login_path="/login"),
+           TwoFactorAuthenticatorConfig(
+               throttling=TwoFactorThrottlingConfig(secret=env("TWO_FACTOR_THROTTLING_SECRET")),
+           ),
            WebauthnAuthenticatorConfig(
+               login_path="/login",
+               realm="default",
                options_throttling=OptionsThrottlingConfig(
                    secret=env("WEBAUTHN_OPTIONS_THROTTLING_SECRET"),
                ),
@@ -384,9 +395,15 @@ The firewall must keep a session, because the sign-in keeps its options there.
    )
    ```
 
+   The passkey joins the form login and the second step on the one firewall. The form login and
+   the passkey both send an unauthenticated request to a page. Name the one to use in
+   `entry_point`. Set the passkey's `realm` to the step's. The same guard then weighs a passkey
+   change and the step's own enrolment.
+
    A script asks `/login/passkey/options` for the options. The script sends the answer of the
    browser to `/login/passkey/check`.
-6. Change the access rules in the `security` function. Put the two passkey rules first:
+6. Change the access rules in the `security` function. Keep the earlier rules and put the passkey
+   rules first:
 
    ```python
    @configure
@@ -398,23 +415,16 @@ The firewall must keep a session, because the sign-in keeps its options there.
            access_control=(
                AccessControlConfig(path=r"^/login/passkey", attribute="PUBLIC_ACCESS"),
                AccessControlConfig(path=r"^/account/passkeys", attribute="IS_AUTHENTICATED_FULLY"),
+               AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
+               AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
                AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),
            ),
        )
    ```
 
-7. Register the storage that counts the requests for options, in `src/shop/services.py`:
-
-   ```python
-   from xtr_dependency_injection import as_service
-   from xtr_rate_limiter import InMemoryStorage, StorageInterface
-
-
-   @as_service
-   def rate_limiter_storage() -> StorageInterface:
-       """Count the requests for options of each client in this process."""
-       return InMemoryStorage()
-   ```
+7. Count the requests for options in the storage you already registered. The `rate_limiter_storage`
+   of the second step counts them too: one `StorageInterface` serves both, so register no second
+   one.
 
 8. Write the page of the passkeys at `/account/passkeys`. The `PasskeyManagement` dependency
    gives the page the passkeys of the user and the paths of the routes:
@@ -439,7 +449,8 @@ The firewall must keep a session, because the sign-in keeps its options there.
    uv run shop debug:firewall main
    ```
 
-   The command shows the passkey authenticator as the entry point.
+   The command shows the form login as the entry point, with the passkey and the second step
+   beside it.
 
 > [!WARNING]
 > Do not let another origin send requests with credentials to the passkey paths. The routes

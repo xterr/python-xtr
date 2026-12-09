@@ -187,7 +187,8 @@ async def test_a_passkey_signs_in() -> None:
 8. **Remove** — `uv run xtr-recipes recipes:remove xtr-security-webauthn`, undo the printed steps,
    `uv remove xtr-security-webauthn`.
 9. **Check** — `debug:bundles` shows `webauthn` active; `debug:firewall main` shows the passkey
-   authenticator as entry point and `AssertionOptionsListener` at `0`.
+   authenticator as entry point and `AssertionOptionsListener` at `0`; `list webauthn` shows the
+   passkey commands, with xtr-console installed.
 
 ## Errors
 
