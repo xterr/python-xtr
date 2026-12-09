@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final, override
 
+from xtr_security_http.util import json_response
+
 from xtr_security_two_factor.authentication.token.two_factor_token_interface import (
     TwoFactorTokenInterface,
 )
 
-from ._json_response import json_response
 from .authentication_required_handler_interface import AuthenticationRequiredHandlerInterface
 
 if TYPE_CHECKING:

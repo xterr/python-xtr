@@ -5,7 +5,9 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
-from ._answers import json_answer, not_found
+from xtr_security_http.util import json_answer
+
+from ._answers import not_found
 
 if TYPE_CHECKING:
     from xtr_http_kernel.bridge import Response

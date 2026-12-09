@@ -21,9 +21,9 @@ from xtr_http_message_contracts import (
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util import with_state_bag
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
-from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.email._send_notices import SendNotice, read_send_notice
 from xtr_security_two_factor.email.email_code_resender import (
     EmailCodeResender,  # noqa: TC001 -- the framework and the container read this annotation at runtime

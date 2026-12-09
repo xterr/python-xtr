@@ -7,7 +7,7 @@ authenticated sign-in — and each action checks again, in this order:
    the factors are kept in; a firewall running none answers ``404``;
 2. the sign-in is finished — neither pending nor remembered — or the request
    is denied, as the firewall denies any;
-3. the request was not forged (:mod:`._forgery`);
+3. the request was not forged (:func:`xtr_security_http.util.is_unforged`);
 4. the sign-in is recent, and so is its second factor: a user holding a
    factor whose sign-in proved none — the step skipped for an allowed address
    or by a condition, a session older than the factor — may change nothing,
@@ -19,7 +19,7 @@ authenticated sign-in — and each action checks again, in this order:
    the second factor again, and comes back to the enrolment page.
 
 What an action did is then answered in JSON, or kept for the enrolment page
-and the form sent back to it (:mod:`._answers`).
+and the form sent back to it (:mod:`._answers`, over the family's JSON answers).
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, final, override
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
+from xtr_security_http.util import is_unforged, json_answer, wants_json
 
 from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
     TwoFactorTokenAttributes,
@@ -41,8 +42,7 @@ from xtr_security_two_factor.enrollment._enrollment_results import (
 )
 
 from ._admitted import Admitted
-from ._answers import error_answer, json_answer, not_found, see_other, wants_json
-from ._forgery import is_unforged
+from ._answers import error_answer, not_found, see_other
 from ._messages import FORGED, SECOND_FACTOR_NOT_PROVEN
 from ._re_authentication import sign_in_again
 from ._standings import REAUTHENTICATION_REQUIRED, RECENT, SECOND_FACTOR_REQUIRED
@@ -214,9 +214,12 @@ class EnrollmentGuard:
             return not_found(response)
         user, token, firewall = signed_in
         admitted = Admitted(user, token, firewall, wants_json(request), parked_session_of(request))
+        csrf_token_manager = (
+            await self._csrf_token_managers.get(None) if None in self._csrf_token_managers else None
+        )
         if not await is_unforged(
             request,
-            self._csrf_token_managers,
+            csrf_token_manager,
             token_id=self._settings.csrf_token_id,
             parameter=self._settings.csrf_parameter,
             header=self._settings.csrf_header,
