@@ -43,7 +43,11 @@ class _Lowercase:
 
 
 def _limiter(
-    *, limit: int = 60, lock_active: bool = False, clock_active: bool = False
+    *,
+    limit: int = 60,
+    lock_active: bool = False,
+    clock_active: bool = False,
+    decoy_secrets: str | tuple[str, ...] | None = None,
 ) -> tuple[str | None, RecordedDefinition]:
     configurator = RecordingConfigurator()
     settings = WebauthnAuthenticatorConfig(
@@ -53,6 +57,7 @@ def _limiter(
         configurator.as_configurator(),
         "main",
         settings,
+        decoy_secrets=decoy_secrets,
         lock_active=lock_active,
         clock_active=clock_active,
     )
@@ -80,7 +85,12 @@ def test_options_counted_by_no_one_register_no_count() -> None:
     settings = WebauthnAuthenticatorConfig(options_throttling=None)
 
     qualifier = register_options_limiter(
-        configurator.as_configurator(), "main", settings, lock_active=True, clock_active=True
+        configurator.as_configurator(),
+        "main",
+        settings,
+        decoy_secrets=None,
+        lock_active=True,
+        clock_active=True,
     )
 
     assert qualifier is None
@@ -88,11 +98,12 @@ def test_options_counted_by_no_one_register_no_count() -> None:
 
 
 def test_the_count_is_the_firewall_s_its_secret_handed_over_as_written() -> None:
-    qualifier, definition = _limiter()
+    decoy_secrets = ("a-decoy-secret-of-its-own-long-enough-0123456",)
+    qualifier, definition = _limiter(decoy_secrets=decoy_secrets)
 
     assert qualifier == "main"
-    assert definition.arguments == {"secret": _SECRET}
-    assert set(definition.parameters) == {"storage", "secret"}
+    assert definition.arguments == {"secret": _SECRET, "decoy_secrets": decoy_secrets}
+    assert set(definition.parameters) == {"storage", "secret", "decoy_secrets"}
 
 
 def test_the_lock_and_the_clock_are_asked_for_only_with_their_bundles_active() -> None:
@@ -106,7 +117,7 @@ def test_the_lock_and_the_clock_are_asked_for_only_with_their_bundles_active() -
 async def test_the_count_built_lets_a_client_ask_up_to_the_limit() -> None:
     _, definition = _limiter(limit=1)
     clock = MockClock()
-    limiter = definition.provider(InMemoryStorage(clock), _SECRET, clock=clock)
+    limiter = definition.provider(InMemoryStorage(clock), _SECRET, None, clock=clock)
     request = ServerRequest("POST", "https://testserver/", server_params={"client": ("::1", 1)})
 
     assert isinstance(limiter, OptionsLimiter)

@@ -59,11 +59,12 @@ if TYPE_CHECKING:
 __all__ = ["register_drop_listener", "register_options_limiter", "register_options_listener"]
 
 
-def register_options_limiter(
+def register_options_limiter(  # noqa: PLR0913 -- the firewall, its settings, and the secrets it reads
     services: ServiceConfigurator,
     firewall_name: str,
     settings: WebauthnAuthenticatorConfig,
     *,
+    decoy_secrets: str | tuple[str, ...] | None,
     lock_active: bool,
     clock_active: bool,
 ) -> str | None:
@@ -71,7 +72,8 @@ def register_options_limiter(
 
     A fixed window per client, over the application's storage, read when the
     first request is counted. Its secret travels as written, placeholders and
-    all, and is checked then. With the lock bundle active, the count locks
+    all, and is checked then, as are the decoys' secrets it must differ from.
+    With the lock bundle active, the count locks
     across processes; with the clock bundle active, it counts on the
     application's clock.
     """
@@ -83,6 +85,7 @@ def register_options_limiter(
     def webauthn_options_limiter(
         storage: StorageInterface,
         secret: str | None,
+        decoy_secrets: object,
         clock: ClockInterface | None = None,
         lock_factory: LockFactory | None = None,
     ) -> OptionsLimiter:
@@ -96,12 +99,14 @@ def register_options_limiter(
             ),
             secret,
             firewall_name=firewall_name,
+            decoy_secrets=cast("str | tuple[str, ...] | None", decoy_secrets),
             clock=clock,
         )
 
     annotations: dict[str, object] = {
         "storage": StorageInterface,
         "secret": str,
+        "decoy_secrets": object,
         "return": OptionsLimiter,
     }
     # Named only when its bundle is active, and never as an optional: the
@@ -113,10 +118,14 @@ def register_options_limiter(
 
         annotations["lock_factory"] = LockFactory
     webauthn_options_limiter.__annotations__ = annotations
-    _ = services.set(
-        named_factory(webauthn_options_limiter, f"webauthn_options_limiter_{firewall_name}"),
-        qualifier=firewall_name,
-    ).set_argument("secret", throttling.secret)
+    _ = (
+        services.set(
+            named_factory(webauthn_options_limiter, f"webauthn_options_limiter_{firewall_name}"),
+            qualifier=firewall_name,
+        )
+        .set_argument("secret", throttling.secret)
+        .set_argument("decoy_secrets", decoy_secrets)
+    )
     return firewall_name
 
 

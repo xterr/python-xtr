@@ -134,6 +134,7 @@ class WebauthnAuthenticatorFactory(AuthenticatorFactoryInterface, FirewallListen
             services,
             firewall_name,
             settings,
+            decoy_secrets=_bundle_config(builder).fake_credentials_secret,
             lock_active=bundle_active(builder, "lock"),
             clock_active=clock_active,
         )

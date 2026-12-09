@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from xtr_dependency_injection import configure, when
+from xtr_dependency_injection import configure, env, when
 from xtr_security.bundle import FirewallConfig, InMemoryUserProviderConfig, SecurityConfig
 
 from xtr_security_webauthn.bundle import (
@@ -17,14 +17,19 @@ from xtr_security_webauthn.bundle import (
 )
 
 __all__ = [
+    "DECOY_SECRET_VARIABLE",
+    "ENV_SECRETS_ENV",
     "LISTED_TWICE_ENV",
     "NO_ORM_ENV",
     "SHARED_SECRET_ENV",
     "STATELESS_CACHED_ENV",
     "STATELESS_ENV",
+    "THROTTLING_SECRET_VARIABLE",
     "UNCOUNTED_ENV",
     "UNTHROTTLED_ENV",
     "a_database_without_its_bundle",
+    "decoys_under_an_env_secret",
+    "passkeys_counted_under_an_env_secret",
     "passkeys_listed_twice",
     "passkeys_on_a_stateless_firewall",
     "passkeys_without_throttling",
@@ -39,6 +44,9 @@ STATELESS_CACHED_ENV: Final = "stateless_cached"
 UNCOUNTED_ENV: Final = "uncounted"
 UNTHROTTLED_ENV: Final = "unthrottled"
 NO_ORM_ENV: Final = "no_orm"
+ENV_SECRETS_ENV: Final = "env_secrets"
+THROTTLING_SECRET_VARIABLE: Final = "WEBAUTHN_OPTIONS_THROTTLING_SECRET"
+DECOY_SECRET_VARIABLE: Final = "WEBAUTHN_FAKE_CREDENTIALS_SECRET"
 
 _SECRET: Final = "a-shared-secret-long-enough-for-both-0123456789"
 _COUNTED: Final = OptionsThrottlingConfig(secret=_SECRET)
@@ -130,3 +138,25 @@ def passkeys_without_throttling() -> SecurityConfig:
 def a_database_without_its_bundle() -> WebauthnConfig:
     """Keep passkeys in a database, the orm bundle left out."""
     return WebauthnConfig(persistence=OrmPersistenceConfig())
+
+
+@configure
+@when(ENV_SECRETS_ENV)
+def passkeys_counted_under_an_env_secret() -> SecurityConfig:
+    """Count options under a secret the environment gives."""
+    return _security(
+        WebauthnAuthenticatorConfig(
+            options_throttling=OptionsThrottlingConfig(secret=env(THROTTLING_SECRET_VARIABLE))
+        )
+    )
+
+
+@configure
+@when(ENV_SECRETS_ENV)
+def decoys_under_an_env_secret() -> WebauthnConfig:
+    """Make decoys with a secret the environment gives."""
+    return WebauthnConfig(
+        rp_id="testserver",
+        persistence=InMemoryPersistenceConfig(),
+        fake_credentials_secret=env(DECOY_SECRET_VARIABLE),
+    )

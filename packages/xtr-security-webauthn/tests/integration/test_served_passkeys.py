@@ -12,6 +12,11 @@ from typing import cast
 
 import pytest
 
+from tests.fixtures.refused_passkeys.config import (
+    DECOY_SECRET_VARIABLE,
+    ENV_SECRETS_ENV,
+    THROTTLING_SECRET_VARIABLE,
+)
 from tests.support.records import a_user_entity
 from tests.support.served_passkeys import (
     CHECK,
@@ -331,3 +336,33 @@ async def test_a_store_failing_while_a_session_is_refreshed_ends_the_request_in_
         answer = await client.get("/me")
 
     assert answer.status_code == 500
+
+
+async def test_one_secret_from_two_env_variables_is_refused_at_first_use() -> None:
+    stores = Stores()
+    shared = "a-secret-long-enough-for-an-hmac-key-0123456789"
+    async with serving(
+        stores,
+        fixture="tests.fixtures.refused_passkeys",
+        env=ENV_SECRETS_ENV,
+        environ={THROTTLING_SECRET_VARIABLE: shared, DECOY_SECRET_VARIABLE: shared},
+    ) as client:
+        answer = await client.post(OPTIONS, json={})
+
+    assert answer.status_code >= 500
+
+
+async def test_a_short_throttling_secret_from_the_environment_is_refused_at_first_use() -> None:
+    stores = Stores()
+    async with serving(
+        stores,
+        fixture="tests.fixtures.refused_passkeys",
+        env=ENV_SECRETS_ENV,
+        environ={
+            THROTTLING_SECRET_VARIABLE: "short",
+            DECOY_SECRET_VARIABLE: "a-decoy-secret-long-enough-for-an-hmac-key-0123",
+        },
+    ) as client:
+        answer = await client.post(OPTIONS, json={})
+
+    assert answer.status_code >= 500

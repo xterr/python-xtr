@@ -231,6 +231,9 @@ The firewall answers two paths of its own, before its access rules:
   `401 {"error": "Invalid credentials."}` — the family's one message — save one: an unknown
   passkey in a usernameless sign-in ([Signal API](#signal-api)).
 
+A body posted as `multipart/form-data` is parsed by the framework before the firewall's
+listeners run, so a malformed one is answered there — the exact-JSON check never sees it.
+
 A username-first answer never asks the user provider: the username is normalised by the
 firewall's `identifier_normalizer`, the user's passkeys are looked up, and an unknown user, a
 password-only user and a user whose passkeys were all removed are answered alike — with decoys.

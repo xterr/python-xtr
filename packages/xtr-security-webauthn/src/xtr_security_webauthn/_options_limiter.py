@@ -6,7 +6,7 @@ import base64
 import hmac
 import math
 from hashlib import sha256
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Final, final
 
 from xtr_clock import SystemClock
 
@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from xtr_rate_limiter import RateLimiterFactoryInterface
 
 __all__ = ["OptionsLimiter"]
+
+_MIN_SECRET_LENGTH: Final = 32
+"""The fewest bytes the secret a client is counted under may have."""
 
 
 @final
@@ -35,10 +38,12 @@ class OptionsLimiter:
     The secret is read when the first request is counted, never when the
     limiter is built: the firewall's listeners are built for every request,
     and one left without a secret must not keep the rest of the firewall from
-    serving.
+    serving. It has 32 bytes at least, and is none of the decoys' secrets —
+    both compared as the environment resolves them, so two variables holding
+    one value are caught too.
     """
 
-    __slots__ = ("_clock", "_firewall_name", "_rate_limiter_factory", "_secret")
+    __slots__ = ("_clock", "_decoy_secrets", "_firewall_name", "_rate_limiter_factory", "_secret")
 
     def __init__(
         self,
@@ -46,6 +51,7 @@ class OptionsLimiter:
         secret: str | None,
         *,
         firewall_name: str,
+        decoy_secrets: str | tuple[str, ...] | None = None,
         clock: ClockInterface | None = None,
     ) -> None:
         """Count under the limit ``rate_limiter_factory`` hands out, keyed with ``secret``.
@@ -54,12 +60,22 @@ class OptionsLimiter:
             rate_limiter_factory: Hands out the limiter one client counts under.
             secret: The key the client is counted under an HMAC of.
             firewall_name: The firewall the requests are counted on.
+            decoy_secrets: The secrets decoys are made with, or several; the
+                counted secret must be none of them. ``None`` for none.
             clock: The reader of the current instant a wait is measured
                 against. Defaults to the system clock.
         """
         self._rate_limiter_factory = rate_limiter_factory
         self._secret = secret
         self._firewall_name = firewall_name
+        configured = (
+            ()
+            if not decoy_secrets
+            else (decoy_secrets,)
+            if isinstance(decoy_secrets, str)
+            else decoy_secrets
+        )
+        self._decoy_secrets: tuple[str, ...] = tuple(configured)
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
     async def consume(self, request: ServerRequestInterface) -> int:
@@ -70,7 +86,8 @@ class OptionsLimiter:
             how many seconds must pass before another may be.
 
         Raises:
-            InvalidConfigurationError: When no secret is configured.
+            InvalidConfigurationError: When no secret is configured, one is
+                under 32 bytes, or it is one of the decoys' secrets.
         """
         limit = await self._rate_limiter_factory.create(self._key_of(request)).consume()
         if limit.is_accepted():
@@ -82,7 +99,8 @@ class OptionsLimiter:
 
         Raises:
             InvalidConfigurationError: When no secret is configured: a key
-                derived with none would name the address it counts.
+                derived with none would name the address it counts; when one
+                is under 32 bytes; or when it is one of the decoys' secrets.
         """
         if not self._secret:
             raise InvalidConfigurationError(
@@ -90,6 +108,17 @@ class OptionsLimiter:
                 "client under a secret the application must supply; set "
                 '"options_throttling.secret" on its WebauthnAuthenticatorConfig, or set '
                 "options_throttling to None."
+            )
+        if len(self._secret.encode()) < _MIN_SECRET_LENGTH:
+            raise InvalidConfigurationError(
+                f'The passkey options of the firewall "{self._firewall_name}" are counted under '
+                '"options_throttling.secret", which has under 32 bytes; it has 32 bytes at least.'
+            )
+        if any(self._secret == decoy for decoy in self._decoy_secrets):
+            raise InvalidConfigurationError(
+                f'The firewall "{self._firewall_name}" counts its options under '
+                '"options_throttling.secret", which is one of "fake_credentials_secret": give '
+                "each a secret of its own."
             )
         digest = hmac.new(self._secret.encode(), client_key(request).encode(), sha256).digest()
         return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")

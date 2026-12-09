@@ -46,8 +46,15 @@ def _from(address: str) -> ServerRequest:
     return ServerRequest("POST", "https://testserver/", server_params={"client": (address, 1)})
 
 
-def _limiter(factory: _RecordingFactory, secret: str | None = _SECRET) -> OptionsLimiter:
-    return OptionsLimiter(factory, secret, firewall_name="main", clock=MockClock(_NOW))
+def _limiter(
+    factory: _RecordingFactory,
+    secret: str | None = _SECRET,
+    *,
+    decoy_secrets: str | tuple[str, ...] | None = None,
+) -> OptionsLimiter:
+    return OptionsLimiter(
+        factory, secret, firewall_name="main", decoy_secrets=decoy_secrets, clock=MockClock(_NOW)
+    )
 
 
 async def test_a_client_is_counted_up_to_the_limit_then_told_how_long_to_wait() -> None:
@@ -95,3 +102,32 @@ async def test_a_missing_secret_is_refused_when_a_client_is_first_counted(
 
     with pytest.raises(InvalidConfigurationError, match=r"options_throttling\.secret"):
         _ = await limiter.consume(_from("203.0.113.7"))
+
+
+async def test_a_secret_under_32_bytes_is_refused_when_a_client_is_first_counted() -> None:
+    limiter = _limiter(_RecordingFactory(limit=1), secret="x" * 31)
+
+    with pytest.raises(InvalidConfigurationError, match=r"options_throttling\.secret"):
+        _ = await limiter.consume(_from("203.0.113.7"))
+
+
+@pytest.mark.parametrize(
+    "decoy_secrets",
+    [_SECRET, (_SECRET, "another-long-enough-decoy-secret-0123")],
+    ids=["one", "several"],
+)
+async def test_a_secret_the_decoys_are_made_with_is_refused_naming_both_settings(
+    decoy_secrets: str | tuple[str, ...],
+) -> None:
+    limiter = _limiter(_RecordingFactory(limit=1), decoy_secrets=decoy_secrets)
+
+    with pytest.raises(InvalidConfigurationError, match="fake_credentials_secret"):
+        _ = await limiter.consume(_from("203.0.113.7"))
+
+
+async def test_a_secret_apart_from_every_decoy_secret_counts() -> None:
+    limiter = _limiter(
+        _RecordingFactory(limit=1), decoy_secrets="a-decoy-secret-apart-from-the-counted-one-0123"
+    )
+
+    assert await limiter.consume(_from("203.0.113.7")) == 0
