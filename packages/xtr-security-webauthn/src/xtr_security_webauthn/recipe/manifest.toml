@@ -1,0 +1,19 @@
+# The recipe for xtr-security-webauthn: what *Use in an application* in the
+# README takes, as data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+# It brings the security, clock, event dispatcher, HTTP kernel, lock and — where
+# xtr-cache is installed — cache bundles with it.
+"xtr_security_webauthn.bundle:WebauthnBundle" = { all = true }
+
+[notes]
+steps = [
+  "Write WebauthnConfig(rp_id=..., persistence=...) in config/packages/webauthn.py: the bundle builds without it, and the first ceremony names what is missing.",
+  "Add WebauthnAuthenticatorConfig(options_throttling=OptionsThrottlingConfig(secret=...)) to a firewall's authenticators in config/packages/security.py, and register a rate-limiter StorageInterface service.",
+  "Call setup(app, kernel) where the application is served, and include resources[\"webauthn_enrollment\"] in a routes file, behind the access rule ^/account/passkeys IS_AUTHENTICATED_FULLY.",
+]
+check = [
+  "<script> debug:bundles — webauthn is listed and active",
+  "<script> debug:firewall <name> — the firewall's webauthn authenticator and its options listener",
+]

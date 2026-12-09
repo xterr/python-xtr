@@ -36,6 +36,24 @@ everything the package hands out is its own typed value.
 uv add xtr-security-webauthn
 ```
 
+## Use in an application
+
+- **Install** — `uv add xtr-security-webauthn`.
+- **Recipe** — lists the bundle in `config/bundles.py`; nothing more.
+- **Activate** — `WebauthnBundle` in the application's bundles, for every environment.
+- **Brings along** — the security, clock, event-dispatcher and HTTP-kernel bundles; the lock
+  bundle, and the cache bundle where xtr-cache is installed.
+- **Configure** — `WebauthnConfig(rp_id=..., persistence=...)` in
+  `config/packages/webauthn.py`; a firewall listing `WebauthnAuthenticatorConfig`, its
+  `options_throttling.secret` set and a rate-limiter `StorageInterface` service registered;
+  `setup(app, kernel)` and the `webauthn_enrollment` routes behind the access rule
+  `^/account/passkeys` `IS_AUTHENTICATED_FULLY`.
+- **Environment** — nothing of its own yet.
+- **Ignore** — nothing.
+- **Remove** — drop the bundle, the configuration and the routes.
+- **Check** — `debug:bundles` lists `webauthn` active; `debug:firewall <name>` the
+  authenticator and its options listener.
+
 ## Upgrading
 
 The package reads WebAuthn's binary formats through python-fido2, required as `fido2>=2.3,<3`: a
