@@ -108,7 +108,13 @@ class OfferedCredentials:
         Returns:
             The user's passkeys and the user, when the user holds any here;
             otherwise the username's decoys and ``None``: they are no one's.
+
+        Raises:
+            InvalidConfigurationError: When no usable decoy secret is
+                configured — asked before any lookup, so a username holding
+                passkeys and one holding none fail alike.
         """
+        (await self._fake_credentials.get(None)).check_secret()
         entities = await self._user_entities.get(None)
         records = await self._credential_records.get(None)
         entity = await entities.find_one_by_user_identifier(realm, user_identifier)

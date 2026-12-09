@@ -14,7 +14,6 @@ from xtr_security_webauthn.event.credential_record_removed_event import (
     CredentialRecordRemovedEvent,
 )
 from xtr_security_webauthn.exception.invalid_data_error import InvalidDataError
-from xtr_security_webauthn.options_storage._session_items import drop_pending
 
 from ._admitted import Admitted
 from ._answers import error_answer, not_found, posted_object
@@ -145,15 +144,15 @@ class PasskeyController:
             return await _not_found(response)
         realm = admitted.firewall.realm
         inventory = await self._inventories.get(None)
-        removal = await inventory.remove(realm, admitted.user, credential_id)
+        removal = await inventory.remove(
+            realm, admitted.user, credential_id, session=admitted.session
+        )
         if removal.outcome == "last_sign_in_method":
             return await error_answer(
                 response, HTTPStatus.CONFLICT, "last_sign_in_method", LAST_SIGN_IN_METHOD
             )
         if removal.record is None:
             return await _not_found(response)
-        if admitted.session is not None:
-            await drop_pending(admitted.session)
         _ = await self._event_dispatcher.dispatch(
             CredentialRecordRemovedEvent(
                 admitted.user, realm, removal.record, last_passkey=removal.last_passkey

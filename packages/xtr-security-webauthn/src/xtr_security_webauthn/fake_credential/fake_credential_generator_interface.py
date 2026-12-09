@@ -35,6 +35,18 @@ class FakeCredentialGeneratorInterface(Protocol):
         """
         ...
 
+    def check_secret(self) -> None:
+        """Refuse when no usable secret is configured, making no decoy.
+
+        A username-first sign-in asks this before it looks anything up, so a
+        deployment without a usable secret fails the same whether or not the
+        username holds a passkey here.
+
+        Raises:
+            InvalidConfigurationError: When no usable secret is configured.
+        """
+        ...
+
     def is_fake(self, credential_id: bytes) -> bool:
         """Tell whether ``credential_id`` is a decoy this generator made, in constant time."""
         ...

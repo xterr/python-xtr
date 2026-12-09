@@ -6,6 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_lock import InMemoryStore, LockFactory
 from xtr_security_core.user.in_memory_user import InMemoryUser
 
@@ -16,10 +17,12 @@ from tests.support.records import (
     a_credential_record,
     a_user_entity,
 )
+from tests.unit.options_storage._items import a_login_item
 from xtr_security_webauthn._base64url import base64url
 from xtr_security_webauthn.current_user_entity_guesser import CurrentUserEntityGuesser
 from xtr_security_webauthn.enrollment.passkey_inventory import PasskeyInventory
 from xtr_security_webauthn.enrollment.passkey_removal import PasskeyRemoval
+from xtr_security_webauthn.options_storage._session_items import PENDING_KEY
 from xtr_security_webauthn.password_alternative_sign_in_checker import (
     PasswordAlternativeSignInChecker,
 )
@@ -27,6 +30,7 @@ from xtr_security_webauthn.repository import in_memory
 from xtr_security_webauthn.user_entity_generator import UserEntityGenerator
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from uuid import UUID
 
     from xtr_security_core.user.user_interface import UserInterface
@@ -34,6 +38,11 @@ if TYPE_CHECKING:
     from xtr_security_webauthn.aaguid_name_provider_interface import AaguidNameProviderInterface
     from xtr_security_webauthn.alternative_sign_in_checker_interface import (
         AlternativeSignInCheckerInterface,
+    )
+    from xtr_security_webauthn.model.credential_record_interface import CredentialRecordInterface
+    from xtr_security_webauthn.model.user_entity_interface import UserEntityInterface
+    from xtr_security_webauthn.repository.credential_record_repository_interface import (
+        CredentialRecordRepositoryInterface,
     )
 
 pytestmark = pytest.mark.anyio
@@ -271,3 +280,55 @@ async def test_the_last_two_passkeys_removed_at_once_leave_one() -> None:
 
     assert sorted(removal.outcome for removal in removals) == ["last_sign_in_method", "removed"]
     assert len(await bench.inventory.passkeys("default", _PASSWORDLESS)) == 1
+
+
+@final
+class _CheckingRecords:
+    """The records store, reading the session's pending items when a record is removed."""
+
+    def __init__(self, records: in_memory.CredentialRecordRepository, session: Session) -> None:
+        self._records = records
+        self._session = session
+        self.pending_at_delete: object = None
+
+    async def find_all_for_user_entity(
+        self, user_entity: UserEntityInterface
+    ) -> Sequence[CredentialRecordInterface]:
+        return await self._records.find_all_for_user_entity(user_entity)
+
+    async def remove_credential_record(self, record: CredentialRecordInterface) -> bool:
+        self.pending_at_delete = await self._session.get(PENDING_KEY)
+        return await self._records.remove_credential_record(record)
+
+
+async def test_the_sessions_pending_ceremonies_go_before_the_record_inside_the_lock() -> None:
+    bench = await _Bench().holding(CREDENTIAL_ID, _OTHER_ID)
+    session = Session(MemorySessionStorage())
+    await session.set(PENDING_KEY, [a_login_item().to_json()])
+    records = _CheckingRecords(bench.records, session)
+    inventory = PasskeyInventory(
+        bench.entities,
+        cast("CredentialRecordRepositoryInterface", cast("object", records)),
+        CurrentUserEntityGuesser(bench.entities, UserEntityGenerator()),
+        PasswordAlternativeSignInChecker(),
+        LockFactory(InMemoryStore()),
+        rp_id="testserver",
+    )
+
+    removal = await inventory.remove("default", _PASSWORDLESS, CREDENTIAL_ID, session=session)
+
+    assert removal.outcome == "removed"
+    assert records.pending_at_delete == []
+    assert await session.get(PENDING_KEY) == []
+
+
+async def test_a_refused_removal_keeps_the_sessions_pending_ceremonies() -> None:
+    bench = await _Bench().holding(CREDENTIAL_ID)
+    session = Session(MemorySessionStorage())
+    document = a_login_item().to_json()
+    await session.set(PENDING_KEY, [document])
+
+    removal = await bench.inventory.remove("default", _PASSWORDLESS, CREDENTIAL_ID, session=session)
+
+    assert removal.outcome == "last_sign_in_method"
+    assert await session.get(PENDING_KEY) == [document]

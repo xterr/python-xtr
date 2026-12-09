@@ -93,6 +93,11 @@ class SimpleFakeCredentialGenerator(FakeCredentialGeneratorInterface):
         return tuple(_decoy(key, user, index) for index in range(count))
 
     @override
+    def check_secret(self) -> None:
+        """Refuse when no usable secret is configured, making no decoy."""
+        _ = self._first_secret()
+
+    @override
     def is_fake(self, credential_id: bytes) -> bool:
         """Tell whether ``credential_id`` is a decoy of any configured secret.
 

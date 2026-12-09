@@ -15,6 +15,7 @@ from tests.support.records import (
     a_user_entity,
 )
 from xtr_security_webauthn._placeholders import PLACEHOLDER_USER_HANDLE
+from xtr_security_webauthn.exception import InvalidConfigurationError
 from xtr_security_webauthn.fake_credential.simple_fake_credential_generator import (
     SimpleFakeCredentialGenerator,
 )
@@ -62,15 +63,15 @@ class _Recording:
         self.calls.append(("records", user_entity.get_user_handle()))
         return await self.records.find_all_for_user_entity(user_entity)
 
-    def offered(self) -> OfferedCredentials:
+    def offered(self, fake: FakeCredentialGeneratorInterface | None = None) -> OfferedCredentials:
         stores = cast("object", self)
         entities = cast("PublicKeyCredentialUserEntityRepositoryInterface", stores)
         records = cast("CredentialRecordRepositoryInterface", stores)
-        fake: FakeCredentialGeneratorInterface = SimpleFakeCredentialGenerator(_SECRET)
+        generator = fake if fake is not None else SimpleFakeCredentialGenerator(_SECRET)
         return OfferedCredentials(
             OneServiceLocator(entities).as_locator(),
             OneServiceLocator(records).as_locator(),
-            OneServiceLocator(fake).as_locator(),
+            OneServiceLocator(generator).as_locator(),
         )
 
 
@@ -117,3 +118,19 @@ async def test_a_user_of_another_realm_is_unknown_here() -> None:
 
     assert CREDENTIAL_ID not in [descriptor.id for descriptor in descriptors]
     assert owner is None
+
+
+@pytest.mark.parametrize("secret", [None, "x" * 31], ids=["missing", "short"])
+@pytest.mark.parametrize("holds_passkeys", [True, False], ids=["holds-passkeys", "holds-none"])
+async def test_an_unusable_decoy_secret_refuses_before_any_lookup_alike(
+    secret: str | None, holds_passkeys: bool
+) -> None:
+    stores = _Recording()
+    if holds_passkeys:
+        assert await stores.entities.save_user_entity(a_user_entity())
+        await stores.records.save_credential_record(a_credential_record())
+
+    with pytest.raises(InvalidConfigurationError, match="fake_credentials_secret"):
+        _ = await stores.offered(SimpleFakeCredentialGenerator(secret)).offered("default", "ada")
+
+    assert stores.calls == []

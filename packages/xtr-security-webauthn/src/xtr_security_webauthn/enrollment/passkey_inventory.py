@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from xtr_security_webauthn._base64url import base64url
+from xtr_security_webauthn.options_storage._session_items import drop_pending
 
 from ._listing import listed_passkey, signal_data
 from .passkey_removal import PasskeyRemoval
 
 if TYPE_CHECKING:
+    from xtr_http_foundation import Session
     from xtr_lock import LockFactory
     from xtr_security_core.user.user_interface import UserInterface
 
@@ -145,8 +147,20 @@ class PasskeyInventory:
             record, label
         )
 
-    async def remove(self, realm: str, user: UserInterface, credential_id: bytes) -> PasskeyRemoval:
-        """Remove the passkey ``credential_id`` of ``user``, unless it is their last way in."""
+    async def remove(
+        self,
+        realm: str,
+        user: UserInterface,
+        credential_id: bytes,
+        *,
+        session: Session | None = None,
+    ) -> PasskeyRemoval:
+        """Remove the passkey ``credential_id`` of ``user``, unless it is their last way in.
+
+        The pending ceremonies of ``session``, when one is given, are dropped
+        inside the lock and before the record goes, so no ceremony the session
+        still holds can finish against a passkey being removed.
+        """
         entity = await self._entity_of(realm, user)
         if entity is None:
             return PasskeyRemoval("not_found")
@@ -165,6 +179,8 @@ class PasskeyInventory:
                 user, realm
             ):
                 return PasskeyRemoval("last_sign_in_method")
+            if session is not None:
+                await drop_pending(session)
             if not await self._credential_record_repository.remove_credential_record(record):
                 return PasskeyRemoval("not_found")
         return PasskeyRemoval("removed", record, last_passkey=last)

@@ -30,6 +30,12 @@ from tests.support.served_passkeys import (
 )
 from tests.support.virtual_authenticator import Flags
 from xtr_security_webauthn._base64url import base64url, decoded_base64url
+from xtr_security_webauthn.fake_credential.fake_credential_generator_interface import (
+    FakeCredentialGeneratorInterface,
+)
+from xtr_security_webauthn.fake_credential.simple_fake_credential_generator import (
+    SimpleFakeCredentialGenerator,
+)
 from xtr_security_webauthn.model.credential_record import CredentialRecord
 
 pytestmark = pytest.mark.anyio
@@ -99,6 +105,21 @@ async def test_users_holding_no_passkey_here_are_answered_alike() -> None:
     for other in others:
         assert sorted(other) == sorted(held)
         assert allowed(other)
+
+
+async def test_a_missing_decoy_secret_fails_a_username_first_options_request_alike() -> None:
+    stores = Stores()
+    async with serving(
+        stores, overrides={FakeCredentialGeneratorInterface: SimpleFakeCredentialGenerator(None)}
+    ) as client:
+        _ = await stores.holding()
+
+        holding = await client.post(OPTIONS, json={"username": "ada"})
+        holding_none = await client.post(OPTIONS, json={"username": "nobody"})
+
+    assert holding.status_code >= 500
+    assert holding_none.status_code >= 500
+    assert holding.status_code == holding_none.status_code
 
 
 async def test_a_decoy_posted_against_a_usernameless_sign_in_is_refused_generically() -> None:
