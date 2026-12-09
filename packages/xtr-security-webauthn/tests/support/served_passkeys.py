@@ -107,11 +107,12 @@ class Stores:
         flags: Flags | None = None,
         sign_count: int = 0,
         attestation_type: AttestationType = AttestationType.NONE,
+        attestation_trusted: bool = False,
     ) -> VirtualCredential:
         """Register a passkey of ada's for ``realm``, as a registration would have; return it.
 
         The record keeps the flags the registration reported, the count it
-        was stored with and how it was attested — never trusted.
+        was stored with, how it was attested and whether that was trusted.
         """
         _, credential = self.authenticator.create(bytes(32), HANDLE, flags=flags)
         if await self.entities.find_one_by_user_handle(HANDLE) is None:
@@ -120,7 +121,11 @@ class Stores:
             )
         await self.records.save_credential_record(
             a_record_of(
-                credential, flags=flags, sign_count=sign_count, attestation_type=attestation_type
+                credential,
+                flags=flags,
+                sign_count=sign_count,
+                attestation_type=attestation_type,
+                attestation_trusted=attestation_trusted,
             )
         )
         return credential
@@ -141,8 +146,9 @@ def a_record_of(
     flags: Flags | None = None,
     sign_count: int = 0,
     attestation_type: AttestationType = AttestationType.NONE,
+    attestation_trusted: bool = False,
 ) -> CredentialRecord:
-    """Return the record a registration of ``credential`` stores, ada's, never trusted."""
+    """Return the record a registration of ``credential`` stores, ada's, attested as told."""
     return CredentialRecord(
         credential.credential_id,
         HANDLE,
@@ -150,6 +156,7 @@ def a_record_of(
         created_at=EARLIER,
         sign_count=sign_count,
         attestation_type=attestation_type,
+        attestation_trusted=attestation_trusted,
         backup_eligible=flags.backup_eligible if flags is not None else False,
         backup_state=flags.backup_state if flags is not None else False,
         rp_id="testserver",

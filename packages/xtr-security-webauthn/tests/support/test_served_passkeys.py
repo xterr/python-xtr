@@ -27,6 +27,7 @@ async def test_passkeys_held_are_one_user_s_each_record_as_registered() -> None:
 
     first = await stores.holding(flags=synced, sign_count=5)
     second = await stores.holding(attestation_type=AttestationType.ATTESTATION_CA)
+    third = await stores.holding(attestation_type=AttestationType.BASIC, attestation_trusted=True)
 
     entity = await stores.entities.find_one_by_user_handle(HANDLE)
     assert entity is not None
@@ -34,6 +35,7 @@ async def test_passkeys_held_are_one_user_s_each_record_as_registered() -> None:
     assert [record.get_credential_id() for record in held] == [
         first.credential_id,
         second.credential_id,
+        third.credential_id,
     ]
     assert (held[0].is_backup_eligible(), held[0].is_backed_up(), held[0].get_sign_count()) == (
         True,
@@ -42,6 +44,7 @@ async def test_passkeys_held_are_one_user_s_each_record_as_registered() -> None:
     )
     assert held[1].get_attestation_type() is AttestationType.ATTESTATION_CA
     assert not held[1].is_attestation_trusted()
+    assert held[2].is_attestation_trusted()
 
 
 async def test_an_unreachable_store_fails_every_lookup() -> None:
