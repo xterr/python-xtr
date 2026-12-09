@@ -468,10 +468,28 @@ Packages letting a user add or remove a factor share a guard and an event
   `FactorChangeStanding` — `RECENT`, `REAUTHENTICATION_REQUIRED` or `SECOND_FACTOR_REQUIRED`,
   each the error code a refusing route answers. Ask it of a finished sign-in only; `realm` is
   where the change is made.
-- One guard per application: a package owning factors registers and aliases its guard in its
-  bundle's `load_extension`; a package needing one registers `RecencyFactorChangeGuard` in its
-  `process` only when `builder.has(FactorChangeGuardInterface)` is false. Register your own in
-  `load_extension`, never in `process`.
+- One guard per application: a package shipping a default (xtr-security-two-factor) registers it
+  in its bundle's `load_extension` and aliases the interface to it; a package needing one
+  registers `RecencyFactorChangeGuard` in its `process` only when
+  `builder.has(FactorChangeGuardInterface)` is false.
+- Your own guard: in your bundle's `load_extension`, register a factory whose return type is
+  `FactorChangeGuardInterface` — a definition under the interface outranks an alias of it, so it
+  decides whether or not two-factor is active. Never alias the interface from your bundle (the
+  build fails with `DuplicateServiceError` while another package aliases it), never register it
+  in `process`.
+
+  ```python
+  def step_up_factor_change_guard(
+      trust_resolver: AuthenticationTrustResolverInterface,
+  ) -> FactorChangeGuardInterface:
+      return StepUpFactorChangeGuard(trust_resolver)  # your FactorChangeGuardInterface class
+
+
+  @as_bundle("account")
+  class AccountBundle(Bundle[NoConfig]):
+      def load_extension(self, config, services, builder) -> None:
+          _ = services.set(step_up_factor_change_guard)
+  ```
 - `FactorChangedEvent(user, realm, kind, change, notice_recipient=None)` — `change` is
   `"enrolled"` or `"removed"` — is dispatched on the main dispatcher once a change is stored.
   Subscribe to it to tell users of every change (two-factor's email notice does), and to change

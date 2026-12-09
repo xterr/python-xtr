@@ -71,7 +71,8 @@ the changes below are ones you can observe.
 - `FactorChangeGuardInterface`, `FactorChangeStanding` and `RecencyFactorChangeGuard` are new in
   `xtr_security_http.authentication`, and `FactorChangedEvent` in `xtr_security_http.event`: the
   guard every package weighs a change of a user's factors with, and the event announcing one.
-  Register a guard of your own from a bundle's `load_extension`, never its `process`. See
+  Register a guard of your own from a bundle's `load_extension` as a factory returning
+  `FactorChangeGuardInterface` — never as an alias of it, never from `process`. See
   [Changing what protects an account](packages/xtr-security-http/README.md#changing-what-protects-an-account).
 
 ### xtr-security-openid-connect-server

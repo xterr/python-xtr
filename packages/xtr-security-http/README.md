@@ -1764,26 +1764,56 @@ resolver calls the sign-in recent, `REAUTHENTICATION_REQUIRED` otherwise, and ne
 
 An application holds one guard, registered in a fixed order:
 
-- the package knowing most about a user's factors registers its guard, aliased as
-  `FactorChangeGuardInterface`, from its bundle's `load_extension` —
+- a package shipping a default guard registers it from its bundle's `load_extension` and
+  aliases `FactorChangeGuardInterface` to it —
   [xtr-security-two-factor](../xtr-security-two-factor) does, whenever its bundle is active;
+- an application replacing that default, or supplying a guard where no package does, registers
+  its own under the interface itself, from its bundle's `load_extension`: a factory whose return
+  type is `FactorChangeGuardInterface`. A definition under a type outranks an alias of it, so
+  that guard decides whether or not a package aliased the interface;
 - a package that needs a guard registers the fallback from its bundle's `process`, and only when
   `builder.has(FactorChangeGuardInterface)` is false.
 
 Every `load_extension` runs inside the merge pass the compiler runs first, before any bundle's
 `process`, and `has` finds an alias as well as a definition: the fallback never replaces a
-registered guard. Register a guard of your own the same way, from your bundle's
-`load_extension` — never from `process`, where whether it or a fallback is kept would hang on
-the order of the bundles.
+registered guard. Register a guard of your own from your bundle's `load_extension` — never from
+`process`, where whether it or a fallback is kept would hang on the order of the bundles — and
+as a factory, never as an alias: aliasing the interface from a second bundle while another
+package aliases it fails the build with `DuplicateServiceError`, as two bundles each defining it
+do.
 
 ```python
-from xtr_security_http.authentication import FactorChangeGuardInterface
+from xtr_dependency_injection import Bundle, NoConfig, as_bundle
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,
+)
+from xtr_security_http.authentication import FactorChangeGuardInterface, FactorChangeStanding
 
 
-class AccountBundle(Bundle[AccountConfig]):
+class StepUpFactorChangeGuard(FactorChangeGuardInterface):
+    """Lets a factor change only right after the user signed in again."""
+
+    def __init__(self, trust_resolver: AuthenticationTrustResolverInterface) -> None:
+        self._trust_resolver = trust_resolver
+
+    async def standing(self, token, user, firewall_name, realm) -> FactorChangeStanding:
+        if self._trust_resolver.is_authenticated_very_recently(token):
+            return FactorChangeStanding.RECENT
+        return FactorChangeStanding.REAUTHENTICATION_REQUIRED
+
+
+def step_up_factor_change_guard(
+    trust_resolver: AuthenticationTrustResolverInterface,
+) -> FactorChangeGuardInterface:
+    return StepUpFactorChangeGuard(trust_resolver)
+
+
+@as_bundle("account")
+class AccountBundle(Bundle[NoConfig]):
     def load_extension(self, config, services, builder) -> None:
-        _ = services.set(StepUpFactorChangeGuard)
-        services.alias(FactorChangeGuardInterface, StepUpFactorChangeGuard)
+        # Registered under the interface itself: this definition outranks the alias
+        # xtr-security-two-factor points there, and stands alone without it.
+        _ = services.set(step_up_factor_change_guard)
 ```
 
 A package dispatches **`FactorChangedEvent(user, realm, kind, change, notice_recipient=None)`**
