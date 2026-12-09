@@ -49,6 +49,7 @@ from xtr_security_webauthn.repository.credential_record_repository_interface imp
 )
 
 from ._ceremony_wiring import register_ceremonies
+from ._command_wiring import register_commands
 from ._enrollment_wiring import register_enrollment, register_options_storage
 from ._persistence_wiring import PersistenceWiring
 from ._refusals import refuse_unservable_firewalls
@@ -133,6 +134,9 @@ class WebauthnBundle(Bundle[WebauthnConfig]):
         _ = services.set(_passkey_token_refresh_listener).add_tag(
             LISTENER_TAG, event=CheckRefreshedUserEvent, priority=0
         )
+        # Probed, never brought along: the commands need the console package.
+        if bundle_active(builder, "console"):
+            register_commands(services)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:
