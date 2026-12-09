@@ -6,6 +6,10 @@ itself, and a :class:`ConnectionRegistry` names every connection an
 application has. The bundle in :mod:`xtr_orm.bundle` builds all of them, and
 the engines and sessions, from one configuration — and a library bringing its
 own tables hands them over as a :class:`MappingDriverInterface`.
+
+Work that must not ride the request's unit of work opens one of its own
+through :func:`own_unit_session`, and :class:`UtcDateTime` settles an instant
+in UTC whatever the database keeps.
 """
 
 from __future__ import annotations
@@ -34,6 +38,8 @@ from .migrations import (
     MigrationStatus,
     Migrator,
 )
+from .unit_session import own_unit_session
+from .utc_datetime import UtcDateTime
 
 try:
     __version__ = version("xtr-orm")
@@ -62,5 +68,7 @@ __all__ = [
     "SessionUnavailableError",
     "UnknownConnectionError",
     "UnsupportedDatabaseError",
+    "UtcDateTime",
     "__version__",
+    "own_unit_session",
 ]

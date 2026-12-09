@@ -355,6 +355,45 @@ the primary, and a child task's writes do not stick its parent, whose context it
 A block can be sent elsewhere with advanced-alchemy's `primary_context()` and
 `replica_context()`, from `advanced_alchemy.routing`.
 
+## A unit of work of one's own
+
+A service that serves the whole application — not the one request being handled — must not
+write through the session of the unit of work under way: committing its write would commit
+whatever the application has pending, and a rollback of that request would take the write
+back. Give it the kernel's `ScopeFactoryInterface` and let each read and write run in a unit
+of its own:
+
+```python
+from xtr_orm import own_unit_session
+
+
+async def record_a_sign_in() -> None:
+    async with own_unit_session(scope_factory, "default") as session:
+        session.add(SignIn(...))
+        await session.commit()
+```
+
+The connection named — the default one when left out — is the one the application configured:
+the session yielded is the same one `ConnectionRegistry.session` returns within the unit,
+session options and replica routing included.
+
+## Instants in UTC
+
+`UtcDateTime` is the column an instant is stored in, in UTC, whatever the database keeps:
+what goes in is moved to UTC and handed to the driver as exactly a plain naive `datetime`
+— a naive instant is refused with `InvalidArgumentError` rather than guessed at — and what
+comes back is handed over as UTC. Databases do not agree on time zones — PostgreSQL keeps
+one, SQLite and MySQL drop it — and the drivers do not agree either; the type settles the
+zone on both sides. A generated revision imports it as
+`xtr_orm.utc_datetime.UtcDateTime`.
+
+```python
+from sqlalchemy import Column, Table
+from xtr_orm import UtcDateTime
+
+Table("passkey", metadata, Column("last_used_at", UtcDateTime()))
+```
+
 ## Mapping tables from a bundle
 
 A library can bring its own tables to an application's database — tables whose prefix, names

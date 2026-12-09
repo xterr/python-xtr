@@ -29,6 +29,9 @@ connection's name. Everything is async; there is no sync counterpart.
   driver's `load_metadata` must be idempotent.
 - One transaction per message: list `orm_transaction` in the bus's `middleware`; handlers never
   commit.
+- A singleton that reads or writes gives each call a unit of its own:
+  `async with own_unit_session(scope_factory, "reports") as session` — never the request's
+  session. An instant column is `UtcDateTime()`: stored in UTC, a naive value refused.
 - On SQLite, set `MigrationsConfig(render_as_batch=True)` or table alterations cannot be written.
 - SQLite is for development and tests only. For real transactions there (savepoints undone by an
   outer rollback), pass `engine_options={"connect_args": {"autocommit": False}}`.
@@ -69,6 +72,28 @@ Per connection, qualified by name — and unqualified for the default one:
 
 A session is scoped to the unit of work: asking for one outside any raises
 `SessionUnavailableError`. Do not cache a session on a singleton.
+
+## A unit of work of one's own
+
+For a service that serves the whole application — a stored repository, a credentials revoker —
+inject the kernel's `ScopeFactoryInterface` and open a unit per read or write, so committing
+stores nothing the request has pending and a request rollback takes nothing back:
+
+```python
+from xtr_orm import own_unit_session
+
+
+async def record_a_use(self) -> None:
+    async with own_unit_session(self._scope_factory, self._connection) as session:
+        session.add(self._record)
+        await session.commit()
+```
+
+The session yielded is the one `ConnectionRegistry.session` returns within the unit — the
+application's session options and replica routing included.
+
+An instant a table keeps goes in a `UtcDateTime()` column: bound as a plain naive UTC
+`datetime` (a naive value is refused with `InvalidArgumentError`), read back as UTC.
 
 ## Migrations
 

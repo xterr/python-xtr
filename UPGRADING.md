@@ -14,6 +14,15 @@ the changes below are ones you can observe.
   moved or renamed it. See
   [Finding where a route is mounted](packages/xtr-http-kernel/README.md#finding-where-a-route-is-mounted).
 
+### xtr-orm
+
+- `own_unit_session(scope_factory, connection)` is new: work that serves the whole application —
+  a stored repository, a sweeper — opens with it a unit of work of its own, never the request's,
+  and is handed that unit's session on the connection, the same one the connection registry
+  returns within the unit.
+- `UtcDateTime` is new: the column an instant is stored in, in UTC whatever the database keeps —
+  a naive instant is refused with `InvalidArgumentError`, a stored one read back as UTC.
+
 ### xtr-security
 
 - A firewall's login throttling is handed the clock bundle's clock: a refused attempt is told the
@@ -143,6 +152,13 @@ the changes below are ones you can observe.
   `xtr_security_oauth2_server.routing` still exports it, the same function. The module
   `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
   package instead.
+- The stored managers and the credentials revoker open their units of work through xtr-orm's
+  `own_unit_session`, and the tables' instants are stored through its `UtcDateTime` — internal;
+  no public name of the managers changed. `persistence.type` no longer exports `UtcDateTime`
+  (import it from `xtr_orm`), and a revision an application generated before the move names
+  `xtr_security_oauth2_server.persistence.type.utc_datetime`, a module this package no longer
+  ships: write `xtr_orm.utc_datetime` in its place — the type behaves the same — or diff the
+  revision again.
 
 ## To 7.7
 
