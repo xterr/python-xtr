@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+from typing import cast
 
 import pytest
 from xtr_clock import MockClock
@@ -12,6 +13,7 @@ from xtr_http_foundation import MemorySessionStorage, Session
 from tests.support.sessions import a_request, in_a_session
 from tests.unit.options_storage._items import ISSUED_AT, a_login_item, a_registration_item
 from xtr_security_webauthn.exception import InvalidConfigurationError
+from xtr_security_webauthn.options_storage._session_items import PENDING_KEY
 from xtr_security_webauthn.options_storage.session_options_storage import SessionOptionsStorage
 
 pytestmark = pytest.mark.anyio
@@ -113,3 +115,26 @@ async def test_a_request_in_no_session_cannot_store_options() -> None:
 
 async def test_a_request_in_no_session_takes_nothing() -> None:
     assert await _storage().take(a_request(), a_login_item().options.challenge) is None
+
+
+async def test_an_unreadable_document_beside_an_item_is_no_item_and_is_dropped() -> None:
+    session = Session(MemorySessionStorage())
+    request = in_a_session(session)
+    storage = _storage()
+    item = a_login_item()
+    await storage.store(request, item)
+    pending = cast("list[object]", await session.get(PENDING_KEY))
+    await session.set(PENDING_KEY, [*pending, {"type": "nonsense"}])
+
+    taken = await storage.take(request, item.options.challenge)
+
+    assert taken == item
+    assert await session.get(PENDING_KEY) == []
+
+
+async def test_a_session_holding_only_unreadable_documents_takes_nothing() -> None:
+    session = Session(MemorySessionStorage())
+    request = in_a_session(session)
+    await session.set(PENDING_KEY, [{"type": "nonsense"}, "not even an object"])
+
+    assert await _storage().take(request, a_login_item().options.challenge) is None

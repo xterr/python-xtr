@@ -37,8 +37,8 @@ async def posted_assertion(request: ServerRequestInterface) -> PublicKeyCredenti
     match is the sign-in's proof that a script of the page sent it.
 
     Raises:
-        BadCredentialsError: When the body is not exactly JSON, or holds no
-            credential.
+        BadCredentialsError: When the body is not exactly ``application/json``,
+            or when it is JSON but holds no credential the loader can read.
     """
     if media_type_of(request) != _JSON:
         raise BadCredentialsError("A passkey sign-in posts exactly application/json.")

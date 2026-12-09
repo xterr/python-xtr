@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, final, override
 from xtr_clock import SystemClock
 
 from xtr_security_webauthn._digest import digest
+from xtr_security_webauthn.exception.invalid_data_error import InvalidDataError
 from xtr_security_webauthn.options_storage.options_item import OptionsItem
 from xtr_security_webauthn.options_storage.options_storage_interface import (
     OptionsStorageInterface,
@@ -95,5 +96,8 @@ class CacheOptionsStorage(OptionsStorageInterface):
             _ = await self._cache_item_pool.delete_item(key)
         finally:
             await claim.release()
-        item = OptionsItem.from_json(cached.get())
+        try:
+            item = OptionsItem.from_json(cached.get())
+        except InvalidDataError:
+            return None
         return None if item.is_expired(self._clock.now()) else item

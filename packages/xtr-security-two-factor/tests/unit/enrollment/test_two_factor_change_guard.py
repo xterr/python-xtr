@@ -92,6 +92,16 @@ async def test_a_first_factor_stating_mfa_may_change_a_factor_held() -> None:
     assert standing is FactorChangeStanding.RECENT
 
 
+async def test_a_non_passkey_proof_stating_mfa_may_change_a_factor_held() -> None:
+    enrolling = Enrolling()
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+    now = int(enrolling.clock.now().timestamp())
+
+    standing = await _standing(enrolling, enrolling.signed_in({"pwd": now, "mfa": now}))
+
+    assert standing is FactorChangeStanding.RECENT
+
+
 async def test_a_key_proven_without_its_holder_cannot_change_a_factor_held() -> None:
     enrolling = Enrolling()
     await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))

@@ -216,6 +216,19 @@ async def test_a_body_that_is_no_json_object_naming_a_username_is_refused(
     assert not await bench.session.has("_webauthn_options")
 
 
+async def test_a_body_over_64_kib_is_refused_before_it_is_parsed() -> None:
+    bench = _Bench()
+    raw = b'{"username": "' + b"x" * (64 * 1024) + b'"}'
+
+    status, document, _ = await _answer(
+        await bench.ask(bench.listener(), media_type="application/json", raw=raw)
+    )
+
+    assert status == 400
+    assert document["error"] == "invalid_request"
+    assert not await bench.session.has("_webauthn_options")
+
+
 # Usernameless
 
 

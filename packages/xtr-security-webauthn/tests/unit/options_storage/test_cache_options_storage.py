@@ -83,3 +83,15 @@ async def test_an_item_claimed_by_another_taker_is_not_handed_over_and_stays() -
 
     assert contended is None
     assert await storage.take(a_request(), CHALLENGE) == item
+
+
+async def test_an_unreadable_cached_document_is_ignored() -> None:
+    pool, locks = _pool(), LockFactory(InMemoryStore())
+    storage = _storage(pool, locks)
+    item = a_login_item()
+    await storage.store(a_request(), item)
+    cached = await pool.get_item(f"webauthn_options.{digest(item.options.challenge)}")
+    _ = cached.set({"type": "nonsense"})
+    _ = await pool.save(cached)
+
+    assert await storage.take(a_request(), item.options.challenge) is None

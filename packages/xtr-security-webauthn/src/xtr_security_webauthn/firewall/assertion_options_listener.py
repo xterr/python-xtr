@@ -13,6 +13,7 @@ from xtr_security_http.security_request_attributes import SecurityRequestAttribu
 from xtr_security_http.util import json_response, media_type_of
 
 from xtr_security_webauthn.options_storage.options_item import OptionsItem
+from xtr_security_webauthn.public_key_credential_loader import MAX_CREDENTIAL_SIZE
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -213,14 +214,17 @@ class AssertionOptionsListener(AbstractListener):
 
 
 async def _posted_username(request: ServerRequestInterface) -> tuple[bool, str | None]:
-    """Read the username a request's JSON body names.
+    """Read the username a request's JSON body names, 64 KiB at most.
 
     Returns:
         Whether the body reads — a JSON object, naming no username or a
         non-empty one — and the username it names, if any.
     """
+    body = await request.get_body().get_contents()
+    if len(body) > MAX_CREDENTIAL_SIZE:
+        return False, None
     try:
-        document = cast("object", json.loads(await request.get_body().get_contents()))
+        document = cast("object", json.loads(body))
     except ValueError, RecursionError:
         return False, None
     if not isinstance(document, dict):

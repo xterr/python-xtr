@@ -13,7 +13,7 @@ to fill each parameter.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from xtr_cache_contracts import CacheItemPoolInterface
 from xtr_clock import ClockInterface
@@ -215,7 +215,7 @@ def _passkey_inventory(config: WebauthnConfig) -> Callable[..., PasskeyInventory
         alternative_sign_in_checker: AlternativeSignInCheckerInterface,
         lock_factory: LockFactory,
         rp_id: str,
-        aaguid_name_provider: object | None = None,
+        aaguid_name_provider: AaguidNameProviderInterface | None = None,
     ) -> PasskeyInventory:
         return PasskeyInventory(
             user_entity_repository,
@@ -224,7 +224,7 @@ def _passkey_inventory(config: WebauthnConfig) -> Callable[..., PasskeyInventory
             alternative_sign_in_checker,
             lock_factory,
             rp_id=required_rp_id(rp_id),
-            aaguid_name_provider=cast("AaguidNameProviderInterface | None", aaguid_name_provider),
+            aaguid_name_provider=aaguid_name_provider,
         )
 
     annotations: dict[str, object] = {
