@@ -32,6 +32,7 @@ def security() -> SecurityConfig:
         },
         access_control=(
             AccessControlConfig(path=r"^/account/passkeys", attribute="IS_AUTHENTICATED_FULLY"),
+            AccessControlConfig(path=r"^/me", attribute="IS_AUTHENTICATED_FULLY"),
         ),
         firewalls={
             "main": FirewallConfig(
