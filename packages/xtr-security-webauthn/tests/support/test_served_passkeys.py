@@ -77,3 +77,11 @@ async def test_a_browser_beside_another_keeps_cookies_of_its_own() -> None:
 
         assert client.cookies
         assert not other.cookies
+
+
+async def test_stores_not_handed_over_leave_the_application_its_own() -> None:
+    stores = Stores()
+    async with serving(stores, handed_over=False) as client:
+        answer = await signed_in(client, stores, await stores.holding())
+
+    assert answer.status_code == 401

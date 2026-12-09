@@ -52,6 +52,7 @@ __all__ = [
     "OPTIONS",
     "PASSKEY_APP",
     "Stores",
+    "a_record_of",
     "allowed",
     "beside",
     "challenge_of",
@@ -118,16 +119,8 @@ class Stores:
                 a_user_entity("ada", user_handle=HANDLE, realm=realm)
             )
         await self.records.save_credential_record(
-            CredentialRecord(
-                credential.credential_id,
-                HANDLE,
-                credential.public_key,
-                created_at=EARLIER,
-                sign_count=sign_count,
-                attestation_type=attestation_type,
-                backup_eligible=flags.backup_eligible if flags is not None else False,
-                backup_state=flags.backup_state if flags is not None else False,
-                rp_id="testserver",
+            a_record_of(
+                credential, flags=flags, sign_count=sign_count, attestation_type=attestation_type
             )
         )
         return credential
@@ -142,31 +135,56 @@ class Stores:
         }
 
 
+def a_record_of(
+    credential: VirtualCredential,
+    *,
+    flags: Flags | None = None,
+    sign_count: int = 0,
+    attestation_type: AttestationType = AttestationType.NONE,
+) -> CredentialRecord:
+    """Return the record a registration of ``credential`` stores, ada's, never trusted."""
+    return CredentialRecord(
+        credential.credential_id,
+        HANDLE,
+        credential.public_key,
+        created_at=EARLIER,
+        sign_count=sign_count,
+        attestation_type=attestation_type,
+        backup_eligible=flags.backup_eligible if flags is not None else False,
+        backup_state=flags.backup_state if flags is not None else False,
+        rp_id="testserver",
+    )
+
+
 @asynccontextmanager
 async def serving(
     stores: Stores,
     *,
     fixture: str = PASSKEY_APP,
     env: str = "test",
+    environ: Mapping[str, str] | None = None,
     bundles: tuple[type[AnyBundle], ...] = (),
     overrides: Mapping[type | tuple[type, Hashable], object] | None = None,
+    handed_over: bool = True,
     refreshed_through: object | None = None,
     address: str = "127.0.0.1",
 ) -> AsyncGenerator[httpx.AsyncClient]:
     """Serve ``fixture`` in ``env`` over ``stores``; yield a browser at ``address``.
 
-    ``bundles`` are listed beside the passkey bundle, and ``overrides``
-    replace services beside the stores. The listener ending a session whose
-    passkey was removed reads the passkeys through the repository's
-    interface; handed ``refreshed_through``, it reads them there, and
-    everything else reads the store itself.
+    The kernel reads ``environ``; ``bundles`` are listed beside the passkey
+    bundle, and ``overrides`` replace services beside the stores — unless
+    they are not ``handed_over``, and the application keeps its passkeys
+    where it is configured to. The listener ending a session whose passkey
+    was removed reads the passkeys through the repository's interface;
+    handed ``refreshed_through``, it reads them there, and everything else
+    reads the store itself.
     """
     app = FastAPI()
     listed: dict[type[AnyBundle], Mapping[str, bool]] = {
         bundle: {"all": True} for bundle in (WebauthnBundle, *bundles)
     }
-    setup(app, Kernel(fixture, env=env, debug=True, bundles=listed))
-    replaced = stores.overrides()
+    setup(app, Kernel(fixture, env=env, debug=True, bundles=listed, environ=environ))
+    replaced = stores.overrides() if handed_over else {}
     if refreshed_through is not None:
         lookups = cast("CredentialRecordRepositoryInterface", refreshed_through)
         replaced[PasskeyTokenRefreshListener] = PasskeyTokenRefreshListener(
