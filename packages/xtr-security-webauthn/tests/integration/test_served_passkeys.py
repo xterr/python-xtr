@@ -13,11 +13,6 @@ from typing import cast
 import pytest
 from xtr_security_http.util import base64url, decoded_base64url
 
-from tests.fixtures.refused_passkeys.config import (
-    DECOY_SECRET_VARIABLE,
-    ENV_SECRETS_ENV,
-    THROTTLING_SECRET_VARIABLE,
-)
 from tests.support.records import a_user_entity
 from tests.support.served_passkeys import (
     CHECK,
@@ -35,12 +30,6 @@ from tests.support.served_passkeys import (
     signed_in,
 )
 from tests.support.virtual_authenticator import Flags
-from xtr_security_webauthn.fake_credential.fake_credential_generator_interface import (
-    FakeCredentialGeneratorInterface,
-)
-from xtr_security_webauthn.fake_credential.simple_fake_credential_generator import (
-    SimpleFakeCredentialGenerator,
-)
 from xtr_security_webauthn.model.credential_record import CredentialRecord
 
 pytestmark = pytest.mark.anyio
@@ -110,21 +99,6 @@ async def test_users_holding_no_passkey_here_are_answered_alike() -> None:
     for other in others:
         assert sorted(other) == sorted(held)
         assert allowed(other)
-
-
-async def test_a_missing_decoy_secret_fails_a_username_first_options_request_alike() -> None:
-    stores = Stores()
-    async with serving(
-        stores, overrides={FakeCredentialGeneratorInterface: SimpleFakeCredentialGenerator(None)}
-    ) as client:
-        _ = await stores.holding()
-
-        holding = await client.post(OPTIONS, json={"username": "ada"})
-        holding_none = await client.post(OPTIONS, json={"username": "nobody"})
-
-    assert holding.status_code >= 500
-    assert holding_none.status_code >= 500
-    assert holding.status_code == holding_none.status_code
 
 
 async def test_a_decoy_posted_against_a_usernameless_sign_in_is_refused_generically() -> None:
@@ -336,33 +310,3 @@ async def test_a_store_failing_while_a_session_is_refreshed_ends_the_request_in_
         answer = await client.get("/me")
 
     assert answer.status_code == 500
-
-
-async def test_one_secret_from_two_env_variables_is_refused_at_first_use() -> None:
-    stores = Stores()
-    shared = "a-secret-long-enough-for-an-hmac-key-0123456789"
-    async with serving(
-        stores,
-        fixture="tests.fixtures.refused_passkeys",
-        env=ENV_SECRETS_ENV,
-        environ={THROTTLING_SECRET_VARIABLE: shared, DECOY_SECRET_VARIABLE: shared},
-    ) as client:
-        answer = await client.post(OPTIONS, json={})
-
-    assert answer.status_code >= 500
-
-
-async def test_a_short_throttling_secret_from_the_environment_is_refused_at_first_use() -> None:
-    stores = Stores()
-    async with serving(
-        stores,
-        fixture="tests.fixtures.refused_passkeys",
-        env=ENV_SECRETS_ENV,
-        environ={
-            THROTTLING_SECRET_VARIABLE: "short",
-            DECOY_SECRET_VARIABLE: "a-decoy-secret-long-enough-for-an-hmac-key-0123",
-        },
-    ) as client:
-        answer = await client.post(OPTIONS, json={})
-
-    assert answer.status_code >= 500

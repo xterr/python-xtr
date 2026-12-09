@@ -79,7 +79,7 @@ class SessionOptionsStorage(OptionsStorageInterface):
         """Hand back the item of ``challenge`` from ``request``'s session, and forget it.
 
         A document that no longer reads is no item: it is skipped, and dropped
-        when the session is written back, never an error.
+        when a take writes the session back, never an error.
         """
         session = parked_session_of(request)
         if session is None:
