@@ -68,6 +68,11 @@ the changes below are ones you can observe.
   (the forgery check: exact `application/json`, or a validated token), and `with_state_bag`. New
   only; nothing that exists changes. See
   [Helpers for routes of your own](packages/xtr-security-http/README.md#helpers-for-routes-of-your-own).
+- `FactorChangeGuardInterface`, `FactorChangeStanding` and `RecencyFactorChangeGuard` are new in
+  `xtr_security_http.authentication`, and `FactorChangedEvent` in `xtr_security_http.event`: the
+  guard every package weighs a change of a user's factors with, and the event announcing one.
+  Register a guard of your own from a bundle's `load_extension`, never its `process`. See
+  [Changing what protects an account](packages/xtr-security-http/README.md#changing-what-protects-an-account).
 
 ### xtr-security-openid-connect-server
 

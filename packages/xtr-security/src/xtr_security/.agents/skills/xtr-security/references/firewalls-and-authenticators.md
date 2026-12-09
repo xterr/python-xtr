@@ -459,6 +459,24 @@ A route that changes or shows what protects an account answers and guards throug
 A CORS policy allowing credentials from another origin on such a path removes the exact-JSON
 proof: keep the path out of it.
 
+## Changing what protects an account
+
+Packages letting a user add or remove a factor share a guard and an event
+(`xtr_security_http.authentication`, `xtr_security_http.event`):
+
+- `FactorChangeGuardInterface.standing(token, user, firewall_name, realm)` (awaited) answers a
+  `FactorChangeStanding` — `RECENT`, `REAUTHENTICATION_REQUIRED` or `SECOND_FACTOR_REQUIRED`,
+  each the error code a refusing route answers. Ask it of a finished sign-in only; `realm` is
+  where the change is made.
+- One guard per application: a package owning factors registers and aliases its guard in its
+  bundle's `load_extension`; a package needing one registers `RecencyFactorChangeGuard` in its
+  `process` only when `builder.has(FactorChangeGuardInterface)` is false. Register your own in
+  `load_extension`, never in `process`.
+- `FactorChangedEvent(user, realm, kind, change, notice_recipient=None)` — `change` is
+  `"enrolled"` or `"removed"` — is dispatched on the main dispatcher once a change is stored.
+  Subscribe to it to tell users of every change (two-factor's email notice does), and to change
+  a security stamp.
+
 ## Secrets
 
 Three configurations sign or derive with a secret: the remember-me cookie (`secret`), the
