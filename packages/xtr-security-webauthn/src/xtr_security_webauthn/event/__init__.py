@@ -7,6 +7,10 @@ A registration's response announces an
 :class:`AuthenticatorAssertionResponseValidationFailedEvent`, and a
 :class:`BackupStatusChangedEvent` before its success when its passkey became
 synced, or stopped being.
+
+The options of either ceremony are announced as they are made:
+:class:`PublicKeyCredentialCreationOptionsCreatedEvent` and
+:class:`PublicKeyCredentialRequestOptionsCreatedEvent`.
 """
 
 from __future__ import annotations
@@ -24,6 +28,12 @@ from .authenticator_attestation_response_validation_succeeded_event import (
     AuthenticatorAttestationResponseValidationSucceededEvent,
 )
 from .backup_status_changed_event import BackupStatusChangedEvent
+from .public_key_credential_creation_options_created_event import (
+    PublicKeyCredentialCreationOptionsCreatedEvent,
+)
+from .public_key_credential_request_options_created_event import (
+    PublicKeyCredentialRequestOptionsCreatedEvent,
+)
 
 __all__ = [
     "AuthenticatorAssertionResponseValidationFailedEvent",
@@ -31,4 +41,6 @@ __all__ = [
     "AuthenticatorAttestationResponseValidationFailedEvent",
     "AuthenticatorAttestationResponseValidationSucceededEvent",
     "BackupStatusChangedEvent",
+    "PublicKeyCredentialCreationOptionsCreatedEvent",
+    "PublicKeyCredentialRequestOptionsCreatedEvent",
 ]

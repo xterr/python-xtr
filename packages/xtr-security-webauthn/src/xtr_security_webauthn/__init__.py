@@ -44,6 +44,12 @@ makes the entity of a user registering a first passkey, and
 The options a ceremony issued wait for its response in
 :mod:`xtr_security_webauthn.options_storage`.
 
+The options themselves are made from named profiles by the factories of
+:mod:`xtr_security_webauthn.options`; a :class:`CurrentUserEntityGuesser` finds
+the entity a signed-in user registers under, and a username-first sign-in
+offers a username holding no passkey the decoys of
+:mod:`xtr_security_webauthn.fake_credential`.
+
 CBOR, COSE keys and the attestation formats are read by python-fido2 behind one
 private module; everything the package hands out is its own typed value.
 """
@@ -69,6 +75,7 @@ from .authenticator_data import AuthenticatorData
 from .authenticator_selection_criteria import AuthenticatorSelectionCriteria
 from .authenticator_transport import AuthenticatorTransport
 from .collected_client_data import CollectedClientData
+from .current_user_entity_guesser import CurrentUserEntityGuesser
 from .public_key_credential import PublicKeyCredential
 from .public_key_credential_creation_options import PublicKeyCredentialCreationOptions
 from .public_key_credential_descriptor import PublicKeyCredentialDescriptor
@@ -81,6 +88,7 @@ from .public_key_credential_user_entity import PublicKeyCredentialUserEntity
 from .resident_key_requirement import ResidentKeyRequirement
 from .user_entity_generator import UserEntityGenerator
 from .user_entity_generator_interface import UserEntityGeneratorInterface
+from .user_entity_guesser_interface import UserEntityGuesserInterface
 from .user_verification_requirement import UserVerificationRequirement
 
 __all__ = [
@@ -99,6 +107,7 @@ __all__ = [
     "AuthenticatorSelectionCriteria",
     "AuthenticatorTransport",
     "CollectedClientData",
+    "CurrentUserEntityGuesser",
     "PublicKeyCredential",
     "PublicKeyCredentialCreationOptions",
     "PublicKeyCredentialDescriptor",
@@ -111,6 +120,7 @@ __all__ = [
     "ResidentKeyRequirement",
     "UserEntityGenerator",
     "UserEntityGeneratorInterface",
+    "UserEntityGuesserInterface",
     "UserVerificationRequirement",
     "__version__",
 ]

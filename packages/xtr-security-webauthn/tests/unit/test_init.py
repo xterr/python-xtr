@@ -38,9 +38,12 @@ def test_it_exports_the_value_objects() -> None:
 
 
 def test_it_exports_what_makes_a_users_entity() -> None:
-    assert {"UserEntityGenerator", "UserEntityGeneratorInterface"} <= set(
-        xtr_security_webauthn.__all__
-    )
+    assert {
+        "CurrentUserEntityGuesser",
+        "UserEntityGenerator",
+        "UserEntityGeneratorInterface",
+        "UserEntityGuesserInterface",
+    } <= set(xtr_security_webauthn.__all__)
 
 
 def test_it_has_a_version() -> None:
