@@ -5,9 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, select, update
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository._backup_code_owner import refuse_codes_of_another_user
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,

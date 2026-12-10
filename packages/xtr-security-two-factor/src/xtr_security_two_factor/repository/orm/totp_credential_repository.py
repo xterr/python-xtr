@@ -5,9 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, or_, select, update
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository.totp_credential_repository_interface import (
     TotpCredentialRepositoryInterface,
 )

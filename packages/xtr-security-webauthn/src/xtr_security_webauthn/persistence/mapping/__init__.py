@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from .credential_record_mapping_mixin import CredentialRecordMappingMixin
 from .driver import Driver
-from .mapped_table import mapped_table
 from .user_entity_mapping_mixin import UserEntityMappingMixin
 
-__all__ = ["CredentialRecordMappingMixin", "Driver", "UserEntityMappingMixin", "mapped_table"]
+__all__ = ["CredentialRecordMappingMixin", "Driver", "UserEntityMappingMixin"]

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppBackupCode
 from xtr_security_two_factor.persistence.mapping._fields import BACKUP_CODE
 from xtr_security_two_factor.persistence.mapping.backup_code_mapping_mixin import (
     BackupCodeMappingMixin,
 )
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 
 
 def test_the_mixin_has_no_table_of_its_own() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import Column, Integer, MetaData, String, Table
+from xtr_orm import columns
 
 from tests.support.models import LATER, client_model, device_code_model
 from xtr_security_oauth2_server.model.abstract_client import AbstractClient
@@ -16,7 +17,6 @@ from xtr_security_oauth2_server.persistence.mapping._fields import (
     HOLDER,
     REFRESH_TOKEN,
     REGISTRATION,
-    columns,
 )
 from xtr_security_oauth2_server.value_object.scope import Scope
 

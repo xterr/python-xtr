@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppUserEntity
-from xtr_security_webauthn.persistence.mapping.mapped_table import mapped_table
 
 
 def test_the_table_of_a_mapped_class_is_found() -> None:

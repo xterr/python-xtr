@@ -6,14 +6,13 @@ from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_webauthn._digest import digest
 from xtr_security_webauthn._label import normalized_label
 from xtr_security_webauthn.exception.credential_already_registered_error import (
     CredentialAlreadyRegisteredError,
 )
-from xtr_security_webauthn.persistence.mapping.mapped_table import mapped_table
 from xtr_security_webauthn.repository.credential_record_repository_interface import (
     CredentialRecordRepositoryInterface,
 )

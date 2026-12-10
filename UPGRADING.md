@@ -31,6 +31,17 @@ the changes below are ones you can observe.
   answer with a state already stale; the default reads where the connection routes, as before.
 - `UtcDateTime` is new: the column an instant is stored in, in UTC whatever the database keeps —
   a naive instant is refused with `InvalidArgumentError`, a stored one read back as UTC.
+- `mapped_table(model)` and `columns(table, fields)` are new: the table a model was mapped to —
+  where a repository names its conditions' columns, whichever table an application mapped its own
+  class to — and the pairing of each attribute with the column keeping it.
+- `MappingDriver` is new with them: the driver a library that ships models maps them through, one
+  table per model under a prefix, skipping every model whose configured class is another's. It is
+  handed one `ModelMapping` per model — the shipped model, the class configured for it, the
+  table's name, what builds it, and where each attribute lives — and `refusal`, the error a second
+  deployment mapping a shipped model onto another table is refused with, so a library keeps
+  raising its own. `load_metadata` is idempotent and `_dispose` unmaps only what the driver
+  installed, exactly as the drivers that already did this by hand behaved; the security family's
+  own drivers now share it instead of each keeping a copy.
 
 ### xtr-security
 
@@ -168,6 +179,9 @@ the changes below are ones you can observe.
   `xtr_security_oauth2_server.persistence.type.utc_datetime`, a module this package no longer
   ships: write `xtr_orm.utc_datetime` in its place — the type behaves the same — or diff the
   revision again.
+- The mapping scaffolding this package kept a private copy of moved to xtr-orm beside it: import
+  `mapped_table` from `xtr_orm` — `persistence.mapping.mapped_table` is gone — and `columns`
+  likewise. Internal; no behaviour changed, and the driver keeps its own shape.
 
 ## To 7.7
 

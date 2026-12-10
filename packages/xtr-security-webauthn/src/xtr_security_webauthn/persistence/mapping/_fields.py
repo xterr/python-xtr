@@ -15,11 +15,7 @@ from ._tables import CREDENTIAL_RECORD_COLUMNS, USER_ENTITY_COLUMNS
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from sqlalchemy import Table
-
-    type Properties = dict[str, object]
-
-__all__ = ["CREDENTIAL_RECORD", "USER_ENTITY", "columns"]
+__all__ = ["CREDENTIAL_RECORD", "USER_ENTITY"]
 
 CREDENTIAL_RECORD: Final[Mapping[str, str]] = {
     "_credential_id_digest": "credential_id_digest",
@@ -32,8 +28,3 @@ USER_ENTITY: Final[Mapping[str, str]] = {
     **{column.attribute: column.name for column in USER_ENTITY_COLUMNS},
 }
 """Where a user entity's attributes live, in the table this package ships."""
-
-
-def columns(table: Table, fields: Mapping[str, str]) -> Properties:
-    """Return which column of ``table`` each attribute named by ``fields`` is."""
-    return {attribute: table.c[column] for attribute, column in fields.items()}

@@ -9,14 +9,13 @@ from xtr_clock import ClockInterface  # noqa: TC002 — read at runtime by the c
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.manager.access_token_manager_interface import (
     AccessTokenManagerInterface,
 )
 from xtr_security_oauth2_server.model.access_token import AccessToken
 from xtr_security_oauth2_server.model.refresh_token import RefreshToken
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import MetaData
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppTotpCredential
 from tests.support.orm import orm_driver
 from xtr_security_two_factor.model.totp_credential import TotpCredential
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 
 
 def test_a_shipped_model_is_found_on_the_table_the_driver_built() -> None:

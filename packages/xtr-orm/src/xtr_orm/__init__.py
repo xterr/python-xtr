@@ -9,7 +9,10 @@ own tables hands them over as a :class:`MappingDriverInterface`.
 
 Work that must not ride the request's unit of work opens one of its own
 through :func:`own_unit_session`, and :class:`UtcDateTime` settles an instant
-in UTC whatever the database keeps.
+in UTC whatever the database keeps. A library shipping models maps them
+through a :class:`MappingDriver`, :func:`mapped_table` names the table one
+was mapped onto, and :func:`columns` pairs its attributes with the columns
+keeping them.
 """
 
 from __future__ import annotations
@@ -27,6 +30,9 @@ from .exception import (
     UnknownConnectionError,
     UnsupportedDatabaseError,
 )
+from .mapped_table import mapped_table
+from .mapping_columns import columns
+from .mapping_driver import MappingDriver
 from .mapping_driver_interface import MappingDriverInterface
 from .migrations import (
     AvailableMigration,
@@ -38,6 +44,7 @@ from .migrations import (
     MigrationStatus,
     Migrator,
 )
+from .model_mapping import ModelMapping
 from .unit_session import own_unit_session
 from .utc_datetime import UtcDateTime
 
@@ -57,6 +64,7 @@ __all__ = [
     "ExecutedMigration",
     "ExecutionResult",
     "InvalidArgumentError",
+    "MappingDriver",
     "MappingDriverInterface",
     "MigrationError",
     "MigrationPlan",
@@ -64,11 +72,14 @@ __all__ = [
     "MigrationsConfig",
     "Migrator",
     "MissingDatabaseError",
+    "ModelMapping",
     "OrmError",
     "SessionUnavailableError",
     "UnknownConnectionError",
     "UnsupportedDatabaseError",
     "UtcDateTime",
     "__version__",
+    "columns",
+    "mapped_table",
     "own_unit_session",
 ]

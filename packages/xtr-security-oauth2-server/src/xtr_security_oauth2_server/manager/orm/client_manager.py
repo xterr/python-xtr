@@ -13,7 +13,7 @@ from xtr_dependency_injection import (
 from xtr_event_dispatcher_contracts import (
     EventDispatcherInterface,  # noqa: TC002 — read at runtime by the container
 )
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.event.pre_save_client_event import PreSaveClientEvent
 from xtr_security_oauth2_server.exception.client_already_registered_error import (
@@ -24,7 +24,6 @@ from xtr_security_oauth2_server.model.abstract_client import (
     AbstractClient,  # noqa: TC001 — read at runtime by the container
 )
 from xtr_security_oauth2_server.oauth2_events import OAuth2Events
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

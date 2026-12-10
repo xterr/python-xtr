@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppBase, AppCredentialRecord
 from tests.support.orm import CONNECTION, stored
@@ -15,7 +16,6 @@ from xtr_security_webauthn.persistence.mapping.credential_record_mapping_mixin i
     CredentialRecordMappingMixin,
 )
 from xtr_security_webauthn.persistence.mapping.driver import Driver
-from xtr_security_webauthn.persistence.mapping.mapped_table import mapped_table
 from xtr_security_webauthn.repository.orm.credential_record_repository import (
     CredentialRecordRepository,
 )

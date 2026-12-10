@@ -21,17 +21,12 @@ from ._tables import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from sqlalchemy import Table
-
-    type Properties = dict[str, object]
-
 __all__ = [
     "BACKUP_CODE",
     "EMAIL_AUTH_CODE",
     "EMAIL_CREDENTIAL",
     "TOTP_CREDENTIAL",
     "TRUSTED_DEVICE",
-    "columns",
 ]
 
 TOTP_CREDENTIAL: Final[Mapping[str, str]] = {
@@ -63,8 +58,3 @@ EMAIL_AUTH_CODE: Final[Mapping[str, str]] = {
     **{column.attribute: column.name for column in EMAIL_AUTH_CODE_COLUMNS},
 }
 """Where an emailed code's attributes live, in the table this package ships."""
-
-
-def columns(table: Table, fields: Mapping[str, str]) -> Properties:
-    """Return which column of ``table`` each attribute named by ``fields`` is."""
-    return {attribute: table.c[column] for attribute, column in fields.items()}

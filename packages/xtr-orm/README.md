@@ -476,6 +476,49 @@ class InvoicingDriver(MappingDriverInterface):
   refused, naming the parameter, as is a connection parameter holding something that is not a
   name at all — a name is never coerced out of it, since a connection may be called `7`.
 
+### One table per shipped model
+
+Most drivers are one shape: a library ships models, and a deployment maps each onto the table
+built for it. `MappingDriver` is that driver ready-made — hand it the table prefix, one
+`ModelMapping` per model (the shipped model, the class configured for it — the table is skipped
+where that is another — the table's name, what builds it, and where each attribute lives), and
+the error a second deployment is refused with, so a library keeps raising its own:
+
+```python
+from typing import final
+
+from xtr_orm import MappingDriver, ModelMapping
+
+
+@final
+class PasskeyDriver(MappingDriver):
+    def __init__(self, table_prefix: str = "passkeys_") -> None:
+        super().__init__(
+            table_prefix,
+            (
+                ModelMapping(
+                    CredentialRecord,
+                    CredentialRecord,
+                    f"{table_prefix}credential_record",
+                    credential_record_table,
+                    CREDENTIAL_RECORD_FIELDS,
+                ),
+            ),
+            refusal=InvalidConfigurationError,
+        )
+```
+
+`load_metadata` stays idempotent — a table already in the definitions is mapped against and left
+out of the answer — and the mapping goes into a registry of the driver's own, so `_dispose` (kept
+private: a process that builds one deployment never calls it) takes back only what the driver
+installed and leaves an application's own classes mapped. One deployment per process: a second
+driver mapping a shipped model onto a different table is refused naming both.
+
+Two helpers answer around it: `mapped_table(model)` names the table a model was mapped to —
+what a repository names its conditions' columns through, whether the table is the library's or
+the application mapped its own class to — and `columns(table, fields)` pairs each attribute with
+the column keeping it, in the shape `map_imperatively` takes.
+
 ## Console commands
 
 Every command takes `--connection NAME`; the default connection's is used without it. The

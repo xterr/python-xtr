@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING, final, override
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_webauthn._placeholders import refuse_placeholder_user_handle
-from xtr_security_webauthn.persistence.mapping.mapped_table import mapped_table
 from xtr_security_webauthn.repository.public_key_credential_user_entity_repository_interface import (  # noqa: E501 -- a module path cannot wrap
     PublicKeyCredentialUserEntityRepositoryInterface,
 )

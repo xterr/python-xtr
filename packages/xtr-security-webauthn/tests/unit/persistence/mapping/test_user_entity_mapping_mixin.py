@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppBase, AppUserEntity
 from tests.support.orm import CONNECTION, stored
 from tests.support.records import EARLIER, HANDLE
 from xtr_security_webauthn.persistence.mapping._fields import USER_ENTITY
 from xtr_security_webauthn.persistence.mapping.driver import Driver
-from xtr_security_webauthn.persistence.mapping.mapped_table import mapped_table
 from xtr_security_webauthn.persistence.mapping.user_entity_mapping_mixin import (
     UserEntityMappingMixin,
 )

@@ -27,6 +27,11 @@ connection's name. Everything is async; there is no sync counterpart.
   container.
 - A library bringing its own tables registers an `OrmMappingsPass` from its bundle's `build`; its
   driver's `load_metadata` must be idempotent.
+- A library that ships models maps them with `MappingDriver`: the table prefix, one
+  `ModelMapping` per model (shipped model, configured class, table name, table builder,
+  attribute-to-column `fields`), and the error a second deployment is refused with
+  (`refusal=`, handed the message). `mapped_table(model)` names the table a model was mapped
+  to; `columns(table, fields)` pairs each attribute with its column for `map_imperatively`.
 - One transaction per message: list `orm_transaction` in the bus's `middleware`; handlers never
   commit.
 - A singleton that reads or writes gives each call a unit of its own:
@@ -216,6 +221,39 @@ class InvoicingDriver(MappingDriverInterface):
 
 A driver is anything satisfying `MappingDriverInterface`: `load_metadata(metadata)` adds its
 tables and returns the names it added. Subclassing it has the type checker hold you to that call.
+
+A library that ships models — one table per model, named under a prefix — subclasses
+`MappingDriver` instead of writing that skeleton itself:
+
+```python
+from typing import final
+
+from xtr_orm import MappingDriver, ModelMapping
+
+
+@final
+class PasskeyDriver(MappingDriver):
+    def __init__(self, table_prefix: str = "passkeys_") -> None:
+        super().__init__(
+            table_prefix,
+            (
+                ModelMapping(
+                    CredentialRecord,
+                    CredentialRecord,
+                    f"{table_prefix}credential_record",
+                    credential_record_table,
+                    CREDENTIAL_RECORD_FIELDS,
+                ),
+            ),
+            refusal=InvalidConfigurationError,
+        )
+```
+
+`load_metadata` stays idempotent; the mapping goes into a registry of the driver's own
+(`_dispose()` unmaps only what the driver installed — test runs call it); one deployment per
+process: a shipped model already mapped onto another table is refused naming both. A repository
+names a condition's column through `mapped_table(Model)`, and an attribute is paired with its
+column by `columns(table, fields)`.
 
 | Rule | What it means |
 |---|---|

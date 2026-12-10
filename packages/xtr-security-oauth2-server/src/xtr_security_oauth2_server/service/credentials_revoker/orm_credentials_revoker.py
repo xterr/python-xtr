@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
-from xtr_orm import own_unit_session
+from xtr_orm import mapped_table, own_unit_session
 from xtr_security_oauth2_server_core.exception.invalid_argument_error import InvalidArgumentError
 
 from xtr_security_oauth2_server.manager.client_manager_interface import (
@@ -18,7 +18,6 @@ from xtr_security_oauth2_server.model.access_token import AccessToken
 from xtr_security_oauth2_server.model.authorization_code import AuthorizationCode
 from xtr_security_oauth2_server.model.device_code import DeviceCode
 from xtr_security_oauth2_server.model.refresh_token import RefreshToken
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 from xtr_security_oauth2_server.service.credentials_revoker_interface import (
     CredentialsRevokerInterface,
 )

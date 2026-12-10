@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from sqlalchemy import MetaData
+from xtr_orm import columns
 
 from xtr_security_webauthn.persistence.mapping._fields import (
     CREDENTIAL_RECORD,
     USER_ENTITY,
-    columns,
 )
 from xtr_security_webauthn.persistence.mapping._tables import credential_record_table
 

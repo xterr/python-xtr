@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import Boolean, String
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_client import AuditAppClient, PlainAppClient
 from xtr_security_oauth2_server.persistence.mapping._fields import REGISTRATION
 from xtr_security_oauth2_server.persistence.mapping.client_mapping_mixin import ClientMappingMixin
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 from xtr_security_oauth2_server.persistence.type.grant import Grant
 from xtr_security_oauth2_server.persistence.type.redirect_uri import RedirectUri
 from xtr_security_oauth2_server.persistence.type.scope import Scope

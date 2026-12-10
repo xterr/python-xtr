@@ -15,12 +15,12 @@ __all__ = ["mapped_table"]
 def mapped_table(model: type[object], /) -> Table:
     """Return the table ``model`` is mapped to.
 
-    The repositories' contracts are written in models, so a repository names a
-    model and the mapping finds the rows. A *condition* — claimed only where
-    no later step was, spent only where it was not, ended before now — has to
-    name a column instead, and the mapping is the only thing that knows which
-    column an attribute became: the shipped table's, or the one an
-    application mapped its own class to.
+    A library's storage contracts are written in models: a repository names
+    a model and the mapping finds the rows. A *condition* — counted only
+    where the count is still the one decided on, revoked only where it was
+    not — has to name a column instead, and the mapping is the only thing
+    that knows which column an attribute became: the table a library ships,
+    or the one an application mapped its own class to.
 
     Raises:
         UnmappedClassError: When ``model`` has not been mapped.

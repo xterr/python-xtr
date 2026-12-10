@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import MetaData
+from xtr_orm import columns
 
 from xtr_security_two_factor.persistence.mapping._fields import (
     BACKUP_CODE,
@@ -10,7 +11,6 @@ from xtr_security_two_factor.persistence.mapping._fields import (
     EMAIL_CREDENTIAL,
     TOTP_CREDENTIAL,
     TRUSTED_DEVICE,
-    columns,
 )
 from xtr_security_two_factor.persistence.mapping._tables import totp_credential_table
 
