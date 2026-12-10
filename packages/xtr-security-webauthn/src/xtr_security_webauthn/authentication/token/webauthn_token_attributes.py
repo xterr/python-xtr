@@ -22,6 +22,9 @@ class WebauthnTokenAttributes:
     CREDENTIAL_ID: Final[str] = "webauthn_credential_id"
     """The id of the passkey the sign-in used, base64url."""
 
+    USER_HANDLE: Final[str] = "webauthn_user_handle"
+    """The handle of the user the passkey belongs to, base64url."""
+
     USER_PRESENT: Final[str] = "webauthn_user_present"
     """Whether the authenticator tested the user's presence."""
 
@@ -36,6 +39,7 @@ class WebauthnTokenAttributes:
 
     ALL: Final[tuple[str, ...]] = (
         CREDENTIAL_ID,
+        USER_HANDLE,
         USER_PRESENT,
         USER_VERIFIED,
         BACKUP_ELIGIBLE,

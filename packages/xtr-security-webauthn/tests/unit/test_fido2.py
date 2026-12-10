@@ -230,7 +230,7 @@ def test_an_attestation_object_that_does_not_parse_is_refused(attestation_object
 def test_every_recorded_format_maps_to_its_type(
     vector: RecordedAttestation, attestation_type: AttestationType, path_length: int
 ) -> None:
-    verified, trust_path = _fido2.verify_attestation(
+    verified, trust_path, _ = _fido2.verify_attestation(
         vector.attestation_object(), vector.client_data_hash
     )
 
@@ -242,12 +242,13 @@ def test_every_recorded_format_maps_to_its_type(
 def test_packed_self_attestation_maps_to_self() -> None:
     vector = _self_attestation()
 
-    verified, trust_path = _fido2.verify_attestation(
+    verified, trust_path, algorithm = _fido2.verify_attestation(
         vector.attestation_object(), vector.client_data_hash
     )
 
     assert verified is AttestationType.SELF
     assert trust_path == ()
+    assert algorithm == -7
 
 
 def test_android_safetynet_is_refused_though_its_statement_verifies() -> None:
@@ -428,20 +429,3 @@ def test_an_es256_key_is_written_as_the_cose_key_an_authenticator_stores() -> No
     assert _fido2.verify_signature(
         encoded, b"signed data", key.sign(b"signed data", ec.ECDSA(hashes.SHA256()))
     )
-
-
-@pytest.mark.parametrize(
-    ("rp_id", "origin", "covered"),
-    [
-        ("example.com", "https://example.com", True),
-        ("example.com", "https://login.example.com", True),
-        ("example.com", "https://example.com:8443", True),
-        ("example.com", "https://evil.com", False),
-        ("example.com", "https://example.com.evil.com", False),
-        ("example.com", "http://example.com", False),
-        ("localhost", "http://localhost:8000", True),
-        ("com", "https://example.com", False),
-    ],
-)
-def test_an_rp_id_covers_its_own_origins_alone(rp_id: str, origin: str, covered: bool) -> None:
-    assert _fido2.rp_id_covers(rp_id, origin) is covered

@@ -58,7 +58,10 @@ async def test_a_wait_is_told_in_the_document_and_the_header() -> None:
 
 
 def test_a_route_a_firewall_does_not_run_is_not_found() -> None:
-    assert not_found(_response()).get_status_code() == 404
+    answered = not_found(_response())
+
+    assert answered.get_status_code() == 404
+    assert answered.get_header_line("Cache-Control") == "no-store"
 
 
 async def test_a_posted_object_is_read() -> None:

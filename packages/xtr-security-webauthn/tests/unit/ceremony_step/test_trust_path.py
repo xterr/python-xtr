@@ -34,7 +34,7 @@ _UNKNOWN: x509.ObjectIdentifier = x509.ObjectIdentifier("1.2.3.4.5")
 
 
 def _tpm_path() -> tuple[bytes, ...]:
-    _, trust_path = _fido2.verify_attestation(TPM.attestation_object(), TPM.client_data_hash)
+    _, trust_path, _ = _fido2.verify_attestation(TPM.attestation_object(), TPM.client_data_hash)
     return trust_path
 
 

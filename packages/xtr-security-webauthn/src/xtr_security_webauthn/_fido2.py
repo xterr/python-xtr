@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final, cast
 from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
-from fido2 import cbor, rpid
+from fido2 import cbor
 from fido2.attestation.base import Attestation, InvalidAttestation
 from fido2.attestation.base import AttestationType as Fido2AttestationType
 from fido2.cose import ES256, CoseKey
@@ -55,7 +55,6 @@ __all__ = [
     "read_attestation_object",
     "read_authenticator_data",
     "read_client_data",
-    "rp_id_covers",
     "verify_attestation",
     "verify_signature",
 ]
@@ -133,12 +132,13 @@ def read_attestation_object(attestation_object: bytes) -> AttestationObject:
 
 def verify_attestation(
     attestation_object: bytes, client_data_hash: bytes
-) -> tuple[AttestationType, tuple[bytes, ...]]:
-    """Verify the attestation statement in its format; return its type and trust path.
+) -> tuple[AttestationType, tuple[bytes, ...], int | None]:
+    """Verify the attestation statement in its format; return its type, path and algorithm.
 
     The trust path is the statement's certificates, DER, leaf first; empty for
-    ``none`` and self attestation. Whether the path ends at a trusted anchor
-    is not checked here.
+    ``none`` and self attestation. The algorithm is the COSE one the statement
+    was signed with — only ``packed`` names it — or ``None``. Whether the path
+    ends at a trusted anchor is not checked here.
 
     Raises:
         AuthenticatorResponseVerificationError: When the object does not parse.
@@ -176,7 +176,23 @@ def verify_attestation(
     trust_path = cast("list[object]", result.trust_path)
     if not all(isinstance(certificate, bytes) for certificate in trust_path):
         raise AttestationStatementError(f"The {parsed.fmt!r} statement's x5c holds no certificate.")
-    return attestation_type, tuple(cast("list[bytes]", trust_path))
+    return (
+        attestation_type,
+        tuple(cast("list[bytes]", trust_path)),
+        _statement_algorithm(parsed.att_stmt),
+    )
+
+
+def _statement_algorithm(att_stmt: Mapping[str, object]) -> int | None:
+    """Return the COSE algorithm the statement names, or ``None`` when it names none.
+
+    Only ``packed`` names one, in ``alg``; a statement is untrusted input, so a
+    value other than an integer names none.
+    """
+    algorithm = att_stmt.get("alg")
+    if isinstance(algorithm, bool) or not isinstance(algorithm, int):
+        return None
+    return algorithm
 
 
 def _holds_one_certificate(x5c: object) -> bool:
@@ -228,15 +244,6 @@ def public_key_algorithm(public_key: bytes) -> int:
 def cose_es256_key(public_key: EllipticCurvePublicKey) -> bytes:
     """Return a P-256 public key as the CBOR-encoded COSE key a credential stores."""
     return cbor.encode(ES256.from_cryptography_key(public_key))
-
-
-def rp_id_covers(rp_id: str, origin: str) -> bool:
-    """Tell whether ``origin`` may use credentials bound to ``rp_id``.
-
-    Its host must be the relying party id or a domain under it, the id no
-    public suffix, and its scheme ``https`` — or ``http`` on localhost.
-    """
-    return rpid.verify_rp_id(rp_id, origin)
 
 
 def _client_data_members(client_data_json: bytes) -> Mapping[str, object]:

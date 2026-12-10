@@ -24,8 +24,11 @@ class AttestationStatement:
         attestation_type: What the statement proved.
         trust_path: The statement's certificates, DER, leaf first; empty for
             ``none`` and self attestation.
+        algorithm: The COSE algorithm the statement was signed with, or
+            ``None`` when it names none.
     """
 
     fmt: str
     attestation_type: AttestationType
     trust_path: tuple[bytes, ...]
+    algorithm: int | None

@@ -163,6 +163,7 @@ def _record_proof(
     )
     for name, value in (
         (WebauthnTokenAttributes.CREDENTIAL_ID, base64url(result.credential_id)),
+        (WebauthnTokenAttributes.USER_HANDLE, base64url(result.user_handle)),
         (WebauthnTokenAttributes.USER_PRESENT, result.user_present),
         (WebauthnTokenAttributes.USER_VERIFIED, result.user_verified),
         (WebauthnTokenAttributes.BACKUP_ELIGIBLE, result.backup_eligible),

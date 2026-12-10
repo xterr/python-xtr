@@ -42,7 +42,12 @@ class Fido2AttestationStatementSupport:
             raise UnsupportedFeatureError(
                 f"The {self.FORMAT!r} support was handed a {fmt!r} statement."
             )
-        attestation_type, trust_path = verify_attestation(attestation_object, client_data_hash)
+        attestation_type, trust_path, algorithm = verify_attestation(
+            attestation_object, client_data_hash
+        )
         return AttestationStatement(
-            fmt=fmt, attestation_type=attestation_type, trust_path=trust_path
+            fmt=fmt,
+            attestation_type=attestation_type,
+            trust_path=trust_path,
+            algorithm=algorithm,
         )

@@ -12,7 +12,7 @@ import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, cast
 
-from xtr_security_http.util import json_answer
+from xtr_security_http.util import json_answer, uncached
 
 from xtr_security_webauthn.public_key_credential_loader import MAX_CREDENTIAL_SIZE
 
@@ -46,7 +46,7 @@ async def error_answer(
 
 def not_found(response: Response) -> Response:
     """Return ``response`` answering ``404``, as a server that never had the route would."""
-    return response.with_status(HTTPStatus.NOT_FOUND)
+    return uncached(response.with_status(HTTPStatus.NOT_FOUND))
 
 
 async def posted_object(request: ServerRequestInterface) -> dict[str, object] | None:

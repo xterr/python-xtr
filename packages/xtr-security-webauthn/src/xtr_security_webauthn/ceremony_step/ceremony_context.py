@@ -59,6 +59,8 @@ class CeremonyContext:
             started for; ``None`` when the sign-in named no user.
         attestation_object: A registration's attestation object, read.
         attestation_type: What the attestation statement proved, once checked.
+        attestation_algorithm: The COSE algorithm the statement was signed
+            with, ``None`` when it names none.
         trust_path: The statement's certificates, once checked.
         attestation_trusted: Whether the attestation chains to a configured
             trust anchor.
@@ -76,6 +78,7 @@ class CeremonyContext:
     user_handle: bytes | None = None
     attestation_object: AttestationObject | None = None
     attestation_type: AttestationType | None = None
+    attestation_algorithm: int | None = None
     trust_path: tuple[bytes, ...] = ()
     attestation_trusted: bool = False
     discoverable: bool | None = None

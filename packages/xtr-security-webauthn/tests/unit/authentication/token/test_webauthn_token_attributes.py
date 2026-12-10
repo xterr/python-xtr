@@ -10,6 +10,7 @@ from xtr_security_webauthn.authentication.token.webauthn_token_attributes import
 def test_each_mark_has_a_name_of_its_own_under_the_package_prefix() -> None:
     names = [
         WebauthnTokenAttributes.CREDENTIAL_ID,
+        WebauthnTokenAttributes.USER_HANDLE,
         WebauthnTokenAttributes.USER_PRESENT,
         WebauthnTokenAttributes.USER_VERIFIED,
         WebauthnTokenAttributes.BACKUP_ELIGIBLE,
@@ -23,6 +24,7 @@ def test_each_mark_has_a_name_of_its_own_under_the_package_prefix() -> None:
 def test_every_name_is_listed() -> None:
     assert WebauthnTokenAttributes.ALL == (
         WebauthnTokenAttributes.CREDENTIAL_ID,
+        WebauthnTokenAttributes.USER_HANDLE,
         WebauthnTokenAttributes.USER_PRESENT,
         WebauthnTokenAttributes.USER_VERIFIED,
         WebauthnTokenAttributes.BACKUP_ELIGIBLE,

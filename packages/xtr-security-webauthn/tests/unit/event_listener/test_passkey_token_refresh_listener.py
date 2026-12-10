@@ -14,7 +14,7 @@ from xtr_security_http.event.check_refreshed_user_event import CheckRefreshedUse
 from xtr_security_http.util import base64url
 
 from tests.support.locators import OneServiceLocator
-from tests.support.records import CREDENTIAL_ID, a_credential_record
+from tests.support.records import CREDENTIAL_ID, HANDLE, a_credential_record
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (
     WebauthnTokenAttributes,
 )
@@ -44,12 +44,13 @@ class _Unreachable:
 
 
 def _event(
-    credential_id: object | None = None, *, changed: bool = False
+    credential_id: object | None = None, *, changed: bool = False, user_handle: bytes = HANDLE
 ) -> CheckRefreshedUserEvent:
     user = InMemoryUser("ada")
     token = PostAuthenticationToken(user, "main", [])
     if credential_id is not None:
         token.set_attribute(WebauthnTokenAttributes.CREDENTIAL_ID, credential_id)
+        token.set_attribute(WebauthnTokenAttributes.USER_HANDLE, base64url(user_handle))
     return CheckRefreshedUserEvent(token, user, user, changed)
 
 
@@ -122,3 +123,25 @@ async def test_a_store_that_fails_ends_the_request_in_its_error() -> None:
         )(event)
 
     assert not event.is_user_changed()
+
+
+async def test_an_id_re_registered_under_another_handle_signs_the_session_out() -> None:
+    records = in_memory.CredentialRecordRepository()
+    await records.save_credential_record(a_credential_record(user_handle=b"\x09" * 32))
+    event = _event(base64url(CREDENTIAL_ID))
+
+    await _listener(records)(event)
+
+    assert event.is_user_changed()
+    assert isinstance(event.get_exception(), BadCredentialsError)
+
+
+async def test_a_token_missing_the_handle_signs_the_session_out() -> None:
+    user = InMemoryUser("ada")
+    token = PostAuthenticationToken(user, "main", [])
+    token.set_attribute(WebauthnTokenAttributes.CREDENTIAL_ID, base64url(CREDENTIAL_ID))
+    event = CheckRefreshedUserEvent(token, user, user, user_changed=False)
+
+    await _listener(await _holding_the_passkey())(event)
+
+    assert event.is_user_changed()

@@ -87,7 +87,7 @@ def test_each_attestation_maps_to_its_type(
     response = _attestation(document)
     client_data_hash = hashlib.sha256(response.client_data_json).digest()
 
-    verified, _ = _fido2.verify_attestation(response.attestation_object, client_data_hash)
+    verified, _, _ = _fido2.verify_attestation(response.attestation_object, client_data_hash)
 
     assert verified is expected
 
@@ -99,7 +99,7 @@ def test_a_basic_attestation_is_certified_under_the_authority_it_was_given() -> 
     )
     response = _attestation(document)
 
-    _, trust_path = _fido2.verify_attestation(
+    _, trust_path, _ = _fido2.verify_attestation(
         response.attestation_object, hashlib.sha256(response.client_data_json).digest()
     )
 
@@ -112,7 +112,7 @@ def test_an_eddsa_credential_signs_with_ed25519() -> None:
     document, credential = authenticator.create(_CHALLENGE, _USER_HANDLE, attestation="self")
     response = _attestation(document)
 
-    verified, _ = _fido2.verify_attestation(
+    verified, _, _ = _fido2.verify_attestation(
         response.attestation_object, hashlib.sha256(response.client_data_json).digest()
     )
 

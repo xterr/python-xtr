@@ -71,3 +71,17 @@ def test_unpadded_base64url_of_bytes_reads_back_as_them(raw: bytes) -> None:
 )
 def test_text_outside_the_alphabet_or_of_no_length_an_encoding_has_is_none(text: str) -> None:
     assert decoded_base64url(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["AA=", "AAAA==", "AB"],
+    ids=["padding-without-a-quantum", "padding-past-a-quantum", "pad-bits-not-zero"],
+)
+def test_text_that_is_not_canonical_base64url_is_none(text: str) -> None:
+    assert decoded_base64url(text) is None
+
+
+def test_the_canonical_encoding_of_one_byte_reads_padded_and_not() -> None:
+    assert decoded_base64url("AA") == b"\x00"
+    assert decoded_base64url("AA==") == b"\x00"

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import base64
 import hmac
 import math
 from hashlib import sha256
 from typing import TYPE_CHECKING, Final, final
 
 from xtr_clock import SystemClock
-from xtr_security_http.util import client_key
+from xtr_security_http.util import base64url, client_key
 
 from xtr_security_webauthn.exception.invalid_configuration_error import InvalidConfigurationError
 
@@ -121,4 +120,4 @@ class OptionsLimiter:
                 "each a secret of its own."
             )
         digest = hmac.new(self._secret.encode(), client_key(request).encode(), sha256).digest()
-        return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        return base64url(digest)

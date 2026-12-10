@@ -17,7 +17,7 @@ def _id(expectation: Expectation) -> str:
 def test_each_vector_proves_the_type_it_is_expected_to(expectation: Expectation) -> None:
     vector = expectation.vector
 
-    verified, _ = _fido2.verify_attestation(vector.attestation_object(), vector.client_data_hash)
+    verified, _, _ = _fido2.verify_attestation(vector.attestation_object(), vector.client_data_hash)
 
     assert verified is expectation.attestation_type
 
@@ -29,7 +29,9 @@ def test_each_published_root_issued_the_last_certificate_of_its_chain(
     expectation: Expectation,
 ) -> None:
     vector = expectation.vector
-    _, trust_path = _fido2.verify_attestation(vector.attestation_object(), vector.client_data_hash)
+    _, trust_path, _ = _fido2.verify_attestation(
+        vector.attestation_object(), vector.client_data_hash
+    )
     assert expectation.anchor is not None
 
     root = x509.load_der_x509_certificate(expectation.anchor)
@@ -44,7 +46,9 @@ def test_every_certificate_of_a_chain_is_valid_when_it_is_checked(
     expectation: Expectation,
 ) -> None:
     vector = expectation.vector
-    _, trust_path = _fido2.verify_attestation(vector.attestation_object(), vector.client_data_hash)
+    _, trust_path, _ = _fido2.verify_attestation(
+        vector.attestation_object(), vector.client_data_hash
+    )
     assert expectation.anchor is not None
 
     for der in (*trust_path, expectation.anchor):

@@ -266,6 +266,9 @@ following the length — and an id of any other length is simply never a decoy.
   lookup, one user-handle lookup, one signature check — a key no signature verifies against
   standing in for a decoy or an unknown id — so the work done does not tell a decoy from a real
   id. The tests count those operations; they do not time them.
+  id. The work is equal in count, not in time: a real record may hold a key algorithm other
+  than the ES256 dummy key's — Ed25519 or RS256 — whose signature check takes a different
+  time. The tests count those operations; they do not time them.
 - An account holding more than five passkeys stands out from the decoys. That is accepted rather
   than padding real answers.
 - `fake_credentials_secret` takes a tuple: the first secret makes decoys, every one recognises

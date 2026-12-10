@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hmac
 import secrets
 from dataclasses import dataclass
@@ -11,7 +10,7 @@ from typing import TYPE_CHECKING, Final, final, override
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from xtr_security_http.util import decoded_base64url
+from xtr_security_http.util import base64url, decoded_base64url
 
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
@@ -128,7 +127,7 @@ class AesGcmSecretEncrypter(SecretEncrypterInterface):
         nonce = secrets.token_bytes(_NONCE_LENGTH)
         sealed = key.cipher.encrypt(nonce, plaintext, header + associated_data)
 
-        return base64.urlsafe_b64encode(header + nonce + sealed).rstrip(b"=").decode("ascii")
+        return base64url(header + nonce + sealed)
 
     @override
     def decrypt(self, token: str, *, associated_data: bytes = b"") -> bytes:

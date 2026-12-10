@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from typing import TYPE_CHECKING, final
 
 from xtr_security_core.exception import BadCredentialsError
@@ -31,7 +32,9 @@ class PasskeyTokenRefreshListener:
     and its user reloaded; a token a passkey signed in carries the passkey's
     id, which is looked up then, by its indexed key. A passkey removed —
     from another session, by the user or an administrator — makes the
-    refresh read as another user, so the firewall signs the session out. A
+    refresh read as another user, so the firewall signs the session out. The
+    record found must still belong to the user the token names: an id
+    re-registered under another handle does not keep the session alive. A
     token no passkey signed in is left as it was, and a verdict another
     listener gave is never cleared.
 
@@ -66,9 +69,16 @@ class PasskeyTokenRefreshListener:
             return
         encoded = token.get_attribute(WebauthnTokenAttributes.CREDENTIAL_ID)
         credential_id = decoded_base64url(encoded) if isinstance(encoded, str) else None
-        if credential_id is not None:
+        handle = (
+            token.get_attribute(WebauthnTokenAttributes.USER_HANDLE)
+            if token.has_attribute(WebauthnTokenAttributes.USER_HANDLE)
+            else None
+        )
+        user_handle = decoded_base64url(handle) if isinstance(handle, str) else None
+        if credential_id is not None and user_handle is not None:
             records = await self._credential_records.get(None)
-            if await records.find_one_by_credential_id(credential_id) is not None:
+            record = await records.find_one_by_credential_id(credential_id)
+            if record is not None and hmac.compare_digest(record.get_user_handle(), user_handle):
                 return
         shown = "an unreadable id" if credential_id is None else masked(credential_id)
         event.set_user_changed(

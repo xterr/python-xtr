@@ -49,4 +49,5 @@ class CheckAttestationFormatIsKnownAndValid:
             context.attestation_response().attestation_object, context.client_data_hash()
         )
         context.attestation_type = statement.attestation_type
+        context.attestation_algorithm = statement.algorithm
         context.trust_path = statement.trust_path

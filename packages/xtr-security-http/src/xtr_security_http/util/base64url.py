@@ -31,12 +31,19 @@ def base64url(data: bytes) -> str:
 def decoded_base64url(text: str) -> bytes | None:
     """Return the bytes ``text`` is the base64url of, padded or not; ``None`` when it is none.
 
-    Text holding any character outside the alphabet, padding anywhere but at
-    its end, or a length no encoding has, is none.
+    Only the canonical spelling reads (RFC 4648, section 3.5): text holding
+    any character outside the alphabet, a length no encoding has, padding that
+    does not close a full quantum, or trailing pad bits other than zero, is
+    none.
     """
     if BASE64URL.fullmatch(text) is None:
         return None
     try:
-        return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        decoded = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     except binascii.Error, ValueError:
         return None
+    if base64.urlsafe_b64encode(decoded).rstrip(b"=").decode("ascii") != text.rstrip("="):
+        return None
+    if "=" in text and len(text) % 4 != 0:
+        return None
+    return decoded

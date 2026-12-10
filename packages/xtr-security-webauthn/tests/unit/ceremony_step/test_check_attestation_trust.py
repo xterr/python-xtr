@@ -47,6 +47,26 @@ def test_a_basic_attestation_under_a_configured_root_is_trusted() -> None:
     assert context.attestation_trusted
 
 
+def test_a_basic_attestation_signed_with_rs1_is_never_trusted() -> None:
+    authority = CertificateAuthority.mint()
+    context = _registered(authority, "basic")
+    context.attestation_algorithm = -65535
+
+    CheckAttestationTrust((authority.root,), _NOW).process(context)
+
+    assert not context.attestation_trusted
+
+
+def test_a_basic_attestation_signed_with_another_algorithm_is_trusted() -> None:
+    authority = CertificateAuthority.mint()
+    context = _registered(authority, "basic")
+    context.attestation_algorithm = -7
+
+    CheckAttestationTrust((authority.root,), _NOW).process(context)
+
+    assert context.attestation_trusted
+
+
 def test_a_basic_attestation_with_no_root_configured_is_not() -> None:
     context = _registered(CertificateAuthority.mint(), "basic")
 
@@ -92,7 +112,7 @@ def _with_vector(expectation: Expectation) -> CeremonyContext:
     document, _ = VirtualAuthenticator().create(CHALLENGE, USER_HANDLE)
     context = creation_context(document)
     vector = expectation.vector
-    attestation_type, trust_path = _fido2.verify_attestation(
+    attestation_type, trust_path, _ = _fido2.verify_attestation(
         vector.attestation_object(), vector.client_data_hash
     )
     context.attestation_type = attestation_type

@@ -112,6 +112,7 @@ async def test_an_assertion_passing_every_step_resolves_the_credentials_with_its
     assert badge.get_methods() == ("pop", "user", "mfa")
     assert passport.get_attributes() == {
         WebauthnTokenAttributes.CREDENTIAL_ID: base64url(bench.credential.credential_id),
+        WebauthnTokenAttributes.USER_HANDLE: base64url(USER_HANDLE),
         WebauthnTokenAttributes.USER_PRESENT: True,
         WebauthnTokenAttributes.USER_VERIFIED: True,
         WebauthnTokenAttributes.BACKUP_ELIGIBLE: False,
