@@ -377,6 +377,12 @@ The connection named — the default one when left out — is the one the applic
 the session yielded is the same one `ConnectionRegistry.session` returns within the unit,
 session options and replica routing included.
 
+A read that must see the latest committed state passes `primary=True`: the unit reads the
+primary even before any write — a count guarded by a lock, a lookup deciding whether to sign
+a session out — where a replica could answer with a state already stale. The stickiness
+lasts the block: the unit around it reads from where it did. The default leaves the unit's
+reads where the connection routes them.
+
 ## Instants in UTC
 
 `UtcDateTime` is the column an instant is stored in, in UTC, whatever the database keeps:

@@ -92,6 +92,10 @@ async def record_a_use(self) -> None:
 The session yielded is the one `ConnectionRegistry.session` returns within the unit — the
 application's session options and replica routing included.
 
+A read that must see the latest committed state — a count guarded by a lock, a lookup
+deciding whether to sign a session out — takes `primary=True`: the unit reads the primary
+even before any write, and the unit around it reads from where it did.
+
 An instant a table keeps goes in a `UtcDateTime()` column: bound as a plain naive UTC
 `datetime` (a naive value is refused with `InvalidArgumentError`), read back as UTC.
 

@@ -34,7 +34,10 @@ class PublicKeyCredentialUserEntityRepository(PublicKeyCredentialUserEntityRepos
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session the unit's own on the connection.
+    scope factory, its session the unit's own on the connection. Every read
+    goes to the primary, so a decision made on what it found — whether to
+    sign a session out — sees the latest committed state even with replicas,
+    where a replica could answer with a state already stale.
     """
 
     __slots__ = ("_connection", "_entity_class", "_scope_factory")
@@ -63,7 +66,7 @@ class PublicKeyCredentialUserEntityRepository(PublicKeyCredentialUserEntityRepos
     ) -> UserEntityInterface | None:
         """Return the entity of ``user_identifier`` in ``realm``, or ``None``."""
         entities = mapped_table(self._entity_class)
-        async with own_unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection, primary=True) as session:
             read = await session.execute(
                 select(self._entity_class).where(
                     entities.c["realm"] == realm,
@@ -76,7 +79,7 @@ class PublicKeyCredentialUserEntityRepository(PublicKeyCredentialUserEntityRepos
     async def find_one_by_user_handle(self, user_handle: bytes) -> UserEntityInterface | None:
         """Return the entity whose passkeys carry ``user_handle``, or ``None``."""
         entities = mapped_table(self._entity_class)
-        async with own_unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection, primary=True) as session:
             read = await session.execute(
                 select(self._entity_class).where(entities.c["user_handle"] == user_handle)
             )

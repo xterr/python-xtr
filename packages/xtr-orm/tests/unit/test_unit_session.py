@@ -7,6 +7,7 @@ from contextlib import closing
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from advanced_alchemy.routing import stick_to_primary_var
 from sqlalchemy import text
 from xtr_dependency_injection import Kernel, ScopeFactoryInterface
 
@@ -83,3 +84,42 @@ async def test_the_session_is_the_one_the_registry_hands_over_within_the_unit(
 
         async with own_unit_session(scope_factory) as session:
             assert await registry.session() is session
+
+
+async def test_a_primary_unit_reads_the_primary_even_before_it_writes(tmp_path: Path) -> None:
+    async with await _kernel(tmp_path).boot() as booted:
+        scope_factory = await booted.container.get(ScopeFactoryInterface)
+
+        async with own_unit_session(scope_factory, primary=True):
+            assert stick_to_primary_var.get() is True
+
+        assert stick_to_primary_var.get() is False
+
+
+async def test_a_primary_unit_puts_back_what_the_unit_around_it_read(tmp_path: Path) -> None:
+    async with await _kernel(tmp_path).boot() as booted:
+        scope_factory = await booted.container.get(ScopeFactoryInterface)
+
+        # The unit around this one wrote, and so reads the primary: the block
+        # must end on the primary for it, not on the replicas.
+        outer = stick_to_primary_var.set(True)
+        try:
+            async with own_unit_session(scope_factory, primary=True):
+                assert stick_to_primary_var.get() is True
+
+            assert stick_to_primary_var.get() is True
+        finally:
+            stick_to_primary_var.reset(outer)
+
+
+async def test_a_unit_of_ones_own_reads_the_replicas_until_it_writes(tmp_path: Path) -> None:
+    async with await _kernel(tmp_path).boot() as booted:
+        scope_factory = await booted.container.get(ScopeFactoryInterface)
+
+        async with own_unit_session(scope_factory):
+            # What the stickiness participant starts every unit on. This
+            # kernel's connections have no replicas, so the participant is not
+            # registered and the contextvar holds its own default — which
+            # reads the replicas too. Routing a real replica needs a server
+            # with a lagging one, more than a SQLite file can give.
+            assert stick_to_primary_var.get() is False

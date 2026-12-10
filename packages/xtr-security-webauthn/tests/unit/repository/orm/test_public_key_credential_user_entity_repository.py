@@ -2,24 +2,31 @@
 
 What every repository does is the contract suite's
 (``tests/integration/test_repository_contract.py``); this is what only the
-stored one does: it writes in a unit of work of its own, and commits.
+stored one does: it writes in a unit of work of its own, and commits, and its
+reads run stuck to the primary.
 """
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_orm import own_unit_session
 
 from tests.support.orm import CONNECTION, stored
-from tests.support.records import OTHER_HANDLE, a_user_entity
+from tests.support.records import HANDLE, OTHER_HANDLE, a_user_entity
 from xtr_security_webauthn.model.user_entity import UserEntity
 from xtr_security_webauthn.repository.orm.public_key_credential_user_entity_repository import (
     PublicKeyCredentialUserEntityRepository,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
     from pathlib import Path
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from xtr_dependency_injection import ScopeFactoryInterface
 
 pytestmark = pytest.mark.anyio
 
@@ -52,3 +59,33 @@ async def test_a_saved_entity_stays_readable_though_the_sessions_expire_what_the
         assert await repository.save_user_entity(entity)
 
         assert entity.get_user_identifier() == "ada"
+
+
+async def test_each_read_opens_its_unit_stuck_to_the_primary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with stored(tmp_path) as database:
+        scope_factory, _ = await database.units()
+        repository = PublicKeyCredentialUserEntityRepository(scope_factory, CONNECTION, UserEntity)
+
+        primaries: list[bool] = []
+
+        @asynccontextmanager
+        async def recording_own_unit_session(
+            scope_factory: ScopeFactoryInterface, connection: str, *, primary: bool = False
+        ) -> AsyncGenerator[AsyncSession]:
+            primaries.append(primary)
+            async with own_unit_session(scope_factory, connection, primary=primary) as session:
+                yield session
+
+        monkeypatch.setattr(
+            "xtr_security_webauthn.repository.orm."
+            "public_key_credential_user_entity_repository.own_unit_session",
+            recording_own_unit_session,
+        )
+
+        _ = await repository.find_one_by_user_identifier("default", "ada")
+        _ = await repository.find_one_by_user_handle(HANDLE)
+
+        assert primaries == [True, True]

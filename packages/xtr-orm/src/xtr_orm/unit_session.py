@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+from advanced_alchemy.routing import stick_to_primary_var
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .connection_registry import DEFAULT_CONNECTION
@@ -19,7 +20,10 @@ __all__ = ["own_unit_session"]
 
 @asynccontextmanager
 async def own_unit_session(
-    scope_factory: ScopeFactoryInterface, connection: str = DEFAULT_CONNECTION
+    scope_factory: ScopeFactoryInterface,
+    connection: str = DEFAULT_CONNECTION,
+    *,
+    primary: bool = False,
 ) -> AsyncGenerator[AsyncSession]:
     """Open a unit of work of the caller's own, and yield its session on ``connection``.
 
@@ -35,6 +39,16 @@ async def own_unit_session(
     Args:
         scope_factory: What opens the unit of work.
         connection: Which connection's session the unit reads and writes.
+        primary: Whether the unit reads the primary even before any write, for
+            work that must see the latest committed state — a count guarded
+            by a lock, a lookup deciding whether to sign a session out —
+            where a replica could answer with a state already stale. The
+            unit around this one reads from where it did.
     """
     async with scope_factory.unit_of_work(join=False) as unit:
-        yield await unit.get(AsyncSession, connection)
+        token = stick_to_primary_var.set(True) if primary else None
+        try:
+            yield await unit.get(AsyncSession, connection)
+        finally:
+            if token is not None:
+                stick_to_primary_var.reset(token)

@@ -19,7 +19,10 @@ the changes below are ones you can observe.
 - `own_unit_session(scope_factory, connection)` is new: work that serves the whole application —
   a stored repository, a sweeper — opens with it a unit of work of its own, never the request's,
   and is handed that unit's session on the connection, the same one the connection registry
-  returns within the unit.
+  returns within the unit. Its keyword-only `primary=True` sends the unit's reads to the
+  primary even before any write, for work that must see the latest committed state — a count
+  guarded by a lock, a lookup deciding whether to sign a session out — where a replica could
+  answer with a state already stale; the default reads where the connection routes, as before.
 - `UtcDateTime` is new: the column an instant is stored in, in UTC whatever the database keeps —
   a naive instant is refused with `InvalidArgumentError`, a stored one read back as UTC.
 

@@ -49,7 +49,10 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session the unit's own on the connection.
+    scope factory, its session the unit's own on the connection. Every read
+    goes to the primary, so the count guarding a removal and the lookup of a
+    passkey already removed see the latest committed state even with
+    replicas, where a replica could answer with a state already stale.
     """
 
     __slots__ = ("_connection", "_record_class", "_scope_factory")
@@ -78,7 +81,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
     ) -> CredentialRecordInterface | None:
         """Return the record of ``credential_id``, or ``None``."""
         records = mapped_table(self._record_class)
-        async with own_unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection, primary=True) as session:
             read = await session.execute(
                 select(self._record_class).where(
                     records.c["credential_id_digest"] == digest(credential_id),
@@ -93,7 +96,7 @@ class CredentialRecordRepository(CredentialRecordRepositoryInterface):
     ) -> Sequence[CredentialRecordInterface]:
         """Return every record of the user ``user_entity`` names, oldest first."""
         records = mapped_table(self._record_class)
-        async with own_unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection, primary=True) as session:
             read = await session.execute(
                 select(self._record_class)
                 .where(records.c["user_handle"] == user_entity.get_user_handle())
