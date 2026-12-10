@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppTrustedDevice
 from xtr_security_two_factor.persistence.mapping._fields import TRUSTED_DEVICE
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.persistence.mapping.trusted_device_mapping_mixin import (
     TrustedDeviceMappingMixin,
 )

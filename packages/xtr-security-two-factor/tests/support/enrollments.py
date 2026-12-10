@@ -40,6 +40,7 @@ from xtr_security_two_factor.authentication.two_factor_authentication_trust_reso
 )
 from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
 from xtr_security_two_factor.controller._enrollment_settings import EnrollmentSettings
+from xtr_security_two_factor.enrollment import TwoFactorChangeGuard
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
@@ -59,6 +60,7 @@ if TYPE_CHECKING:
 
     from xtr_http_message_contracts import ServerRequestInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_security_http.authentication import FactorChangeGuardInterface
     from xtr_security_http.firewall_map_interface import FirewallMapInterface
     from xtr_translation_contracts import TranslatorInterface
 
@@ -110,7 +112,10 @@ class Enrolling:
         session: The request's session.
         firewall: The firewall serving the request, or ``None`` for one
             running no step.
-        throttling: The listener counting the firewall's codes, or ``None``.
+    throttling: The listener counting the firewall's codes, or ``None``.
+        second_factor_methods: The methods a proof of the second factor is
+            recorded under: what the bundle derives for the shipped
+            providers, ``mfa`` among them.
     """
 
     clock: MockClock = field(default_factory=lambda: MockClock(NOW))
@@ -125,6 +130,7 @@ class Enrolling:
         default_factory=lambda: TwoFactorFirewall("main", "default"),
     )
     throttling: TwoFactorThrottlingListener | None = None
+    second_factor_methods: tuple[str, ...] = ("mfa", "otp")
 
     def signed_in(
         self,
@@ -176,13 +182,33 @@ class Enrolling:
             backup_code_repository=self.backup_codes,
         )
 
+    def trust_resolver(self) -> TwoFactorAuthenticationTrustResolver:
+        """Return the step's trust resolver, a sign-in recent only while its second factor is."""
+        return TwoFactorAuthenticationTrustResolver(
+            AuthenticationTrustResolver(clock=self.clock),
+            recency_requires_second_factor=True,
+        )
+
+    def change_guard(self) -> TwoFactorChangeGuard:
+        """Return the guard weighing whether a sign-in may change the factors, over these stores."""
+        return TwoFactorChangeGuard(
+            self.trust_resolver(),
+            OneServiceLocator(self.factors()).as_locator(),
+            second_factor_methods=self.second_factor_methods,
+        )
+
     def guard(
         self,
         *,
         csrf: bool = True,
         translator: TranslatorInterface | None = None,
+        factor_change_guard: FactorChangeGuardInterface | None = None,
     ) -> EnrollmentGuard:
-        """Return the guard checking the request on the firewall served."""
+        """Return the guard checking the request on the firewall served.
+
+        It asks ``factor_change_guard`` whether a sign-in may change the
+        factors — the step's own guard over these stores unless told another.
+        """
         firewall = self.firewall
         throttling = self.throttling
         return EnrollmentGuard(
@@ -200,17 +226,15 @@ class Enrolling:
             OneServiceLocator[CsrfTokenManagerInterface](self.manager()).as_locator()
             if csrf
             else an_empty_locator(CsrfTokenManagerInterface),
-            TwoFactorAuthenticationTrustResolver(
-                AuthenticationTrustResolver(clock=self.clock),
-                recency_requires_second_factor=True,
-            ),
+            self.trust_resolver(),
             OneServiceLocator(self.factors()).as_locator(),
+            self.change_guard() if factor_change_guard is None else factor_change_guard,
             settings=EnrollmentSettings(
                 page=PAGE,
                 csrf_token_id=TOKEN_ID,
                 csrf_parameter="_csrf_token",
                 csrf_header="X-CSRF-Token",
-                second_factor_methods=frozenset({"otp"}),
+                second_factor_methods=frozenset(self.second_factor_methods),
                 result_lifetime=60,
                 secret_display_lifetime=600,
             ),

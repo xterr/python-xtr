@@ -9,6 +9,7 @@ from xtr_clock import ClockInterface  # noqa: TC002 — read at runtime by the c
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.manager.authorization_code_manager_interface import (
     AuthorizationCodeManagerInterface,
@@ -17,10 +18,8 @@ from xtr_security_oauth2_server.model.authorization_code import AuthorizationCod
 from xtr_security_oauth2_server.model.authorization_code_interface import (
     AuthorizationCodeInterface,  # noqa: TC001 — read at runtime by the container
 )
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 from ._changed_rows import changed_rows
-from ._unit_session import unit_session
 
 __all__ = ["AuthorizationCodeManager"]
 
@@ -59,13 +58,13 @@ class AuthorizationCodeManager(AuthorizationCodeManagerInterface):
     @override
     async def find(self, identifier: str) -> AuthorizationCodeInterface | None:
         """Return the code stored as ``identifier``, or ``None``."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             return await session.get(AuthorizationCode, identifier)
 
     @override
     async def save(self, auth_code: AuthorizationCodeInterface) -> None:
         """Store ``auth_code``, and commit it."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(auth_code)
             await session.commit()
 
@@ -82,7 +81,7 @@ class AuthorizationCodeManager(AuthorizationCodeManagerInterface):
             or was never stored.
         """
         codes = mapped_table(AuthorizationCode)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             spent = await session.execute(
                 update(AuthorizationCode)
                 .where(codes.c["identifier"] == identifier, codes.c["revoked"].is_(False))
@@ -96,7 +95,7 @@ class AuthorizationCodeManager(AuthorizationCodeManagerInterface):
     async def clear_expired(self) -> int:
         """Forget every code that has expired, and return how many went."""
         codes = mapped_table(AuthorizationCode)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             swept = await session.execute(
                 delete(AuthorizationCode).where(codes.c["expiry"] < self._clock.now()),
             )

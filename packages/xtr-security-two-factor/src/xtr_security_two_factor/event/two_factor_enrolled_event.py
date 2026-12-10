@@ -22,9 +22,10 @@ class TwoFactorEnrolledEvent(Event):
     so an application tells the user, audits the change, or retires what the
     change makes stale. A factor may change outside any firewall — an
     administrator's page — so the event names the realm the user's second
-    factors are kept under rather than a firewall. With codes sent by email
-    and ``email.notify_factor_changes`` on, the step itself tells the user's
-    confirmed address.
+    factors are kept under rather than a firewall. The step announces the
+    same change on the family's ``FactorChangedEvent`` right after it: the
+    notice to the user's confirmed address follows that one, so whoever
+    dispatches this event by hand dispatches that one too to keep the notice.
 
     Attributes:
         user: The user whose factors changed.

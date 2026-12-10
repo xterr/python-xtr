@@ -28,15 +28,9 @@ pytestmark = pytest.mark.anyio
 
 async def test_it_reads_the_end_of_a_trust_off_the_clock_it_was_given(tmp_path: Path) -> None:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
+        scope_factory, _ = await database.units()
         clock = MockClock(NOW)
-        repository = TrustedDeviceRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TrustedDevice,
-            clock,
-        )
+        repository = TrustedDeviceRepository(scope_factory, CONNECTION, TrustedDevice, clock)
         await repository.save(a_trusted_device(expires_at=NOW + timedelta(minutes=1)))
 
         clock.sleep(120)
@@ -47,13 +41,8 @@ async def test_it_reads_the_end_of_a_trust_off_the_clock_it_was_given(tmp_path: 
 
 async def test_without_a_clock_it_reads_the_systems(tmp_path: Path) -> None:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        repository = TrustedDeviceRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            TrustedDevice,
-        )
+        scope_factory, _ = await database.units()
+        repository = TrustedDeviceRepository(scope_factory, CONNECTION, TrustedDevice)
         await repository.save(a_trusted_device(expires_at=datetime(2000, 1, 1, tzinfo=UTC)))
 
         assert await repository.clear_expired() == 1

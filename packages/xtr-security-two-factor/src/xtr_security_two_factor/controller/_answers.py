@@ -7,85 +7,26 @@ a browser posted gets a ``303`` to the page showing it, where the outcome is
 read once. The choice only picks the answer's shape: no guard reads it.
 
 Every answer is kept out of every cache: each belongs to the one user it was
-given to, and one may carry a secret.
+given to, and one may carry a secret. The JSON answers and the headers are the
+family's (``xtr_security_http.util``); what is the step's own is here — the
+error translated in its domain, the redirect back to its page, and the
+``404`` of a route turned off.
 """
 
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
-from xtr_security_two_factor.authentication._json_response import uncached, written_as_json
+from xtr_security_http.util import json_answer, uncached
+
 from xtr_security_two_factor.exception.two_factor_error import TwoFactorError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from xtr_http_kernel.bridge import Response
-    from xtr_http_message_contracts import ServerRequestInterface
     from xtr_translation_contracts import TranslatorInterface
 
-__all__ = [
-    "error_answer",
-    "json_answer",
-    "media_type_of",
-    "not_found",
-    "see_other",
-    "wants_json",
-]
-
-_JSON: Final = "application/json"
-"""The media type of a JSON document."""
-
-_JSON_SUFFIX: Final = "+json"
-"""What the name of a media type built on JSON ends with."""
-
-
-def media_type_of(request: ServerRequestInterface) -> str:
-    """Return the media type of the body ``request`` carries, its parameters left out."""
-    return request.get_header_line("Content-Type").partition(";")[0].strip().lower()
-
-
-def wants_json(request: ServerRequestInterface) -> bool:
-    """Tell whether to answer ``request`` in JSON: a JSON body, or an ``Accept`` preferring it."""
-    if _is_json(media_type_of(request)):
-        return True
-    return _is_json(_preferred(request.get_header_line("Accept")))
-
-
-def _is_json(media_type: str) -> bool:
-    """Tell whether ``media_type`` names JSON, a type built on it included."""
-    return media_type == _JSON or media_type.endswith(_JSON_SUFFIX)
-
-
-def _preferred(accept: str) -> str:
-    """Return the media range an ``Accept`` header weighs highest, the first among equals."""
-    preferred, weight = "", -1.0
-    for listed in accept.split(","):
-        media_range, *parameters = listed.split(";")
-        media_range = media_range.strip().lower()
-        if not media_range:
-            continue
-        quality = 1.0
-        for parameter in parameters:
-            name, _, value = parameter.partition("=")
-            if name.strip().lower() == "q":
-                try:
-                    quality = float(value.strip())
-                except ValueError:
-                    quality = 0.0
-        if quality > weight:
-            preferred, weight = media_range, quality
-    return preferred
-
-
-async def json_answer(
-    response: Response,
-    status: int,
-    document: Mapping[str, object],
-) -> Response:
-    """Return ``response`` answering with ``status`` and ``document`` as its JSON body."""
-    return await written_as_json(response.with_status(status), document)
+__all__ = ["error_answer", "not_found", "see_other"]
 
 
 async def error_answer(  # noqa: PLR0913 -- the status, the error, its message, how it is translated, and the wait

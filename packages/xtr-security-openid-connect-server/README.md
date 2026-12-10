@@ -396,9 +396,9 @@ request carried a `max_age`, only the methods proven within it are, so a factor 
 earlier sign-in and carried over is not claimed for this one; on the way back from a sign-in the
 client demanded, only the methods proven since the demand are, for the same reason; and `mfa`
 joins them when they prove factors of two kinds — something the end-user knows (`pwd`, `pin`,
-`kba`), holds (`otp`, `hwk`, `swk`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`, `retina`,
-`vbm`) — or when one of them already says `mfa`. A sign-in proving no named method states no
-`amr`. `acr` is not claimed.
+`kba`), holds (`otp`, `hwk`, `swk`, `pop`, `sms`, `tel`, `sc`) or is (`fpt`, `face`, `iris`,
+`retina`, `vbm`) — or when one of them already says `mfa`. A sign-in proving no named method
+states no `amr`. `acr` is not claimed.
 
 ## Use in an application
 

@@ -106,7 +106,7 @@ async def test_a_diff_renders_an_application_client_and_what_points_at_it(
         f"{_TYPES}.grant.Grant()",
         f"{_TYPES}.redirect_uri.RedirectUri()",
         f"{_TYPES}.scope.Scope()",
-        f"{_TYPES}.utc_datetime.UtcDateTime()",
+        "xtr_orm.utc_datetime.UtcDateTime()",
     ],
 )
 async def test_every_custom_column_type_is_rendered_as_itself(
@@ -123,7 +123,7 @@ async def test_every_custom_column_type_is_rendered_as_itself(
         f"{_TYPES}.grant",
         f"{_TYPES}.redirect_uri",
         f"{_TYPES}.scope",
-        f"{_TYPES}.utc_datetime",
+        "xtr_orm.utc_datetime",
     ],
 )
 async def test_the_revision_imports_the_module_of_every_type_it_names(

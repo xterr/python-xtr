@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING, Final, final
 
 from sqlalchemy import CHAR, Boolean, Column, ForeignKey, Integer, String, Table, false
 from sqlalchemy.orm import mapped_column
+from xtr_orm import UtcDateTime
 
 from xtr_security_oauth2_server.persistence.type.grant import Grant
 from xtr_security_oauth2_server.persistence.type.redirect_uri import RedirectUri
 from xtr_security_oauth2_server.persistence.type.scope import Scope
-from xtr_security_oauth2_server.persistence.type.utc_datetime import UtcDateTime
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement, MetaData

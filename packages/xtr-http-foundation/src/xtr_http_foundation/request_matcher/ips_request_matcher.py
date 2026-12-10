@@ -2,39 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Final, final, override
+from typing import TYPE_CHECKING, final, override
 
+from xtr_http_foundation.client_address import client_address
 from xtr_http_foundation.ip_utils import IpUtils
 from xtr_http_foundation.request_matcher_interface import RequestMatcherInterface
 
 from ._comma_separated import comma_separated
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from xtr_http_message_contracts import ServerRequestInterface
 
 __all__ = ["IpsRequestMatcher"]
-
-_CLIENT: Final = "client"
-"""Where the server reports who it is talking to: the address first, then the port."""
-
-
-def _client_address(request: ServerRequestInterface) -> str:
-    """Return the address the server reported, or no address at all.
-
-    Nothing about a request itself says where it came from — only the server
-    that accepted it knows, and it says so among the environment parameters. A
-    server that said nothing, or said something that is not an address, leaves
-    the question unanswerable, which the checks below read as an address no
-    network holds.
-    """
-    client = request.get_server_params().get(_CLIENT)
-    if isinstance(client, str) or not isinstance(client, Sequence):
-        return ""
-
-    first = client[0] if client else None
-
-    return first if isinstance(first, str) else ""
 
 
 @final
@@ -67,4 +48,4 @@ class IpsRequestMatcher(RequestMatcherInterface):
         if not self._ips:
             return True
 
-        return IpUtils.check_ip(_client_address(request), self._ips)
+        return IpUtils.check_ip(client_address(request), self._ips)

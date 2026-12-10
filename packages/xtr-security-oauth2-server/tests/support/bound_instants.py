@@ -2,7 +2,7 @@
 
 The SQLite type the tests run on turns a value into text before the cursor sees it, so what a
 stricter driver would be handed is read at the column instead: the value
-:class:`~xtr_security_oauth2_server.persistence.type.utc_datetime.UtcDateTime` returns. It must
+:class:`~xtr_orm.UtcDateTime` returns. It must
 be exactly a plain naive UTC ``datetime`` — one driver refuses an aware value, two convert the
 offset they are handed, and one does not recognise a ``datetime`` subclass at all.
 """
@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from xtr_security_oauth2_server.persistence.type.utc_datetime import UtcDateTime
+from xtr_orm import UtcDateTime
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

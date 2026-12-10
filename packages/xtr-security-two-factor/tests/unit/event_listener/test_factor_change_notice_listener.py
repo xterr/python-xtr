@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final, override
 
 import pytest
+from xtr_event_dispatcher import EventDispatcher
 from xtr_logging_contracts import EXCEPTION_KEY, Level
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.emails import FactorChangeNotice, RecordingAuthCodeMailer
 from tests.support.models import EARLIER, an_email_credential
 from tests.support.recording_logger import RecordingLogger
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.email.auth_code_mailer_interface import AuthCodeMailerInterface
-from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
-from xtr_security_two_factor.event.two_factor_removed_event import TwoFactorRemovedEvent
 from xtr_security_two_factor.event_listener.factor_change_notice_listener import (
     FactorChangeNoticeListener,
 )
@@ -70,17 +70,16 @@ async def _listener(
     return FactorChangeNoticeListener(addresses, mailer, logger)
 
 
-def test_it_hears_a_factor_enrolled_and_a_factor_removed() -> None:
-    assert set(FactorChangeNoticeListener.get_subscribed_events()) == {
-        TwoFactorEnrolledEvent,
-        TwoFactorRemovedEvent,
-    }
+def test_it_hears_every_change_announced_on_the_shared_event() -> None:
+    assert set(FactorChangeNoticeListener.get_subscribed_events()) == {FactorChangedEvent}
 
 
 async def test_a_factor_enrolled_is_told_to_the_confirmed_address() -> None:
     mailer = RecordingAuthCodeMailer()
 
-    await (await _listener(mailer)).on_enrolled(TwoFactorEnrolledEvent(a_user(), "default", "totp"))
+    await (await _listener(mailer)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "totp", "enrolled"),
+    )
 
     assert mailer.notices == [
         FactorChangeNotice("ada@example.com", "ada", "default", "totp", "enrolled"),
@@ -90,8 +89,8 @@ async def test_a_factor_enrolled_is_told_to_the_confirmed_address() -> None:
 async def test_an_address_replaced_is_told_rather_than_the_one_replacing_it() -> None:
     mailer = RecordingAuthCodeMailer()
 
-    await (await _listener(mailer)).on_enrolled(
-        TwoFactorEnrolledEvent(a_user(), "default", "email", replaced_recipient="old@example.com"),
+    await (await _listener(mailer)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "email", "enrolled", "old@example.com"),
     )
 
     assert [notice.recipient for notice in mailer.notices] == ["old@example.com"]
@@ -100,8 +99,8 @@ async def test_an_address_replaced_is_told_rather_than_the_one_replacing_it() ->
 async def test_an_address_removed_is_told() -> None:
     mailer = RecordingAuthCodeMailer()
 
-    await (await _listener(mailer, confirmed=False)).on_removed(
-        TwoFactorRemovedEvent(a_user(), "default", "email", removed_recipient="gone@example.com"),
+    await (await _listener(mailer, confirmed=False)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "email", "removed", "gone@example.com"),
     )
 
     assert mailer.notices == [
@@ -112,9 +111,33 @@ async def test_an_address_removed_is_told() -> None:
 async def test_a_user_with_no_confirmed_address_is_told_nothing() -> None:
     mailer = RecordingAuthCodeMailer()
 
-    await (await _listener(mailer, confirmed=False)).on_removed(
-        TwoFactorRemovedEvent(a_user(), "default", "totp"),
+    await (await _listener(mailer, confirmed=False)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "totp", "removed"),
     )
+
+    assert mailer.notices == []
+
+
+async def test_a_passkey_announced_by_hand_is_told_to_the_confirmed_address_of_its_realm() -> None:
+    mailer = RecordingAuthCodeMailer()
+    dispatcher = EventDispatcher()
+    dispatcher.add_subscriber(await _listener(mailer))
+
+    _ = await dispatcher.dispatch(FactorChangedEvent(a_user(), "default", "passkey", "enrolled"))
+
+    assert mailer.notices == [
+        FactorChangeNotice("ada@example.com", "ada", "default", "passkey", "enrolled"),
+    ]
+
+
+async def test_a_passkey_announced_in_a_realm_holding_no_confirmed_address_is_told_nothing() -> (
+    None
+):
+    mailer = RecordingAuthCodeMailer()
+    dispatcher = EventDispatcher()
+    dispatcher.add_subscriber(await _listener(mailer))
+
+    _ = await dispatcher.dispatch(FactorChangedEvent(a_user(), "staff", "passkey", "removed"))
 
     assert mailer.notices == []
 
@@ -123,8 +146,8 @@ async def test_a_notice_the_mailer_could_not_send_is_logged_and_the_change_stand
     mailer, logger = RecordingAuthCodeMailer(), RecordingLogger()
     mailer.refusing = True
 
-    await (await _listener(mailer, logger)).on_enrolled(
-        TwoFactorEnrolledEvent(a_user(), "default", "backup_codes"),
+    await (await _listener(mailer, logger)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "backup_codes", "enrolled"),
     )
 
     [record] = logger.records
@@ -136,8 +159,8 @@ async def test_a_notice_not_sent_is_logged_without_the_address_or_the_transports
     mailer, logger = RecordingAuthCodeMailer(), RecordingLogger()
     mailer.refusing = True
 
-    await (await _listener(mailer, logger)).on_enrolled(
-        TwoFactorEnrolledEvent(a_user(), "default", "totp"),
+    await (await _listener(mailer, logger)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "totp", "enrolled"),
     )
 
     [record] = logger.records
@@ -154,8 +177,8 @@ async def test_a_notice_not_sent_is_logged_without_the_address_or_the_transports
 async def test_a_notice_a_misconfigured_mailer_cannot_send_is_logged_and_fails_nothing() -> None:
     logger = RecordingLogger()
 
-    await (await _listener(_UnconfiguredMailer(), logger)).on_removed(
-        TwoFactorRemovedEvent(a_user(), "default", "email", removed_recipient="gone@example.com"),
+    await (await _listener(_UnconfiguredMailer(), logger)).on_factor_changed(
+        FactorChangedEvent(a_user(), "default", "email", "removed", "gone@example.com"),
     )
 
     [record] = logger.records

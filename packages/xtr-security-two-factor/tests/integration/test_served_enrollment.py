@@ -21,6 +21,9 @@ from xtr_mime import Email
 
 from tests.fixtures.two_factor_firewalls.config import (
     ENROLLMENT_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
     ENROLLMENT_PAGE,
     ENROLLMENT_WHITELISTED_ENV,
     REAL_FACTORS_ENV,
@@ -481,6 +484,21 @@ async def test_the_address_replaced_is_told_of_the_change(
     assert len(notices) == 2
 
 
+async def test_each_change_of_the_factors_is_told_once(
+    client: httpx.AsyncClient,
+    clock: MockClock,
+) -> None:
+    _ = await _signed_in(client)
+    await _address_enrolled(client, clock, "jane@example.com")
+    _ = await _app_enrolled(client, clock)
+
+    removed = await client.post(_TOTP_REMOVE, json={})
+
+    notices = [email for email in _emails() if email.get_subject() == "A change to your sign-in"]
+    assert removed.status_code == 200, removed.text
+    assert len(notices) == 3
+
+
 async def test_an_address_is_removed(client: httpx.AsyncClient, clock: MockClock) -> None:
     _ = await _signed_in(client)
     await _address_enrolled(client, clock, "jane@example.com")
@@ -705,3 +723,49 @@ async def test_a_sign_in_that_skipped_its_step_is_told_it_needs_a_second_factor(
     assert refused.json()["error"] == "second_factor_required"
     assert path_of(posted) == ENROLLMENT_PAGE
     assert (page["error"], page["second_factor_required"]) == ("second_factor_required", True)
+
+
+async def _with_an_address_confirmed(
+    clock: MockClock,
+) -> dict[type | tuple[type, Hashable], object]:
+    """Return the overrides serving ada with an address confirmed, on the test's clock."""
+    addresses = EmailCredentialRepository()
+    await addresses.save(an_email_credential(confirmed_at=clock.now()))
+    return {Clock: Clock(clock), EmailCredentialRepositoryInterface: addresses}
+
+
+async def test_a_first_factor_proving_several_manages_a_factor_held(clock: MockClock) -> None:
+    app = served_application(ENROLLMENT_MULTI_FACTOR_ENV, csrf=True)
+
+    async with serving(app, await _with_an_address_confirmed(clock)) as client:
+        login = await _signed_in(client)
+        begun = await client.post(_TOTP, json={})
+
+    assert path_of(login) == "/"
+    assert begun.status_code == 201, begun.text
+
+
+async def test_a_key_held_without_its_holder_checked_manages_no_factor_held(
+    clock: MockClock,
+) -> None:
+    app = served_application(ENROLLMENT_KEY_HELD_ENV, csrf=True)
+
+    async with serving(app, await _with_an_address_confirmed(clock)) as client:
+        login = await _signed_in(client)
+        refused = await client.post(_TOTP, json={})
+
+    assert path_of(login) == "/"
+    assert refused.status_code == 403
+    assert refused.json()["error"] == "second_factor_required"
+
+
+async def test_an_applications_own_guard_governs_the_steps_routes(clock: MockClock) -> None:
+    app = served_application(ENROLLMENT_OWN_GUARD_ENV, csrf=True)
+
+    async with serving(app, {Clock: Clock(clock)}) as client:
+        login = await _signed_in(client)
+        refused = await client.post(_TOTP, json={})
+
+    assert path_of(login) == "/"
+    assert refused.status_code == 403
+    assert refused.json()["error"] == "second_factor_required"

@@ -337,7 +337,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `two_factor_provider_decider` | `None` | The application's own class picking the provider asked for first |
 | `two_factor_token_factory` | `None` | The application's own class creating the pending token |
 | `recency_requires_second_factor` | `False` | A sign-in is recent only while its second factor's proof is |
-| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers), and `otp` while backup codes are offered; set, it must hold every one of them or the build is refused, naming the provider and its method, or backup codes — and never `pwd`, the method a password records |
+| `second_factor_methods` | `None` | The methods a proof of the second factor is recorded under; left out, those the registered providers record (`otp` for both shipped providers), `otp` while backup codes are offered, and `mfa` always — a first factor proving several at once; set, it is taken as written — list `mfa` to let a passkey sign-in manage factors — and must hold every method a provider records, and `otp` with backup codes, or the build is refused, naming the provider and its method, or backup codes — and never `pwd`, the method a password records |
 | `persistence` | `None` | Where the users' factors live ([Storage](#storage)); unset, every store refuses when first asked for |
 | `totp_credential` | `TotpCredentialConfig()` | The class the authenticator-app enrolments are |
 | `backup_code` | `BackupCodeConfig()` | The class the backup codes are |
@@ -533,6 +533,18 @@ pending = await initiator.begin_two_factor_authentication(context)  # None: no s
   count as one that proved a second factor. The same holds for any method a first factor of the
   application records and a provider declares too, which the step cannot tell for you: it
   collapses the two factors into one, so give each provider a method no first factor records.
+- **`mfa` counts as the second factor.** A first factor stating `mfa`
+  (`AuthenticationMethod.MULTIPLE_FACTORS`) proved several factors at once — a passkey that
+  checked who holds it — so the step starts for it no more (`MultiFactorProofCondition`), and it
+  has proved its second factor: `second_factor_methods`, left out, holds `mfa`. With
+  `recency_requires_second_factor`, such a sign-in is recent while its `mfa` proof is; it may
+  manage the factors of a user holding one, never asked for `second_factor_required`; and
+  confirming a factor adds no `otp` to it. A first factor stating a key held and no more — `pop`
+  or `hwk` with `user` — proved one factor, and is asked for the second as a password is. Any
+  authenticator recording `mfa` is trusted as a multi-factor proof — NIST SP 800-63B-4 App. B: the
+  user-verification flag makes a WebAuthn authenticator a multi-factor cryptographic authenticator
+  — so an application's own authenticator, or an identity provider's claim, states `mfa` only
+  when that holds. An application naming `second_factor_methods` lists `mfa` to keep this.
 - **Two ship.** `totp`, an authenticator app's code ([Authenticator apps](#authenticator-apps)),
   and `email`, a code sent to the user's confirmed address
   ([Codes by email](#codes-by-email)) — each registered once its factor is switched on, and each
@@ -778,9 +790,10 @@ finished sign-in:
   is: a password entered again is not enough. The decorated resolver measures it, in its own
   windows; the methods that count are those the registered providers record — `otp` for the
   shipped ones — and `otp` while backup codes are offered, since a backup code records its proof
-  as `otp` whatever the providers declare; unless `second_factor_methods` names them, which must
-  then hold every one of those. A sign-in a trusted browser let past its step proved none, and is
-  recent only once one is.
+  as `otp` whatever the providers declare, and `mfa`, which a first factor proving several at
+  once records; unless `second_factor_methods` names them, which must then hold every one of
+  those but `mfa`. A sign-in a trusted browser let past its step proved none, and is recent only
+  once one is.
 - **`TwoFactorInProgressVoter`** grants `IS_AUTHENTICATED_2FA_IN_PROGRESS` to a pending token, and
   nothing else: the attribute of the step's own paths,
   `AccessControlConfig(path="^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS")`.
@@ -907,6 +920,12 @@ enrolment routes announce the rest, naming the realm.
 | `TwoFactorEnrolledEvent` | `ENROLLED` | user, realm, factor, the address replaced | a factor was enrolled through the step's routes, or backup codes issued there |
 | `TwoFactorRemovedEvent` | `REMOVED` | user, realm, factor, the address removed | a factor was removed through the step's routes |
 
+Right after `TwoFactorEnrolledEvent` and `TwoFactorRemovedEvent`, the enrolment routes announce
+the same change on the security family's `FactorChangedEvent` (xtr-security-http): `kind` the
+factor, `change` `"enrolled"` — a replacement and a fresh set of backup codes included — or
+`"removed"`, and `notice_recipient` the address replaced or removed. Every package changing what
+protects an account announces on it, so one listener hears of them all; the step's notice is one.
+
 The code events keep the code out of their text form — a one-time code is a secret until it is
 spent — and a listener writing a log line leaves it out too. `TwoFactorAuthenticationCompleteEvent`,
 not the login events the first factor raised, is the moment a user is really signed in.
@@ -968,9 +987,9 @@ def two_factor() -> TwoFactorConfig:
   when it is first asked for, naming its setting.
 - **In a database, in units of their own.** The stored repositories — `repository.orm` — are
   singletons holding no session: each read and each write opens a unit of work of its own through
-  the kernel's scope factory, reaches its session through the ORM's connection registry, and
-  commits — never the unit of the request being served, so a time step claimed is stored before
-  the sign-in it lets in goes on, and nothing the application has pending is committed with it.
+  the kernel's scope factory, on the session of that unit, and commits — never the unit of the
+  request being served, so a time step claimed is stored before the sign-in it lets in goes on,
+  and nothing the application has pending is committed with it.
 - **The tables are the application's to migrate.** `{prefix}totp_credential` (a confirmed row and
   a row begun per user and realm, held by a unique key over `realm`, `user_identifier` and
   `confirmed`), `{prefix}backup_code`, `{prefix}trusted_device`, `{prefix}email_credential` (held
@@ -1324,7 +1343,11 @@ async def confirm(
   or the address replaced or removed when it is the address that changes, from the `notice_*`
   templates. A notice that could not be sent — the transport refusing it, the sender left unset,
   anything else — is logged, redacted as a code's failure is, and undoes nothing: the request that
-  made the change never fails for it.
+  made the change never fails for it. The notice follows the family's `FactorChangedEvent`, once
+  per change: any package announcing a change through it is told too — a passkey added or removed
+  is mailed to the address confirmed in the realm the event names, so register passkeys in the
+  realm the step keeps that address in. An application dispatching `TwoFactorEnrolledEvent` or
+  `TwoFactorRemovedEvent` itself dispatches `FactorChangedEvent` too, to keep its notices.
 - **The secret is what protects the stored codes.** A code is kept as an HMAC-SHA256 under
   `email.secret` of the code and what it was sent for — the purpose, the realm, the user and the
   code's identifier, after a prefix of its own — compared in constant time. Whoever holds the store
@@ -1517,6 +1540,24 @@ application's enrolment page, mounted beside the routes and behind the same rule
   proof on it — dated at its latest proof, never later, so a confirmation never keeps a sign-in
   recent longer — and the same session goes on to issue backup codes. A confirmation counts on
   the firewall's code throttling, as a code at the code form does.
+- **One rule for every package managing factors.** **`TwoFactorChangeGuard`**
+  (`xtr_security_two_factor.enrollment`) answers that question — `second_factor_required`,
+  `reauthentication_required` or `recent` — and is what the security family's
+  `FactorChangeGuardInterface` resolves to whenever the bundle is active: it is registered from
+  the bundle's `load_extension`, before any package registers the recency-only fallback. Another
+  package changing what protects an account — passkeys, say — weighs a sign-in by the same rule,
+  in the realm the change is made in, and a factor held there asks for its proof **whether or not
+  the firewall serving the request runs the step**: a session that skipped it, or one made on a
+  firewall without it on the same realm, changes nothing the step protects. So manage passkeys
+  and second factors on a firewall where the step runs. What a user enrolled is read the first
+  time a sign-in proving no second factor is weighed, whether or not the enrolment routes serve.
+  The step's own routes ask `FactorChangeGuardInterface` too, never the class, so one guard
+  governs every change of factors in the application. To weigh them by a rule of your own,
+  register your guard under the interface itself, from your bundle's `load_extension`: a factory
+  annotated to return `FactorChangeGuardInterface` (`services.set(my_factor_change_guard)`). A
+  definition under the interface outranks the alias the bundle points there, so yours then
+  decides for the step's routes as for every other package's. Aliasing the interface from a
+  second bundle is refused at build: two bundles may not both claim it.
 - **Removing a factor** ends the user's trusted browsers — their factor generation changes — and,
   for an address, every code sent to it; removing the last factor takes the backup codes too.
 - **Secrets shown once.** An app's secret is answered in JSON once; a form's page shows it, read
@@ -1749,6 +1790,9 @@ login, with the family's `InvalidCsrfTokenError`.
   low-assurance step-up and account recovery, never where a sign-in must reach those levels.
   Whoever reads the mailbox holds the factor, and `amr` says `otp` of it as of an app's code, so a
   relying party cannot tell the two apart.
+- **`mfa` is taken at its word.** A first factor stating `mfa` skips the step and counts as
+  having proved its second factor, whoever states it: write it from an authenticator of your own,
+  or accept it in an identity provider's claim, only when several factors were really proven.
 - **Not where the password is reset.** An application whose password reset is sent to the same
   mailbox must not offer codes by email: one inbox then yields the password and the code both.
 - **`IS_AUTHENTICATED` is not a finished sign-in.** A pending sign-in satisfies `IS_AUTHENTICATED`,

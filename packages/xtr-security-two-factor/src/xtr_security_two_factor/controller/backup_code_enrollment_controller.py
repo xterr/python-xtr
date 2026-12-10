@@ -5,6 +5,8 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, final, override
 
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
+
 from xtr_security_two_factor._endpoint_paths import BACKUP_CODES_PATH, ROUTE_NAMES
 from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnrolledEvent
 
@@ -40,7 +42,8 @@ class BackupCodeEnrollmentController:
     page, which shows them from the session for ``enrollment.result_lifetime``
     seconds at most, and once. The issue is announced with a
     :class:`~xtr_security_two_factor.event.TwoFactorEnrolledEvent` naming
-    ``backup_codes``.
+    ``backup_codes``, and on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` as enrolled.
 
     It answers ``404`` when the enrolment routes or the backup codes are off.
     """
@@ -96,6 +99,9 @@ class BackupCodeEnrollmentController:
         codes = await manager.generate(admitted.user, realm=admitted.firewall.realm)
         _ = await self._event_dispatcher.dispatch(
             TwoFactorEnrolledEvent(admitted.user, admitted.firewall.realm, _PROVIDER),
+        )
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(admitted.user, admitted.firewall.realm, _PROVIDER, "enrolled"),
         )
         return await self._guard.done(
             admitted,

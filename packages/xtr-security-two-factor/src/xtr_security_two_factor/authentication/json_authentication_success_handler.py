@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING, final, override
 from xtr_security_http.authentication.authentication_success_handler_interface import (
     AuthenticationSuccessHandlerInterface,
 )
-
-from ._json_response import json_response
+from xtr_security_http.util import json_response
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface

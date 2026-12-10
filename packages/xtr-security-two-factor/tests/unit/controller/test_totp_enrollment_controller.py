@@ -8,6 +8,7 @@ from typing import cast
 
 import pytest
 from xtr_http_kernel.bridge import Response
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 from tests.support.encryption import KEY
@@ -183,3 +184,46 @@ async def test_with_the_app_or_the_routes_off_every_action_is_not_found(action: 
 
 def test_its_reading_names_whether_apps_are_enrolled_here() -> None:
     assert repr(_controller(Enrolling(), enabled=True)) == "TotpEnrollmentController(enabled=True)"
+
+
+async def test_confirming_announces_the_app_on_the_shared_event_after_its_own() -> None:
+    enrolling = Enrolling()
+    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+    _ = enrolling.signed_in()
+    controller = _controller(enrolling, announcements)
+    secret = await _begun(enrolling, controller)
+
+    _ = await controller.confirm_action(
+        await enrolling.request(fields={"code": code_at(enrolling.clock.now(), secret)}),
+        a_response(),
+    )
+
+    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert (
+        changed.get_realm(),
+        changed.get_kind(),
+        changed.get_change(),
+        changed.get_notice_recipient(),
+    ) == ("default", "totp", "enrolled", None)
+
+
+async def test_removing_announces_the_app_on_the_shared_event_after_its_own() -> None:
+    enrolling = Enrolling()
+    announcements = Announcements(TwoFactorRemovedEvent, FactorChangedEvent)
+    now = int(enrolling.clock.now().timestamp())
+    _ = enrolling.signed_in({"pwd": now, "otp": now})
+    await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
+
+    _ = await _controller(enrolling, announcements).remove_action(
+        await enrolling.request(),
+        a_response(),
+    )
+
+    assert announcements.kinds() == [TwoFactorRemovedEvent, FactorChangedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
+        "totp",
+        "removed",
+        None,
+    )

@@ -84,13 +84,8 @@ async def _stored_email_credentials(
     tmp_path: Path,
 ) -> AsyncGenerator[EmailCredentialRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.EmailCredentialRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            EmailCredential,
-        )
+        scope_factory, _ = await database.units()
+        yield orm.EmailCredentialRepository(scope_factory, CONNECTION, EmailCredential)
 
 
 @asynccontextmanager
@@ -114,13 +109,8 @@ async def _stored_email_auth_codes(
     tmp_path: Path,
 ) -> AsyncGenerator[EmailAuthCodeRepositoryInterface]:
     async with stored(tmp_path) as database:
-        scope_factory, connection_registry = await database.units()
-        yield orm.EmailAuthCodeRepository(
-            scope_factory,
-            connection_registry,
-            CONNECTION,
-            EmailAuthCode,
-        )
+        scope_factory, _ = await database.units()
+        yield orm.EmailAuthCodeRepository(scope_factory, CONNECTION, EmailAuthCode)
 
 
 _EMAIL_CREDENTIALS = [_held_email_credentials, _own_email_credentials, _stored_email_credentials]

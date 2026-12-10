@@ -7,6 +7,7 @@ from typing import Final
 import pytest
 from xtr_dependency_injection import Kernel, unit_of_work
 from xtr_mailer.bundle import MailerBundle
+from xtr_security_http.authentication import FactorChangeGuardInterface
 from xtr_translation.bundle import TranslationBundle
 
 from tests.fixtures.email_settings.environments import (
@@ -28,6 +29,7 @@ from xtr_security_two_factor.controller import (
 )
 from xtr_security_two_factor.controller._enrollment_guard import EnrollmentGuard
 from xtr_security_two_factor.controller._enrollment_page import EnrollmentPage
+from xtr_security_two_factor.enrollment import TwoFactorChangeGuard
 from xtr_security_two_factor.enrollment._enrolled_factors import EnrolledFactors
 
 pytestmark = pytest.mark.anyio
@@ -74,13 +76,12 @@ def test_every_controller_is_registered_per_request() -> None:
         assert services.registered(controller, None).lifetime == "scoped"
 
 
-def test_what_a_user_enrolled_is_read_only_while_the_routes_serve() -> None:
+def test_what_a_user_enrolled_is_registered_whether_or_not_the_routes_serve() -> None:
     services = RecordingConfigurator()
 
     register_routes(services.as_configurator(), TwoFactorConfig(), with_peers())
 
-    with pytest.raises(LookupError):
-        _ = services.registered(EnrolledFactors, None)
+    assert services.registered(EnrolledFactors, None).lifetime == "singleton"
 
 
 @pytest.mark.parametrize("env", ["test", EMAIL_ENV])
@@ -129,3 +130,13 @@ async def test_with_the_translation_bundle_active_a_refusal_is_translated() -> N
         controller = await scoped.get(EmailCodeResendController)
 
     assert controller._translator is not None
+
+
+async def test_by_default_the_enrolment_guard_asks_the_steps_own_guard() -> None:
+    async with await _kernel(ENROLLMENT_ENV).boot() as booted:
+        async with unit_of_work(booted.container) as scoped:
+            guard = await scoped.get(EnrollmentGuard)
+        shared = await booted.container.get(FactorChangeGuardInterface)
+
+    assert isinstance(shared, TwoFactorChangeGuard)
+    assert guard._factor_change_guard is shared

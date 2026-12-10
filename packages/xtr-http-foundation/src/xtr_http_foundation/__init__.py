@@ -27,6 +27,7 @@ from __future__ import annotations
 from .accept_header import AcceptHeader
 from .accept_header_item import AcceptHeaderItem
 from .chain_request_matcher import ChainRequestMatcher
+from .client_address import client_address
 from .ip_utils import IpUtils
 from .preferred_language import languages, preferred_language
 from .rate_limiter import (
@@ -82,6 +83,7 @@ __all__ = [
     "SessionInterface",
     "SessionStorageInterface",
     "cleared_cookie_header_value",
+    "client_address",
     "cookie_header_value",
     "languages",
     "preferred_language",

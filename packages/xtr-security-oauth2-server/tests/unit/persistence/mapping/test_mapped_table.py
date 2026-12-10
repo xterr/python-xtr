@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import MetaData
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from xtr_security_oauth2_server.model.access_token import AccessToken
 from xtr_security_oauth2_server.model.client import Client
 from xtr_security_oauth2_server.model.device_code import DeviceCode
 from xtr_security_oauth2_server.persistence.mapping.driver import Driver
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 
 def test_it_answers_with_the_table_a_model_was_mapped_to() -> None:

@@ -68,8 +68,9 @@ class AuthCodeMailerInterface(Protocol):
             recipient: The address to tell.
             user: The user whose factors changed.
             realm: The realm the user's second factors are kept under.
-            provider: The factor that changed: ``totp``, ``email`` or
-                ``backup_codes``.
+            provider: The factor that changed: ``totp``, ``email``,
+                ``backup_codes``, or the kind another package announced —
+                ``passkey``, say.
             change: What happened to it: ``enrolled`` or ``removed``.
 
         Raises:

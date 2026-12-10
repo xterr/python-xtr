@@ -27,8 +27,8 @@ pytestmark = pytest.mark.anyio
 
 
 async def _repository(database: Database) -> EmailAuthCodeRepository:
-    scope_factory, connection_registry = await database.units()
-    return EmailAuthCodeRepository(scope_factory, connection_registry, CONNECTION, EmailAuthCode)
+    scope_factory, _ = await database.units()
+    return EmailAuthCodeRepository(scope_factory, CONNECTION, EmailAuthCode)
 
 
 async def test_a_code_spent_by_the_next_one_is_kept_as_a_row(tmp_path: Path) -> None:

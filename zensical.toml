@@ -207,6 +207,7 @@ modules = [
   "packages/xtr-security-oauth2-server/src/xtr_security_oauth2_server",
   "packages/xtr-security-openid-connect-server/src/xtr_security_openid_connect_server",
   "packages/xtr-security-two-factor/src/xtr_security_two_factor",
+  "packages/xtr-security-webauthn/src/xtr_security_webauthn",
   "packages/xtr-security/src/xtr_security",
   "packages/xtr-serializer/src/xtr_serializer",
   "packages/xtr-service-contracts/src/xtr_service_contracts",

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, final, override
 
 from sqlalchemy.orm import class_mapper, registry, relationship
 from sqlalchemy.orm.exc import UnmappedClassError
-from xtr_orm import MappingDriverInterface
+from xtr_orm import MappingDriverInterface, columns, mapped_table
 from xtr_security_oauth2_server_core.exception.invalid_argument_error import InvalidArgumentError
 
 from xtr_security_oauth2_server.model.access_token import AccessToken
@@ -22,7 +22,6 @@ from ._fields import (
     DEVICE_CODE,
     HOLDER,
     REFRESH_TOKEN,
-    columns,
 )
 from ._tables import (
     access_token_table,
@@ -31,7 +30,6 @@ from ._tables import (
     device_code_table,
     refresh_token_table,
 )
-from .mapped_table import mapped_table
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast, final, override
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util import DEFAULT_CSRF_HEADER, is_unforged, json_answer, wants_json
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
 from xtr_security_two_factor.email._send_notices import (
@@ -18,8 +19,7 @@ from xtr_security_two_factor.email._send_notices import (
 )
 from xtr_security_two_factor.email.email_two_factor_provider import EmailTwoFactorProvider
 
-from ._answers import error_answer, json_answer, not_found, see_other, wants_json
-from ._forgery import DEFAULT_CSRF_HEADER, is_unforged
+from ._answers import error_answer, not_found, see_other
 from ._messages import FORGED, NO_ADDRESS, SEND_FAILED, TOO_SOON
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ class EmailCodeResendController:
     denied as the firewall denies any, its user and realm read from that
     sign-in alone, never from what the request carries. The request must prove
     it was not forged: the code form's forgery token, or a JSON body (see
-    :mod:`xtr_security_two_factor.controller._forgery`).
+    :func:`xtr_security_http.util.is_unforged`).
 
     A client speaking JSON is answered ``202`` when a code went out, ``429``
     with ``retry_after`` when it is too soon or a limit was reached, ``503``
@@ -123,9 +123,12 @@ class EmailCodeResendController:
         if user is None:
             raise AccessDeniedError("The pending sign-in carries no user.")
         as_json = wants_json(request)
+        csrf_token_manager = (
+            await self._csrf_token_managers.get(None) if None in self._csrf_token_managers else None
+        )
         if not await is_unforged(
             request,
-            self._csrf_token_managers,
+            csrf_token_manager,
             token_id=parked.form.csrf_token_id,
             parameter=parked.form.csrf_parameter_name,
             header=self._csrf_header,

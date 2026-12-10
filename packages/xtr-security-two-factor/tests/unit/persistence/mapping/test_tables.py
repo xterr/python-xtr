@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import cast
 
 from sqlalchemy import BigInteger, Integer, MetaData, String, UniqueConstraint
+from xtr_orm import UtcDateTime
 
 from xtr_security_two_factor.persistence.mapping._tables import (
     BACKUP_CODE_COLUMNS,
@@ -19,7 +20,6 @@ from xtr_security_two_factor.persistence.mapping._tables import (
     totp_credential_table,
     trusted_device_table,
 )
-from xtr_security_two_factor.persistence.type.utc_datetime import UtcDateTime
 
 
 def _length(column: object) -> int | None:

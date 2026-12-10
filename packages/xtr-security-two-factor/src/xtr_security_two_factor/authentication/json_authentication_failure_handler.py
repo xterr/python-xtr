@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING, Final, final, override
 from xtr_security_http.authentication.authentication_failure_handler_interface import (
     AuthenticationFailureHandlerInterface,
 )
+from xtr_security_http.util import json_response
 from xtr_translation_contracts import replace_parameters
 
 from xtr_security_two_factor.exception.two_factor_error import TwoFactorError
-
-from ._json_response import json_response
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface

@@ -36,6 +36,7 @@ from xtr_http_kernel.routing.decorator import as_route_resource
 from xtr_http_message_contracts import (  # noqa: TC002 -- the container reads these endpoint annotations at runtime
     ServerRequestInterface,
 )
+from xtr_security_http.util import with_state_bag
 
 from xtr_security_two_factor._endpoint_paths import (
     BACKUP_CODES_PATH,
@@ -50,7 +51,6 @@ from xtr_security_two_factor._endpoint_paths import (
     TOTP_CONFIRM_PATH,
     TOTP_REMOVE_PATH,
 )
-from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.controller.backup_code_enrollment_controller import (  # noqa: TC001 -- the container reads these endpoint annotations at runtime
     BackupCodeEnrollmentController,
 )

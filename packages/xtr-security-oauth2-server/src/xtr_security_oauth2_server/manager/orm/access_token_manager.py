@@ -9,15 +9,13 @@ from xtr_clock import ClockInterface  # noqa: TC002 — read at runtime by the c
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.manager.access_token_manager_interface import (
     AccessTokenManagerInterface,
 )
 from xtr_security_oauth2_server.model.access_token import AccessToken
 from xtr_security_oauth2_server.model.refresh_token import RefreshToken
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
-
-from ._unit_session import unit_session
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -77,7 +75,7 @@ class AccessTokenManager(AccessTokenManagerInterface):
         if not self._persist_access_token:
             return None
 
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             return await session.get(AccessToken, identifier)
 
     @override
@@ -89,7 +87,7 @@ class AccessTokenManager(AccessTokenManagerInterface):
         """
         if not self._persist_access_token:
             return
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(access_token)
             await session.commit()
 
@@ -103,7 +101,7 @@ class AccessTokenManager(AccessTokenManagerInterface):
         """
         if not self._persist_access_token:
             return 0
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             expired = await self._expired(session)
             if not expired:
                 return 0

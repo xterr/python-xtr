@@ -20,6 +20,7 @@ from xtr_http_kernel.routing import paths_by_endpoint
 from xtr_http_message_contracts import (
     ServerRequestInterface,  # noqa: TC002 -- the framework and the container read this annotation at runtime
 )
+from xtr_security_http.util import with_state_bag
 
 from xtr_security_two_factor._endpoint_paths import (
     BACKUP_CODES_PATH,
@@ -33,7 +34,6 @@ from xtr_security_two_factor._endpoint_paths import (
     TOTP_CONFIRM_PATH,
     TOTP_REMOVE_PATH,
 )
-from xtr_security_two_factor._state_bag import with_state_bag
 from xtr_security_two_factor.controller._enrollment_page import (
     EnrollmentPage,  # noqa: TC001 -- the framework and the container read this annotation at runtime
 )

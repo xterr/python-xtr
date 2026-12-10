@@ -14,6 +14,35 @@ the changes below are ones you can observe.
   moved or renamed it. See
   [Finding where a route is mounted](packages/xtr-http-kernel/README.md#finding-where-a-route-is-mounted).
 
+### xtr-http-foundation
+
+- `client_address(request)` is new: the address the server accepted the request from, or an empty
+  string when it reported nothing readable. The security family's client-key, login-throttling and
+  IP-whitelist readers now share it instead of each keeping a private copy.
+
+### xtr-orm
+
+- `own_unit_session(scope_factory, connection)` is new: work that serves the whole application —
+  a stored repository, a sweeper — opens with it a unit of work of its own, never the request's,
+  and is handed that unit's session on the connection, the same one the connection registry
+  returns within the unit. Its keyword-only `primary=True` sends the unit's reads to the
+  primary even before any write, for work that must see the latest committed state — a count
+  guarded by a lock, a lookup deciding whether to sign a session out — where a replica could
+  answer with a state already stale; the default reads where the connection routes, as before.
+- `UtcDateTime` is new: the column an instant is stored in, in UTC whatever the database keeps —
+  a naive instant is refused with `InvalidArgumentError`, a stored one read back as UTC.
+- `mapped_table(model)` and `columns(table, fields)` are new: the table a model was mapped to —
+  where a repository names its conditions' columns, whichever table an application mapped its own
+  class to — and the pairing of each attribute with the column keeping it.
+- `MappingDriver` is new with them: the driver a library that ships models maps them through, one
+  table per model under a prefix, skipping every model whose configured class is another's. It is
+  handed one `ModelMapping` per model — the shipped model, the class configured for it, the
+  table's name, what builds it, and where each attribute lives — and `refusal`, the error a second
+  deployment mapping a shipped model onto another table is refused with, so a library keeps
+  raising its own. `load_metadata` is idempotent and `_dispose` unmaps only what the driver
+  installed, exactly as the drivers that already did this by hand behaved; the security family's
+  own drivers now share it instead of each keeping a copy.
+
 ### xtr-security
 
 - A firewall's login throttling is handed the clock bundle's clock: a refused attempt is told the
@@ -43,6 +72,10 @@ the changes below are ones you can observe.
   point instead of refusing it with a `403`. Guard a page a remembered caller must still reach
   with `IS_AUTHENTICATED_REMEMBERED` or a role rather than `IS_AUTHENTICATED_FULLY`; a resolver
   of your own overriding `is_remember_me` keeps deciding as it did.
+- `AuthenticationMethod.PROOF_OF_POSSESSION` is new: `pop`, the proof of possession of a key
+  whether hardware- or software-secured is left open, as OpenID Connect EAP ACR Values 1.0
+  registered it beside RFC 8176's methods. An authenticator that proves a key is held but cannot
+  tell where the key lives records it rather than `hwk` or `swk`.
 
 ### xtr-security-http
 
@@ -58,6 +91,25 @@ the changes below are ones you can observe.
   typed `dict[str, OidcTokenGenerator]` is refused by a type checker until it is typed
   `dict[Hashable, OidcTokenGenerator]`. A refusal lists each firewall as its key reads in
   `str()`.
+- `xtr_security_http.util` gains the helpers a route of your own answers and guards with:
+  `json_answer`, `json_response`, `written_as_json`, `uncached` and `UNCACHED` (JSON answers kept
+  out of every cache), `media_type_of` and `wants_json`, `is_unforged` and `DEFAULT_CSRF_HEADER`
+  (the forgery check: exact `application/json`, or a validated token), and `with_state_bag`. New
+  only; nothing that exists changes. See
+  [Helpers for routes of your own](packages/xtr-security-http/README.md#helpers-for-routes-of-your-own).
+- `xtr_security_http.util` also publishes the base64url pair — `base64url`, the writer of unpadded
+  base64url, and `decoded_base64url`, its strict reader (text holding any character outside the
+  alphabet, padding anywhere but at its end, or a length no encoding has reads `None`), with
+  `BASE64URL`, the alphabet itself — and `client_key`, the client a request is counted as: its
+  IPv4 address, its IPv6 /64 (an IPv4-mapped one read as the IPv4 address it carries), or one
+  shared key when the server reported nothing readable. The family's own packages read these
+  published helpers now, their private copies removed. New only; nothing that exists changes.
+- `FactorChangeGuardInterface`, `FactorChangeStanding` and `RecencyFactorChangeGuard` are new in
+  `xtr_security_http.authentication`, and `FactorChangedEvent` in `xtr_security_http.event`: the
+  guard every package weighs a change of a user's factors with, and the event announcing one.
+  Register a guard of your own from a bundle's `load_extension` as a factory returning
+  `FactorChangeGuardInterface` — never as an alias of it, never from `process`. See
+  [Changing what protects an account](packages/xtr-security-http/README.md#changing-what-protects-an-account).
 
 ### xtr-security-openid-connect-server
 
@@ -85,6 +137,9 @@ the changes below are ones you can observe.
   `OpenIdAuthorizationRequest` holds the methods (`get_amr`, `set_amr`), the authorization code
   seals them, and `IdTokenResponse.set_identity` takes them as a keyword-only `amr`; a code sealed
   before the upgrade still redeems, its ID token stating no `amr`.
+- `pop`, the proof of possession of a key, counts as something the end-user holds when `amr`
+  weighs whether a sign-in proved factors of two kinds: with `pwd` it adds `mfa`, with `otp` it
+  does not — both are possession.
 - `stamp_auth_time` is handed the trust resolver and the clock beside the security facade. The
   dispatcher fills them from the container; a call made by hand passes them.
 - `max_age=0` asks what `prompt=login` asks, as OpenID Connect Core's errata reads it: the
@@ -117,6 +172,16 @@ the changes below are ones you can observe.
   `xtr_security_oauth2_server.routing` still exports it, the same function. The module
   `xtr_security_oauth2_server.routing.mounted_paths` is gone: import the function from either
   package instead.
+- The stored managers and the credentials revoker open their units of work through xtr-orm's
+  `own_unit_session`, and the tables' instants are stored through its `UtcDateTime` — internal;
+  no public name of the managers changed. `persistence.type` no longer exports `UtcDateTime`
+  (import it from `xtr_orm`), and a revision an application generated before the move names
+  `xtr_security_oauth2_server.persistence.type.utc_datetime`, a module this package no longer
+  ships: write `xtr_orm.utc_datetime` in its place — the type behaves the same — or diff the
+  revision again.
+- The mapping scaffolding this package kept a private copy of moved to xtr-orm beside it: import
+  `mapped_table` from `xtr_orm` — `persistence.mapping.mapped_table` is gone — and `columns`
+  likewise. Internal; no behaviour changed, and the driver keeps its own shape.
 
 ## To 7.7
 

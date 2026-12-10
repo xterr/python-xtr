@@ -5,20 +5,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, cast, final, override
 
 from sqlalchemy import delete, select, update
+from xtr_orm import mapped_table, own_unit_session
 
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 from xtr_security_two_factor.repository.email_auth_code_repository_interface import (
     EmailAuthCodeRepositoryInterface,
 )
-
-from ._own_unit import OwnUnits
 
 if TYPE_CHECKING:
     from datetime import datetime
 
     from sqlalchemy import CursorResult
     from xtr_dependency_injection import ScopeFactoryInterface
-    from xtr_orm import ConnectionRegistry
 
     from xtr_security_two_factor.model.abstract_email_auth_code import AbstractEmailAuthCode
     from xtr_security_two_factor.model.email_auth_code_interface import EmailAuthCodeInterface
@@ -46,15 +43,14 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
 
     One of these serves the whole application, and holds no session: every
     read and every write runs in a unit of work of its own, opened through the
-    scope factory, its session reached through the connection registry.
+    scope factory, its session the unit's own on the connection.
     """
 
-    __slots__ = ("_code_class", "_units")
+    __slots__ = ("_code_class", "_connection", "_scope_factory")
 
     def __init__(
         self,
         scope_factory: ScopeFactoryInterface,
-        connection_registry: ConnectionRegistry,
         connection: str,
         code_class: type[AbstractEmailAuthCode],
     ) -> None:
@@ -63,11 +59,11 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
         Args:
             scope_factory: What opens the unit of work each read and write
                 runs in.
-            connection_registry: What reaches the session of that unit.
             connection: Which connection's session the unit reads and writes.
             code_class: The class an emailed code row is read into.
         """
-        self._units = OwnUnits(scope_factory, connection_registry, connection)
+        self._scope_factory = scope_factory
+        self._connection = connection
         self._code_class = code_class
 
     @override
@@ -80,7 +76,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
     ) -> EmailAuthCodeInterface | None:
         """Return the live code of ``user_identifier`` in ``realm`` for ``purpose``, or ``None``."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._code_class)
                 .where(
@@ -104,7 +100,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
     ) -> EmailAuthCodeInterface | None:
         """Return the code last sent to ``user_identifier`` in ``realm`` for ``purpose``."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._code_class)
                 .where(
@@ -121,7 +117,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
     async def issue(self, code: EmailAuthCodeInterface) -> None:
         """Store ``code``, spend the others of its user, realm and purpose, and commit."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 update(codes)
                 .where(
@@ -146,7 +142,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
             not stored.
         """
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             spent = await session.execute(
                 update(codes)
                 .where(
@@ -178,7 +174,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
         codes = mapped_table(self._code_class)
         identified = codes.c["identifier"] == code.get_identifier()
         attempts = 0
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             counted = await session.execute(
                 update(codes)
                 .where(identified, codes.c["used_at"].is_(None))
@@ -201,7 +197,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
     async def remove_all(self, realm: str, user_identifier: str) -> None:
         """Forget every code of ``user_identifier`` in ``realm``, for any purpose; commit."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             _ = await session.execute(
                 delete(codes).where(
                     codes.c["realm"] == realm,
@@ -214,7 +210,7 @@ class EmailAuthCodeRepository(EmailAuthCodeRepositoryInterface):
     async def clear_expired(self, now: datetime) -> int:
         """Forget every code that has ended by ``now``, commit, and return how many went."""
         codes = mapped_table(self._code_class)
-        async with self._units.session() as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             swept = await session.execute(delete(codes).where(codes.c["expires_at"] < now))
             await session.commit()
 

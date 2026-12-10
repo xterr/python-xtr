@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import CHAR, MetaData, String
 from sqlalchemy.orm import class_mapper
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import UtcDateTime
 from xtr_orm.mapping_driver_interface import MappingDriverInterface
 from xtr_security_oauth2_server_core.exception.invalid_argument_error import InvalidArgumentError
 
@@ -22,7 +23,6 @@ from xtr_security_oauth2_server.persistence.mapping.driver import Driver
 from xtr_security_oauth2_server.persistence.type.grant import Grant
 from xtr_security_oauth2_server.persistence.type.redirect_uri import RedirectUri
 from xtr_security_oauth2_server.persistence.type.scope import Scope
-from xtr_security_oauth2_server.persistence.type.utc_datetime import UtcDateTime
 
 if TYPE_CHECKING:
     from collections.abc import Generator

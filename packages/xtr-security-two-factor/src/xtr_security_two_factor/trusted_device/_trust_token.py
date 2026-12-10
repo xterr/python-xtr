@@ -8,14 +8,13 @@ hash of the validator is stored, so a copy of the store forges no cookie.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import json
 import secrets
 from typing import Final
 
-from xtr_security_two_factor._base64url import decoded_base64url
+from xtr_security_http.util import base64url, decoded_base64url
 
 __all__ = [
     "SELECTOR_BYTES",
@@ -39,12 +38,12 @@ _SEPARATOR: Final = "."
 
 def draw_selector() -> str:
     """Draw a fresh selector, as the cookie and the store carry it."""
-    return _encoded(secrets.token_bytes(SELECTOR_BYTES))
+    return base64url(secrets.token_bytes(SELECTOR_BYTES))
 
 
 def draw_validator() -> str:
     """Draw a fresh validator, as the cookie carries it."""
-    return _encoded(secrets.token_bytes(VALIDATOR_BYTES))
+    return base64url(secrets.token_bytes(VALIDATOR_BYTES))
 
 
 def cookie_value(selector: str, validator: str) -> str:
@@ -84,11 +83,6 @@ def keyed_hash(
     return hmac.new(secret.encode("utf-8"), bound.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def _encoded(raw: bytes) -> str:
-    """Return ``raw`` as unpadded base64url text."""
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
 def _decoded_length(text: str) -> int | None:
     """Return how many bytes the unpadded base64url ``text`` decodes to, or ``None``.
 
@@ -98,4 +92,4 @@ def _decoded_length(text: str) -> int | None:
     if decoded is None:
         return None
     # Only the canonical spelling counts: a value written here reads back as itself.
-    return len(decoded) if _encoded(decoded) == text else None
+    return len(decoded) if base64url(decoded) == text else None

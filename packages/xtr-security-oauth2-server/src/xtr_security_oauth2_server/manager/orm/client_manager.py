@@ -13,6 +13,7 @@ from xtr_dependency_injection import (
 from xtr_event_dispatcher_contracts import (
     EventDispatcherInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.event.pre_save_client_event import PreSaveClientEvent
 from xtr_security_oauth2_server.exception.client_already_registered_error import (
@@ -23,9 +24,6 @@ from xtr_security_oauth2_server.model.abstract_client import (
     AbstractClient,  # noqa: TC001 — read at runtime by the container
 )
 from xtr_security_oauth2_server.oauth2_events import OAuth2Events
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
-
-from ._unit_session import unit_session
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -95,7 +93,7 @@ class ClientManager(ClientManagerInterface):
     async def find(self, identifier: str) -> ClientInterface | None:
         """Return the client registered as ``identifier``, or ``None``."""
         clients = mapped_table(self._client_class)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._client_class).where(clients.c["identifier"] == identifier),
             )
@@ -121,7 +119,7 @@ class ClientManager(ClientManagerInterface):
             OAuth2Events.PRE_SAVE_CLIENT,
         )
         stored = event.get_client()
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(stored)
             try:
                 await session.commit()
@@ -133,7 +131,7 @@ class ClientManager(ClientManagerInterface):
     @override
     async def remove(self, client: ClientInterface) -> None:
         """Forget ``client``, a registration read back from this store."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             await session.delete(client)
             await session.commit()
 
@@ -141,7 +139,7 @@ class ClientManager(ClientManagerInterface):
     async def list(self, client_filter: ClientFilter | None) -> Sequence[ClientInterface]:
         """Return the clients meeting ``client_filter``, or every one for ``None``."""
         clients = mapped_table(self._client_class)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(self._client_class).where(*_criteria(clients, client_filter)),
             )

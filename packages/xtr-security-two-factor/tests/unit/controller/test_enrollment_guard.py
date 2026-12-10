@@ -10,20 +10,17 @@ from xtr_http_kernel.bridge import Response
 from xtr_rate_limiter import InMemoryStorage, LimiterConfig, RateLimiterFactory
 from xtr_security_core.authorization.voter.access import Access
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.authentication import FactorChangeStanding
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.util.target_path import get_target_path
 
 from tests.support.enrollments import PAGE, Enrolling, a_response
+from tests.support.factor_change_guards import FixedFactorChangeGuard
 from tests.support.models import EARLIER, a_totp_credential, an_email_credential
 from tests.support.submissions import FORM
 from tests.support.translators import DomainNamingTranslator
 from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
 from xtr_security_two_factor.controller._admitted import Admitted
-from xtr_security_two_factor.controller._standings import (
-    REAUTHENTICATION_REQUIRED,
-    RECENT,
-    SECOND_FACTOR_REQUIRED,
-)
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,
     keep_result,
@@ -43,12 +40,16 @@ _RECENT_WINDOW = 2 * 3600
 
 _ACTION = "two_factor_totp_begin"
 
+RECENT = FactorChangeStanding.RECENT
+SECOND_FACTOR_REQUIRED = FactorChangeStanding.SECOND_FACTOR_REQUIRED
+REAUTHENTICATION_REQUIRED = FactorChangeStanding.REAUTHENTICATION_REQUIRED
+
 
 async def _document(answered: Response) -> dict[str, object]:
     return cast("dict[str, object]", json.loads(await answered.get_body().get_contents()))
 
 
-async def _standing(enrolling: Enrolling, token: TokenInterface) -> str:
+async def _standing(enrolling: Enrolling, token: TokenInterface) -> FactorChangeStanding:
     user, firewall = token.get_user(), enrolling.firewall
     assert user is not None
     assert firewall is not None
@@ -189,6 +190,24 @@ async def test_a_password_alone_is_recent_while_no_factor_is_held() -> None:
     enrolling = Enrolling()
 
     assert await _standing(enrolling, enrolling.signed_in()) == RECENT
+
+
+async def test_the_standing_is_the_one_the_familys_guard_gives_in_the_firewalls_realm() -> None:
+    enrolling = Enrolling()
+    token = enrolling.signed_in()
+    guard = FixedFactorChangeGuard(SECOND_FACTOR_REQUIRED)
+
+    refused = await enrolling.guard(factor_change_guard=guard).admit(
+        await enrolling.request(),
+        a_response(),
+        action=_ACTION,
+    )
+
+    assert isinstance(refused, Response)
+    assert (await _document(refused))["error"] == "second_factor_required"
+    assert [(asked[0], asked[2], asked[3]) for asked in guard.asked] == [
+        (token, "main", "default"),
+    ]
 
 
 @pytest.mark.parametrize("held", ["app", "address"])
@@ -360,6 +379,17 @@ async def test_a_sign_in_proven_by_a_second_factor_keeps_its_proofs() -> None:
     enrolling.guard().prove_second_factor(admitted)
 
     assert token.get_authentication_proofs() == {"pwd": now, "otp": now - 60}
+
+
+async def test_a_sign_in_stating_mfa_gains_no_proof_from_a_confirmed_code() -> None:
+    enrolling = Enrolling()
+    now = int(enrolling.clock.now().timestamp())
+    token = enrolling.signed_in({"pop": now, "mfa": now})
+    admitted = await _admitted(enrolling)
+
+    enrolling.guard().prove_second_factor(admitted)
+
+    assert token.get_authentication_proofs() == {"pop": now, "mfa": now}
 
 
 async def test_a_first_factor_confirmed_lets_the_same_session_go_on_changing_factors() -> None:

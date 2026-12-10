@@ -27,6 +27,7 @@ from xtr_security_openid_connect_server._authentication_method_kinds import (
         ("sms", POSSESSION),
         ("tel", POSSESSION),
         ("sc", POSSESSION),
+        ("pop", POSSESSION),
         ("fpt", INHERENCE),
         ("face", INHERENCE),
         ("iris", INHERENCE),
@@ -58,6 +59,14 @@ def test_factors_of_three_kinds_are_several() -> None:
 
 def test_two_methods_of_one_kind_are_one_factor() -> None:
     assert proves_several_factors(["hwk", "otp"]) is False
+
+
+def test_a_key_proven_beside_a_one_time_password_is_one_factor() -> None:
+    assert proves_several_factors(["pop", "otp"]) is False
+
+
+def test_a_key_proven_beside_a_password_is_two_factors() -> None:
+    assert proves_several_factors(["pop", "pwd"]) is True
 
 
 def test_methods_proving_no_factor_count_for_none() -> None:

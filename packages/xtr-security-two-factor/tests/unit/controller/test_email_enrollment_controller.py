@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 from xtr_http_kernel.bridge import Response
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 from tests.support.emails import Sending, sending
@@ -276,3 +277,48 @@ def test_its_reading_names_whether_addresses_are_enrolled_here() -> None:
     enrolling, sent = _enrolling()
 
     assert repr(_controller(enrolling, sent)) == "EmailEnrollmentController(enabled=True)"
+
+
+async def test_confirming_announces_the_address_replaced_on_the_shared_event() -> None:
+    enrolling, sent = _enrolling()
+    await enrolling.email_credentials.save(
+        an_email_credential("old", recipient="old@example.com", confirmed_at=EARLIER),
+    )
+    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+    controller = _controller(enrolling, sent, announcements)
+    _ = await controller.begin_action(
+        await enrolling.request(fields={"email": "new@example.com"}),
+        a_response(),
+    )
+
+    _ = await controller.confirm_action(
+        await enrolling.request(fields={"code": _code_to(sent, "new@example.com")}),
+        a_response(),
+    )
+
+    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
+        "email",
+        "enrolled",
+        "old@example.com",
+    )
+
+
+async def test_removing_announces_the_address_removed_on_the_shared_event() -> None:
+    enrolling, sent = _enrolling()
+    await enrolling.email_credentials.save(an_email_credential(confirmed_at=EARLIER))
+    announcements = Announcements(TwoFactorRemovedEvent, FactorChangedEvent)
+
+    _ = await _controller(enrolling, sent, announcements).remove_action(
+        await enrolling.request(),
+        a_response(),
+    )
+
+    assert announcements.kinds() == [TwoFactorRemovedEvent, FactorChangedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
+        "email",
+        "removed",
+        "ada@example.com",
+    )

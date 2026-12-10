@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.orm.exc import UnmappedClassError
+from xtr_orm import mapped_table
 
 from tests.support.app_models import AppEmailCredential
 from xtr_security_two_factor.persistence.mapping._fields import EMAIL_CREDENTIAL
 from xtr_security_two_factor.persistence.mapping.email_credential_mapping_mixin import (
     EmailCredentialMappingMixin,
 )
-from xtr_security_two_factor.persistence.mapping.mapped_table import mapped_table
 
 
 def test_the_mixin_has_no_table_of_its_own() -> None:

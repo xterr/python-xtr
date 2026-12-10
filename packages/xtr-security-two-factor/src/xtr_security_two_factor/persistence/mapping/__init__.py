@@ -19,7 +19,6 @@ from .backup_code_mapping_mixin import BackupCodeMappingMixin
 from .driver import Driver
 from .email_auth_code_mapping_mixin import EmailAuthCodeMappingMixin
 from .email_credential_mapping_mixin import EmailCredentialMappingMixin
-from .mapped_table import mapped_table
 from .totp_credential_mapping_mixin import TotpCredentialMappingMixin
 from .trusted_device_mapping_mixin import TrustedDeviceMappingMixin
 
@@ -30,5 +29,4 @@ __all__ = [
     "EmailCredentialMappingMixin",
     "TotpCredentialMappingMixin",
     "TrustedDeviceMappingMixin",
-    "mapped_table",
 ]

@@ -16,7 +16,7 @@ from collections.abc import MutableMapping, Sequence
 from hashlib import sha256
 from typing import TYPE_CHECKING, Final, cast, final, override
 
-from xtr_http_foundation import AbstractRequestRateLimiter, RateLimiterInterface
+from xtr_http_foundation import AbstractRequestRateLimiter, RateLimiterInterface, client_address
 from xtr_security_core.exception import InvalidArgumentError
 
 from xtr_security_http._security_state import security_state_of
@@ -29,9 +29,6 @@ if TYPE_CHECKING:
     from xtr_rate_limiter import LimiterInterface, RateLimiterFactoryInterface
 
 __all__ = ["DefaultLoginRateLimiter"]
-
-_CLIENT: Final = "client"
-"""Where the server reports who it is talking to: the address first, then the port."""
 
 _KEY_ALPHABET: Final = str.maketrans("/+", "._")
 """The base64 alphabet's wire-unsafe pair, replaced with characters a key can carry."""
@@ -89,7 +86,7 @@ class DefaultLoginRateLimiter(AbstractRequestRateLimiter):
         same account is one account whatever capitalisation it arrived with.
         """
         return [
-            self._global_factory.create(self._hash(_client_address(request))),
+            self._global_factory.create(self._hash(client_address(request))),
             self._local_limiter(request),
         ]
 
@@ -112,7 +109,7 @@ class DefaultLoginRateLimiter(AbstractRequestRateLimiter):
         """
         username = _state_attributes(request).get(SecurityRequestAttributes.LAST_USERNAME)
         named = username if isinstance(username, str) else ""
-        return self._local_factory.create(self._hash(f"{named.lower()}-{_client_address(request)}"))
+        return self._local_factory.create(self._hash(f"{named.lower()}-{client_address(request)}"))
 
     def _hash(self, data: str) -> str:
         """Return the key ``data`` counts under: an 8-character HMAC prefix.
@@ -124,24 +121,6 @@ class DefaultLoginRateLimiter(AbstractRequestRateLimiter):
         """
         digest = hmac.new(self._secret.encode(), data.encode(), sha256).digest()
         return base64.b64encode(digest).decode("ascii")[:8].translate(_KEY_ALPHABET)
-
-
-def _client_address(request: ServerRequestInterface) -> str:
-    """Return the address the server reported, or no address at all.
-
-    Nothing about a request itself says where it came from — only the server
-    that accepted it knows, and it says so among the environment parameters.
-    A server that said nothing, or said something that is not an address,
-    leaves the question unanswerable, which reads here as an address no
-    network holds: the same attempt counts under one key, not under none.
-    """
-    client = request.get_server_params().get(_CLIENT)
-    if isinstance(client, str) or not isinstance(client, Sequence):
-        return ""
-
-    first = client[0] if client else None
-
-    return first if isinstance(first, str) else ""
 
 
 def _state_attributes(request: ServerRequestInterface) -> Mapping[str, object]:

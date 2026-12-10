@@ -195,9 +195,10 @@ A **`TokenInterface`** carries the authenticated user (`get_user()`, `get_user_i
 set with `set_user(user)`, the roles fixed on it (`get_role_names()`), a bag of attributes
 (`get_attribute`, `set_attribute`, `set_attributes`, `has_attribute`, `get_attributes`), and the
 authentication proofs — `get_authentication_proofs()` / `set_authentication_proofs(proofs)`, each
-**`AuthenticationMethod`** value (`PASSWORD`, `ONE_TIME_PASSWORD`, … as RFC 8176 names them)
-mapped to the Unix timestamp of its last proof. `AbstractToken(roles=())` is the base: the user is
-set afterwards, and setting it leaves the roles untouched. `NullToken` is the anonymous caller —
+**`AuthenticationMethod`** value (`PASSWORD`, `ONE_TIME_PASSWORD`, `PROOF_OF_POSSESSION`, … as
+RFC 8176's registry names them) mapped to the Unix timestamp of its last proof.
+`AbstractToken(roles=())` is the base: the user is set afterwards, and setting it leaves the roles
+untouched. `NullToken` is the anonymous caller —
 no user, no roles, no attributes — and refuses a user, an attribute or a proof with
 `BadMethodCallError`. `UsernamePasswordToken(user, firewall_name, roles=())` adds the firewall
 (or unit of work) that authenticated the user, read back with `get_firewall_name()`.

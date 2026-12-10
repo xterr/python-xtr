@@ -9,6 +9,7 @@ from xtr_clock import ClockInterface  # noqa: TC002 — read at runtime by the c
 from xtr_dependency_injection import (
     ScopeFactoryInterface,  # noqa: TC002 — read at runtime by the container
 )
+from xtr_orm import mapped_table, own_unit_session
 
 from xtr_security_oauth2_server.manager.device_code_manager_interface import (
     DeviceCodeManagerInterface,
@@ -17,10 +18,8 @@ from xtr_security_oauth2_server.model.device_code import DeviceCode
 from xtr_security_oauth2_server.model.device_code_interface import (
     DeviceCodeInterface,  # noqa: TC001 — read at runtime by the container
 )
-from xtr_security_oauth2_server.persistence.mapping.mapped_table import mapped_table
 
 from ._changed_rows import changed_rows
-from ._unit_session import unit_session
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -63,13 +62,13 @@ class DeviceCodeManager(DeviceCodeManagerInterface):
     @override
     async def find(self, identifier: str) -> DeviceCodeInterface | None:
         """Return the code stored as ``identifier``, or ``None``."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             return await session.get(DeviceCode, identifier)
 
     @override
     async def find_by_user_code(self, code: str) -> DeviceCodeInterface | None:
         """Return the code whose short user code is ``code``, or ``None``."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             read = await session.execute(
                 select(DeviceCode).where(mapped_table(DeviceCode).c["user_code"] == code),
             )
@@ -78,7 +77,7 @@ class DeviceCodeManager(DeviceCodeManagerInterface):
     @override
     async def save(self, device_code: DeviceCodeInterface) -> None:
         """Store ``device_code``, and commit it."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             session.add(device_code)
             await session.commit()
 
@@ -143,7 +142,7 @@ class DeviceCodeManager(DeviceCodeManagerInterface):
     async def clear_expired(self) -> int:
         """Forget every code that has expired, and return how many went."""
         codes = mapped_table(DeviceCode)
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             swept = await session.execute(
                 delete(DeviceCode).where(codes.c["expiry"] < self._clock.now()),
             )
@@ -153,7 +152,7 @@ class DeviceCodeManager(DeviceCodeManagerInterface):
 
     async def _changed_one(self, statement: Update) -> bool:
         """Run ``statement`` in a unit of its own, committed; tell whether it changed the row."""
-        async with unit_session(self._scope_factory, self._connection) as session:
+        async with own_unit_session(self._scope_factory, self._connection) as session:
             changed = await session.execute(statement)
             await session.commit()
 

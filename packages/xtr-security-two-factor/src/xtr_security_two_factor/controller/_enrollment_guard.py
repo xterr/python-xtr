@@ -7,7 +7,7 @@ authenticated sign-in — and each action checks again, in this order:
    the factors are kept in; a firewall running none answers ``404``;
 2. the sign-in is finished — neither pending nor remembered — or the request
    is denied, as the firewall denies any;
-3. the request was not forged (:mod:`._forgery`);
+3. the request was not forged (:func:`xtr_security_http.util.is_unforged`);
 4. the sign-in is recent, and so is its second factor: a user holding a
    factor whose sign-in proved none — the step skipped for an allowed address
    or by a condition, a session older than the factor — may change nothing,
@@ -19,7 +19,7 @@ authenticated sign-in — and each action checks again, in this order:
    the second factor again, and comes back to the enrolment page.
 
 What an action did is then answered in JSON, or kept for the enrolment page
-and the form sent back to it (:mod:`._answers`).
+and the form sent back to it (:mod:`._answers`, over the family's JSON answers).
 """
 
 from __future__ import annotations
@@ -29,11 +29,10 @@ from typing import TYPE_CHECKING, final, override
 
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 from xtr_security_core.exception import AccessDeniedError
+from xtr_security_http.authentication.factor_change_standing import FactorChangeStanding
 from xtr_security_http.parked_session import parked_session_of
+from xtr_security_http.util import is_unforged, json_answer, wants_json
 
-from xtr_security_two_factor.authentication.token.two_factor_token_attributes import (
-    TwoFactorTokenAttributes,
-)
 from xtr_security_two_factor.enrollment._enrollment_results import (
     EnrollmentResult,
     drop_expired_result,
@@ -41,11 +40,9 @@ from xtr_security_two_factor.enrollment._enrollment_results import (
 )
 
 from ._admitted import Admitted
-from ._answers import error_answer, json_answer, not_found, see_other, wants_json
-from ._forgery import is_unforged
+from ._answers import error_answer, not_found, see_other
 from ._messages import FORGED, SECOND_FACTOR_NOT_PROVEN
 from ._re_authentication import sign_in_again
-from ._standings import REAUTHENTICATION_REQUIRED, RECENT, SECOND_FACTOR_REQUIRED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -63,6 +60,9 @@ if TYPE_CHECKING:
     from xtr_security_core.authentication.token.token_interface import TokenInterface
     from xtr_security_core.user.user_interface import UserInterface
     from xtr_security_csrf import CsrfTokenManagerInterface
+    from xtr_security_http.authentication.factor_change_guard_interface import (
+        FactorChangeGuardInterface,
+    )
     from xtr_security_http.firewall_map_interface import FirewallMapInterface
     from xtr_translation_contracts import TranslatorInterface
 
@@ -88,6 +88,7 @@ class EnrollmentGuard:
         "_clock",
         "_csrf_token_managers",
         "_enrolled_factors",
+        "_factor_change_guard",
         "_firewall_map",
         "_firewalls",
         "_settings",
@@ -106,6 +107,7 @@ class EnrollmentGuard:
         csrf_token_managers: ServiceLocator[CsrfTokenManagerInterface],
         trust_resolver: AuthenticationTrustResolverInterface,
         enrolled_factors: ServiceLocator[EnrolledFactors],
+        factor_change_guard: FactorChangeGuardInterface,
         *,
         settings: EnrollmentSettings,
         clock: ClockInterface,
@@ -122,8 +124,11 @@ class EnrollmentGuard:
             csrf_token_managers: Holds the family's token manager, when one is
                 registered.
             trust_resolver: Tells a finished sign-in, and a recent one.
-            enrolled_factors: Holds the reader of what a user enrolled,
-                registered while the routes serve.
+            enrolled_factors: Holds the reader of what a user enrolled.
+            factor_change_guard: The family's guard, weighing whether a
+                finished sign-in may change the factors: the one every package
+                managing factors asks, so one rule governs them all — the
+                step's own unless the application registers another.
             settings: What the deployment configured the routes with.
             clock: The reader of the current instant.
             translator: Translates the message of a refusal, or ``None`` to
@@ -136,6 +141,7 @@ class EnrollmentGuard:
         self._csrf_token_managers = csrf_token_managers
         self._trust_resolver = trust_resolver
         self._enrolled_factors = enrolled_factors
+        self._factor_change_guard = factor_change_guard
         self._settings = settings
         self._clock = clock
         self._translator = translator
@@ -214,9 +220,12 @@ class EnrollmentGuard:
             return not_found(response)
         user, token, firewall = signed_in
         admitted = Admitted(user, token, firewall, wants_json(request), parked_session_of(request))
+        csrf_token_manager = (
+            await self._csrf_token_managers.get(None) if None in self._csrf_token_managers else None
+        )
         if not await is_unforged(
             request,
-            self._csrf_token_managers,
+            csrf_token_manager,
             token_id=self._settings.csrf_token_id,
             parameter=self._settings.csrf_parameter,
             header=self._settings.csrf_header,
@@ -231,16 +240,16 @@ class EnrollmentGuard:
                 )
             return response.with_status(HTTPStatus.FORBIDDEN)
         standing = await self.standing(token, user, firewall)
-        if standing == SECOND_FACTOR_REQUIRED:
+        if standing is FactorChangeStanding.SECOND_FACTOR_REQUIRED:
             return await self.refused(
                 admitted,
                 response,
                 action=action,
                 status=HTTPStatus.FORBIDDEN,
-                error=SECOND_FACTOR_REQUIRED,
+                error=FactorChangeStanding.SECOND_FACTOR_REQUIRED.value,
                 message=SECOND_FACTOR_NOT_PROVEN,
             )
-        if standing == REAUTHENTICATION_REQUIRED:
+        if standing is FactorChangeStanding.REAUTHENTICATION_REQUIRED:
             return await sign_in_again(
                 admitted,
                 response,
@@ -254,26 +263,20 @@ class EnrollmentGuard:
         token: TokenInterface,
         user: UserInterface,
         firewall: TwoFactorFirewall,
-    ) -> str:
+    ) -> FactorChangeStanding:
         """Tell whether the finished sign-in ``token`` may change the factors now.
 
+        Asked of the family's guard, the one every package managing factors
+        asks, in the realm the firewall keeps its users' factors under.
+
         Returns:
-            :data:`RECENT` when it may; :data:`SECOND_FACTOR_REQUIRED` when
-            it proved no second factor while the user holds one — a browser
-            trusted to skip the step left to the trust resolver, which asks it
-            to sign in again, and the step then runs;
-            :data:`REAUTHENTICATION_REQUIRED` when the trust resolver finds it
-            not recent.
+            ``RECENT`` when it may; ``SECOND_FACTOR_REQUIRED`` when it proved
+            no second factor while the user holds one — a browser trusted to
+            skip the step left to the trust resolver, which asks it to sign in
+            again, and the step then runs; ``REAUTHENTICATION_REQUIRED`` when
+            the trust resolver finds it not recent.
         """
-        proofs = token.get_authentication_proofs()
-        proven = any(method in proofs for method in self._settings.second_factor_methods)
-        if not proven and not token.has_attribute(TwoFactorTokenAttributes.TRUSTED_DEVICE):
-            factors = await self.enrolled_factors()
-            if await factors.holds_a_factor(firewall.realm, user.get_user_identifier()):
-                return SECOND_FACTOR_REQUIRED
-        if not self._trust_resolver.is_authenticated_recently(token):
-            return REAUTHENTICATION_REQUIRED
-        return RECENT
+        return await self._factor_change_guard.standing(token, user, firewall.name, firewall.realm)
 
     async def throttled(self, admitted: Admitted) -> int:
         """Count a code checked for the admitted user; return how long to wait past the limit."""

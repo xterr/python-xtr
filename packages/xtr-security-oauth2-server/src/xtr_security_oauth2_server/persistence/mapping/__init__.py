@@ -15,6 +15,5 @@ from __future__ import annotations
 
 from .client_mapping_mixin import ClientMappingMixin
 from .driver import Driver
-from .mapped_table import mapped_table
 
-__all__ = ["ClientMappingMixin", "Driver", "mapped_table"]
+__all__ = ["ClientMappingMixin", "Driver"]

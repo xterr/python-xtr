@@ -340,6 +340,131 @@ The
 shows the enrolment of an app and of an email address. It also shows the
 routes of the step, the backup codes and the trusted browsers.
 
+### Sign in with a passkey
+
+A passkey is a key pair that the device of the user keeps. The browser signs with the key, and
+the user types no secret. The `xtr-security-webauthn` package adds this sign-in to a firewall.
+The firewall must keep a session, because the sign-in keeps its options there.
+
+1. Add the package:
+
+   ```sh
+   uv run xtr-recipes recipes:add xtr-security-webauthn
+   ```
+
+   The recipe lists `WebauthnBundle` and writes `src/shop/config/packages/webauthn.py` and
+   `src/shop/config/routes/webauthn.py`. It also adds three variables to `.env`, with no value.
+2. Put the domain of the site in `.env`, under the name `WEBAUTHN_RP_ID`.
+3. Make a key for each of the two secrets:
+
+   ```sh
+   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+4. Put the two values in `.env.local`, under the names `WEBAUTHN_OPTIONS_THROTTLING_SECRET` and
+   `WEBAUTHN_FAKE_CREDENTIALS_SECRET`.
+5. Change the firewall in `src/shop/config/packages/security.py`:
+
+   ```python
+   from xtr_dependency_injection import env
+   from xtr_security.bundle import FirewallConfig, FormLoginConfig
+   from xtr_security_two_factor.bundle import (
+       TwoFactorAuthenticatorConfig,
+       TwoFactorThrottlingConfig,
+   )
+   from xtr_security_webauthn.bundle import OptionsThrottlingConfig, WebauthnAuthenticatorConfig
+
+   FIREWALL = FirewallConfig(
+       pattern=r"^/",
+       stateless=False,
+       provider="staff",
+       entry_point="form_login",
+       authenticators=(
+           FormLoginConfig(login_path="/login"),
+           TwoFactorAuthenticatorConfig(
+               throttling=TwoFactorThrottlingConfig(secret=env("TWO_FACTOR_THROTTLING_SECRET")),
+           ),
+           WebauthnAuthenticatorConfig(
+               login_path="/login",
+               realm="default",
+               options_throttling=OptionsThrottlingConfig(
+                   secret=env("WEBAUTHN_OPTIONS_THROTTLING_SECRET"),
+               ),
+           ),
+       ),
+   )
+   ```
+
+   The passkey joins the form login and the second step on the one firewall. The form login and
+   the passkey both send an unauthenticated request to a page. Name the one to use in
+   `entry_point`. Set the passkey's `realm` to the step's. The same guard then weighs a passkey
+   change and the step's own enrolment.
+
+   A script asks `/login/passkey/options` for the options. The script sends the answer of the
+   browser to `/login/passkey/check`.
+6. Change the access rules in the `security` function. Keep the earlier rules and put the passkey
+   rules first:
+
+   ```python
+   @configure
+   def security() -> SecurityConfig:
+       return SecurityConfig(
+           password_hashers={InMemoryUser: AutoHasherConfig()},
+           providers={"staff": InMemoryUserProviderConfig(users=USERS)},
+           firewalls={"main": FIREWALL},
+           access_control=(
+               AccessControlConfig(path=r"^/login/passkey", attribute="PUBLIC_ACCESS"),
+               AccessControlConfig(path=r"^/account/passkeys", attribute="IS_AUTHENTICATED_FULLY"),
+               AccessControlConfig(path=r"^/login$", attribute="PUBLIC_ACCESS"),
+               AccessControlConfig(path=r"^/2fa", attribute="IS_AUTHENTICATED_2FA_IN_PROGRESS"),
+               AccessControlConfig(path=r"^/", attribute="IS_AUTHENTICATED_FULLY"),
+           ),
+       )
+   ```
+
+7. Count the requests for options in the storage you already registered. The `rate_limiter_storage`
+   of the second step counts them too: one `StorageInterface` serves both, so register no second
+   one.
+
+8. Write the page of the passkeys at `/account/passkeys`. The `PasskeyManagement` dependency
+   gives the page the passkeys of the user and the paths of the routes:
+
+   ```python
+   from typing import Annotated
+
+   from xtr_security_webauthn.decorator import PasskeyManagement, PasskeyManagementContext
+
+
+   @router.get("/account/passkeys", name="passkeys")
+   async def passkeys(
+       context: Annotated[PasskeyManagementContext, PasskeyManagement()],
+   ) -> dict[str, object]:
+       """Answer with the passkeys of the user and the paths of the routes."""
+       return {"passkeys": list(context.passkeys), "paths": dict(context.paths)}
+   ```
+
+9. Describe the firewall:
+
+   ```sh
+   uv run shop debug:firewall main
+   ```
+
+   The command shows the form login as the entry point, with the passkey and the second step
+   beside it.
+
+> [!WARNING]
+> Do not let another origin send requests with credentials to the passkey paths. The routes
+> accept only JSON, and a CORS policy with credentials removes that protection.
+
+> [!NOTE]
+> A passkey that verifies the user, for example with a fingerprint, proves two factors. NIST SP
+> 800-63B-4 puts it at AAL2. A passkey that only tests the presence of the user proves one
+> factor.
+
+The
+[xtr-security-webauthn README](https://github.com/xterr/python-xtr/tree/main/packages/xtr-security-webauthn)
+shows the routes, the Signal API, the decoys and the storage of the passkeys.
+
 ## Next step
 
 - [Test an application](testing.md) drives a protected route in a test.

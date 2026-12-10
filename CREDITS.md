@@ -20,6 +20,7 @@ contributors.
 | [thephpleague/oauth2-server-bundle](https://github.com/thephpleague/oauth2-server-bundle) (Robin Chalas, Trikoder) | xtr-security-oauth2-server |
 | [steverhoades/oauth2-openid-connect-server](https://github.com/steverhoades/oauth2-openid-connect-server) (Steve Rhoades) | xtr-security-openid-connect-server |
 | [scheb/2fa](https://github.com/scheb/2fa) (Christian Scheb) | xtr-security-two-factor |
+| [web-auth/webauthn-framework](https://github.com/web-auth/webauthn-framework) (Spomky-Labs) | xtr-security-webauthn |
 | [Lithium](https://github.com/UnionOfRAD/lithium) (Union of RAD) and the gettext PO parser by Clemens Tolboom | xtr-translation |
 
 All of them are released under the MIT license, except Lithium, released under the BSD 3-Clause

@@ -20,9 +20,9 @@ from xtr_http_message_contracts import (
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.authentication.authentication_utils import AuthenticationUtils
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util import with_state_bag
 
 from xtr_security_two_factor._parked_sign_in import parked_sign_in
-from xtr_security_two_factor._state_bag import with_state_bag
 
 if TYPE_CHECKING:
     from .two_factor_form_context import TwoFactorFormContext

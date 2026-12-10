@@ -1693,6 +1693,152 @@ constraint when one is configured. A denial no scope took part in is not this ha
 answer: it goes to `inner`, which answering `None` hands back to the regular access-denied
 handling.
 
+### Helpers for routes of your own
+
+A route changing or showing what protects an account — a package's enrolment routes, or one the
+application writes — answers and guards the way the family's routes do, through
+`xtr_security_http.util`:
+
+- **`json_answer(response, status, document)`** answers through the response the route was
+  handed; **`json_response(response_factory, status, document)`** builds one, for a step that was
+  handed none; **`written_as_json(response, document)`** writes the body alone. Every one carries
+  `Cache-Control: no-store` and `Pragma: no-cache` — `UNCACHED`, which **`uncached(response)`**
+  sets on an answer of another kind, a redirect say: an answer about an account belongs to the one
+  client that asked.
+- **`media_type_of(request)`** reads the body's media type, its parameters dropped and its case
+  folded; **`wants_json(request)`** tells a script — a JSON body, or an `Accept` preferring JSON —
+  from a browser's form, to pick the answer's shape. It proves nothing: never guard on it.
+- **`await is_unforged(request, csrf_token_manager, token_id=..., parameter=..., header=...)`**
+  tells whether a request proves a foreign page did not forge it: a body whose media type is
+  exactly `application/json`, whatever its case and parameters — `text/plain; charset=json` is
+  not, even with a JSON body — or a forgery token the manager minted under `token_id`, read from
+  `header` (`DEFAULT_CSRF_HEADER`, `X-CSRF-Token`) or else from the body's `parameter`. A header
+  token is validated like any other, never trusted for being there. With no manager (`None`) or
+  no `token_id`, exact JSON is the only proof left. The route resolves the manager itself: the
+  helper names no container.
+- **`with_state_bag(request, connection)`** hands the request message an endpoint was given the
+  state bag the firewall parked the token and the session on, read off the framework's
+  `Request`, so the route reads them as the firewall's steps do.
+- **`base64url(data)`** writes bytes as base64url without padding, the way the family's JSON
+  carries a binary value; **`decoded_base64url(text)`** reads it back strictly — text holding any
+  character outside the alphabet, padding anywhere but at its end, or a length no encoding has
+  is no base64url at all and reads `None`, never other bytes than it shows. `BASE64URL` is the
+  alphabet itself, matched in full.
+- **`client_key(request)`** returns the client a request is counted as: its IPv4 address, or its
+  IPv6 /64 — one subscriber is handed a whole /64 and picks any address in it at will, so
+  counting each address would let one client count as many — with an IPv4-mapped address read
+  as the IPv4 address it carries, and every request whose address the server did not report
+  readable counted under one shared key.
+
+```python
+from http import HTTPStatus
+
+from xtr_security_http.util import DEFAULT_CSRF_HEADER, is_unforged, json_answer
+
+
+async def rename_action(request, response, csrf_token_manager):
+    unforged = await is_unforged(
+        request,
+        csrf_token_manager,  # None when the application registers no manager
+        token_id="account",
+        parameter="_csrf_token",
+        header=DEFAULT_CSRF_HEADER,
+    )
+    if not unforged:
+        return await json_answer(response, HTTPStatus.FORBIDDEN, {"error": "invalid_csrf_token"})
+    ...
+```
+
+> **CORS.** Exact JSON proves a request unforged only because a browser sends
+> `application/json` from a foreign page after a preflight the application's CORS policy
+> answers. A policy allowing credentials from another origin on the route's path removes that
+> protection: keep such paths out of it, or ask for a token.
+
+### Changing what protects an account
+
+A sign-in that may use an account is not always one that may change what protects it — add a
+passkey, replace an authenticator app, remove a second factor. Every package letting a user
+change a factor asks one guard and announces the change on one event, so the packages agree on
+who may change what, and one listener hears of every change.
+
+**`FactorChangeGuardInterface`** (`xtr_security_http.authentication`) answers
+`await standing(token, user, firewall_name, realm)` with a **`FactorChangeStanding`**: `RECENT`
+(the change may go ahead), `REAUTHENTICATION_REQUIRED` (sign in again first) or
+`SECOND_FACTOR_REQUIRED` (the sign-in proved no second factor while the user holds one). Each
+value is the error code a route refusing the change answers with. It is asked of a finished
+sign-in only — the caller checks `is_full_fledged` first — and `realm` is the realm the change
+is made in: the guard weighs the user's factors there, whichever firewall serves the request.
+**`RecencyFactorChangeGuard(trust_resolver)`** is the fallback: `RECENT` while the trust
+resolver calls the sign-in recent, `REAUTHENTICATION_REQUIRED` otherwise, and never
+`SECOND_FACTOR_REQUIRED`.
+
+An application holds one guard, registered in a fixed order:
+
+- a package shipping a default guard registers it from its bundle's `load_extension` and
+  aliases `FactorChangeGuardInterface` to it —
+  [xtr-security-two-factor](../xtr-security-two-factor) does, whenever its bundle is active;
+- an application replacing that default, or supplying a guard where no package does, registers
+  its own under the interface itself, from its bundle's `load_extension`: a factory whose return
+  type is `FactorChangeGuardInterface`. A definition under a type outranks an alias of it, so
+  that guard decides whether or not a package aliased the interface;
+- a package that needs a guard registers the fallback from its bundle's `process`, and only when
+  `builder.has(FactorChangeGuardInterface)` is false.
+
+Every `load_extension` runs inside the merge pass the compiler runs first, before any bundle's
+`process`, and `has` finds an alias as well as a definition: the fallback never replaces a
+registered guard. Register a guard of your own from your bundle's `load_extension` — never from
+`process`, where whether it or a fallback is kept would hang on the order of the bundles — and
+as a factory, never as an alias: aliasing the interface from a second bundle while another
+package aliases it fails the build with `DuplicateServiceError`, as two bundles each defining it
+do.
+
+```python
+from xtr_dependency_injection import Bundle, NoConfig, as_bundle
+from xtr_security_core.authentication.authentication_trust_resolver_interface import (
+    AuthenticationTrustResolverInterface,
+)
+from xtr_security_http.authentication import FactorChangeGuardInterface, FactorChangeStanding
+
+
+class StepUpFactorChangeGuard(FactorChangeGuardInterface):
+    """Lets a factor change only right after the user signed in again."""
+
+    def __init__(self, trust_resolver: AuthenticationTrustResolverInterface) -> None:
+        self._trust_resolver = trust_resolver
+
+    async def standing(self, token, user, firewall_name, realm) -> FactorChangeStanding:
+        if self._trust_resolver.is_authenticated_very_recently(token):
+            return FactorChangeStanding.RECENT
+        return FactorChangeStanding.REAUTHENTICATION_REQUIRED
+
+
+def step_up_factor_change_guard(
+    trust_resolver: AuthenticationTrustResolverInterface,
+) -> FactorChangeGuardInterface:
+    return StepUpFactorChangeGuard(trust_resolver)
+
+
+@as_bundle("account")
+class AccountBundle(Bundle[NoConfig]):
+    def load_extension(self, config, services, builder) -> None:
+        # Registered under the interface itself: this definition outranks the alias
+        # xtr-security-two-factor points there, and stands alone without it.
+        _ = services.set(step_up_factor_change_guard)
+```
+
+A package dispatches **`FactorChangedEvent(user, realm, kind, change, notice_recipient=None)`**
+(`xtr_security_http.event`) on the main dispatcher once a change is stored, beside any event of
+its own: `kind` names the factor (`totp`, `email`, `backup_codes`, `passkey`, …), `change` is
+`"enrolled"` for a factor added, replaced or regenerated and `"removed"` for one taken away, and
+`notice_recipient` names where a notice goes instead of the user's confirmed address — the
+address an email factor replaced or removed. The readers are `get_user()`, `get_realm()`,
+`get_kind()`, `get_change()` and `get_notice_recipient()`.
+
+Tell users of every factor bound to or removed from their account — NIST SP 800-63B-4 asks for
+that notice. xtr-security-two-factor mails it when its email factor is on; an application
+without it subscribes to `FactorChangedEvent` itself. The same listener is where an application
+changes a security stamp, to end whatever a change should end — a remembered sign-in, say.
+
 ### Security events
 
 Ten events are raised around a request's authentication — `CheckPassportEvent`,
@@ -1785,6 +1931,10 @@ xtr_security_http/
 ├── session/                    the JSON a session keeps of the token and the last error,
 │                              and what a login does to the session it reattached
 ├── command/                    the console command: security:oidc:generate-token
+├── util/                       the target path a login returns to, and the helpers a route of
+│                              your own answers and guards with: JSON answers kept out of
+│                              every cache, the forgery check, the state bag, the base64url
+│                              pair, the client key
 └── exception/                  the errors this package adds
 ```
 

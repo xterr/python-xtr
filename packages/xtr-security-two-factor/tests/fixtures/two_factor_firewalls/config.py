@@ -59,6 +59,9 @@ __all__ = [
     "EMAIL_SENDER",
     "EMAIL_WITHOUT_RESEND_ENV",
     "ENROLLMENT_ENV",
+    "ENROLLMENT_KEY_HELD_ENV",
+    "ENROLLMENT_MULTI_FACTOR_ENV",
+    "ENROLLMENT_OWN_GUARD_ENV",
     "ENROLLMENT_PAGE",
     "ENROLLMENT_WHITELISTED_ENV",
     "JSON_BACKUP_CODES_ENV",
@@ -172,6 +175,18 @@ ENROLLMENT_ENV: Final = "enrollment"
 #: As :data:`ENROLLMENT_ENV`, a sign-in from the test client's address skipping its step.
 ENROLLMENT_WHITELISTED_ENV: Final = "enrollment_whitelisted"
 
+#: As :data:`ENROLLMENT_ENV`, the password's passport stating what a passkey checking its holder
+#: proves instead: a key held, the holder present, several factors at once.
+ENROLLMENT_MULTI_FACTOR_ENV: Final = "enrollment_multi_factor"
+
+#: As :data:`ENROLLMENT_WHITELISTED_ENV`, the password's passport stating what a passkey its holder
+#: only touched proves instead: a key held and the holder present, no more.
+ENROLLMENT_KEY_HELD_ENV: Final = "enrollment_key_held"
+
+#: As :data:`ENROLLMENT_ENV`, a bundle of the application's own registering the guard every
+#: change of factors is weighed by: one asking every sign-in for a second factor.
+ENROLLMENT_OWN_GUARD_ENV: Final = "enrollment_own_guard"
+
 #: Where the application renders its enrolment page in those environments: the default
 #: ``enrollment.page``, beside the step's own routes.
 ENROLLMENT_PAGE: Final = "/account/two-factor"
@@ -262,7 +277,15 @@ def preparing_on_access_denied(config: SecurityConfig) -> SecurityConfig:
 
 
 @configure
-@when(CSRF_ENV, EMAIL_CSRF_ENV, ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
+@when(
+    CSRF_ENV,
+    EMAIL_CSRF_ENV,
+    ENROLLMENT_ENV,
+    ENROLLMENT_WHITELISTED_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
+)
 def carrying_forgery_tokens(config: SecurityConfig) -> SecurityConfig:
     """Have the login form and the code form carry a forgery token."""
     changed = _with_main(config, enable_csrf=True)
@@ -393,6 +416,9 @@ def offering_email() -> TwoFactorConfig:
     EMAIL_WITHOUT_RESEND_ENV,
     ENROLLMENT_ENV,
     ENROLLMENT_WHITELISTED_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
 )
 def counting_more_codes(config: SecurityConfig) -> SecurityConfig:
     """Let an account submit enough codes for an emailed one to be spent by its wrong tries."""
@@ -427,7 +453,13 @@ def trusting_browsers_without_a_secret(config: TwoFactorConfig) -> TwoFactorConf
 
 
 @configure
-@when(ENROLLMENT_ENV, ENROLLMENT_WHITELISTED_ENV)
+@when(
+    ENROLLMENT_ENV,
+    ENROLLMENT_WHITELISTED_ENV,
+    ENROLLMENT_MULTI_FACTOR_ENV,
+    ENROLLMENT_KEY_HELD_ENV,
+    ENROLLMENT_OWN_GUARD_ENV,
+)
 def offering_enrolment() -> TwoFactorConfig:
     """Serve the enrolment routes, every factor offered, a recent second factor asked of them."""
     return TwoFactorConfig(
@@ -451,7 +483,7 @@ def offering_enrolment() -> TwoFactorConfig:
 
 
 @configure
-@when(ENROLLMENT_WHITELISTED_ENV)
+@when(ENROLLMENT_WHITELISTED_ENV, ENROLLMENT_KEY_HELD_ENV)
 def skipping_the_step_from_the_test_client(config: TwoFactorConfig) -> TwoFactorConfig:
     """Let a sign-in from the address the test client connects from skip its second step."""
     return replace(config, ip_whitelist=("127.0.0.1",))

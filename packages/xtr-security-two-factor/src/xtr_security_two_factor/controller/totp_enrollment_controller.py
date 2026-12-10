@@ -5,6 +5,8 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
+
 from xtr_security_two_factor._endpoint_paths import (
     ROUTE_NAMES,
     TOTP_BEGIN_PATH,
@@ -61,7 +63,8 @@ class TotpEnrollmentController:
 
     A change is announced with a
     :class:`~xtr_security_two_factor.event.TwoFactorEnrolledEvent` or a
-    :class:`~xtr_security_two_factor.event.TwoFactorRemovedEvent` once stored.
+    :class:`~xtr_security_two_factor.event.TwoFactorRemovedEvent` once stored,
+    then on the family's :class:`~xtr_security_http.event.FactorChangedEvent`.
 
     It answers ``404`` when the enrolment routes or the authenticator app
     are off; the enrolment service is reached through a locator, so this is
@@ -165,6 +168,9 @@ class TotpEnrollmentController:
         _ = await self._event_dispatcher.dispatch(
             TwoFactorEnrolledEvent(admitted.user, admitted.firewall.realm, _PROVIDER),
         )
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(admitted.user, admitted.firewall.realm, _PROVIDER, "enrolled"),
+        )
         return await self._guard.done(
             admitted,
             response,
@@ -199,6 +205,9 @@ class TotpEnrollmentController:
         _ = await factors.drop_backup_codes_unless_a_factor_is_left(realm, user_identifier)
         _ = await self._event_dispatcher.dispatch(
             TwoFactorRemovedEvent(admitted.user, realm, _PROVIDER),
+        )
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(admitted.user, realm, _PROVIDER, "removed"),
         )
         return await self._guard.done(
             admitted,

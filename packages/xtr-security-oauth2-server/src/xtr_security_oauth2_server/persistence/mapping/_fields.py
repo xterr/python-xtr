@@ -9,8 +9,6 @@ from ._tables import REGISTRATION_COLUMNS
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from sqlalchemy import Table
-
     type Properties = dict[str, object]
 
 __all__ = [
@@ -21,7 +19,6 @@ __all__ = [
     "HOLDER",
     "REFRESH_TOKEN",
     "REGISTRATION",
-    "columns",
 ]
 
 REGISTRATION: Final[Mapping[str, str]] = {
@@ -77,8 +74,3 @@ own name.
 
 BESIDE: Final = "_access_token_identifier"
 """Where the access-token column of a refresh token lands, for the same reason."""
-
-
-def columns(table: Table, fields: Mapping[str, str]) -> Properties:
-    """Return which column of ``table`` each attribute named by ``fields`` is."""
-    return {attribute: table.c[column] for attribute, column in fields.items()}

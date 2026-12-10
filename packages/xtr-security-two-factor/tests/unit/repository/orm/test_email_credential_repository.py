@@ -27,13 +27,8 @@ pytestmark = pytest.mark.anyio
 
 
 async def _repository(database: Database) -> EmailCredentialRepository:
-    scope_factory, connection_registry = await database.units()
-    return EmailCredentialRepository(
-        scope_factory,
-        connection_registry,
-        CONNECTION,
-        EmailCredential,
-    )
+    scope_factory, _ = await database.units()
+    return EmailCredentialRepository(scope_factory, CONNECTION, EmailCredential)
 
 
 async def test_a_save_commits_its_own_unit(tmp_path: Path) -> None:
