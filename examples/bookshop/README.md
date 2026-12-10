@@ -128,9 +128,16 @@ on, and answered 500. Without the server:
 `bookshop router:match /books/978-0135957059` names the one a path reaches and what it reads
 out of it — neither needs `--app`, because `config/packages/http_kernel.py` names the application.
 
-### Security — a firewall, roles and a voter
+### Security — firewalls, roles, a voter, a second step and passkeys
 
-One `api` firewall (`config/packages/security.py`) covers every route and accepts a self-issued JSON Web
+Two firewalls (`config/packages/security.py`), matched in order — the `shop` one first. The stateful `shop` firewall
+claims the sign-in and account pages: a form login (`/login`, its form carrying a forgery token, the entry point),
+a second step after it (`xtr-security-two-factor` — a code from an authenticator app checked at `/2fa_check`, its
+own enrolment routes under `/account/two-factor` served by `config/routes/two_factor.py`, kept in this process),
+and a passkey sign-in beside them (`xtr-security-webauthn` — its options and check paths answer JSON for the page's
+script, the passkey management routes under `/account/passkeys` served by `config/routes/webauthn.py`, the pages
+in `web/pages.py` with @simplewebauthn/browser loaded from a CDN). The stateless `api` firewall claims every route
+the shop one leaves alone and accepts a self-issued JSON Web
 Token; the JWT bundle (`config/packages/jwt.py`) signs with the key minted once into `secrets/` (see the start). The
 catalog, search, the order list and placing an order stay open — the shop has always served them
 so — while a single order, `/me` and the admin slice require a caller, and `/admin` an admin:
@@ -147,6 +154,18 @@ ADMIN=$(curl -s -X POST localhost:8080/token \
   -d '{"identifier":"root@example.com","password":"r00t"}' | jq -r .access_token)
 curl -s -H "Authorization: Bearer $ADMIN" localhost:8080/admin/stats # 200 {"orders": N}
 ```
+
+The shop's own sign-in, served on localhost (WEBAUTHN_RP_ID=localhost, a WebAuthn-secure origin — start it
+with WEB_PORT=8000 uv run bookshop-web, or another free port; a passkey ceremony needs the page origin's
+host to be the RP id):
+
+    open http://localhost:8000/login      # the form, beside the passkey button
+
+Sign in as ada@example.com / s3cret; once she enrols an authenticator app (the enrolment routes under
+/account/two-factor answer JSON, so drive them from a console), every later sign-in asks for the app's
+code — or a backup code — at /2fa. A passkey is added on /account/passkeys, signs in without a username
+from /login, and is listed, renamed and removed on the same page. The second step and the passkeys are
+kept in this process — restart the server and every enrolment is gone, the demo starting over.
 
 - `web/routes.py` carries no firewall dependency of its own: the firewalls `config/packages/security.py`
   matches run as the firewall — a subscriber the security bundle registers over the kernel

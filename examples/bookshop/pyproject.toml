@@ -41,9 +41,21 @@ dependencies = [
     # the /token password check.
     "xtr-security",
     "xtr-security-core",
+    # The forgery-token manager the shop firewall's forms carry their tokens
+    # through: the login page mints one, the code form and the enrolment routes
+    # check one.
+    "xtr-security-csrf",
     "xtr-security-http",
     "xtr-security-jwt",
     "xtr-password-hasher",
+    # The second sign-in step (a code from an authenticator app) and passkeys
+    # (WebAuthn): both add-on bundles ride on the security family's. [console]
+    # adds the two-factor:* and webauthn:* commands. The shop firewall keeps its
+    # pending sign-ins in a session, so the family's HTTP foundation is listed
+    # too: the application registers the session storage itself.
+    "xtr-security-two-factor",
+    "xtr-security-webauthn",
+    "xtr-http-foundation",
     # Incoming webhooks: the payments provider posts here. The endpoint is a route
     # resource — config/routes/webhook.py is what registers it, and the consumer of
     # what it read runs on the bus, where a sender that times out never waits.
@@ -118,9 +130,12 @@ xtr-translation          = { path = "../../packages/xtr-translation", editable =
 xtr-translation-contracts = { path = "../../packages/xtr-translation-contracts", editable = true }
 xtr-security             = { path = "../../packages/xtr-security", editable = true }
 xtr-security-core        = { path = "../../packages/xtr-security-core", editable = true }
+xtr-security-csrf        = { path = "../../packages/xtr-security-csrf", editable = true }
 xtr-security-http        = { path = "../../packages/xtr-security-http", editable = true }
 xtr-security-jwt         = { path = "../../packages/xtr-security-jwt", editable = true }
 xtr-password-hasher      = { path = "../../packages/xtr-password-hasher", editable = true }
+xtr-security-two-factor  = { path = "../../packages/xtr-security-two-factor", editable = true }
+xtr-security-webauthn    = { path = "../../packages/xtr-security-webauthn", editable = true }
 xtr-webhook              = { path = "../../packages/xtr-webhook", editable = true }
 xtr-maker                = { path = "../../packages/xtr-maker", editable = true }
 xtr-web-profiler         = { path = "../../packages/xtr-web-profiler", editable = true }

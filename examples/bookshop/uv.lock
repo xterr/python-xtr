@@ -342,6 +342,7 @@ dependencies = [
     { name = "xtr-dotenv" },
     { name = "xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
     { name = "xtr-http-kernel" },
     { name = "xtr-lock" },
     { name = "xtr-logging" },
@@ -354,8 +355,11 @@ dependencies = [
     { name = "xtr-scheduler", extra = ["cron"] },
     { name = "xtr-security" },
     { name = "xtr-security-core" },
+    { name = "xtr-security-csrf" },
     { name = "xtr-security-http" },
     { name = "xtr-security-jwt" },
+    { name = "xtr-security-two-factor" },
+    { name = "xtr-security-webauthn" },
     { name = "xtr-service-contracts" },
     { name = "xtr-storage" },
     { name = "xtr-translation", extra = ["xliff", "yaml"] },
@@ -387,6 +391,7 @@ requires-dist = [
     { name = "xtr-dotenv", editable = "../../packages/xtr-dotenv" },
     { name = "xtr-event-dispatcher", editable = "../../packages/xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts", editable = "../../packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "../../packages/xtr-http-foundation" },
     { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
     { name = "xtr-lock", editable = "../../packages/xtr-lock" },
     { name = "xtr-logging", editable = "../../packages/xtr-logging" },
@@ -399,8 +404,11 @@ requires-dist = [
     { name = "xtr-scheduler", extras = ["cron"], editable = "../../packages/xtr-scheduler" },
     { name = "xtr-security", editable = "../../packages/xtr-security" },
     { name = "xtr-security-core", editable = "../../packages/xtr-security-core" },
+    { name = "xtr-security-csrf", editable = "../../packages/xtr-security-csrf" },
     { name = "xtr-security-http", editable = "../../packages/xtr-security-http" },
     { name = "xtr-security-jwt", editable = "../../packages/xtr-security-jwt" },
+    { name = "xtr-security-two-factor", editable = "../../packages/xtr-security-two-factor" },
+    { name = "xtr-security-webauthn", editable = "../../packages/xtr-security-webauthn" },
     { name = "xtr-service-contracts", editable = "../../packages/xtr-service-contracts" },
     { name = "xtr-storage", editable = "../../packages/xtr-storage" },
     { name = "xtr-translation", extras = ["xliff", "yaml"], editable = "../../packages/xtr-translation" },
@@ -620,6 +628,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4e/7b/ae546e10f153fcf9a6afd8b9fe4730bdfeb8fdcb93178d54122973ef3f4c/fastapi-0.162.5.tar.gz", hash = "sha256:1ca37f64f61c99cebd38636e67525fb721c5e8c1169f07f2a35d73b0a63265d4", size = 531785, upload-time = "2026-11-11T22:29:53.177Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/10/19/5b9abfa67a29b862e509911eef40f4901f78aa48de32ad1f939b5c2b165e/fastapi-0.162.5-py3-none-any.whl", hash = "sha256:5303c67415fde762889ca337db79d27b755b8bd09cef314fa7a4340bb30bfd2b", size = 151782, upload-time = "2026-11-11T22:29:51.47Z" },
+]
+
+[[package]]
+name = "fido2"
+version = "2.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c8/1e/e6e7aaa9845e1353e529b415a63728f905554d4b2a63bd2ce1e8d2403f6a/fido2-2.3.0.tar.gz", hash = "sha256:59e49df81d8f471966648e694be02f21a7ca2e4eb2fac3a03da6db8c54aa56d8", size = 348657, upload-time = "2026-12-08T10:31:09.904Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5d/3e/98772a7e5f38bf7047997d12709e308d42d492b284b66f922827505122bf/fido2-2.3.0-py3-none-any.whl", hash = "sha256:5fccd1751dcee50a27c2d437c5469b92eaaabc85611a7b63eb51e605247014ad", size = 242288, upload-time = "2026-12-08T10:31:08.465Z" },
 ]
 
 [[package]]
@@ -2669,6 +2689,145 @@ dev = [
     { name = "xtr-console", editable = "../../packages/xtr-console" },
     { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
     { name = "xtr-http-message", editable = "../../packages/xtr-http-message" },
+]
+
+[[package]]
+name = "xtr-security-two-factor"
+version = "7.7.0"
+source = { editable = "../../packages/xtr-security-two-factor" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts" },
+    { name = "xtr-password-hasher" },
+    { name = "xtr-rate-limiter" },
+    { name = "xtr-security" },
+    { name = "xtr-security-core" },
+    { name = "xtr-security-csrf" },
+    { name = "xtr-security-http" },
+    { name = "xtr-translation-contracts" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=46" },
+    { name = "fastapi", specifier = ">=0.143.1" },
+    { name = "xtr-clock", editable = "../../packages/xtr-clock" },
+    { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher", editable = "../../packages/xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts", editable = "../../packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "../../packages/xtr-http-foundation" },
+    { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
+    { name = "xtr-http-message-contracts", editable = "../../packages/xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts", editable = "../../packages/xtr-logging-contracts" },
+    { name = "xtr-mailer", marker = "extra == 'mailer'", editable = "../../packages/xtr-mailer" },
+    { name = "xtr-mime", marker = "extra == 'mailer'", editable = "../../packages/xtr-mime" },
+    { name = "xtr-orm", marker = "extra == 'orm'", editable = "../../packages/xtr-orm" },
+    { name = "xtr-password-hasher", editable = "../../packages/xtr-password-hasher" },
+    { name = "xtr-rate-limiter", editable = "../../packages/xtr-rate-limiter" },
+    { name = "xtr-security", editable = "../../packages/xtr-security" },
+    { name = "xtr-security-core", editable = "../../packages/xtr-security-core" },
+    { name = "xtr-security-csrf", editable = "../../packages/xtr-security-csrf" },
+    { name = "xtr-security-http", editable = "../../packages/xtr-security-http" },
+    { name = "xtr-translation-contracts", editable = "../../packages/xtr-translation-contracts" },
+]
+provides-extras = ["orm", "mailer"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "aiosqlite", specifier = ">=0.20" },
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-console", editable = "../../packages/xtr-console" },
+    { name = "xtr-http-message", editable = "../../packages/xtr-http-message" },
+    { name = "xtr-lock", editable = "../../packages/xtr-lock" },
+    { name = "xtr-mailer", editable = "../../packages/xtr-mailer" },
+    { name = "xtr-mime", editable = "../../packages/xtr-mime" },
+    { name = "xtr-orm", editable = "../../packages/xtr-orm" },
+    { name = "xtr-security-jwt", editable = "../../packages/xtr-security-jwt" },
+    { name = "xtr-security-oauth2-server", editable = "../../packages/xtr-security-oauth2-server" },
+    { name = "xtr-security-openid-connect-server", editable = "../../packages/xtr-security-openid-connect-server" },
+    { name = "xtr-translation", extras = ["xliff"], editable = "../../packages/xtr-translation" },
+]
+
+[[package]]
+name = "xtr-security-webauthn"
+version = "7.7.0"
+source = { editable = "../../packages/xtr-security-webauthn" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "fido2" },
+    { name = "xtr-cache-contracts" },
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-http-message-contracts" },
+    { name = "xtr-lock" },
+    { name = "xtr-logging-contracts" },
+    { name = "xtr-rate-limiter" },
+    { name = "xtr-security" },
+    { name = "xtr-security-core" },
+    { name = "xtr-security-http" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=46" },
+    { name = "fastapi", specifier = ">=0.143.1" },
+    { name = "fido2", specifier = ">=2.3,<3" },
+    { name = "xtr-cache-contracts", editable = "../../packages/xtr-cache-contracts" },
+    { name = "xtr-clock", editable = "../../packages/xtr-clock" },
+    { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher", editable = "../../packages/xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts", editable = "../../packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-foundation", editable = "../../packages/xtr-http-foundation" },
+    { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
+    { name = "xtr-http-message-contracts", editable = "../../packages/xtr-http-message-contracts" },
+    { name = "xtr-lock", editable = "../../packages/xtr-lock" },
+    { name = "xtr-logging-contracts", editable = "../../packages/xtr-logging-contracts" },
+    { name = "xtr-orm", marker = "extra == 'orm'", editable = "../../packages/xtr-orm" },
+    { name = "xtr-rate-limiter", editable = "../../packages/xtr-rate-limiter" },
+    { name = "xtr-security", editable = "../../packages/xtr-security" },
+    { name = "xtr-security-core", editable = "../../packages/xtr-security-core" },
+    { name = "xtr-security-http", editable = "../../packages/xtr-security-http" },
+]
+provides-extras = ["orm"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "aiosqlite", specifier = ">=0.20" },
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-cache", editable = "../../packages/xtr-cache" },
+    { name = "xtr-console", editable = "../../packages/xtr-console" },
+    { name = "xtr-http-message", editable = "../../packages/xtr-http-message" },
+    { name = "xtr-logging", editable = "../../packages/xtr-logging" },
+    { name = "xtr-mailer", editable = "../../packages/xtr-mailer" },
+    { name = "xtr-mime", editable = "../../packages/xtr-mime" },
+    { name = "xtr-orm", editable = "../../packages/xtr-orm" },
+    { name = "xtr-security-openid-connect-server", editable = "../../packages/xtr-security-openid-connect-server" },
+    { name = "xtr-security-two-factor", editable = "../../packages/xtr-security-two-factor" },
 ]
 
 [[package]]

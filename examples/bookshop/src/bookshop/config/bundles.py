@@ -42,6 +42,15 @@ What each entry brings:
   webhook carried are handed to.
 - ``SecurityBundle`` — what ``JwtBundle`` requires: the firewalls, and the token storage
   the api firewall's jwt authenticator registers into.
+- ``TwoFactorBundle`` — the second sign-in step: after the shop firewall's form login, a
+  code from an authenticator app — or a backup code. Brings the security family, the clock,
+  the event dispatcher, the HTTP kernel and (xtr-lock being installed) the lock bundle with
+  it; the step's factors are kept in this process, and its enrolment routes are served by
+  ``config/routes/two_factor.py`` behind a recent sign-in that proved a second factor.
+- ``WebauthnBundle`` — passkeys: the WebAuthn ceremonies, a passkey authenticator listed
+  beside the shop firewall's form login, and the routes a signed-in user manages their
+  passkeys through, served by ``config/routes/webauthn.py``. Passkeys are kept in this
+  process; the family's factor-change guard is how this bundle and the step meet.
 - ``WebProfilerBundle`` — dev only, like the dependency it comes from: profiles every request
   the http kernel serves, draws the debug toolbar at the foot of every HTML page — ``/docs``,
   say — and serves each profile under ``/_profiler``, which ``config/routes/dev/web_profiler.py``
@@ -72,6 +81,8 @@ from xtr_remote_event.bundle import RemoteEventBundle
 from xtr_scheduler.bundle import SchedulerBundle
 from xtr_security.bundle import SecurityBundle
 from xtr_security_jwt.bundle import JwtBundle
+from xtr_security_two_factor.bundle import TwoFactorBundle
+from xtr_security_webauthn.bundle import WebauthnBundle
 from xtr_storage.bundle import StorageBundle
 from xtr_translation.bundle import TranslationBundle
 from xtr_web_profiler.bundle import WebProfilerBundle
@@ -103,6 +114,8 @@ BUNDLES = {
     ClockBundle: {"all": True},
     RemoteEventBundle: {"all": True},
     SecurityBundle: {"all": True},
+    TwoFactorBundle: {"all": True},
+    WebauthnBundle: {"all": True},
     WebProfilerBundle: {"dev": True},
     TranslationBundle: {"all": True},
 }
