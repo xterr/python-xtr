@@ -12,16 +12,14 @@ than under none.
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Final
+
+from xtr_http_foundation.client_address import client_address
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ServerRequestInterface
 
 __all__ = ["client_key"]
-
-_CLIENT: Final = "client"
-"""Where the server reports who it is talking to: the address first, then the port."""
 
 _SUBSCRIBER_PREFIX: Final = 64
 """The IPv6 prefix one subscriber is handed, and so the span counted as one client."""
@@ -35,7 +33,7 @@ def client_key(request: ServerRequestInterface) -> str:
     readable leaves every such request one client, counted under one key
     rather than under none; a name that is no address is kept as reported.
     """
-    reported = _reported_address(request)
+    reported = client_address(request)
     try:
         address = ipaddress.ip_address(reported)
     except ValueError:
@@ -45,12 +43,3 @@ def client_key(request: ServerRequestInterface) -> str:
             return str(address.ipv4_mapped)
         return str(ipaddress.IPv6Network((address, _SUBSCRIBER_PREFIX), strict=False))
     return str(address)
-
-
-def _reported_address(request: ServerRequestInterface) -> str:
-    """Return the address the server reported, or the empty one when it reported none."""
-    client = request.get_server_params().get(_CLIENT)
-    if isinstance(client, str) or not isinstance(client, Sequence):
-        return ""
-    first = client[0] if client else None
-    return first if isinstance(first, str) else ""

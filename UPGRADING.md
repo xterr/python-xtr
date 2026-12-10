@@ -14,6 +14,12 @@ the changes below are ones you can observe.
   moved or renamed it. See
   [Finding where a route is mounted](packages/xtr-http-kernel/README.md#finding-where-a-route-is-mounted).
 
+### xtr-http-foundation
+
+- `client_address(request)` is new: the address the server accepted the request from, or an empty
+  string when it reported nothing readable. The security family's client-key, login-throttling and
+  IP-whitelist readers now share it instead of each keeping a private copy.
+
 ### xtr-orm
 
 - `own_unit_session(scope_factory, connection)` is new: work that serves the whole application —

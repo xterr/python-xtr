@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Final, final, override
+from typing import TYPE_CHECKING, final, override
 
-from xtr_http_foundation import IpUtils
+from xtr_http_foundation import IpUtils, client_address
 
 from .two_factor_condition_interface import TwoFactorConditionInterface
 
 if TYPE_CHECKING:
-    from xtr_http_message_contracts import ServerRequestInterface
-
     from xtr_security_two_factor.authentication_context_interface import (
         AuthenticationContextInterface,
     )
@@ -20,9 +17,6 @@ if TYPE_CHECKING:
     )
 
 __all__ = ["IpWhitelistCondition"]
-
-_CLIENT: Final = "client"
-"""Where the server reports who it is talking to: the address first, then the port."""
 
 
 @final
@@ -66,19 +60,4 @@ class IpWhitelistCondition(TwoFactorConditionInterface):
     ) -> bool:
         """Tell whether the first factor came from an address off the allow list."""
         allowed = await self._ip_whitelist_provider.get_whitelisted_ips(context)
-        return not IpUtils.check_ip(_client_address(context.get_request()), allowed)
-
-
-def _client_address(request: ServerRequestInterface) -> str:
-    """Return the address the server accepted ``request`` from, or no address at all.
-
-    Nothing about a request itself says where it came from — only the server
-    that accepted it knows, and it says so among the server parameters. A
-    server that said nothing, or said something that is not an address, leaves
-    an address no network holds.
-    """
-    client = request.get_server_params().get(_CLIENT)
-    if isinstance(client, str) or not isinstance(client, Sequence):
-        return ""
-    first = client[0] if client else None
-    return first if isinstance(first, str) else ""
+        return not IpUtils.check_ip(client_address(context.get_request()), allowed)
