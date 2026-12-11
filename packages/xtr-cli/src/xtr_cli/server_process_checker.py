@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 from typing import TYPE_CHECKING, final
 
@@ -60,3 +61,14 @@ class ServerProcessChecker:
             return False
         line = self.command_line(server_record.pid)
         return line is not None and "uv" in line and server_record.entrypoint in line
+
+    def is_our_worker(self, server_record: ServerRecord) -> bool:
+        """Report whether the record's pid is still running the recorded command.
+
+        A worker is identified by its whole argv, not by a launcher's name:
+        a reused pid running anything else fails this check and is stale.
+        """
+        if not self.alive(server_record.pid) or server_record.cmd is None:
+            return False
+        line = self.command_line(server_record.pid)
+        return line is not None and shlex.join(server_record.cmd) in line

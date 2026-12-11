@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Final, cast, final
+from typing import Final, Literal, cast, final
 
 __all__ = ["ServerRecord"]
 
@@ -25,9 +25,12 @@ class ServerRecord:
         pid: The started process's id; always greater than 1, so a record can
             never name a process group or every process.
         project_dir: The absolute directory of the project being served.
-        entrypoint: The web entry point's label, as ``--entrypoint`` takes it.
+        entrypoint: The web entry point's label, or the worker's name.
         host: The host asked for, or ``None`` when the entry point decides.
         port: The port asked for, or ``None`` when the entry point decides.
+        kind: ``"server"`` for the web server, ``"worker"`` for a helper process.
+        cmd: The worker's argv, so a reused pid can be told from the real
+            worker; ``None`` for a server.
     """
 
     pid: int
@@ -35,6 +38,8 @@ class ServerRecord:
     entrypoint: str
     host: str | None
     port: int | None
+    kind: Literal["server", "worker"] = "server"
+    cmd: tuple[str, ...] | None = None
 
     @classmethod
     def parse(cls, raw: object) -> ServerRecord | None:
@@ -71,7 +76,28 @@ class ServerRecord:
             )
         ):
             return None
-        return cls(pid=pid, project_dir=project_dir, entrypoint=entrypoint, host=host, port=port)
+        kind = fields.get("kind", "server")
+        cmd = fields.get("cmd")
+        if kind == "worker":
+            parts = cast("list[object]", cmd) if isinstance(cmd, list) else []
+            if not parts or not all(isinstance(part, str) for part in parts):
+                return None
+            command: tuple[str, ...] | None = tuple(part for part in parts if isinstance(part, str))
+            record_kind: Literal["server", "worker"] = "worker"
+        elif kind == "server" and cmd is None:
+            command = None
+            record_kind = "server"
+        else:
+            return None
+        return cls(
+            pid=pid,
+            project_dir=project_dir,
+            entrypoint=entrypoint,
+            host=host,
+            port=port,
+            kind=record_kind,
+            cmd=command,
+        )
 
     def as_json(self) -> str:
         """Return the record as the JSON the registry writes."""
@@ -81,5 +107,7 @@ class ServerRecord:
             "entrypoint": self.entrypoint,
             "host": self.host,
             "port": self.port,
+            "kind": self.kind,
+            "cmd": list(self.cmd) if self.cmd is not None else None,
         }
         return json.dumps(fields)

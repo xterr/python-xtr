@@ -74,3 +74,39 @@ def test_a_record_survives_its_own_json() -> None:
     )
 
     assert ServerRecord.parse(cast("object", json.loads(record.as_json()))) == record
+
+
+def test_a_worker_record_survives_its_own_json() -> None:
+    record = ServerRecord(
+        pid=4242,
+        project_dir="/home/ada/shop",
+        entrypoint="build",
+        host=None,
+        port=None,
+        kind="worker",
+        cmd=("npm", "run", "watch"),
+    )
+
+    assert ServerRecord.parse(cast("object", json.loads(record.as_json()))) == record
+
+
+def test_a_record_without_a_kind_is_a_server() -> None:
+    record = ServerRecord.parse(_raw())
+
+    assert record is not None
+    assert record.kind == "server"
+    assert record.cmd is None
+
+
+@pytest.mark.parametrize("kind", ["bogus", 3, True, None])
+def test_an_unknown_kind_is_refused(kind: object) -> None:
+    assert ServerRecord.parse(_raw(kind=kind)) is None
+
+
+@pytest.mark.parametrize("cmd", [None, [], [3], "npm run watch"])
+def test_a_worker_without_a_real_command_is_refused(cmd: object) -> None:
+    assert ServerRecord.parse(_raw(kind="worker", entrypoint="build", cmd=cmd)) is None
+
+
+def test_a_server_with_a_command_is_refused() -> None:
+    assert ServerRecord.parse(_raw(cmd=["npm"])) is None

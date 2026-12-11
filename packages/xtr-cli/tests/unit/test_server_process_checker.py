@@ -125,3 +125,52 @@ def test_a_reused_pid_running_something_else_is_not_our_server(
     monkeypatch.setattr(ServerProcessChecker, "command_line", line)
 
     assert ServerProcessChecker().is_our_server(_record()) is False
+
+
+def _worker_record() -> ServerRecord:
+    return ServerRecord(
+        pid=4242,
+        project_dir="/home/ada/shop",
+        entrypoint="build",
+        host=None,
+        port=None,
+        kind="worker",
+        cmd=("npm", "run", "watch"),
+    )
+
+
+def test_the_command_running_is_our_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    def alive(_self: ServerProcessChecker, _pid: int) -> bool:
+        return True
+
+    def line(_self: ServerProcessChecker, _pid: int) -> str | None:
+        return "npm run watch"
+
+    monkeypatch.setattr(ServerProcessChecker, "alive", alive)
+    monkeypatch.setattr(ServerProcessChecker, "command_line", line)
+
+    assert ServerProcessChecker().is_our_worker(_worker_record()) is True
+
+
+def test_a_reused_pid_running_something_else_is_not_our_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def alive(_self: ServerProcessChecker, _pid: int) -> bool:
+        return True
+
+    def line(_self: ServerProcessChecker, _pid: int) -> str | None:
+        return "sleep 300"
+
+    monkeypatch.setattr(ServerProcessChecker, "alive", alive)
+    monkeypatch.setattr(ServerProcessChecker, "command_line", line)
+
+    assert ServerProcessChecker().is_our_worker(_worker_record()) is False
+
+
+def test_a_dead_pid_is_not_our_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    def not_alive(_self: ServerProcessChecker, _pid: int) -> bool:
+        return False
+
+    monkeypatch.setattr(ServerProcessChecker, "alive", not_alive)
+
+    assert ServerProcessChecker().is_our_worker(_worker_record()) is False
