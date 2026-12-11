@@ -137,3 +137,61 @@ async def test_windows_is_refused(
 
     assert code == ExitCode.FAILURE
     assert "server:list is supported on macOS and Linux only." in tester.display
+
+
+def _our_workers(monkeypatch: pytest.MonkeyPatch, *, ours: bool) -> None:
+    def answer(_self: ServerProcessChecker, _server_record: ServerRecord) -> bool:
+        return ours
+
+    monkeypatch.setattr(ServerProcessChecker, "is_our_worker", answer)
+
+
+async def test_a_worker_is_listed_with_its_kind(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ours(monkeypatch, ours=True)
+    _our_workers(monkeypatch, ours=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ServerRegistry().write(_record(pid=101, project_dir=str(tmp_path / "shop")))
+    ServerRegistry().write(
+        ServerRecord(
+            pid=102,
+            project_dir=str(tmp_path / "shop"),
+            entrypoint="messenger",
+            host=None,
+            port=None,
+            kind="worker",
+            cmd=("uv", "run", "shop", "messenger:consume", "async"),
+        )
+    )
+
+    code = await tester.execute(["server:list"], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert "Kind" in tester.display
+    assert "messenger" in tester.display
+    assert "102" in tester.display
+    assert "—" in tester.display
+
+
+async def test_a_stale_worker_record_is_deleted_and_not_listed(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _our_workers(monkeypatch, ours=False)
+    ServerRegistry().write(
+        ServerRecord(
+            pid=102,
+            project_dir=str(tmp_path),
+            entrypoint="messenger",
+            host=None,
+            port=None,
+            kind="worker",
+            cmd=("uv", "run", "shop", "messenger:consume", "async"),
+        )
+    )
+
+    code = await tester.execute(["server:list"], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert "No servers running." in tester.display
+    assert ServerRegistry().read_all() == ()

@@ -42,7 +42,12 @@ class ServerListCommand:
         process_checker = command_support.build_process_checker()
         running: list[ServerRecord] = []
         for record in server_registry.read_all():
-            if process_checker.is_our_server(record):
+            ours = (
+                process_checker.is_our_worker(record)
+                if record.kind == "worker"
+                else process_checker.is_our_server(record)
+            )
+            if ours:
                 running.append(record)
             else:
                 server_registry.remove(record.pid)
@@ -50,10 +55,11 @@ class ServerListCommand:
             io.text("No servers running.")
             return ExitCode.SUCCESS
         io.table(
-            ["Directory", "Address", "PID", "Entrypoint"],
+            ["Directory", "Kind", "Address", "PID", "Entrypoint"],
             (
                 (
                     escape(_shortened(record.project_dir)),
+                    escape(record.kind),
                     escape(_address(record)),
                     escape(str(record.pid)),
                     escape(record.entrypoint),
