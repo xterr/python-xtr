@@ -1,6 +1,6 @@
 [project]
 name = "xtr-translation"
-version = "7.8.0"
+version = "7.9.0"
 description = "Messages translated from catalogues in YAML, JSON, XLIFF, gettext and other formats — fallbacks to related locales, ICU plurals, numbers and dates, and the commands that find what is missing."
 readme = "README.md"
 authors = [
@@ -30,12 +30,12 @@ dependencies = [
     "icu4py>=1.2",
     # The interfaces a translator implements, and the error every translation error derives
     # from.
-    "xtr-translation-contracts>=7.8,<8",
+    "xtr-translation-contracts>=7.9,<8",
     # The unit-participant hook the translator answers, so each unit of work starts at the
     # default locale.
-    "xtr-service-contracts>=7.8,<8",
+    "xtr-service-contracts>=7.9,<8",
     # The logger the logging translator reports missing messages and locale changes to.
-    "xtr-logging-contracts>=7.8,<8",
+    "xtr-logging-contracts>=7.9,<8",
 ]
 
 [project.optional-dependencies]
@@ -68,12 +68,12 @@ dev = [
     # The container the bundle is written for, and the packages it integrates with when the
     # application installs them too — never extras: installing one is what turns its
     # integration on. Each integration is tested against the real package.
-    "xtr-dependency-injection>=7.8,<8",
-    "xtr-console>=7.8,<8",
-    "xtr-logging>=7.8,<8",
-    "xtr-http-kernel>=7.8,<8",
-    "xtr-web-profiler>=7.8,<8",
-    "xtr-http-client>=7.8,<8",
+    "xtr-dependency-injection>=7.9,<8",
+    "xtr-console>=7.9,<8",
+    "xtr-logging>=7.9,<8",
+    "xtr-http-kernel>=7.9,<8",
+    "xtr-web-profiler>=7.9,<8",
+    "xtr-http-client>=7.9,<8",
     # Serves the application in the request-locale tests, as a client would reach it.
     "httpx>=0.27",
     # What the yaml and xliff extras install, so both are tested, and the types the YAML

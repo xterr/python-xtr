@@ -1,6 +1,6 @@
 [project]
 name = "xtr-logging-contracts"
-version = "7.8.0"
+version = "7.9.0"
 description = "The logging contract: one interface, eight severities, and a logger that discards everything."
 readme = "README.md"
 authors = [

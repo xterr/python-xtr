@@ -1,6 +1,6 @@
 [project]
 name = "xtr-security-webauthn"
-version = "7.8.0"
+version = "7.9.0"
 description = "Passkeys and security keys for xtr security: the WebAuthn registration and sign-in ceremonies, a passkey authenticator for firewalls, and the stores its credentials are kept in."
 readme = "README.md"
 requires-python = ">=3.14.4"
@@ -19,45 +19,45 @@ classifiers = [
 dependencies = [
     # The errors a failed ceremony raises, the users a passkey signs in and the
     # authentication methods a sign-in records.
-    "xtr-security-core>=7.8,<8",
+    "xtr-security-core>=7.9,<8",
     # The passport and the post-authentication token a passkey sign-in ends
     # in, the events it announces, and the shared answers, forgery check and
     # factor-change seam the passkey routes are guarded by.
-    "xtr-security-http>=7.8,<8",
+    "xtr-security-http>=7.9,<8",
     # The factory a firewall's passkey sign-in is wired through, and the
     # bundle seams the package plugs into.
-    "xtr-security>=7.8,<8",
-    "xtr-dependency-injection>=7.8,<8",
+    "xtr-security>=7.9,<8",
+    "xtr-dependency-injection>=7.9,<8",
     # The response bridge the options listener and the route controllers
     # answer through, the route resource the passkey routes are filled into,
     # and the lookup of the paths an application mounted them at.
-    "xtr-http-kernel>=7.8,<8",
+    "xtr-http-kernel>=7.9,<8",
     # The routes' and the page marker's request annotations are read at
     # runtime from the web framework the kernel serves on; the floor is the
     # kernel's.
     "fastapi>=0.143.1",
     # The session pending ceremony options are kept in, and the matchers the
     # options and check paths are told by.
-    "xtr-http-foundation>=7.8,<8",
-    "xtr-http-message-contracts>=7.8,<8",
+    "xtr-http-foundation>=7.9,<8",
+    "xtr-http-message-contracts>=7.9,<8",
     # When options expire and a passkey was last used, read from a clock a
     # test can freeze.
-    "xtr-clock>=7.8,<8",
+    "xtr-clock>=7.9,<8",
     # The listeners the package adds to a firewall, each a subscriber
     # declaring the events it hears, and the events a ceremony announces.
-    "xtr-event-dispatcher>=7.8,<8",
-    "xtr-event-dispatcher-contracts>=7.8,<8",
+    "xtr-event-dispatcher>=7.9,<8",
+    "xtr-event-dispatcher-contracts>=7.9,<8",
     # Pending ceremony options kept in a cache pool, for stateless firewalls
     # and several workers.
-    "xtr-cache-contracts>=7.8,<8",
+    "xtr-cache-contracts>=7.9,<8",
     # The claim that makes taking cached options atomic, and the per-user
     # lock a passkey is removed under.
-    "xtr-lock>=7.8,<8",
+    "xtr-lock>=7.9,<8",
     # The limit the options endpoints count each client under.
-    "xtr-rate-limiter>=7.8,<8",
+    "xtr-rate-limiter>=7.9,<8",
     # A failed ceremony is reported to the application's logger, credential
     # ids masked, whichever logger it configures.
-    "xtr-logging-contracts>=7.8,<8",
+    "xtr-logging-contracts>=7.9,<8",
     # CBOR, COSE keys and the attestation formats, read behind one private
     # module.
     "fido2>=2.3,<3",
@@ -72,7 +72,7 @@ dependencies = [
 # repositories and the mapping of their tables, on the connections the ORM
 # configures.
 orm = [
-    "xtr-orm>=7.8,<8",
+    "xtr-orm>=7.9,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -96,27 +96,27 @@ dev = [
     "httpx>=0.27",
     # The library speaks the message contracts; the tests need a request to
     # hand an event, which is what the implementation is for.
-    "xtr-http-message>=7.8,<8",
+    "xtr-http-message>=7.9,<8",
     # The served tests read what a refused ceremony logs, through the logging
     # bundle's logger, to see every credential id masked.
-    "xtr-logging>=7.8,<8",
+    "xtr-logging>=7.9,<8",
     # debug:firewall lists the options listener in the chain of the firewall
     # that runs it, and the commands run in the console.
-    "xtr-console>=7.8,<8",
+    "xtr-console>=7.9,<8",
     # Pending options kept in a cache pool are tested against a real one.
-    "xtr-cache>=7.8,<8",
+    "xtr-cache>=7.9,<8",
     # The stored repositories are tested against the ORM, as the orm extra
     # brings it, on a SQLite file in the test's own directory, which needs an
     # async driver for it.
-    "xtr-orm>=7.8,<8",
+    "xtr-orm>=7.9,<8",
     "aiosqlite>=0.20",
     # A passkey sign-in is checked beside the second step, and a passkey
     # change is checked to mail the notice its email factor sends.
-    "xtr-security-two-factor>=7.8,<8",
-    "xtr-mailer>=7.8,<8",
-    "xtr-mime>=7.8,<8",
+    "xtr-security-two-factor>=7.9,<8",
+    "xtr-mailer>=7.9,<8",
+    "xtr-mime>=7.9,<8",
     # The ID token is checked to state how a passkey sign-in was proved.
-    "xtr-security-openid-connect-server>=7.8,<8",
+    "xtr-security-openid-connect-server>=7.9,<8",
 ]
 
 [build-system]

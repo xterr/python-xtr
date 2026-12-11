@@ -1,6 +1,6 @@
 [project]
 name = "xtr-translation-contracts"
-version = "7.8.0"
+version = "7.9.0"
 description = "The translation contract alone: a translator, a message translated later, a service told the locale, and the plural rules every translator shares."
 readme = "README.md"
 authors = [
