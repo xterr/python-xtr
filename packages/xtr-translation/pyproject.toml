@@ -1,6 +1,6 @@
 [project]
 name = "xtr-translation"
-version = "7.9.0"
+version = "7.9.1"
 description = "Messages translated from catalogues in YAML, JSON, XLIFF, gettext and other formats — fallbacks to related locales, ICU plurals, numbers and dates, and the commands that find what is missing."
 readme = "README.md"
 authors = [

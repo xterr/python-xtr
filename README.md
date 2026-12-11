@@ -378,7 +378,7 @@ newest release.
 
 ```sh
 uv run scripts/release.py check        # every package, this README and the docs on one version (CI runs this)
-uv run scripts/release.py bump 7.9.0   # move every package, this README and the docs; on a new minor, rewrite the ranges
+uv run scripts/release.py bump 7.9.1   # move every package, this README and the docs; on a new minor, rewrite the ranges
 ```
 
 A package classified `Private :: Do Not Upload` moves with the rest but is never published or
@@ -390,15 +390,15 @@ that is still possible, is in [UPGRADING.md](UPGRADING.md).
 ## Releasing
 
 ```sh
-uv run scripts/release.py bump 7.9.0
-git commit -am "bump: 7.9.0" && git push
-git tag 7.9.0 && git push origin 7.9.0
+uv run scripts/release.py bump 7.9.1
+git commit -am "bump: 7.9.1" && git push
+git tag 7.9.1 && git push origin 7.9.1
 ```
 
 The tag starts the [release workflow](.github/workflows/release.yml): it waits for CI to pass on
 the tagged commit's push to `main` — nothing is released otherwise — checks the tag against the
 packages' version, publishes every package to PyPI through trusted publishing, and tags each
-read-only repository `7.9.0`.
+read-only repository `7.9.1`.
 
 ## Repositories
 
@@ -498,7 +498,7 @@ packages/xtr-<name>/
 ```toml
 [project]
 name = "xtr-<name>"
-version = "7.9.0"
+version = "7.9.1"
 description = "<one-line pitch, on this project's own terms>."
 readme = "README.md"
 requires-python = ">=3.14.4"

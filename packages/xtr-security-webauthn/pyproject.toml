@@ -1,6 +1,6 @@
 [project]
 name = "xtr-security-webauthn"
-version = "7.9.0"
+version = "7.9.1"
 description = "Passkeys and security keys for xtr security: the WebAuthn registration and sign-in ceremonies, a passkey authenticator for firewalls, and the stores its credentials are kept in."
 readme = "README.md"
 requires-python = ">=3.14.4"
