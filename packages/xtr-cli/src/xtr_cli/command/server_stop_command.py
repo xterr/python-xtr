@@ -16,6 +16,9 @@ from xtr_cli.exception import CliError
 from xtr_cli.web_entry_point_finder import WebEntryPointFinder
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Literal
+
     from xtr_clock import ClockInterface
 
     from xtr_cli.server_process_checker import ServerProcessChecker
@@ -76,38 +79,92 @@ class ServerStopCommand:
                 return ExitCode.FAILURE
         server_registry = ServerRegistry()
         process_checker = command_support.build_process_checker()
-        live = _live_records(server_registry, process_checker, directory, all_servers=all_servers)
-        if not live:
+        selected = [
+            record
+            for record in server_registry.read_all()
+            if all_servers or _same_project(record.project_dir, directory)
+        ]
+        live_servers = _live(
+            selected, process_checker.is_our_server, server_registry, kind="server"
+        )
+        live_workers = _live(
+            selected, process_checker.is_our_worker, server_registry, kind="worker"
+        )
+        if not live_servers and not live_workers:
             io.success("No server is running.")
             return ExitCode.SUCCESS
-        clock = command_support.build_clock()
-        stopped = 0
-        failed = False
-        for record in live:
-            if await _stop_one(io, record, server_registry, process_checker, clock):
-                stopped += 1
-            else:
-                failed = True
+        stopped, worker_stops, failed = await _stop_selected(
+            io,
+            live_servers=live_servers,
+            live_workers=live_workers,
+            server_registry=server_registry,
+            process_checker=process_checker,
+            clock=command_support.build_clock(),
+        )
         if stopped:
-            io.success("Stopped 1 server." if stopped == 1 else f"Stopped {stopped} servers.")
+            noun = "process" if worker_stops else "server"
+            plural = "processes" if worker_stops else "servers"
+            io.success(
+                f"Stopped {stopped} {noun}." if stopped == 1 else f"Stopped {stopped} {plural}."
+            )
         return ExitCode.FAILURE if failed else ExitCode.SUCCESS
 
 
-async def _stop_one(
+async def _stop_selected(  # noqa: PLR0913 — one parameter per thing the stopping needs.
+    io: ConsoleStyle,
+    *,
+    live_servers: list[ServerRecord],
+    live_workers: list[ServerRecord],
+    server_registry: ServerRegistry,
+    process_checker: ServerProcessChecker,
+    clock: ClockInterface,
+) -> tuple[int, int, bool]:
+    """Stop the servers first, then the workers; count the stops and any failure.
+
+    The server goes first so its supervisor stops restarting workers; the
+    workers are then swept for the case where the supervisor died hard and
+    left them orphaned.
+    """
+    stopped = 0
+    worker_stops = 0
+    failed = False
+    for record in live_servers:
+        if await _stop_one(io, record, server_registry, process_checker, clock):
+            stopped += 1
+        else:
+            failed = True
+    for record in live_workers:
+        if await _stop_one(io, record, server_registry, process_checker, clock, group=True):
+            stopped += 1
+            worker_stops += 1
+        else:
+            failed = True
+    return stopped, worker_stops, failed
+
+
+async def _stop_one(  # noqa: PLR0913 — one parameter per thing the stopping needs.
     io: ConsoleStyle,
     record: ServerRecord,
     server_registry: ServerRegistry,
     process_checker: ServerProcessChecker,
     clock: ClockInterface,
+    *,
+    group: bool = False,
 ) -> bool:
-    """Signal one server and wait for it; report whether it stopped.
+    """Signal one process and wait for it; report whether it stopped.
 
-    A record is kept when the server would not exit or may not be signalled,
-    so a later stop can try again; it is removed as soon as the process is gone.
+    A server is signalled directly — the launcher forwards it. A worker is
+    signalled through its whole process group, so the children it spawned
+    end with it. A record is kept when the process would not exit or may not
+    be signalled, so a later stop can try again.
     """
-    io.text(escape(f"Stopping {record.entrypoint} (pid {record.pid})"))
+    what = f"worker {record.entrypoint}" if group else record.entrypoint
+    io.text(escape(f"Stopping {what} (pid {record.pid})"))
     try:
-        os.kill(record.pid, signal.SIGTERM)
+        if group:
+            os.killpg(record.pid, signal.SIGTERM)
+        else:
+            os.kill(record.pid, signal.SIGTERM)
     except ProcessLookupError:
         # Gone between the check and the signal: already stopped.
         server_registry.remove(record.pid)
@@ -124,23 +181,23 @@ async def _stop_one(
     return False
 
 
-def _live_records(
+def _live(
+    records: list[ServerRecord],
+    matches: Callable[[ServerRecord], bool],
     server_registry: ServerRegistry,
-    process_checker: ServerProcessChecker,
-    directory: Path | None,
     *,
-    all_servers: bool,
+    kind: Literal["server", "worker"],
 ) -> list[ServerRecord]:
-    """Return the records that are still servers, forgetting the rest.
+    """Return the records of one kind that are still ours, forgetting the rest.
 
-    A dead or reused pid is leftovers, not a server: its record is removed
-    here, so neither a later stop nor a list ever shows it again.
+    A dead or reused pid is leftovers, not a process this tool may signal:
+    its record is removed here, so neither a later stop nor a list shows it.
     """
     live: list[ServerRecord] = []
-    for record in server_registry.read_all():
-        if not all_servers and not _same_project(record.project_dir, directory):
+    for record in records:
+        if record.kind != kind:
             continue
-        if process_checker.is_our_server(record):
+        if matches(record):
             live.append(record)
         else:
             server_registry.remove(record.pid)

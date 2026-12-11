@@ -275,3 +275,143 @@ async def test_a_record_of_a_deleted_directory_is_left_for_all(
     assert calls == []
     assert ServerRegistry().read_all() == (_record(project_dir=gone),)
     assert "No server is running." in tester.display
+
+
+def _worker_record(
+    pid: int = FAKE_PID, project_dir: str = "/home/ada/shop", name: str = "sleeper"
+) -> ServerRecord:
+    return ServerRecord(
+        pid=pid,
+        project_dir=project_dir,
+        entrypoint=name,
+        host=None,
+        port=None,
+        kind="worker",
+        cmd=("sleep", "300"),
+    )
+
+
+def _our_workers(monkeypatch: pytest.MonkeyPatch, *, ours: bool) -> None:
+    def answer(_self: ServerProcessChecker, _server_record: ServerRecord) -> bool:
+        return ours
+
+    monkeypatch.setattr(ServerProcessChecker, "is_our_worker", answer)
+
+
+def _killpg_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    calls: list[tuple[int, int]] = []
+
+    def killpg(pid: int, sig: int) -> None:
+        calls.append((pid, sig))
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    return calls
+
+
+async def test_an_orphaned_worker_is_stopped_by_the_group(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = write_project(tmp_path, {}, {})
+    ServerRegistry().write(_worker_record(project_dir=str(project)))
+    _our_workers(monkeypatch, ours=True)
+    _alive(monkeypatch, alive=False)
+    calls = _killpg_calls(monkeypatch)
+
+    code = await tester.execute(["server:stop", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert calls == [(FAKE_PID, signal.SIGTERM)]
+    assert ServerRegistry().read_all() == ()
+    assert f"Stopping worker sleeper (pid {FAKE_PID})" in tester.display
+    assert "Stopped 1 process." in tester.display
+
+
+async def test_a_stale_worker_record_is_removed_without_a_signal(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = write_project(tmp_path, {}, {})
+    ServerRegistry().write(_worker_record(project_dir=str(project)))
+    _our_workers(monkeypatch, ours=False)
+    calls = _killpg_calls(monkeypatch)
+
+    code = await tester.execute(["server:stop", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert calls == []
+    assert ServerRegistry().read_all() == ()
+    assert "No server is running." in tester.display
+
+
+async def test_a_worker_that_will_not_exit_times_out(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = write_project(tmp_path, {}, {})
+    ServerRegistry().write(_worker_record(project_dir=str(project)))
+    _our_workers(monkeypatch, ours=True)
+    _alive(monkeypatch, alive=True)
+    _ = _frozen_clock(monkeypatch)
+    calls = _killpg_calls(monkeypatch)
+
+    code = await tester.execute(["server:stop", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.FAILURE
+    assert calls == [(FAKE_PID, signal.SIGTERM)]
+    assert f"pid {FAKE_PID} is still running after 30 s" in tester.display
+    assert ServerRegistry().read_all() == (_worker_record(project_dir=str(project)),)
+
+
+async def test_a_server_and_a_worker_are_stopped_together(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = write_project(tmp_path, {}, {})
+    ServerRegistry().write(_record(pid=101, project_dir=str(project)))
+    ServerRegistry().write(_worker_record(pid=102, project_dir=str(project)))
+    _ours(monkeypatch, ours=True)
+    _our_workers(monkeypatch, ours=True)
+    _alive(monkeypatch, alive=False)
+    kills = _kill_calls(monkeypatch)
+    killpgs = _killpg_calls(monkeypatch)
+
+    code = await tester.execute(["server:stop", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert kills == [(101, signal.SIGTERM)]
+    assert killpgs == [(102, signal.SIGTERM)]
+    assert ServerRegistry().read_all() == ()
+    assert "Stopped 2 processes." in tester.display
+
+
+async def test_all_sweeps_every_projects_workers(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ServerRegistry().write(_worker_record(pid=101, project_dir=str(tmp_path / "a")))
+    ServerRegistry().write(_worker_record(pid=102, project_dir=str(tmp_path / "b")))
+    _our_workers(monkeypatch, ours=True)
+    _alive(monkeypatch, alive=False)
+    calls = _killpg_calls(monkeypatch)
+
+    code = await tester.execute(["server:stop", "--all"], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert calls == [(101, signal.SIGTERM), (102, signal.SIGTERM)]
+    assert ServerRegistry().read_all() == ()
+    assert "Stopped 2 processes." in tester.display
+
+
+async def test_a_worker_permission_error_is_reported_and_the_record_kept(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = write_project(tmp_path, {}, {})
+    ServerRegistry().write(_worker_record(project_dir=str(project)))
+    _our_workers(monkeypatch, ours=True)
+
+    def killpg(_pid: int, _sig: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "killpg", killpg)
+
+    code = await tester.execute(["server:stop", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.FAILURE
+    assert f"cannot stop pid {FAKE_PID}: permission denied" in tester.display
+    assert ServerRegistry().read_all() == (_worker_record(project_dir=str(project)),)
