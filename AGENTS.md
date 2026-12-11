@@ -78,6 +78,9 @@ say so before falling back to anything else.
 
 ```
 packages/xtr-<name>/
+├── .github/
+│   └── workflows/
+│       └── close-pull-request.yml  # closes PRs on the package's read-only mirror
 ├── pyproject.toml
 ├── README.md
 ├── LICENSE
@@ -108,6 +111,13 @@ packages/xtr-<name>/
     └── support/
 ```
 
+- Every package ships `.github/workflows/close-pull-request.yml`: each package is published
+  as a read-only mirror on GitHub, and the workflow closes any pull request opened there,
+  pointing its author at this repository. Copy it from an existing package and replace the
+  package path in the header comment and in the closing comment — both must name the new
+  package. Keep the `pull_request_target` trigger and the safety comments above it: nothing
+  is checked out or run from the pull request, and its number reaches the shell only through
+  an environment variable.
 - One public class per file; the file is named after the class in snake_case.
   The one exception: the variants of a tagged configuration union — the configurations a `type`
   field picks between — may share a `*_configs.py` module named after what they configure.
