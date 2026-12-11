@@ -18,6 +18,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    # Reads a recorded pid's argv through the OS — procfs on Linux, sysctl on macOS,
+    # WinAPI on Windows — so no external `ps` is needed, even in a minimal container.
+    "psutil>=7.2,<8",
     "xtr-clock>=7.9,<8",
     "xtr-console>=7.9,<8",
 ]

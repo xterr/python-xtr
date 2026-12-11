@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import os
 import shlex
-import subprocess
 from typing import TYPE_CHECKING, final
+
+import psutil
 
 if TYPE_CHECKING:
     from .server_record import ServerRecord
@@ -41,14 +42,18 @@ class ServerProcessChecker:
         return True
 
     def command_line(self, pid: int) -> str | None:
-        """Return the command line of ``pid``, or ``None`` when it has none."""
-        completed = subprocess.run(  # noqa: S603 — fixed argv, built here
-            ["ps", "-o", "command=", "-p", str(pid)],  # noqa: S607 — ps is the system process table
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return completed.stdout.strip() or None
+        """Return the command line of ``pid``, or ``None`` when it has none.
+
+        The argv is read through the OS itself — procfs on Linux, sysctl on
+        macOS — so no external tool is needed; a minimal container may ship
+        no ``ps`` at all. A pid that is gone, a zombie, or another user's to
+        inspect has no readable command line, never an error.
+        """
+        try:
+            argv = psutil.Process(pid).cmdline()
+        except psutil.NoSuchProcess, psutil.AccessDenied:
+            return None
+        return " ".join(argv) or None
 
     def is_our_server(self, server_record: ServerRecord) -> bool:
         """Report whether the record's pid is still the launcher of its entry point.

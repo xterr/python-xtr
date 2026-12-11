@@ -5,6 +5,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import psutil
+
 from xtr_cli import ServerProcessChecker, ServerRecord
 
 if TYPE_CHECKING:
@@ -56,6 +58,41 @@ def test_a_process_that_is_gone_has_no_command_line() -> None:
     _ = process.wait()
 
     assert ServerProcessChecker().command_line(process.pid) is None
+
+
+def test_a_process_we_may_not_inspect_has_no_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    def denied(_pid: int) -> None:
+        raise psutil.AccessDenied
+
+    monkeypatch.setattr(psutil, "Process", denied)
+
+    assert ServerProcessChecker().command_line(4242) is None
+
+
+def test_a_process_with_an_empty_argv_has_no_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    class EmptyArgv:
+        def __init__(self, _pid: int) -> None:
+            pass
+
+        def cmdline(self) -> list[str]:
+            return []
+
+    monkeypatch.setattr(psutil, "Process", EmptyArgv)
+
+    assert ServerProcessChecker().command_line(4242) is None
+
+
+def test_the_argv_is_joined_into_one_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Argv:
+        def __init__(self, _pid: int) -> None:
+            pass
+
+        def cmdline(self) -> list[str]:
+            return ["uv", "run", "shop.app:app", "--port", "8000"]
+
+    monkeypatch.setattr(psutil, "Process", Argv)
+
+    assert ServerProcessChecker().command_line(4242) == "uv run shop.app:app --port 8000"
 
 
 def test_a_dead_pid_is_not_our_server(monkeypatch: pytest.MonkeyPatch) -> None:
