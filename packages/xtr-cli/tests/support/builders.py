@@ -5,14 +5,20 @@ from typing import TYPE_CHECKING
 from xtr_console import Application, ApplicationTester
 
 from xtr_cli import ProjectName, ProjectSettings, TemplateCatalog
-from xtr_cli.command import InitCommand, NewCommand, ServeCommand, ServerStopCommand
+from xtr_cli.command import (
+    InitCommand,
+    NewCommand,
+    ServeCommand,
+    ServerListCommand,
+    ServerStopCommand,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = ["DECLARED", "build_settings", "build_tester", "write_project", "write_template"]
 
-DECLARED = (InitCommand, NewCommand, ServeCommand, ServerStopCommand)
+DECLARED = (InitCommand, NewCommand, ServeCommand, ServerStopCommand, ServerListCommand)
 """Named so importing this module declares every command."""
 
 
