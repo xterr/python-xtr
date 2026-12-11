@@ -843,6 +843,10 @@ class HttpClientTestCase:
         client = self.create_client()
 
         with pytest.MonkeyPatch.context() as environment:
+            # An inherited no_proxy (common on dev machines and CI runners) would
+            # exempt the local host before http_proxy is ever consulted.
+            environment.delenv("no_proxy", raising=False)
+            environment.delenv("NO_PROXY", raising=False)
             environment.setenv("http_proxy", self.base_uri)
 
             body = await (await client.request("GET", f"{self.base_uri}/")).to_array()
