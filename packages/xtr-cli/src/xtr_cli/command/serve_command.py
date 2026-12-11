@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Annotated, final
 
 from xtr_console import ConsoleStyle, ExitCode, Option, Range, as_command, escape
 
-from xtr_cli import LocalServerConfig, ServerRecord, ServerRegistry, command_support
+from xtr_cli import (
+    LocalServerConfig,
+    ServerRecord,
+    ServerRegistry,
+    WorkerSupervisor,
+    command_support,
+)
 from xtr_cli.exception import AmbiguousWebEntryPointError, CliError, WebEntryPointNotFoundError
 from xtr_cli.server_port import choose_port
 from xtr_cli.subprocess_runner import NOT_FOUND
@@ -19,6 +25,7 @@ from xtr_cli.web_entry_point_finder import WebEntryPointFinder
 if TYPE_CHECKING:
     from xtr_cli.process_runner_interface import ProcessRunnerInterface
     from xtr_cli.web_entry_point import WebEntryPoint
+    from xtr_cli.worker_config import WorkerConfig
 
 __all__ = ["ServeCommand"]
 
@@ -63,6 +70,7 @@ class ServeCommand:
                 help="Restart the server when a source file changes; --no-reload turns it off.",
             ),
         ] = True,
+        no_workers: bool = False,
         dry_run: bool = False,
     ) -> int:
         """Serve the application the current directory belongs to.
@@ -77,6 +85,7 @@ class ServeCommand:
             port: The port to listen on.
             reload: Restart the server when a source file changes; on by default,
                 --no-reload turns it off.
+            no_workers: Run the server without the workers the local config names.
             dry_run: Print the command, and run nothing.
 
         Returns:
@@ -106,11 +115,28 @@ class ServeCommand:
             return ExitCode.FAILURE
         argv, environment = chosen.command(host, port, reload=reload)
         listen_host, listen_port = chosen.address(host, port)
+        workers = () if no_workers or config.no_workers else config.workers
         assignments = [f"{key}={shlex.quote(value)}" for key, value in environment.items()]
         io.text(escape(f"Serving {chosen.label} from {directory}"))
         io.text(escape("  " + " ".join((*assignments, shlex.join(argv)))))
         if dry_run:
+            for worker in workers:
+                io.text(escape(f"  worker {worker.name}: {shlex.join(worker.cmd)}"))
             return ExitCode.SUCCESS
+        if workers:
+            if sys.platform == "win32":
+                io.error("workers are supported on macOS and Linux only.")
+                return ExitCode.FAILURE
+            return await _serve_supervised(
+                io,
+                directory,
+                workers=workers,
+                argv=argv,
+                environment=environment,
+                entrypoint=chosen.label,
+                host=listen_host,
+                port=listen_port,
+            )
         runner = command_support.build_runner()
         if sys.platform == "win32":
             # The registry's liveness and signal semantics are POSIX ones;
@@ -130,6 +156,35 @@ class ServeCommand:
         if code == NOT_FOUND:
             io.error("uv is not on the PATH: install it from https://docs.astral.sh/uv/")
         return code
+
+
+async def _serve_supervised(  # noqa: PLR0913 — one parameter per thing the supervisor holds.
+    io: ConsoleStyle,
+    directory: Path,
+    *,
+    workers: tuple[WorkerConfig, ...],
+    argv: tuple[str, ...],
+    environment: dict[str, str],
+    entrypoint: str,
+    host: str | None,
+    port: int | None,
+) -> int:
+    """Run the server and its workers under supervision; a missing uv is named."""
+    supervisor = WorkerSupervisor(
+        directory,
+        workers,
+        ServerRegistry(),
+        command_support.build_clock(),
+        io,
+        entrypoint=entrypoint,
+        host=host,
+        port=port,
+    )
+    try:
+        return await supervisor.run(argv, environment)
+    except FileNotFoundError:
+        io.error("uv is not on the PATH: install it from https://docs.astral.sh/uv/")
+        return NOT_FOUND
 
 
 def _serve_recorded(  # noqa: PLR0913 — one parameter per thing the record holds.

@@ -3,17 +3,18 @@ from __future__ import annotations
 import socket
 import sys
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast, final
 
 import pytest
 from xtr_console import ApplicationTester, ExitCode
 
 from tests.support import FAKE_PID, build_tester, record_runs, write_project
 from xtr_cli import ServerProcessChecker, ServerRecord, ServerRegistry
+from xtr_cli.command import serve_command
 from xtr_cli.subprocess_runner import NOT_FOUND
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
 
 pytestmark = pytest.mark.anyio
@@ -469,3 +470,147 @@ async def test_a_config_port_reaches_an_asgi_entry_point(
 
     assert code == ExitCode.SUCCESS
     assert runner.calls[0][0][-3:-1] == ("--port", str(port))
+
+
+@final
+class _RecordingSupervisor:
+    """Stands in for the supervisor, remembering what serve asked it to run."""
+
+    built: ClassVar[list[_RecordingSupervisor]] = []
+    fail_with: ClassVar[type[Exception] | None] = None
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self.args = args
+        self.kwargs = kwargs
+        self.runs: list[tuple[tuple[str, ...], dict[str, str]]] = []
+        _RecordingSupervisor.built.append(self)
+
+    async def run(self, argv: Sequence[str], environment: Mapping[str, str]) -> int:
+        self.runs.append((tuple(argv), dict(environment)))
+        if _RecordingSupervisor.fail_with is not None:
+            raise _RecordingSupervisor.fail_with
+        return 0
+
+
+@pytest.fixture
+def supervisor_calls(monkeypatch: pytest.MonkeyPatch) -> list[_RecordingSupervisor]:
+    _RecordingSupervisor.built = []
+    _RecordingSupervisor.fail_with = None
+    monkeypatch.setattr(serve_command, "WorkerSupervisor", _RecordingSupervisor)
+    return _RecordingSupervisor.built
+
+
+def _worker_config(project: Path) -> None:
+    _local_config(
+        project,
+        f'[workers.sleeper]\ncmd = ["{sys.executable}", "-c", "import time; time.sleep(30)"]\n',
+    )
+
+
+async def test_workers_run_under_supervision(
+    tester: ApplicationTester,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    supervisor_calls: list[_RecordingSupervisor],
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _worker_config(project)
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert runner.calls == []
+    assert len(supervisor_calls) == 1
+    assert supervisor_calls[0].runs[0][0] == ("uv", "run", "shop-web")
+
+
+async def test_the_no_workers_flag_skips_the_supervisor(
+    tester: ApplicationTester,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    supervisor_calls: list[_RecordingSupervisor],
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _worker_config(project)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(project), "--no-workers"], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert supervisor_calls == []
+    assert len(runner.calls) == 1
+
+
+async def test_no_workers_in_the_config_skips_the_supervisor(
+    tester: ApplicationTester,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    supervisor_calls: list[_RecordingSupervisor],
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _local_config(
+        project,
+        f'no_workers = true\n\n[workers.sleeper]\ncmd = ["{sys.executable}", "-c", "pass"]\n',
+    )
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert supervisor_calls == []
+    assert len(runner.calls) == 1
+
+
+async def test_windows_with_workers_is_refused(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    monkeypatch.setattr(sys, "platform", "win32")
+    project = _web_project(tmp_path)
+    _worker_config(project)
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.FAILURE
+    assert "workers are supported on macOS and Linux only." in tester.display
+    assert runner.calls == []
+
+
+async def test_a_dry_run_with_workers_prints_and_runs_nothing(
+    tester: ApplicationTester,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    supervisor_calls: list[_RecordingSupervisor],
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _worker_config(project)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(project), "--dry-run"], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert "worker" in tester.display
+    assert supervisor_calls == []
+    assert runner.calls == []
+
+
+@pytest.mark.usefixtures("supervisor_calls")
+async def test_a_missing_uv_on_the_supervisor_path_is_named(
+    tester: ApplicationTester,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = record_runs(monkeypatch)
+    _RecordingSupervisor.fail_with = FileNotFoundError
+    project = _web_project(tmp_path)
+    _worker_config(project)
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == NOT_FOUND
+    assert "uv is not on the PATH" in tester.display
