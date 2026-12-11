@@ -148,3 +148,25 @@ def test_an_entrypoint_naming_a_module_attribute_resolves_to_an_asgi_object(
 def test_an_entrypoint_naming_nothing_is_refused(tmp_path: Path, given: str, reason: str) -> None:
     with pytest.raises(WebEntryPointNotFoundError, match=reason):
         _ = WebEntryPointFinder.resolve(write_project(tmp_path, {}, {}), given)
+
+
+def test_console_scripts_are_the_non_web_scripts_sorted(tmp_path: Path) -> None:
+    project = write_project(
+        tmp_path,
+        {"shop": "shop:main", "other": "other:main", "shop-web": "shop.web:main"},
+        {"src/shop/web/__main__.py": _SERVER},
+    )
+
+    assert WebEntryPointFinder.console_scripts(project) == ("other", "shop")
+
+
+def test_a_script_importing_a_server_is_not_a_console_script(tmp_path: Path) -> None:
+    project = write_project(
+        tmp_path, {"shop": "shop:main", "runner": "runner:main"}, {"src/runner.py": _SERVER}
+    )
+
+    assert WebEntryPointFinder.console_scripts(project) == ("shop",)
+
+
+def test_no_scripts_means_no_console_scripts(tmp_path: Path) -> None:
+    assert WebEntryPointFinder.console_scripts(write_project(tmp_path, {}, {})) == ()

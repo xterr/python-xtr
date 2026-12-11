@@ -19,6 +19,7 @@ from .exception import (
     AmbiguousWebEntryPointError,
     CliError,
     DirectoryNotEmptyError,
+    InvalidLocalConfigError,
     InvalidProjectNameError,
     InvalidTemplateError,
     ProjectNotFoundError,
@@ -27,6 +28,7 @@ from .exception import (
     UnsupportedPythonError,
     WebEntryPointNotFoundError,
 )
+from .local_server_config import LocalServerConfig
 from .process_runner_interface import ProcessRunnerInterface
 from .project_name import ProjectName
 from .project_settings import ProjectSettings
@@ -40,6 +42,7 @@ from .template import Template
 from .template_catalog import TemplateCatalog
 from .web_entry_point import WebEntryPoint
 from .web_entry_point_finder import WebEntryPointFinder
+from .worker_config import WorkerConfig
 
 try:
     __version__ = version("xtr-cli")
@@ -52,8 +55,10 @@ __all__ = [
     "AmbiguousWebEntryPointError",
     "CliError",
     "DirectoryNotEmptyError",
+    "InvalidLocalConfigError",
     "InvalidProjectNameError",
     "InvalidTemplateError",
+    "LocalServerConfig",
     "ProcessRunnerInterface",
     "ProjectName",
     "ProjectNotFoundError",
@@ -72,5 +77,6 @@ __all__ = [
     "WebEntryPoint",
     "WebEntryPointFinder",
     "WebEntryPointNotFoundError",
+    "WorkerConfig",
     "__version__",
 ]

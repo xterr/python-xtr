@@ -75,6 +75,16 @@ reportUnknownVariableType = "none"
 reportUnknownArgumentType = "none"
 reportUnknownMemberType = "none"
 
+# The local config's TOML is untyped data, checked value by value before it
+# reaches a typed field; the narrowed-but-unknown intermediates are the shape
+# of that boundary, not a type hole in the public API.
+[[tool.basedpyright.executionEnvironments]]
+root = "src/xtr_cli/local_server_config.py"
+reportAny = "none"
+reportUnknownVariableType = "none"
+reportUnknownArgumentType = "none"
+reportUnknownMemberType = "none"
+
 # ─────────────────────────────────────────────────────────────────
 # ruff — select = ["ALL"], minimal justified ignores
 # ─────────────────────────────────────────────────────────────────

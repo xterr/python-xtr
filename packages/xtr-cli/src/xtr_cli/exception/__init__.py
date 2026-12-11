@@ -10,6 +10,7 @@ from __future__ import annotations
 from .ambiguous_web_entry_point_error import AmbiguousWebEntryPointError
 from .cli_error import CliError
 from .directory_not_empty_error import DirectoryNotEmptyError
+from .invalid_local_config_error import InvalidLocalConfigError
 from .invalid_project_name_error import InvalidProjectNameError
 from .invalid_template_error import InvalidTemplateError
 from .project_not_found_error import ProjectNotFoundError
@@ -22,6 +23,7 @@ __all__ = [
     "AmbiguousWebEntryPointError",
     "CliError",
     "DirectoryNotEmptyError",
+    "InvalidLocalConfigError",
     "InvalidProjectNameError",
     "InvalidTemplateError",
     "ProjectNotFoundError",

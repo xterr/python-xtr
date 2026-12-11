@@ -55,6 +55,21 @@ class WebEntryPointFinder:
                 return directory
         raise ProjectNotFoundError(origin)
 
+    @staticmethod
+    def console_scripts(project_dir: Path) -> tuple[str, ...]:
+        """Return the project's console scripts that are not web entry points, sorted.
+
+        The application's own console — the one its commands run through — is
+        what a worker preset means by "the project's script"; the web entry
+        points are serving, not that.
+        """
+        web = {
+            entry.target
+            for entry in WebEntryPointFinder().find(project_dir)
+            if entry.kind == "script"
+        }
+        return tuple(sorted(set(_scripts(project_dir)) - web))
+
     def find(self, project_dir: Path) -> tuple[WebEntryPoint, ...]:
         """Return every web entry point of the project, the scripts first and alone if any."""
         scripts = tuple(
