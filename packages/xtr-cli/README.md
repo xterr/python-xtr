@@ -177,7 +177,9 @@ launcher running the recorded entry point, sends it SIGTERM — the signal `uv` 
 and one the server shuts down gracefully on — and waits up to 30 seconds. Nothing is
 force-killed: a server that will not exit keeps its record, and the error names the pid and
 what to do by hand. With nothing running, both commands say so and exit successfully. A
-project directory that was deleted can only be reached with `--all`.
+project directory that was deleted can only be reached with `--all`. When the project has
+workers (see *Local configuration* below), stop ends them too — through their whole process
+group — and the summary then counts processes; list shows each row's kind, `server` or `worker`.
 
 The terminal that was serving exits with the server's own code after a remote stop: 143 with
 `--no-reload`, 0 with reload. A serve suspended with Ctrl-Z cannot be waited for; stop then
@@ -185,6 +187,50 @@ times out on it.
 
 On Windows, `server:stop` and `server:list` report that they are unsupported, and `serve`
 records nothing; the registry's process semantics are POSIX ones.
+
+### Local configuration
+
+A project configures its own serving in `.xtr.local.toml`, next to `pyproject.toml`:
+
+```toml
+no_workers = false          # leave the configured workers unstarted
+
+[http]
+port = 8000                 # forced: used, or refused when busy
+preferred_port = 8000       # scanned when port is unset: 8000, 8001, ... up to 50 tries
+host = "127.0.0.1"
+
+[workers.docker_compose]    # an empty table expands a preset
+
+[workers.messenger]
+cmd = ["uv", "run", "shop", "messenger:consume", "async"]
+watch = ["src", "config"]
+```
+
+An explicitly-set flag wins over the file; the file wins over the entry point's own defaults.
+With no file, serving behaves exactly as before. A forced `port` (the flag's or the file's) is
+probed once and refused when busy; a `preferred_port` scans up to 50 consecutive ports, and an
+empty `[http]` table scans from 8000. The chosen port is what the registry records and
+`server:list` shows. Unknown keys and unknown presets are refused with an error naming them.
+
+Two presets expand from an empty table: `docker_compose` (`docker compose up --wait`, watching
+every compose file variant) and `messenger_consume` (`uv run <console-script> messenger:consume
+async`, watching `src` and `config`; the project must have exactly one non-web console script).
+
+Workers run in the project directory, without a shell, each in its own process group. Their
+output goes to `${XDG_STATE_HOME:-~/.local/state}/xtr/logs/<project hash>/<name>.log`, and the
+path is printed when the worker starts. A change under `watch` restarts the worker: paths are
+project-relative, scanned recursively every 0.5 s, and `__pycache__`, `.git`, `.venv`, `var`
+and `node_modules` are never watched. A worker that exits on its own is restarted with a
+backoff (1 s, 2 s, 4 s, ...); after five restarts within a minute it is left stopped and
+reported, while the server keeps serving.
+
+When the server ends — or Ctrl-C or SIGTERM reaches `serve` — every worker is stopped
+(SIGTERM to its group, SIGKILL if it will not go within 10 s) and every record removed.
+`server:stop` stops the project's workers too, including ones orphaned by a hard death of
+`serve`, and `server:list` shows them with kind `worker`. `serve --no-workers` (or
+`no_workers = true`) runs the server alone. Workers are POSIX-only; on Windows, `serve` with
+workers configured refuses.
 
 ## Templates
 
@@ -218,8 +264,10 @@ attributes. A command reports it and exits `1`.
 |---|---|
 | `DirectoryNotEmptyError` | the directory is a file, or holds anything but version-control and editor metadata |
 | `AmbiguousWebEntryPointError` | `serve` found several web entry points, and no question may be asked |
+| `InvalidLocalConfigError` | `.xtr.local.toml` cannot be read, or holds an unknown key, a wrong value, a worker without a command, or an unknown preset |
 | `InvalidProjectNameError` | the name normalises to nothing, or to a keyword, a non-identifier or a standard-library module |
 | `InvalidTemplateError` | a shipped `template.toml` does not parse, holds an unknown key, names a missing file, or a placeholder is unknown |
+| `PortUnavailableError` | the forced port is busy, or the port scan found nothing free |
 | `ProjectNotFoundError` | `serve` or `server:stop` was run outside a project |
 | `StepFailedError` | `uv` or `git` exited with a failure; the later steps were not run |
 | `UnknownTemplateError` | `TemplateCatalog.load` is given a name no template ships under |
@@ -240,7 +288,11 @@ xtr_cli/
 ├── scaffold_plan.py         the files and commands, before anything is made
 ├── web_entry_point.py       what serves an application, and the command starting it
 ├── web_entry_point_finder.py the project around a directory, and its web entry point
-├── server_record.py         one running server, as the registry holds it
+├── local_server_config.py   the .xtr.local.toml contract
+├── worker_config.py         one worker: its name, command and watches
+├── server_port.py           the forced or scanned port
+├── worker_supervisor.py     the server and its workers, run and stopped as one
+├── server_record.py         one running server or worker, as the registry holds it
 ├── server_registry.py       the per-user registry of running servers
 ├── server_process_checker.py whether a recorded pid is still the server it names
 ├── subprocess_runner.py     uv, git and the server, run as real processes

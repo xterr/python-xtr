@@ -57,3 +57,13 @@ async def test_the_help_lists_every_command_and_its_aliases() -> None:
         "server:list",
     ):
         assert name in tester.display
+
+
+@pytest.mark.anyio
+async def test_the_serve_help_lists_the_no_workers_flag() -> None:
+    tester: ApplicationTester = build_tester()
+
+    code = await tester.execute(["serve", "--help"])
+
+    assert code == ExitCode.SUCCESS
+    assert "--no-workers" in tester.display
