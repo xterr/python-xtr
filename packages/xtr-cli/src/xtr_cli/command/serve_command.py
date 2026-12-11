@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import shlex
+import sys
 from pathlib import Path  # noqa: TC003 — the console reads annotations at runtime.
 from typing import TYPE_CHECKING, Annotated, final
 
 from xtr_console import ConsoleStyle, ExitCode, Option, Range, as_command, escape
 
-from xtr_cli import command_support
+from xtr_cli import ServerRecord, ServerRegistry, command_support
 from xtr_cli.exception import AmbiguousWebEntryPointError, CliError, WebEntryPointNotFoundError
 from xtr_cli.subprocess_runner import NOT_FOUND
 from xtr_cli.web_entry_point_finder import WebEntryPointFinder
 
 if TYPE_CHECKING:
+    from xtr_cli.process_runner_interface import ProcessRunnerInterface
     from xtr_cli.web_entry_point import WebEntryPoint
 
 __all__ = ["ServeCommand"]
@@ -88,15 +90,74 @@ class ServeCommand:
             io.error(escape(str(error)))
             return ExitCode.FAILURE
         argv, environment = chosen.command(host, port, reload=reload)
+        listen_host, listen_port = chosen.address(host, port)
         assignments = [f"{key}={shlex.quote(value)}" for key, value in environment.items()]
         io.text(escape(f"Serving {chosen.label} from {directory}"))
         io.text(escape("  " + " ".join((*assignments, shlex.join(argv)))))
         if dry_run:
             return ExitCode.SUCCESS
-        code = command_support.build_runner().run(argv, directory, environment)
+        runner = command_support.build_runner()
+        if sys.platform == "win32":
+            # The registry's liveness and signal semantics are POSIX ones;
+            # serving works everywhere, remembering the server does not.
+            code = runner.run(argv, directory, environment)
+        else:
+            code = _serve_recorded(
+                io,
+                runner,
+                argv=argv,
+                directory=directory,
+                environment=environment,
+                entrypoint=chosen.label,
+                host=listen_host,
+                port=listen_port,
+            )
         if code == NOT_FOUND:
             io.error("uv is not on the PATH: install it from https://docs.astral.sh/uv/")
         return code
+
+
+def _serve_recorded(  # noqa: PLR0913 — one parameter per thing the record holds.
+    io: ConsoleStyle,
+    runner: ProcessRunnerInterface,
+    *,
+    argv: tuple[str, ...],
+    directory: Path,
+    environment: dict[str, str],
+    entrypoint: str,
+    host: str | None,
+    port: int | None,
+) -> int:
+    """Run the server, remembered in the registry for as long as it lives.
+
+    A registry that cannot be written is a warning, not a failure: the server
+    still serves, only ``server:stop`` and ``server:list`` will not see it.
+    The record is removed when the run ends and the process is gone; a process
+    still shutting down keeps its record, for the registry's stale cleanup.
+    """
+    server_registry = ServerRegistry()
+    process_checker = command_support.build_process_checker()
+    # A list, not an int | None: the callback sets it through nonlocal, which
+    # the type checker cannot see, and a narrowed None would read as unreachable.
+    recorded_pids: list[int] = []
+
+    def on_start(pid: int) -> None:
+        record = ServerRecord(
+            pid=pid, project_dir=str(directory), entrypoint=entrypoint, host=host, port=port
+        )
+        try:
+            server_registry.write(record)
+        except OSError as error:
+            detail = f"could not record this server ({error})"
+            io.warning(escape(f"{detail}; server:stop and server:list will not see it"))
+        else:
+            recorded_pids.append(pid)
+
+    try:
+        return runner.run(argv, directory, environment, on_start=on_start)
+    finally:
+        if recorded_pids and not process_checker.alive(recorded_pids[0]):
+            server_registry.remove(recorded_pids[0])
 
 
 def _choose(

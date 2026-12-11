@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 from xtr_console import ApplicationTester, ExitCode
 
-from tests.support import build_tester, record_runs, write_project
+from tests.support import FAKE_PID, build_tester, record_runs, write_project
+from xtr_cli import ServerProcessChecker, ServerRecord, ServerRegistry
 from xtr_cli.subprocess_runner import NOT_FOUND
 
 if TYPE_CHECKING:
@@ -26,6 +28,13 @@ def _web_project(directory: Path) -> Path:
     return write_project(
         directory, {"shop-web": "shop.web.__main__:main"}, {"src/shop/web/__main__.py": _SERVER}
     )
+
+
+def _checker_answers(monkeypatch: pytest.MonkeyPatch, *, alive: bool) -> None:
+    def answer(_self: ServerProcessChecker, _pid: int) -> bool:
+        return alive
+
+    monkeypatch.setattr(ServerProcessChecker, "alive", answer)
 
 
 async def test_serve_runs_the_web_script_in_the_project_reloading_by_default(
@@ -179,3 +188,139 @@ async def test_a_port_out_of_range_is_refused(tester: ApplicationTester, tmp_pat
     )
 
     assert code == ExitCode.INVALID
+
+
+async def test_serve_records_the_running_server(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=True)
+    project = _web_project(tmp_path)
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert ServerRegistry().read_all() == (
+        ServerRecord(
+            pid=FAKE_PID, project_dir=str(project), entrypoint="shop-web", host=None, port=None
+        ),
+    )
+
+
+async def test_the_record_is_removed_when_the_server_ends(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=False)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(_web_project(tmp_path))], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert ServerRegistry().read_all() == ()
+
+
+async def test_the_asked_host_and_port_are_recorded(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=True)
+
+    code = await tester.execute(
+        [
+            "serve",
+            "--project-dir",
+            str(_web_project(tmp_path)),
+            "--host",
+            "10.0.0.5",
+            "--port",
+            "9000",
+        ],
+        interactive=False,
+    )
+
+    assert code == ExitCode.SUCCESS
+    record = ServerRegistry().read_all()[0]
+    assert (record.host, record.port) == ("10.0.0.5", 9000)
+
+
+async def test_an_asgi_servers_default_address_is_recorded(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=True)
+    project = write_project(tmp_path, {}, {"src/shop/app.py": _APP})
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert ServerRegistry().read_all() == (
+        ServerRecord(
+            pid=FAKE_PID,
+            project_dir=str(project),
+            entrypoint="shop.app:app",
+            host="127.0.0.1",
+            port=8000,
+        ),
+    )
+
+
+async def test_a_dry_run_records_nothing(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(_web_project(tmp_path)), "--dry-run"], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert ServerRegistry().read_all() == ()
+
+
+async def test_a_missing_uv_records_nothing(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch, NOT_FOUND)
+    _checker_answers(monkeypatch, alive=False)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(_web_project(tmp_path))], interactive=False
+    )
+
+    assert code == NOT_FOUND
+    assert ServerRegistry().read_all() == ()
+
+
+async def test_a_registry_failure_warns_and_keeps_serving(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+
+    def refuse(_self: ServerRegistry, _server_record: ServerRecord) -> None:
+        raise OSError("read-only state directory")
+
+    monkeypatch.setattr(ServerRegistry, "write", refuse)
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(_web_project(tmp_path))], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert "server:stop and server:list will not see it" in tester.display
+
+
+async def test_windows_records_nothing(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(_web_project(tmp_path))], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert len(runner.calls) == 1
+    assert ServerRegistry().read_all() == ()

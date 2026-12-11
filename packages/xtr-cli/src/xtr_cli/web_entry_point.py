@@ -55,6 +55,20 @@ class WebEntryPoint:
         """The entry point as ``--entrypoint`` takes it."""
         return self.target
 
+    def address(self, host: str | None, port: int | None) -> tuple[str | None, int | None]:
+        """Return where this entry point listens, as far as that is known.
+
+        An ASGI object is served with this module's own defaults, so they can
+        be filled in; a script decides for itself — after loading its own
+        environment — so only what was asked for is known.
+        """
+        if self.kind == "asgi":
+            return (
+                host if host is not None else DEFAULT_HOST,
+                port if port is not None else DEFAULT_PORT,
+            )
+        return (host, port)
+
     def command(
         self, host: str | None, port: int | None, *, reload: bool
     ) -> tuple[tuple[str, ...], dict[str, str]]:

@@ -40,3 +40,13 @@ def test_an_asgi_object_reloads_where_asked() -> None:
 
 def test_the_label_is_what_entrypoint_takes() -> None:
     assert WebEntryPoint("asgi", "shop.app:app").label == "shop.app:app"
+
+
+def test_a_scripts_address_is_only_what_was_asked() -> None:
+    assert WebEntryPoint("script", "shop-web").address(None, None) == (None, None)
+    assert WebEntryPoint("script", "shop-web").address("10.0.0.5", 9000) == ("10.0.0.5", 9000)
+
+
+def test_an_asgi_objects_address_fills_the_defaults() -> None:
+    assert WebEntryPoint("asgi", "shop.app:app").address(None, None) == ("127.0.0.1", 8000)
+    assert WebEntryPoint("asgi", "shop.app:app").address("10.0.0.5", 9000) == ("10.0.0.5", 9000)
