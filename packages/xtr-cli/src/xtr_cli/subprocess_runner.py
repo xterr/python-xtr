@@ -7,7 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING, Final, final
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
 __all__ = ["NOT_FOUND", "SubprocessRunner"]
@@ -33,7 +33,14 @@ class SubprocessRunner:
 
     __slots__ = ()
 
-    def run(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> int:
+    def run(
+        self,
+        argv: Sequence[str],
+        cwd: Path,
+        env: Mapping[str, str] | None = None,
+        *,
+        on_start: Callable[[int], None] | None = None,
+    ) -> int:
         """Run ``argv`` in ``cwd`` and return its exit code; ``127`` when it is not found."""
         environment = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
         environment.update(env or {})
@@ -42,6 +49,13 @@ class SubprocessRunner:
         except FileNotFoundError:
             return NOT_FOUND
         try:
+            if on_start is not None:
+                on_start(process.pid)
             return process.wait()
         except KeyboardInterrupt:
             return process.wait()
+        except BaseException:
+            # A failing callback must not leave a started child with nobody
+            # waiting for it; the failure itself still reaches the caller.
+            _ = process.wait()
+            raise

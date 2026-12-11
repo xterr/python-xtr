@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
 __all__ = ["ProcessRunnerInterface"]
@@ -20,10 +20,20 @@ class ProcessRunnerInterface(Protocol):
     installing anything.
     """
 
-    def run(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> int:
+    def run(
+        self,
+        argv: Sequence[str],
+        cwd: Path,
+        env: Mapping[str, str] | None = None,
+        *,
+        on_start: Callable[[int], None] | None = None,
+    ) -> int:
         """Run ``argv`` in ``cwd``, its output going straight to the terminal; return its code.
 
         ``env`` holds variables set for the command on top of this process's
-        own environment.
+        own environment. ``on_start``, when given, is called with the child's
+        pid right after it starts — never when the command is not found — so
+        the caller can remember the process while it runs. A failing callback
+        is propagated, after the child has been waited for.
         """
         ...

@@ -1,16 +1,20 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Final, final
 
 from xtr_cli import Scaffolder, command_support
+from xtr_cli.subprocess_runner import NOT_FOUND
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     import pytest
 
-__all__ = ["RecordingRunner", "record_processes", "record_runs"]
+__all__ = ["FAKE_PID", "RecordingRunner", "record_processes", "record_runs"]
+
+FAKE_PID: Final = 424242
+"""The pid the recorder reports for every command it pretends to start."""
 
 
 @final
@@ -20,14 +24,26 @@ class RecordingRunner:
     def __init__(self, codes: Sequence[int] = ()) -> None:
         self.calls: list[tuple[tuple[str, ...], Path]] = []
         self.environments: list[dict[str, str]] = []
+        self.started: list[int] = []
         self._codes = tuple(codes)
 
-    def run(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> int:
+    def run(
+        self,
+        argv: Sequence[str],
+        cwd: Path,
+        env: Mapping[str, str] | None = None,
+        *,
+        on_start: Callable[[int], None] | None = None,
+    ) -> int:
         """Record one call; answer with the code prepared for it, or success."""
         self.calls.append((tuple(argv), cwd))
         self.environments.append(dict(env or {}))
         index = len(self.calls) - 1
-        return self._codes[index] if index < len(self._codes) else 0
+        code = self._codes[index] if index < len(self._codes) else 0
+        if code != NOT_FOUND and on_start is not None:
+            self.started.append(FAKE_PID)
+            on_start(FAKE_PID)
+        return code
 
 
 def record_processes(monkeypatch: pytest.MonkeyPatch, *codes: int) -> RecordingRunner:

@@ -4,13 +4,13 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, final
 
+import pytest
+
 from xtr_cli import ProcessRunnerInterface, SubprocessRunner
 from xtr_cli.subprocess_runner import NOT_FOUND
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def test_it_is_a_process_runner() -> None:
@@ -65,3 +65,37 @@ def test_ctrl_c_waits_for_the_command_to_finish_shutting_down(
     monkeypatch.setattr(subprocess, "Popen", _InterruptedOnce)
 
     assert SubprocessRunner().run(("uv", "run", "shop-web"), tmp_path) == 0
+
+
+def test_on_start_receives_the_pid_of_the_started_command(tmp_path: Path) -> None:
+    script = "import os, pathlib; pathlib.Path('pid').write_text(str(os.getpid()))"
+    seen: list[int] = []
+
+    code = SubprocessRunner().run((sys.executable, "-c", script), tmp_path, on_start=seen.append)
+
+    assert code == 0
+    assert seen == [int((tmp_path / "pid").read_text(encoding="utf-8"))]
+
+
+def test_on_start_is_not_called_for_a_command_not_on_the_path(tmp_path: Path) -> None:
+    seen: list[int] = []
+
+    code = SubprocessRunner().run(("xtr-cli-no-such-program",), tmp_path, on_start=seen.append)
+
+    assert code == NOT_FOUND
+    assert seen == []
+
+
+def test_a_failing_on_start_propagates(tmp_path: Path) -> None:
+    def refuse(_pid: int) -> None:
+        raise OSError("read-only state directory")
+
+    with pytest.raises(OSError, match="read-only state directory"):
+        _ = SubprocessRunner().run((sys.executable, "-c", "pass"), tmp_path, on_start=refuse)
+
+
+def test_an_interrupt_during_on_start_still_waits_for_the_command(tmp_path: Path) -> None:
+    def interrupt(_pid: int) -> None:
+        raise KeyboardInterrupt
+
+    assert SubprocessRunner().run((sys.executable, "-c", "pass"), tmp_path, on_start=interrupt) == 0
