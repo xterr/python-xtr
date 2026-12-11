@@ -334,6 +334,29 @@ Running commands — hard rule:
 - Never bypass hooks (`--no-verify`, `-c core.hooksPath=/dev/null`, etc.).
 - All packages share one version, moved together with `scripts/release.py bump <version>`.
 
+## Versioning
+
+The workspace, every package and every example application share one version, released
+together and tagged `X.Y.Z`. Never edit a version by hand; move everything with the script:
+
+```sh
+uv run scripts/release.py check          # prints the shared version, or names what is off it
+uv run scripts/release.py bump X.Y.Z     # moves everything, rewrites ranges, relocks
+uv run scripts/release.py check X.Y.Z    # verifies the bump landed everywhere
+```
+
+- `bump` rewrites the workspace, every package and every example manifest, every sibling
+  requirement (`>=X.Y,<X+1`, ranged from the release's minor), the version literals in the
+  root README, the docs pages and the shipped skills, and relocks the workspace and each
+  example. It plans every write before touching the tree; on failure it prints the
+  `git restore` pathspec that undoes a half-moved bump.
+- Pick the version by what changed: features move the minor, fixes move the patch. A patch
+  release leaves the sibling ranges as they are.
+- After a bump: `check X.Y.Z`, run the gate, and commit everything the script touched as
+  `bump: X.Y.Z`. The script neither commits nor tags; tagging and pushing are the human's.
+- `uv run scripts/release.py packages` lists the publishable packages; a package classified
+  `Private :: Do Not Upload` moves with the rest but is never published.
+
 ## Worktrees
 
 Work asked for "in another worktree" — or any change that must not land on the branch checked
