@@ -44,6 +44,7 @@ from .template_catalog import TemplateCatalog
 from .web_entry_point import WebEntryPoint
 from .web_entry_point_finder import WebEntryPointFinder
 from .worker_config import WorkerConfig
+from .worker_supervisor import WorkerSupervisor
 
 try:
     __version__ = version("xtr-cli")
@@ -80,5 +81,6 @@ __all__ = [
     "WebEntryPointFinder",
     "WebEntryPointNotFoundError",
     "WorkerConfig",
+    "WorkerSupervisor",
     "__version__",
 ]

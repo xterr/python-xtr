@@ -10,7 +10,19 @@ from typing import cast, final
 
 from .server_record import ServerRecord
 
-__all__ = ["ServerRegistry"]
+__all__ = ["ServerRegistry", "state_directory"]
+
+
+def state_directory() -> Path:
+    """Return the user's own xtr state directory, read from the environment now.
+
+    ``${XDG_STATE_HOME:-~/.local/state}/xtr``; the XDG spec says a relative
+    value is invalid and must be ignored.
+    """
+    home = Path.home() / ".local" / "state"
+    raw = os.environ.get("XDG_STATE_HOME") or str(home)
+    base = Path(raw)
+    return (base if base.is_absolute() else home) / "xtr"
 
 
 @final
@@ -30,11 +42,7 @@ class ServerRegistry:
     @property
     def directory(self) -> Path:
         """Where the records live, read from the environment at call time."""
-        home = Path.home() / ".local" / "state"
-        raw = os.environ.get("XDG_STATE_HOME") or str(home)
-        base = Path(raw)
-        # The XDG spec says a relative value is invalid and must be ignored.
-        return (base if base.is_absolute() else home) / "xtr" / "servers"
+        return state_directory() / "servers"
 
     def write(self, server_record: ServerRecord) -> None:
         """Remember one running server, atomically and privately.

@@ -10,10 +10,22 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["NOT_FOUND", "SubprocessRunner"]
+__all__ = ["NOT_FOUND", "SubprocessRunner", "build_environment"]
 
 NOT_FOUND: Final = 127
 """The code a command that is not on the ``PATH`` ends with, as a shell reports it."""
+
+
+def build_environment(env: Mapping[str, str] | None) -> dict[str, str]:
+    """Return this process's environment for a child, with ``env`` set on top.
+
+    ``VIRTUAL_ENV`` is left out: the project always works in its own ``.venv``,
+    and an environment active in the shell — the one this tool runs from, say —
+    would only make ``uv`` warn that it is being ignored.
+    """
+    environment = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    environment.update(env or {})
+    return environment
 
 
 @final
@@ -42,8 +54,7 @@ class SubprocessRunner:
         on_start: Callable[[int], None] | None = None,
     ) -> int:
         """Run ``argv`` in ``cwd`` and return its exit code; ``127`` when it is not found."""
-        environment = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
-        environment.update(env or {})
+        environment = build_environment(env)
         try:
             process = subprocess.Popen(list(argv), cwd=cwd, env=environment)  # noqa: S603 — argv is built by a command.
         except FileNotFoundError:
