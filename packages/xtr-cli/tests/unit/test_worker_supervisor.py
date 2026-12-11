@@ -186,6 +186,27 @@ async def test_a_worker_that_cannot_start_is_reported_and_skipped(tmp_path: Path
     assert ServerRegistry().read_all() == ()
 
 
+async def test_a_worker_runs_without_the_inherited_virtual_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUAL_ENV", "/somewhere/.venv")
+    marker = tmp_path / "env.txt"
+    script = (
+        f"import os, pathlib; "
+        f"pathlib.Path({str(marker)!r}).write_text(os.environ.get('VIRTUAL_ENV', 'absent'))"
+    )
+    worker = WorkerConfig(name="env", cmd=(sys.executable, "-c", script), watch=())
+    supervisor = _supervisor(tmp_path, (worker,))
+    server_script = (
+        f"import pathlib, time\nwhile not pathlib.Path({str(marker)!r}).exists():\n"
+        "    time.sleep(0.05)\ntime.sleep(0.2)"
+    )
+
+    _ = await supervisor.run((sys.executable, "-c", server_script), {})
+
+    assert marker.read_text(encoding="utf-8") == "absent"
+
+
 async def _worker_pid() -> int:
     for _ in range(200):
         records = [one for one in ServerRegistry().read_all() if one.kind == "worker"]

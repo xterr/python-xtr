@@ -215,6 +215,7 @@ class WorkerSupervisor:
                     asyncio.create_subprocess_exec(
                         *worker.cmd,
                         cwd=self._project_dir,
+                        env=build_environment(None),
                         stdout=output,
                         stderr=asyncio.subprocess.STDOUT,
                         start_new_session=True,
