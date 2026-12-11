@@ -13,6 +13,7 @@ from .directory_not_empty_error import DirectoryNotEmptyError
 from .invalid_local_config_error import InvalidLocalConfigError
 from .invalid_project_name_error import InvalidProjectNameError
 from .invalid_template_error import InvalidTemplateError
+from .port_unavailable_error import PortUnavailableError
 from .project_not_found_error import ProjectNotFoundError
 from .step_failed_error import StepFailedError
 from .unknown_template_error import UnknownTemplateError
@@ -26,6 +27,7 @@ __all__ = [
     "InvalidLocalConfigError",
     "InvalidProjectNameError",
     "InvalidTemplateError",
+    "PortUnavailableError",
     "ProjectNotFoundError",
     "StepFailedError",
     "UnknownTemplateError",
