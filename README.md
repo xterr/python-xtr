@@ -296,6 +296,7 @@ graph LR
     maker -. optional .-> orm
     maker -. optional .-> events
     cli[xtr-cli] --> console
+    cli --> clock
     remoteevent[xtr-remote-event] --> messenger
     remoteevent --> serializer
     remoteevent --> svccon

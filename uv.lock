@@ -4479,6 +4479,7 @@ name = "xtr-cli"
 version = "7.8.0"
 source = { editable = "packages/xtr-cli" }
 dependencies = [
+    { name = "xtr-clock" },
     { name = "xtr-console" },
 ]
 
@@ -4493,7 +4494,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "xtr-console", editable = "packages/xtr-console" }]
+requires-dist = [
+    { name = "xtr-clock", editable = "packages/xtr-clock" },
+    { name = "xtr-console", editable = "packages/xtr-console" },
+]
 
 [package.metadata.requires-dev]
 dev = [

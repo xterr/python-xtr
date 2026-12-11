@@ -32,6 +32,7 @@ from .project_name import ProjectName
 from .project_settings import ProjectSettings
 from .scaffold_plan import ScaffoldPlan
 from .scaffolder import Scaffolder
+from .server_process_checker import ServerProcessChecker
 from .server_record import ServerRecord
 from .server_registry import ServerRegistry
 from .subprocess_runner import SubprocessRunner
@@ -59,6 +60,7 @@ __all__ = [
     "ProjectSettings",
     "ScaffoldPlan",
     "Scaffolder",
+    "ServerProcessChecker",
     "ServerRecord",
     "ServerRegistry",
     "StepFailedError",

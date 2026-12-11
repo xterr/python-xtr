@@ -12,6 +12,7 @@ import re
 import sys
 from typing import TYPE_CHECKING
 
+from xtr_clock import MonotonicClock
 from xtr_console import ExitCode, escape
 
 from . import __version__
@@ -19,18 +20,27 @@ from .exception import CliError, UnsupportedPythonError
 from .project_name import ProjectName
 from .project_settings import ProjectSettings
 from .scaffolder import Scaffolder
+from .server_process_checker import ServerProcessChecker
 from .subprocess_runner import SubprocessRunner
 from .template_catalog import TemplateCatalog
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xtr_clock import ClockInterface
     from xtr_console import ConsoleStyle
 
     from .process_runner_interface import ProcessRunnerInterface
     from .scaffold_plan import ScaffoldPlan
 
-__all__ = ["build_runner", "build_scaffolder", "default_python", "scaffold"]
+__all__ = [
+    "build_clock",
+    "build_process_checker",
+    "build_runner",
+    "build_scaffolder",
+    "default_python",
+    "scaffold",
+]
 
 _PYTHON = re.compile(r"^3\.(?P<minor>\d+)$")
 _OLDEST_MINOR = 14
@@ -45,6 +55,25 @@ def build_runner() -> ProcessRunnerInterface:
     with a recorder.
     """
     return SubprocessRunner()
+
+
+def build_clock() -> ClockInterface:
+    """Return the clock the commands measure a wait with.
+
+    The one seam between a command and real time: a test replaces this with a
+    frozen clock. Monotonic, because a deadline must not move when the wall
+    clock is corrected.
+    """
+    return MonotonicClock()
+
+
+def build_process_checker() -> ServerProcessChecker:
+    """Return what the commands verify a recorded server through.
+
+    The one seam between a command and the live process table: a test replaces
+    this with a checker over prepared answers.
+    """
+    return ServerProcessChecker()
 
 
 def build_scaffolder() -> Scaffolder:
