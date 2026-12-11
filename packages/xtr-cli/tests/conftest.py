@@ -17,6 +17,13 @@ def pytest_configure(config: pytest.Config) -> None:
         config.option.basetemp = str(scratch / "pytest")
 
 
+@pytest.fixture(autouse=True)
+def _isolated_state_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A record a test writes must never reach the real user's state directory:
+    # server:stop --all in a test would otherwise see (and signal) real servers.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"

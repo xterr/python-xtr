@@ -32,6 +32,8 @@ from .project_name import ProjectName
 from .project_settings import ProjectSettings
 from .scaffold_plan import ScaffoldPlan
 from .scaffolder import Scaffolder
+from .server_record import ServerRecord
+from .server_registry import ServerRegistry
 from .subprocess_runner import SubprocessRunner
 from .template import Template
 from .template_catalog import TemplateCatalog
@@ -57,6 +59,8 @@ __all__ = [
     "ProjectSettings",
     "ScaffoldPlan",
     "Scaffolder",
+    "ServerRecord",
+    "ServerRegistry",
     "StepFailedError",
     "SubprocessRunner",
     "Template",
