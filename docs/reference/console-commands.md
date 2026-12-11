@@ -25,6 +25,8 @@ console scripts, because they change the project and do not need its kernel.
 | `xtr new` (`project:new`) | `xtr-cli` | Makes an application in a new directory. |
 | `xtr init` (`project:init`) | `xtr-cli` | Makes an application in the current directory. |
 | `xtr serve` (`server:start`) | `xtr-cli` | Serves the web application of the current project. |
+| `xtr server:stop` | `xtr-cli` | Stops the web servers of the current project. The `--all` option stops the servers of every project. |
+| `xtr server:list` | `xtr-cli` | Shows the web servers that are up, in every project, with the address and the process id of each. |
 | `recipes:add` | `xtr-recipes` | Adds a requirement to the project, then applies the recipes that it brings. The `--dev` option puts the requirement in the `dev` group. |
 | `recipes:remove` | `xtr-recipes` | Removes a dependency, then undoes its recipe. |
 | `recipes:sync` | `xtr-recipes` | Applies new recipes, applies changed recipes again and undoes the recipes of removed packages. |

@@ -77,6 +77,8 @@ uv run pytest
 xtr project:new <directory> [options]   # alias: new — into a new or empty directory
 xtr project:init [options]              # alias: init — into the current directory
 xtr server:start [options]              # alias: serve — run the project's web application
+xtr server:stop [options]               # stop the project's running servers; --all: every project's
+xtr server:list                         # show every running server, across all projects
 ```
 
 | Option | Default | |
@@ -153,6 +155,37 @@ Several candidates are offered to choose from; with `-n` the command fails and l
 `--entrypoint`. Ctrl-C stops the server and waits for it to finish shutting down, so the
 application's shutdown hooks run.
 
+### Stopping and listing
+
+While it serves, `server:start` remembers the server in a private registry of your own:
+`${XDG_STATE_HOME:-~/.local/state}/xtr/servers/`, one JSON record per running server, named by
+its pid. `server:stop` and `server:list` read those records; nothing is kept in the project.
+
+```sh
+xtr server:list                    # every running server, across all projects
+xtr server:stop                    # this project's servers
+xtr server:stop --all              # every project's servers
+```
+
+`server:list` shows a table of directory, address, pid and entry point. A record whose process
+is gone — or is no longer the server it names — is deleted as the list is made. A script entry
+point's own host and port are unknown until it runs, so its address shows what was asked for,
+or `—`.
+
+`server:stop` takes `--project-dir` like `serve`. It verifies each recorded pid is still the
+launcher running the recorded entry point, sends it SIGTERM — the signal `uv` always forwards,
+and one the server shuts down gracefully on — and waits up to 30 seconds. Nothing is
+force-killed: a server that will not exit keeps its record, and the error names the pid and
+what to do by hand. With nothing running, both commands say so and exit successfully. A
+project directory that was deleted can only be reached with `--all`.
+
+The terminal that was serving exits with the server's own code after a remote stop: 143 with
+`--no-reload`, 0 with reload. A serve suspended with Ctrl-Z cannot be waited for; stop then
+times out on it.
+
+On Windows, `server:stop` and `server:list` report that they are unsupported, and `serve`
+records nothing; the registry's process semantics are POSIX ones.
+
 ## Templates
 
 | Template | Made by | Packages | Scripts |
@@ -187,7 +220,7 @@ attributes. A command reports it and exits `1`.
 | `AmbiguousWebEntryPointError` | `serve` found several web entry points, and no question may be asked |
 | `InvalidProjectNameError` | the name normalises to nothing, or to a keyword, a non-identifier or a standard-library module |
 | `InvalidTemplateError` | a shipped `template.toml` does not parse, holds an unknown key, names a missing file, or a placeholder is unknown |
-| `ProjectNotFoundError` | `serve` was run outside a project |
+| `ProjectNotFoundError` | `serve` or `server:stop` was run outside a project |
 | `StepFailedError` | `uv` or `git` exited with a failure; the later steps were not run |
 | `UnknownTemplateError` | `TemplateCatalog.load` is given a name no template ships under |
 | `UnsupportedPythonError` | `--python` is not `3.<minor>` with a minor of 11 or more |
@@ -197,7 +230,7 @@ attributes. A command reports it and exits `1`.
 
 ```
 xtr_cli/
-├── command/                 project:new, project:init and server:start
+├── command/                 project:new, project:init, server:start, server:stop, server:list
 ├── command_support.py       what both commands share: settings, plan, apply, report
 ├── project_name.py          the distribution and import names
 ├── project_settings.py      everything decided about the project
@@ -207,6 +240,9 @@ xtr_cli/
 ├── scaffold_plan.py         the files and commands, before anything is made
 ├── web_entry_point.py       what serves an application, and the command starting it
 ├── web_entry_point_finder.py the project around a directory, and its web entry point
+├── server_record.py         one running server, as the registry holds it
+├── server_registry.py       the per-user registry of running servers
+├── server_process_checker.py whether a recorded pid is still the server it names
 ├── subprocess_runner.py     uv, git and the server, run as real processes
 ├── templates/               cli/ and webapp/
 └── exception/               CliError, the root of everything this library raises

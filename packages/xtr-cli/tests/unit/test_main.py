@@ -43,11 +43,17 @@ def test_the_application_is_named_xtr_and_exits_with_its_code(
 
 
 @pytest.mark.anyio
-async def test_the_help_lists_both_commands_and_their_aliases() -> None:
+async def test_the_help_lists_every_command_and_its_aliases() -> None:
     tester: ApplicationTester = build_tester()
 
     code = await tester.execute(["--help"])
 
     assert code == ExitCode.SUCCESS
-    for name in ("project:new (new)", "project:init (init)"):
+    for name in (
+        "project:new (new)",
+        "project:init (init)",
+        "server:start (serve)",
+        "server:stop",
+        "server:list",
+    ):
         assert name in tester.display
