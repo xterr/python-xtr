@@ -19,7 +19,7 @@ def test_a_forced_free_port_is_returned() -> None:
     holder, port = _occupied()
     holder.close()
 
-    assert choose_port(None, port, None) == port
+    assert choose_port(port, None) == port
 
 
 def test_a_forced_busy_port_is_refused() -> None:
@@ -27,7 +27,7 @@ def test_a_forced_busy_port_is_refused() -> None:
         port = cast("int", holder.getsockname()[1])
 
         with pytest.raises(PortUnavailableError) as caught:
-            _ = choose_port(None, port, None)
+            _ = choose_port(port, None)
 
     assert str(port) in str(caught.value)
     assert isinstance(caught.value, CliError)
@@ -37,7 +37,7 @@ def test_a_preferred_scan_skips_a_busy_port() -> None:
     with _occupied()[0] as holder:
         busy = cast("int", holder.getsockname()[1])
 
-        chosen = choose_port(None, None, busy)
+        chosen = choose_port(None, busy)
 
     assert busy < chosen <= busy + 49
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -49,21 +49,14 @@ def test_an_exhausted_scan_names_the_range() -> None:
         busy = cast("int", holder.getsockname()[1])
 
         with pytest.raises(PortUnavailableError) as caught:
-            _ = choose_port(None, None, busy, attempts=1)
+            _ = choose_port(None, busy, attempts=1)
 
     assert str(busy) in str(caught.value)
 
 
-def test_the_host_is_the_one_probed() -> None:
-    holder, port = _occupied()
-    holder.close()
-
-    assert choose_port("127.0.0.1", port, None) == port
-
-
 def test_no_port_at_all_is_a_programming_error() -> None:
     with pytest.raises(ValueError, match="forced or a preferred"):
-        _ = choose_port(None, None, None)
+        _ = choose_port(None, None)
 
 
 def test_the_error_carries_the_port_and_the_range() -> None:

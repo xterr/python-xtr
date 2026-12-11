@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import socket
 import sys
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from xtr_console import ApplicationTester, ExitCode
@@ -11,6 +13,7 @@ from xtr_cli import ServerProcessChecker, ServerRecord, ServerRegistry
 from xtr_cli.subprocess_runner import NOT_FOUND
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 pytestmark = pytest.mark.anyio
@@ -37,6 +40,23 @@ def _checker_answers(monkeypatch: pytest.MonkeyPatch, *, alive: bool) -> None:
     monkeypatch.setattr(ServerProcessChecker, "alive", answer)
 
 
+@contextmanager
+def _busy_port() -> Generator[int]:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as holder:
+        holder.bind(("127.0.0.1", 0))
+        yield cast("int", holder.getsockname()[1])
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return cast("int", probe.getsockname()[1])
+
+
+def _local_config(project: Path, text: str) -> None:
+    _ = (project / ".xtr.local.toml").write_text(text, encoding="utf-8")
+
+
 async def test_serve_runs_the_web_script_in_the_project_reloading_by_default(
     tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -57,6 +77,7 @@ async def test_host_port_and_no_reload_reach_the_script(
 ) -> None:
     runner = record_runs(monkeypatch)
     project = _web_project(tmp_path)
+    port = _free_port()
 
     code = await tester.execute(
         [
@@ -66,14 +87,14 @@ async def test_host_port_and_no_reload_reach_the_script(
             "--host",
             "10.0.0.5",
             "--port",
-            "9000",
+            str(port),
             "--no-reload",
         ],
         interactive=False,
     )
 
     assert code == ExitCode.SUCCESS
-    assert runner.environments == [{"WEB_HOST": "10.0.0.5", "WEB_PORT": "9000"}]
+    assert runner.environments == [{"WEB_HOST": "10.0.0.5", "WEB_PORT": str(port)}]
 
 
 async def test_an_asgi_object_is_served_with_uvicorn(
@@ -226,6 +247,7 @@ async def test_the_asked_host_and_port_are_recorded(
 ) -> None:
     _ = record_runs(monkeypatch)
     _checker_answers(monkeypatch, alive=True)
+    port = _free_port()
 
     code = await tester.execute(
         [
@@ -235,14 +257,14 @@ async def test_the_asked_host_and_port_are_recorded(
             "--host",
             "10.0.0.5",
             "--port",
-            "9000",
+            str(port),
         ],
         interactive=False,
     )
 
     assert code == ExitCode.SUCCESS
     record = ServerRegistry().read_all()[0]
-    assert (record.host, record.port) == ("10.0.0.5", 9000)
+    assert (record.host, record.port) == ("10.0.0.5", port)
 
 
 async def test_an_asgi_servers_default_address_is_recorded(
@@ -324,3 +346,126 @@ async def test_windows_records_nothing(
     assert code == ExitCode.SUCCESS
     assert len(runner.calls) == 1
     assert ServerRegistry().read_all() == ()
+
+
+async def test_a_forced_config_port_that_is_busy_is_refused(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    with _busy_port() as busy:
+        _local_config(project, f"[http]\nport = {busy}\n")
+
+        code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.FAILURE
+    assert f"port {busy} is already in use" in tester.display
+    assert runner.calls == []
+
+
+async def test_a_preferred_config_port_scans_past_a_busy_one(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=True)
+    project = _web_project(tmp_path)
+    with _busy_port() as busy:
+        _local_config(project, f"[http]\npreferred_port = {busy}\n")
+
+        code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    record = ServerRegistry().read_all()[0]
+    assert record.port is not None
+    assert busy < record.port <= busy + 49
+
+
+async def test_the_port_flag_wins_over_the_config(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    port = _free_port()
+    _local_config(project, "[http]\nport = 9000\n")
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(project), "--port", str(port)], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert runner.environments == [{"WEB_PORT": str(port), "WEB_RELOAD": "1"}]
+
+
+async def test_the_config_host_and_port_reach_the_script(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    port = _free_port()
+    _local_config(project, f'[http]\nhost = "10.0.0.5"\nport = {port}\n')
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert runner.environments == [
+        {"WEB_HOST": "10.0.0.5", "WEB_PORT": str(port), "WEB_RELOAD": "1"}
+    ]
+
+
+async def test_the_host_flag_wins_over_the_config(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _local_config(project, '[http]\nhost = "10.0.0.5"\n')
+
+    code = await tester.execute(
+        ["serve", "--project-dir", str(project), "--host", "10.0.0.9"], interactive=False
+    )
+
+    assert code == ExitCode.SUCCESS
+    assert runner.environments[0]["WEB_HOST"] == "10.0.0.9"
+
+
+async def test_an_empty_http_table_scans_from_the_default_port(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = record_runs(monkeypatch)
+    _checker_answers(monkeypatch, alive=True)
+    project = _web_project(tmp_path)
+    _local_config(project, "[http]\n")
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    record = ServerRegistry().read_all()[0]
+    assert record.port is not None
+    assert 8000 <= record.port <= 8049
+
+
+async def test_an_invalid_config_is_refused_by_name(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = _web_project(tmp_path)
+    _local_config(project, "[http]\nbogus = 1\n")
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.FAILURE
+    assert "bogus" in tester.display
+    assert runner.calls == []
+
+
+async def test_a_config_port_reaches_an_asgi_entry_point(
+    tester: ApplicationTester, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = record_runs(monkeypatch)
+    project = write_project(tmp_path, {}, {"src/shop/app.py": _APP})
+    port = _free_port()
+    _local_config(project, f"[http]\nport = {port}\n")
+
+    code = await tester.execute(["serve", "--project-dir", str(project)], interactive=False)
+
+    assert code == ExitCode.SUCCESS
+    assert runner.calls[0][0][-3:-1] == ("--port", str(port))

@@ -10,17 +10,17 @@ from .exception import PortUnavailableError
 __all__ = ["choose_port"]
 
 _MAX_PORT: Final = 65535
-_DEFAULT_HOST: Final = "127.0.0.1"
+_LOOPBACK: Final = "127.0.0.1"
 
 
-def choose_port(
-    host: str | None, port: int | None, preferred_port: int | None, *, attempts: int = 50
-) -> int:
+def choose_port(port: int | None, preferred_port: int | None, *, attempts: int = 50) -> int:
     """Return a free port: the forced one, or the first free from the preferred.
 
     A forced port is tried once — busy is an error, not a suggestion to move.
     A preferred port starts a scan of consecutive ports, so a second project
-    serves beside the first instead of failing on it.
+    serves beside the first instead of failing on it. Availability is probed
+    on loopback: the host asked for may not be an interface of this machine,
+    and the server itself does the real bind.
 
     Raises:
         PortUnavailableError: When the forced port is busy, or the scan ends
@@ -28,7 +28,7 @@ def choose_port(
         ValueError: When neither a forced nor a preferred port is given.
     """
     if port is not None:
-        if _free(host, port):
+        if _free(port):
             return port
         raise PortUnavailableError(port)
     if preferred_port is None:
@@ -37,23 +37,17 @@ def choose_port(
     for _ in range(attempts):
         if candidate > _MAX_PORT:
             break
-        if _free(host, candidate):
+        if _free(candidate):
             return candidate
         candidate += 1
     raise PortUnavailableError(preferred_port, candidate - 1)
 
 
-def _free(host: str | None, port: int) -> bool:
-    """Report whether a bind on the host and port succeeds, then let it go."""
-    address = host if host is not None else _DEFAULT_HOST
-    try:
-        infos = socket.getaddrinfo(address, port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
-        return False
-    family, _, _, _, sockaddr = infos[0]
-    with socket.socket(family, socket.SOCK_STREAM) as probe:
+def _free(port: int) -> bool:
+    """Report whether a bind on loopback and the port succeeds, then let it go."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
-            probe.bind(sockaddr)
+            probe.bind((_LOOPBACK, port))
         except OSError:
             return False
     return True

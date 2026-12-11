@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Annotated, final
 
 from xtr_console import ConsoleStyle, ExitCode, Option, Range, as_command, escape
 
-from xtr_cli import ServerRecord, ServerRegistry, command_support
+from xtr_cli import LocalServerConfig, ServerRecord, ServerRegistry, command_support
 from xtr_cli.exception import AmbiguousWebEntryPointError, CliError, WebEntryPointNotFoundError
+from xtr_cli.server_port import choose_port
 from xtr_cli.subprocess_runner import NOT_FOUND
+from xtr_cli.web_entry_point import DEFAULT_PORT
 from xtr_cli.web_entry_point_finder import WebEntryPointFinder
 
 if TYPE_CHECKING:
@@ -33,9 +35,11 @@ class ServeCommand:
 
     The web entry point is found in the project — its web console script, or
     else a module-level ASGI application — and run in the project's own
-    environment with ``uv run``. The server restarts on every source change
-    unless ``--no-reload`` is given. Ctrl-C stops the server, and waits for the
-    application to shut down.
+    environment with ``uv run``. The project's ``.xtr.local.toml``, when there
+    is one, sets the host and the port (a forced port, or a preferred one that
+    scans past busy ports) and the workers to run beside the server. The
+    server restarts on every source change unless ``--no-reload`` is given.
+    Ctrl-C stops the server, and waits for the application to shut down.
     """
 
     async def __call__(  # noqa: PLR0913 — one parameter per option.
@@ -81,11 +85,22 @@ class ServeCommand:
         finder = WebEntryPointFinder()
         try:
             directory = finder.project_dir(project_dir)
+            config = LocalServerConfig.load(directory)
             chosen = (
                 finder.resolve(directory, entrypoint)
                 if entrypoint is not None
                 else _choose(io, finder.find(directory), directory)
             )
+            # An explicitly-set flag wins; the config fills what is left unset.
+            host = host if host is not None else config.host
+            port = port if port is not None else config.port
+            if port is not None:
+                port = choose_port(port, None)
+            elif config.http_present:
+                preferred = (
+                    config.preferred_port if config.preferred_port is not None else DEFAULT_PORT
+                )
+                port = choose_port(None, preferred)
         except CliError as error:
             io.error(escape(str(error)))
             return ExitCode.FAILURE
