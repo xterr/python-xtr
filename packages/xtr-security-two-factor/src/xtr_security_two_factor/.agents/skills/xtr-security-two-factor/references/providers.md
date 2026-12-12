@@ -108,13 +108,17 @@ def two_factor() -> TwoFactorConfig:
   address masked; the form says the code could not be sent until one is, routes answer
   `503 {"error": "send_failed"}`, the live code stays unspent, and the slot stays used. A limit
   reached never fails a sign-in.
-- `notify_factor_changes` (on): enrolling, replacing or removing a factor through the step's
-  routes, or issuing backup codes there, is told to the confirmed address — the old one when the
-  address changes. A notice that fails for any reason is logged and fails nothing.
-  The notice follows `FactorChangedEvent` (`xtr_security_http.event`), once per change, so a
+- `notify_factor_changes` (on): enrolling, replacing or removing a factor, issuing backup codes,
+  or forgetting trusted browsers is told to the confirmed address — the old one when the address
+  changes — whoever made the change: a route, a console command, or the application calling the
+  services. A notice that fails for any reason is logged and fails nothing.
+  The notice follows `FactorChangedEvent` (`xtr_security_http.event`), once per change, which the
+  services storing the change announce — `TotpEnrollment`, `EmailEnrollment`,
+  `BackupCodeManager.generate`, `TrustedDeviceManager.forget` / `forget_all`, the revoker — so a
   passkey or any other package's change announced on it is told to the address confirmed in the
-  event's realm. Dispatching `TwoFactorEnrolledEvent` / `TwoFactorRemovedEvent` by hand sends no
-  notice: dispatch `FactorChangedEvent` too.
+  event's realm. `TwoFactorEnrolledEvent` / `TwoFactorRemovedEvent` are the routes' own, and send
+  no notice; code storing a change through the repositories directly dispatches
+  `FactorChangedEvent` itself.
 - Low assurance only: not AAL2, not ASVS level 3, never where password reset uses the same
   mailbox. `amr` cannot tell an emailed code from an app's.
 

@@ -46,7 +46,12 @@ _ADA: Final = a_user()
 
 
 def _manager() -> BackupCodeManager:
-    return BackupCodeManager(BackupCodeRepository(), PlaintextPasswordHasher(), count=3)
+    return BackupCodeManager(
+        BackupCodeRepository(),
+        PlaintextPasswordHasher(),
+        EventDispatcher(),
+        count=3,
+    )
 
 
 def _submitted(code: str, firewall_name: str = "main") -> tuple[Passport, CheckPassportEvent]:

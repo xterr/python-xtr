@@ -8,6 +8,7 @@ from typing import Final, cast
 import pytest
 from xtr_console import CommandTester, ExitCode
 
+from tests.fixtures.console_app.listeners import FACTOR_CHANGES
 from tests.support.console import console_kernel, running
 from xtr_security_two_factor import BackupCodeRepositoryInterface
 
@@ -47,3 +48,15 @@ async def test_the_codes_are_issued_in_the_realm_named() -> None:
         default = await codes.find_unused("default", "ada")
 
     assert (len(staff), len(default)) == (3, 0)
+
+
+async def test_the_codes_issued_are_announced() -> None:
+    FACTOR_CHANGES.events.clear()
+    async with running(console_kernel()) as (application, _):
+        tester = CommandTester(application, _COMMAND, width=200)
+
+        _ = await tester.execute(["ada", "--realm", "staff"])
+
+    assert FACTOR_CHANGES.factor_changes() == [
+        ("ada", "staff", "backup_codes", "enrolled", None),
+    ]

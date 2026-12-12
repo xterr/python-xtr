@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from xtr_clock import SystemClock
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_webauthn._fido2 import read_client_data
 from xtr_security_webauthn.authenticator_attestation_response import (
@@ -22,6 +23,7 @@ from xtr_security_webauthn.public_key_credential_creation_options import (
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_http_message_contracts import ServerRequestInterface
     from xtr_security_core.user.user_interface import UserInterface
 
@@ -59,10 +61,13 @@ class PasskeyRegistration:
     :meth:`finish` takes the options the response signed, which must be the
     same user's, checks the response through every step of the ceremony, and
     stores what it proved: the user first when this is their first passkey,
-    as the class the application configured, then the record.
+    as the class the application configured, then the record — and, once it
+    is stored, announces it on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent`.
 
     The services a page of the application's own registers passkeys through,
-    as the passkey routes do.
+    as the passkey routes do: announcing here, not in a route, is what tells
+    the user of every passkey added, whichever entry point added it.
     """
 
     __slots__ = (
@@ -70,6 +75,7 @@ class PasskeyRegistration:
         "_clock",
         "_creation_options_factory",
         "_credential_record_repository",
+        "_event_dispatcher",
         "_options_storage",
         "_user_entity_class",
         "_user_entity_guesser",
@@ -84,6 +90,7 @@ class PasskeyRegistration:
         user_entity_repository: PublicKeyCredentialUserEntityRepositoryInterface,
         credential_record_repository: CredentialRecordRepositoryInterface,
         attestation_validator: AuthenticatorAttestationResponseValidator,
+        event_dispatcher: EventDispatcherInterface,
         *,
         user_entity_class: type[AbstractUserEntity] = UserEntity,
         clock: ClockInterface | None = None,
@@ -97,6 +104,7 @@ class PasskeyRegistration:
             user_entity_repository: Where the users are kept.
             credential_record_repository: Where the passkeys are kept.
             attestation_validator: Checks a response through the ceremony.
+            event_dispatcher: Where a passkey stored is announced.
             user_entity_class: The class a user's entity is stored as.
             clock: The reader of the current instant the options are issued
                 at. Defaults to the system clock.
@@ -107,6 +115,7 @@ class PasskeyRegistration:
         self._user_entity_repository = user_entity_repository
         self._credential_record_repository = credential_record_repository
         self._attestation_validator = attestation_validator
+        self._event_dispatcher = event_dispatcher
         self._user_entity_class = user_entity_class
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
 
@@ -154,7 +163,10 @@ class PasskeyRegistration:
         firewall_name: str,
         label: str = "",
     ) -> CredentialRecordInterface:
-        """Check ``credential`` against the options it answers; store and return its record.
+        """Check ``credential`` against the options it answers; store, announce and return it.
+
+        The passkey is announced as ``enrolled`` once its record is stored; a
+        response refused is stored nowhere, and announced as nothing.
 
         Args:
             request: The request posting the response.
@@ -188,6 +200,9 @@ class PasskeyRegistration:
             )
         labelled = record.rename(label) if label else record
         await self._credential_record_repository.save_credential_record(labelled)
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(user, realm, "passkey", "enrolled")
+        )
         return labelled
 
     async def _taken(

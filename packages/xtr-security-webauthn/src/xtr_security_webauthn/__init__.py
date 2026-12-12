@@ -47,7 +47,8 @@ The options a ceremony issued wait for its response in
 The options themselves are made from named profiles by the factories of
 :mod:`xtr_security_webauthn.options`; a :class:`CurrentUserEntityGuesser` finds
 the entity a signed-in user registers under — a user class implementing
-:class:`WebauthnDisplayNameInterface` names itself to it — and a username-first sign-in
+:class:`WebauthnDisplayNameInterface` or :class:`WebauthnNameInterface` names itself to
+it — and a username-first sign-in
 offers a username holding no passkey the decoys of
 :mod:`xtr_security_webauthn.fake_credential`.
 
@@ -103,6 +104,7 @@ from .user_entity_generator_interface import UserEntityGeneratorInterface
 from .user_entity_guesser_interface import UserEntityGuesserInterface
 from .user_verification_requirement import UserVerificationRequirement
 from .webauthn_display_name_interface import WebauthnDisplayNameInterface
+from .webauthn_name_interface import WebauthnNameInterface
 
 __all__ = [
     "AaguidNameProviderInterface",
@@ -139,6 +141,7 @@ __all__ = [
     "UserEntityGuesserInterface",
     "UserVerificationRequirement",
     "WebauthnDisplayNameInterface",
+    "WebauthnNameInterface",
     "__version__",
 ]
 

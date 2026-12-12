@@ -117,15 +117,15 @@ async def test_a_passkey_registered_is_answered_as_listed_and_announced() -> Non
         "Laptop",
         False,
     )
-    registered, changed = routes.announcements.events
-    assert isinstance(registered, CredentialRecordRegisteredEvent)
-    assert registered.get_realm() == "default"
+    changed, registered = routes.announcements.events
     assert isinstance(changed, FactorChangedEvent)
     assert (changed.get_kind(), changed.get_change(), changed.get_realm()) == (
         "passkey",
         "enrolled",
         "default",
     )
+    assert isinstance(registered, CredentialRecordRegisteredEvent)
+    assert registered.get_realm() == "default"
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ from xtr_dependency_injection import configure, when, when_not
 
 from tests.fixtures.email_settings.services import OwnAuthCodeMailer
 from tests.support.encryption import KEY
+from tests.support.trusted_devices import SECRET
 from xtr_security_two_factor.bundle import (
     BackupCodesConfig,
     EmailConfig,
@@ -31,7 +32,7 @@ def every_factor() -> TwoFactorConfig:
         persistence=InMemoryPersistenceConfig(),
         totp=TotpConfig(enabled=True),
         backup_codes=BackupCodesConfig(enabled=True, count=3),
-        trusted_device=TrustedDeviceConfig(enabled=True),
+        trusted_device=TrustedDeviceConfig(enabled=True, secret=SECRET),
         email=EmailConfig(enabled=True, mailer=OwnAuthCodeMailer),
         encryption_keys=(KEY,),
     )

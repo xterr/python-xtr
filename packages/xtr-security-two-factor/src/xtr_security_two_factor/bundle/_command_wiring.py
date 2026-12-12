@@ -8,7 +8,10 @@ of a user's factors always, the issuing of backup codes while they are offered,
 the listing and forgetting of trusted browsers while users may trust one, the
 sweep while there are trusted browsers or emailed codes to sweep — and only
 with the console bundle active: the commands need the console package, which
-that bundle brings, so nothing here imports them otherwise.
+that bundle brings, so nothing here imports them otherwise. The command
+printing an authenticator app's current code is scanned in the ``dev``
+environment alone, and only while apps are offered: it reads a secret no other
+deployment should let a terminal compute codes from.
 
 The status command and the sweep read every factor the deployment keeps; the
 stores they read are handed over in one object the bundle builds over exactly
@@ -42,7 +45,7 @@ from ._kept_factors import KeptFactors
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from xtr_dependency_injection import ServiceConfigurator
+    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
 
     from xtr_security_two_factor.command._factor_stores import FactorStores
 
@@ -54,7 +57,15 @@ __all__ = ["register_commands"]
 _COMMANDS: Final = "xtr_security_two_factor.command"
 
 
-def register_commands(services: ServiceConfigurator, config: TwoFactorConfig) -> None:
+#: The one environment the command printing an app's current code is registered in.
+_DEV_ENVIRONMENT: Final = "dev"
+
+
+def register_commands(
+    services: ServiceConfigurator,
+    config: TwoFactorConfig,
+    builder: ContainerBuilder,
+) -> None:
     """Scan the commands of the factors ``config`` offers, and build the stores they read."""
     kept = KeptFactors.of(config)
     _ = services.set(_factor_stores(kept))
@@ -65,6 +76,11 @@ def register_commands(services: ServiceConfigurator, config: TwoFactorConfig) ->
         modules.extend(("list_trusted_devices_command", "forget_trusted_devices_command"))
     if kept.trusted_devices or kept.email:
         modules.append("clear_expired_command")
+    if (
+        kept.totp_credentials
+        and str(builder.get_parameter("kernel.environment")) == _DEV_ENVIRONMENT
+    ):
+        modules.append("two_factor_dev_code_command")
     services.load(*(f"{_COMMANDS}.{module}" for module in modules))
 
 

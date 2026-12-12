@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from xtr_console import CommandTester, ExitCode
 
+from tests.fixtures.console_app.listeners import FACTOR_CHANGES
 from tests.support.console import console_kernel, running
 from tests.support.models import a_trusted_device
 from xtr_security_two_factor import TrustedDeviceRepositoryInterface
@@ -22,6 +23,7 @@ _COMMAND: Final = "two-factor:trusted-devices:forget"
 @pytest.fixture
 async def console() -> AsyncIterator[tuple[CommandTester, TrustedDeviceRepositoryInterface]]:
     """Store two browsers of ada and one of eve, then hand over the command and the store."""
+    FACTOR_CHANGES.events.clear()
     async with running(console_kernel()) as (application, container):
         devices = await container.get(TrustedDeviceRepositoryInterface)
         await devices.save(a_trusted_device("browser-1"))
@@ -80,6 +82,42 @@ async def test_an_unknown_browser_is_reported(
     code = await tester.execute(["ada", "no-such-browser"])
 
     assert code == ExitCode.FAILURE
+    assert FACTOR_CHANGES.events == []
+
+
+async def test_forgetting_the_browser_named_is_announced(
+    console: tuple[CommandTester, TrustedDeviceRepositoryInterface],
+) -> None:
+    tester, _ = console
+
+    _ = await tester.execute(["ada", "browser-1"])
+
+    assert FACTOR_CHANGES.factor_changes() == [
+        ("ada", "default", "trusted_device", "removed", None),
+    ]
+
+
+async def test_forgetting_every_browser_is_announced_once(
+    console: tuple[CommandTester, TrustedDeviceRepositoryInterface],
+) -> None:
+    tester, _ = console
+
+    _ = await tester.execute(["ada", "--all"])
+
+    assert FACTOR_CHANGES.factor_changes() == [
+        ("ada", "default", "trusted_device", "removed", None),
+    ]
+
+
+async def test_forgetting_every_browser_of_a_user_trusting_none_announces_nothing(
+    console: tuple[CommandTester, TrustedDeviceRepositoryInterface],
+) -> None:
+    tester, _ = console
+
+    code = await tester.execute(["bob", "--all"])
+
+    assert code == ExitCode.SUCCESS
+    assert FACTOR_CHANGES.events == []
 
 
 @pytest.mark.parametrize(

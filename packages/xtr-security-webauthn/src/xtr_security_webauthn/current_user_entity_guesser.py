@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, final, override
 from xtr_security_webauthn.public_key_credential_user_entity import PublicKeyCredentialUserEntity
 from xtr_security_webauthn.user_entity_guesser_interface import UserEntityGuesserInterface
 from xtr_security_webauthn.webauthn_display_name_interface import WebauthnDisplayNameInterface
+from xtr_security_webauthn.webauthn_name_interface import WebauthnNameInterface
 
 if TYPE_CHECKING:
     from xtr_security_core.user.user_interface import UserInterface
@@ -29,8 +30,11 @@ class CurrentUserEntityGuesser(UserEntityGuesserInterface):
     A user registering a first passkey has no entity yet: one is made, with a
     new handle, and left unsaved — the registration stores it once its
     response passes, so an abandoned registration leaves nothing behind. The
-    browser is told the user's identifier as their name — what they sign in
-    with — and, as their display name, the name a user implementing
+    browser is told, as the user's name — the username line the passkey picker
+    shows — the one a user implementing
+    :class:`~xtr_security_webauthn.webauthn_name_interface.WebauthnNameInterface`
+    gives, or else their identifier, what they sign in with; and, as their
+    display name, the name a user implementing
     :class:`~xtr_security_webauthn.webauthn_display_name_interface.WebauthnDisplayNameInterface`
     gives, or the identifier again: the one name every user has.
     """
@@ -65,10 +69,20 @@ class CurrentUserEntityGuesser(UserEntityGuesserInterface):
         self, user_entity: UserEntityInterface, user: UserInterface
     ) -> PublicKeyCredentialUserEntity:
         """Return ``user`` as the browser is told of them, under ``user_entity``'s handle."""
-        identifier = user.get_user_identifier()
         return PublicKeyCredentialUserEntity(
-            id=user_entity.get_user_handle(), name=identifier, display_name=_display_name_of(user)
+            id=user_entity.get_user_handle(),
+            name=_name_of(user),
+            display_name=_display_name_of(user),
         )
+
+
+def _name_of(user: UserInterface) -> str:
+    """Return the username ``user`` gives itself, trimmed, or its identifier when it gives none."""
+    if isinstance(user, WebauthnNameInterface):
+        named = user.get_webauthn_name().strip()
+        if named:
+            return named
+    return user.get_user_identifier()
 
 
 def _display_name_of(user: UserInterface) -> str:

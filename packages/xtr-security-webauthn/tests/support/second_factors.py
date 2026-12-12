@@ -16,6 +16,7 @@ from typing import Final
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from xtr_clock import MockClock
+from xtr_event_dispatcher import EventDispatcher
 from xtr_security_core import InMemoryUser
 from xtr_security_two_factor import TotpEnrollment
 from xtr_security_two_factor.encryption.aes_gcm_secret_encrypter import AesGcmSecretEncrypter
@@ -44,6 +45,8 @@ async def holding_an_app(
         apps,
         AesGcmSecretEncrypter([KEY]),
         TotpAuthenticator(clock=clock),
+        # Seeding a store, not serving: what the enrolment announces reaches no one.
+        EventDispatcher(),
         issuer="Passkeys",
         clock=clock,
     )

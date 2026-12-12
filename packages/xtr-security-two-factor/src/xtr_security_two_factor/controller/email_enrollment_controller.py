@@ -5,8 +5,6 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
-from xtr_security_http.event.factor_changed_event import FactorChangedEvent
-
 from xtr_security_two_factor._endpoint_paths import (
     EMAIL_BEGIN_PATH,
     EMAIL_CONFIRM_PATH,
@@ -75,8 +73,9 @@ class EmailEnrollmentController:
     A change is announced with a
     :class:`~xtr_security_two_factor.event.TwoFactorEnrolledEvent` or a
     :class:`~xtr_security_two_factor.event.TwoFactorRemovedEvent` once stored,
-    then on the family's :class:`~xtr_security_http.event.FactorChangedEvent`,
-    each naming the address it replaced or removed — the one told of it.
+    naming the address it replaced or removed — the one told of it; the
+    enrolment service has announced it on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` by then.
 
     It answers ``404`` when the enrolment routes or codes by email are off;
     the enrolment service is reached through a locator, so this is built
@@ -211,15 +210,6 @@ class EmailEnrollmentController:
         _ = await self._event_dispatcher.dispatch(
             TwoFactorEnrolledEvent(admitted.user, realm, _PROVIDER, replaced_recipient=replaced),
         )
-        _ = await self._event_dispatcher.dispatch(
-            FactorChangedEvent(
-                admitted.user,
-                realm,
-                _PROVIDER,
-                "enrolled",
-                notice_recipient=replaced,
-            ),
-        )
         return await self._guard.done(
             admitted,
             response,
@@ -255,15 +245,6 @@ class EmailEnrollmentController:
         _ = await factors.drop_backup_codes_unless_a_factor_is_left(realm, user_identifier)
         _ = await self._event_dispatcher.dispatch(
             TwoFactorRemovedEvent(admitted.user, realm, _PROVIDER, removed_recipient=removed),
-        )
-        _ = await self._event_dispatcher.dispatch(
-            FactorChangedEvent(
-                admitted.user,
-                realm,
-                _PROVIDER,
-                "removed",
-                notice_recipient=removed,
-            ),
         )
         return await self._guard.done(
             admitted,

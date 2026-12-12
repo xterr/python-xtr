@@ -9,8 +9,10 @@ import pytest
 from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_lock import InMemoryStore, LockFactory
 from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 from xtr_security_http.util import base64url
 
+from tests.support.announcements import Announcements
 from tests.support.records import (
     AAGUID,
     CREDENTIAL_ID,
@@ -79,12 +81,14 @@ class _Bench:
     ) -> None:
         self.entities = in_memory.PublicKeyCredentialUserEntityRepository()
         self.records = in_memory.CredentialRecordRepository()
+        self.announcements = Announcements(FactorChangedEvent)
         self.inventory = PasskeyInventory(
             self.entities,
             self.records,
             CurrentUserEntityGuesser(self.entities, UserEntityGenerator()),
             checker if checker is not None else PasswordAlternativeSignInChecker(),
             LockFactory(InMemoryStore()),
+            self.announcements.dispatcher,
             rp_id="testserver",
             aaguid_name_provider=names,
         )
@@ -182,6 +186,7 @@ async def test_a_passkey_of_the_user_is_renamed_alone() -> None:
     stored = await bench.records.find_one_by_credential_id(CREDENTIAL_ID)
     assert stored is not None
     assert stored.get_label() == "Phone"
+    assert bench.announcements.events == []
 
 
 async def test_a_passkey_of_another_user_or_unknown_is_not_renamed() -> None:
@@ -215,6 +220,21 @@ async def test_a_passkey_beside_another_is_removed() -> None:
     assert await bench.entities.find_one_by_user_identifier("default", "ada") is not None
 
 
+async def test_a_passkey_removed_is_announced_as_removed_for_the_user_and_realm() -> None:
+    bench = await _Bench().holding(CREDENTIAL_ID, _OTHER_ID)
+
+    _ = await bench.inventory.remove("default", _PASSWORDLESS, CREDENTIAL_ID)
+
+    (event,) = bench.announcements.events
+    assert isinstance(event, FactorChangedEvent)
+    assert (
+        event.get_user().get_user_identifier(),
+        event.get_realm(),
+        event.get_kind(),
+        event.get_change(),
+    ) == ("ada", "default", "passkey", "removed")
+
+
 async def test_the_last_passkey_of_a_user_without_a_password_is_kept() -> None:
     bench = await _Bench().holding(CREDENTIAL_ID)
 
@@ -222,6 +242,21 @@ async def test_the_last_passkey_of_a_user_without_a_password_is_kept() -> None:
 
     assert removal == PasskeyRemoval("last_sign_in_method")
     assert await bench.records.find_one_by_credential_id(CREDENTIAL_ID) is not None
+    assert bench.announcements.events == []
+
+
+async def test_a_removal_keeping_no_last_way_in_takes_the_last_and_announces_it() -> None:
+    checker = _Answering(answer=False)
+    bench = await _Bench(checker=checker).holding(CREDENTIAL_ID)
+
+    removal = await bench.inventory.remove(
+        "default", _PASSWORDLESS, CREDENTIAL_ID, keep_last_way_in=False
+    )
+
+    assert (removal.outcome, removal.last_passkey) == ("removed", True)
+    assert await bench.records.find_one_by_credential_id(CREDENTIAL_ID) is None
+    assert checker.asked == []
+    assert len(bench.announcements.events) == 1
 
 
 async def test_the_last_passkey_of_a_user_with_a_password_is_removed_and_said_last() -> None:
@@ -268,6 +303,7 @@ async def test_a_passkey_of_another_user_or_unknown_is_not_found() -> None:
 
     assert [theirs.outcome, unknown.outcome, stranger.outcome] == ["not_found"] * 3
     assert await bench.records.find_one_by_credential_id(_OTHER_ID) is not None
+    assert bench.announcements.events == []
 
 
 async def test_the_last_two_passkeys_removed_at_once_leave_one() -> None:
@@ -312,6 +348,7 @@ async def test_the_sessions_pending_ceremonies_go_before_the_record_inside_the_l
         CurrentUserEntityGuesser(bench.entities, UserEntityGenerator()),
         PasswordAlternativeSignInChecker(),
         LockFactory(InMemoryStore()),
+        bench.announcements.dispatcher,
         rp_id="testserver",
     )
 

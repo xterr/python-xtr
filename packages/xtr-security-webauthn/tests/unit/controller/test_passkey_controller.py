@@ -149,11 +149,11 @@ async def test_a_passkey_beside_another_is_removed_announced_and_the_ceremonies_
     assert (status, document) == (200, {"status": "removed", "last_passkey": False})
     assert await routes.records.find_one_by_credential_id(CREDENTIAL_ID) is None
     assert await routes.storage.take(routes.request(), a_login_item().options.challenge) is None
-    removed, changed = routes.announcements.events
-    assert isinstance(removed, CredentialRecordRemovedEvent)
-    assert removed.is_last_passkey() is False
+    changed, removed = routes.announcements.events
     assert isinstance(changed, FactorChangedEvent)
     assert (changed.get_kind(), changed.get_change()) == ("passkey", "removed")
+    assert isinstance(removed, CredentialRecordRemovedEvent)
+    assert removed.is_last_passkey() is False
 
 
 async def test_the_last_passkey_of_a_user_without_a_password_is_kept() -> None:

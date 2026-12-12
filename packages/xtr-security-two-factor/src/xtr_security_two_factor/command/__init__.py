@@ -6,6 +6,8 @@
 - :class:`ListTrustedDevicesCommand` — ``two-factor:trusted-devices:list``.
 - :class:`ForgetTrustedDevicesCommand` — ``two-factor:trusted-devices:forget``.
 - :class:`ClearExpiredCommand` — ``two-factor:clear-expired``.
+- :class:`TwoFactorDevCodeCommand` — ``two-factor:dev:code``, in the ``dev``
+  environment only.
 
 Each needs the console package, which the console bundle brings: the bundle
 registers them only while that bundle is active, and each only while the
@@ -18,6 +20,7 @@ from .clear_expired_command import ClearExpiredCommand
 from .forget_trusted_devices_command import ForgetTrustedDevicesCommand
 from .generate_backup_codes_command import GenerateBackupCodesCommand
 from .list_trusted_devices_command import ListTrustedDevicesCommand
+from .two_factor_dev_code_command import TwoFactorDevCodeCommand
 from .two_factor_disable_command import TwoFactorDisableCommand
 from .two_factor_status_command import TwoFactorStatusCommand
 
@@ -26,6 +29,7 @@ __all__ = [
     "ForgetTrustedDevicesCommand",
     "GenerateBackupCodesCommand",
     "ListTrustedDevicesCommand",
+    "TwoFactorDevCodeCommand",
     "TwoFactorDisableCommand",
     "TwoFactorStatusCommand",
 ]

@@ -7,6 +7,7 @@ from xtr_security_core.user.in_memory_user import InMemoryUser
 
 from tests.support.named_users import NamedUser
 from tests.support.records import HANDLE, a_user_entity
+from tests.support.usernamed_users import UsernamedUser
 from xtr_security_webauthn.current_user_entity_guesser import CurrentUserEntityGuesser
 from xtr_security_webauthn.public_key_credential_user_entity import PublicKeyCredentialUserEntity
 from xtr_security_webauthn.repository import in_memory
@@ -89,3 +90,51 @@ async def test_a_user_naming_itself_with_nothing_is_shown_as_its_identifier() ->
 
     assert made.get_display_name() == "ada"
     assert told.display_name == "ada"
+
+
+def test_a_user_giving_a_username_is_told_to_the_browser_under_it() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+
+    told = guesser.public_key_credential_user_entity(
+        a_user_entity("u-1"), UsernamedUser("u-1", "ada@example.com")
+    )
+
+    assert told.name == "ada@example.com"
+
+
+def test_a_users_username_is_trimmed() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+
+    told = guesser.public_key_credential_user_entity(
+        a_user_entity("u-1"), UsernamedUser("u-1", "  ada  ")
+    )
+
+    assert told.name == "ada"
+
+
+def test_a_user_giving_a_blank_username_is_told_under_its_identifier() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+
+    told = guesser.public_key_credential_user_entity(
+        a_user_entity("u-1"), UsernamedUser("u-1", " ")
+    )
+
+    assert told.name == "u-1"
+
+
+def test_a_users_username_leaves_its_display_name_to_the_identifier() -> None:
+    guesser = _guesser(in_memory.PublicKeyCredentialUserEntityRepository())
+
+    told = guesser.public_key_credential_user_entity(
+        a_user_entity("u-1"), UsernamedUser("u-1", "ada")
+    )
+
+    assert told.display_name == "u-1"
+
+
+async def test_a_users_username_is_not_the_display_name_its_new_entity_is_made_under() -> None:
+    entities = in_memory.PublicKeyCredentialUserEntityRepository()
+
+    made = await _guesser(entities).find_user_entity("default", UsernamedUser("u-1", "ada"))
+
+    assert made.get_display_name() == "u-1"

@@ -11,6 +11,7 @@ import pytest
 from xtr_clock import MockClock
 from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 from tests.support.records import a_credential_record, a_user_entity
@@ -67,6 +68,7 @@ class _Bench:
         self.storage = SessionOptionsStorage(MockClock(_NOW))
         self.authenticator = VirtualAuthenticator()
         dispatcher = Announcements().dispatcher
+        self.announcements = Announcements(FactorChangedEvent)
         self.registration = PasskeyRegistration(
             PublicKeyCredentialCreationOptionsFactory(
                 PublicKeyCredentialRpEntity(id="testserver", name="Test"), dispatcher
@@ -78,6 +80,7 @@ class _Bench:
             AuthenticatorAttestationResponseValidator(
                 CeremonyStepManagerFactory(), dispatcher, clock=MockClock(_NOW)
             ),
+            self.announcements.dispatcher,
             user_entity_class=_AppUserEntity,
             clock=MockClock(_NOW),
         )
@@ -170,6 +173,22 @@ async def test_a_further_passkey_is_stored_under_the_entity_held() -> None:
     assert stored.get_label() == ""
 
 
+async def test_a_passkey_stored_is_announced_as_enrolled_for_the_user_and_realm() -> None:
+    bench = _Bench()
+    credential = bench.answered(await bench.begin())
+
+    _ = await bench.finish(credential)
+
+    (event,) = bench.announcements.events
+    assert isinstance(event, FactorChangedEvent)
+    assert (
+        event.get_user().get_user_identifier(),
+        event.get_realm(),
+        event.get_kind(),
+        event.get_change(),
+    ) == ("ada", "default", "passkey", "enrolled")
+
+
 async def test_options_another_user_asked_for_are_refused_and_nothing_stored() -> None:
     bench = _Bench()
     credential = bench.answered(await bench.begin("grace"))
@@ -179,6 +198,7 @@ async def test_options_another_user_asked_for_are_refused_and_nothing_stored() -
 
     assert await bench.records.find_one_by_credential_id(credential.raw_id) is None
     assert await bench.entities.find_one_by_user_identifier("default", "grace") is None
+    assert bench.announcements.events == []
 
 
 async def test_a_response_no_options_wait_for_is_refused() -> None:
@@ -222,6 +242,7 @@ async def test_a_credential_id_registered_already_is_refused_and_the_record_kept
         _ = await bench.finish(credential)
 
     assert await bench.records.find_one_by_credential_id(credential.raw_id) is held
+    assert bench.announcements.events == []
 
 
 async def test_a_first_registration_lost_to_another_is_a_conflict() -> None:
@@ -232,6 +253,8 @@ async def test_a_first_registration_lost_to_another_is_a_conflict() -> None:
 
     with pytest.raises(RegistrationConflictError):
         _ = await bench.finish(bench.answered(second))
+
+    assert len(bench.announcements.events) == 1
 
 
 async def test_the_item_issued_lives_as_long_as_the_options_say() -> None:

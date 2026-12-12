@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, cast, final
 
 from xtr_clock import MockClock
+from xtr_event_dispatcher import EventDispatcher
 from xtr_http_foundation import MemorySessionStorage, Session
 from xtr_http_kernel.bridge import Response, ResponseFactory
 from xtr_http_message import ServerRequest
@@ -108,6 +109,7 @@ class Enrolling:
         totp_credentials: Where the user's authenticator apps are kept.
         email_credentials: Where the user's addresses are kept.
         backup_codes: Where the user's backup codes are kept.
+        event_dispatcher: Where a change of the user's factors is announced.
         token_storage: The request's storage, holding the sign-in.
         session: The request's session.
         firewall: The firewall serving the request, or ``None`` for one
@@ -124,6 +126,7 @@ class Enrolling:
         default_factory=EmailCredentialRepository,
     )
     backup_codes: BackupCodeRepository = field(default_factory=BackupCodeRepository)
+    event_dispatcher: EventDispatcher = field(default_factory=EventDispatcher)
     token_storage: TokenStorage = field(default_factory=TokenStorage)
     session: Session = field(default_factory=lambda: Session(MemorySessionStorage()))
     firewall: TwoFactorFirewall | None = field(
@@ -177,6 +180,7 @@ class Enrolling:
     def factors(self) -> EnrolledFactors:
         """Return the reader of what the user enrolled, over these stores."""
         return EnrolledFactors(
+            self.event_dispatcher,
             totp_credential_repository=self.totp_credentials,
             email_credential_repository=self.email_credentials,
             backup_code_repository=self.backup_codes,

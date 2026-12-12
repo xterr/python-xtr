@@ -5,6 +5,9 @@ from __future__ import annotations
 import inspect
 from typing import cast
 
+from xtr_event_dispatcher import EventDispatcher
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
+
 from tests.support.wiring import RecordingConfigurator
 from xtr_security_two_factor.bundle._credentials_revoker_wiring import (
     credentials_revoker_factory,
@@ -44,7 +47,11 @@ def test_the_revoker_registered_is_the_one_its_interface_reaches() -> None:
 
     factory = services.registered(CredentialsRevoker, None).provider
     assert services.aliases == {(CredentialsRevokerInterface, None): (CredentialsRevoker, None)}
-    assert set(factory.__annotations__) == {"totp_credential_repository", "return"}
+    assert set(factory.__annotations__) == {
+        "event_dispatcher",
+        "totp_credential_repository",
+        "return",
+    }
 
 
 def test_the_revoker_factory_names_every_repository_kept() -> None:
@@ -56,6 +63,7 @@ def test_the_revoker_factory_names_every_repository_kept() -> None:
     )
 
     assert factory.__annotations__ == {
+        "event_dispatcher": EventDispatcherInterface,
         "return": CredentialsRevoker,
         "totp_credential_repository": TotpCredentialRepositoryInterface,
         "backup_code_repository": BackupCodeRepositoryInterface,
@@ -89,4 +97,4 @@ def test_the_revoker_factory_builds_the_bundles_revoker() -> None:
         email=False,
     )
 
-    assert isinstance(cast("object", factory()), CredentialsRevoker)
+    assert isinstance(cast("object", factory(EventDispatcher())), CredentialsRevoker)

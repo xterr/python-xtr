@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from xtr_security_http.event import FactorChangedEvent
 
+from tests.support.announcements import Announcements
 from tests.support.emails import Sending, sending
 from tests.support.models import EARLIER, an_email_credential
 from tests.support.sign_in import a_user
@@ -22,12 +24,14 @@ def _enrollment(
     credentials: EmailCredentialRepository,
     *,
     max_attempts: int = 5,
+    announcements: Announcements | None = None,
 ) -> EmailEnrollment:
     return EmailEnrollment(
         credentials,
         sent.codes,
         sent.hasher,
         sent.generator(),
+        (announcements or Announcements()).dispatcher,
         max_attempts=max_attempts,
         clock=sent.clock,
     )
@@ -192,6 +196,79 @@ async def test_removing_forgets_the_addresses_and_every_code_sent_to_them() -> N
 
 async def test_removing_with_no_address_says_so() -> None:
     assert await _enrollment(sending(), EmailCredentialRepository()).remove(a_user()) is False
+
+
+async def test_confirming_announces_the_address_enrolled_told_to_the_one_replaced() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    await credentials.save(
+        an_email_credential("old", recipient="old@example.com", confirmed_at=EARLIER),
+    )
+    announcements = Announcements(FactorChangedEvent)
+    enrollment = _enrollment(sent, credentials, announcements=announcements)
+    _ = await enrollment.begin(a_user(), "new@example.com")
+
+    _ = await enrollment.confirm(a_user(), _code_to(sent, "new@example.com"))
+
+    assert announcements.factor_changes() == [
+        ("ada", "default", "email", "enrolled", "old@example.com"),
+    ]
+
+
+async def test_confirming_a_first_address_names_none_replaced() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    announcements = Announcements(FactorChangedEvent)
+    enrollment = _enrollment(sent, credentials, announcements=announcements)
+    _ = await enrollment.begin(a_user(), "ada@example.com", realm="staff")
+
+    _ = await enrollment.confirm(a_user(), _code_to(sent, "ada@example.com"), realm="staff")
+
+    assert announcements.factor_changes() == [("ada", "staff", "email", "enrolled", None)]
+
+
+async def test_a_code_confirming_nothing_announces_nothing() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    announcements = Announcements(FactorChangedEvent)
+    enrollment = _enrollment(sent, credentials, announcements=announcements)
+    _ = await enrollment.begin(a_user(), "ada@example.com")
+
+    _ = await enrollment.confirm(a_user(), "000000")
+
+    assert announcements.events == []
+
+
+async def test_removing_announces_the_address_removed_told_to_it() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    await credentials.save(an_email_credential(confirmed_at=EARLIER))
+    announcements = Announcements(FactorChangedEvent)
+
+    _ = await _enrollment(sent, credentials, announcements=announcements).remove(a_user())
+
+    assert announcements.factor_changes() == [
+        ("ada", "default", "email", "removed", "ada@example.com"),
+    ]
+
+
+async def test_removing_an_address_only_begun_names_none_to_tell() -> None:
+    sent, credentials = sending(), EmailCredentialRepository()
+    announcements = Announcements(FactorChangedEvent)
+    enrollment = _enrollment(sent, credentials, announcements=announcements)
+    _ = await enrollment.begin(a_user(), "new@example.com")
+
+    _ = await enrollment.remove(a_user())
+
+    assert announcements.factor_changes() == [("ada", "default", "email", "removed", None)]
+
+
+async def test_removing_with_no_address_announces_nothing() -> None:
+    announcements = Announcements(FactorChangedEvent)
+
+    _ = await _enrollment(
+        sending(),
+        EmailCredentialRepository(),
+        announcements=announcements,
+    ).remove(a_user())
+
+    assert announcements.events == []
 
 
 def test_its_reading_names_the_tries_a_code_takes() -> None:

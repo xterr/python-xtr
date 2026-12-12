@@ -81,12 +81,13 @@ class — read and written through one repository each
 
 An authenticator app's secret is stored encrypted by a
 :class:`SecretEncrypterInterface` — :class:`AesGcmSecretEncrypter`, under keys
-the application supplies.
+the application supplies — bound to its enrolment by :func:`secret_binding`.
 
 Codes from an authenticator app are checked by a :class:`TotpAuthenticator`
 (:class:`TotpAuthenticatorInterface`) for the :class:`TotpConfiguration` of an
 enrolment, which :class:`TotpEnrollment` begins — handing the
-:class:`TotpEnrollmentState` to show back once — and confirms;
+:class:`TotpEnrollmentState` to show back once, labelled with the account a
+user implementing :class:`TotpAccountNameInterface` names — and confirms;
 :class:`TotpAuthenticatorTwoFactorProvider` is their provider, ``totp``, and
 :mod:`xtr_security_two_factor.totp` writes the ``otpauth://`` URI.
 
@@ -111,11 +112,14 @@ application's own pages over :class:`TotpEnrollment`, :class:`EmailEnrollment`
 and :class:`BackupCodeManagerInterface`; the enrolment page reads a
 :class:`TwoFactorEnrollmentContext` — the user's
 :class:`TwoFactorEnrollmentStatus` among it — through the
-:class:`TwoFactorEnrollmentForm` route marker. A change is announced with a
-:class:`TwoFactorEnrolledEvent` or a :class:`TwoFactorRemovedEvent`, and on the
-security family's ``FactorChangedEvent`` beside it, which
-:class:`FactorChangeNoticeListener` tells the user's address of — whichever
-package announced the change.
+:class:`TwoFactorEnrollmentForm` route marker. The services storing a change —
+the enrolment services, the backup-code manager, the trusted-browser manager,
+the revoker — announce it on the security family's ``FactorChangedEvent``, so a
+route, a console command and an application's own page announce it alike;
+:class:`FactorChangeNoticeListener` tells the user's address of it, whichever
+package announced the change. The enrolment routes add a
+:class:`TwoFactorEnrolledEvent` or a :class:`TwoFactorRemovedEvent` of their
+own.
 
 A browser the user trusted skips the second step: a
 :class:`TrustedDeviceManager` (:class:`TrustedDeviceManagerInterface`) trusts it
@@ -263,12 +267,14 @@ from .repository import (
 )
 from .service import CredentialsRevoker, CredentialsRevokerInterface
 from .totp import (
+    TotpAccountNameInterface,
     TotpAuthenticator,
     TotpAuthenticatorInterface,
     TotpAuthenticatorTwoFactorProvider,
     TotpConfiguration,
     TotpEnrollment,
     TotpEnrollmentState,
+    secret_binding,
 )
 from .trusted_device import (
     FactorGeneration,
@@ -342,6 +348,7 @@ __all__ = [
     "SecretEncrypterInterface",
     "SuppressRememberMeListener",
     "TokenPreparationRecorder",
+    "TotpAccountNameInterface",
     "TotpAuthenticator",
     "TotpAuthenticatorInterface",
     "TotpAuthenticatorTwoFactorProvider",
@@ -410,6 +417,7 @@ __all__ = [
     "email_resend_context_of",
     "prepare_two_factor_provider",
     "prepare_two_factor_provider_for_the_form",
+    "secret_binding",
     "two_factor_form_context_of",
 ]
 

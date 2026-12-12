@@ -27,24 +27,25 @@ from xtr_security_two_factor.event.two_factor_enrolled_event import TwoFactorEnr
 pytestmark = pytest.mark.anyio
 
 
-def _controller(
-    enrolling: Enrolling,
-    announcements: Announcements | None = None,
-    *,
-    enabled: bool = True,
-) -> BackupCodeEnrollmentController:
+def _controller(enrolling: Enrolling, *, enabled: bool = True) -> BackupCodeEnrollmentController:
     manager = BackupCodeManager(
         enrolling.backup_codes,
         PlaintextPasswordHasher(),
+        enrolling.event_dispatcher,
         count=3,
         clock=enrolling.clock,
     )
     return BackupCodeEnrollmentController(
         enrolling.guard(),
         OneServiceLocator[BackupCodeManagerInterface](manager).as_locator(),
-        (announcements or Announcements()).dispatcher,
+        enrolling.event_dispatcher,
         enabled=enabled,
     )
+
+
+def _announcing(*event_classes: type) -> tuple[Enrolling, Announcements]:
+    announcements = Announcements(*event_classes)
+    return Enrolling(event_dispatcher=announcements.dispatcher), announcements
 
 
 async def _document(answered: Response) -> dict[str, object]:
@@ -52,10 +53,10 @@ async def _document(answered: Response) -> dict[str, object]:
 
 
 async def test_a_client_speaking_json_is_issued_the_codes_and_the_issue_announced() -> None:
-    enrolling, announcements = Enrolling(), Announcements(TwoFactorEnrolledEvent)
+    enrolling, announcements = _announcing(TwoFactorEnrolledEvent)
     _ = enrolling.signed_in()
 
-    issued = await _controller(enrolling, announcements).generate_action(
+    issued = await _controller(enrolling).generate_action(
         await enrolling.request(),
         a_response(),
     )
@@ -98,18 +99,17 @@ def test_its_reading_names_whether_codes_are_issued_here() -> None:
     assert repr(_controller(Enrolling())) == "BackupCodeEnrollmentController(enabled=True)"
 
 
-async def test_a_fresh_set_is_announced_enrolled_on_the_shared_event_after_its_own() -> None:
-    enrolling = Enrolling()
-    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+async def test_a_fresh_set_is_announced_enrolled_on_the_shared_event_before_its_own() -> None:
+    enrolling, announcements = _announcing(TwoFactorEnrolledEvent, FactorChangedEvent)
     _ = enrolling.signed_in()
 
-    _ = await _controller(enrolling, announcements).generate_action(
+    _ = await _controller(enrolling).generate_action(
         await enrolling.request(),
         a_response(),
     )
 
-    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
-    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert announcements.kinds() == [FactorChangedEvent, TwoFactorEnrolledEvent]
+    changed = cast("FactorChangedEvent", announcements.events[0])
     assert (changed.get_realm(), changed.get_kind(), changed.get_change()) == (
         "default",
         "backup_codes",

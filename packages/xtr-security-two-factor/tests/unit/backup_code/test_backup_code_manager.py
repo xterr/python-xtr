@@ -10,8 +10,11 @@ from typing import TYPE_CHECKING, Final, final, override
 
 import pytest
 from xtr_clock import MockClock
+from xtr_event_dispatcher import EventDispatcher
 from xtr_password_hasher import PlaintextPasswordHasher, create_auto_password_hasher
+from xtr_security_http.event import FactorChangedEvent
 
+from tests.support.announcements import Announcements
 from tests.support.app_models import AppBackupCode
 from tests.support.sign_in import a_user
 from xtr_security_two_factor.backup_code.backup_code_manager import BackupCodeManager
@@ -66,10 +69,12 @@ def _manager(
     *,
     count: int = 10,
     code_class: type[AbstractBackupCode] = BackupCode,
+    announcements: Announcements | None = None,
 ) -> BackupCodeManager:
     return BackupCodeManager(
         repository if repository is not None else BackupCodeRepository(),
         hasher if hasher is not None else PlaintextPasswordHasher(),
+        (announcements or Announcements()).dispatcher,
         count=count,
         code_class=code_class,
         clock=MockClock(_NOW),
@@ -296,6 +301,27 @@ def test_its_text_form_names_the_size_of_a_set() -> None:
 
 
 def test_a_manager_built_with_nothing_more_issues_ten_codes_a_set() -> None:
-    manager = BackupCodeManager(BackupCodeRepository(), PlaintextPasswordHasher())
+    manager = BackupCodeManager(
+        BackupCodeRepository(), PlaintextPasswordHasher(), EventDispatcher()
+    )
 
     assert repr(manager) == "BackupCodeManager(count=10)"
+
+
+async def test_issuing_a_set_announces_the_codes_enrolled() -> None:
+    announcements = Announcements(FactorChangedEvent)
+
+    _ = await _manager(announcements=announcements).generate(a_user(), realm="staff")
+
+    assert announcements.factor_changes() == [("ada", "staff", "backup_codes", "enrolled", None)]
+
+
+async def test_spending_a_code_announces_no_change() -> None:
+    announcements = Announcements(FactorChangedEvent)
+    manager = _manager(announcements=announcements)
+    codes = await manager.generate(a_user())
+    announcements.events.clear()
+
+    _ = await manager.invalidate_backup_code(a_user(), codes[0])
+
+    assert announcements.events == []

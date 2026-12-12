@@ -9,6 +9,9 @@ from xtr_console import Argument, ConsoleStyle, ExitCode, Option, as_command, es
 from xtr_security_two_factor.repository.trusted_device_repository_interface import (  # noqa: TC001 — container hydrates this constructor at runtime
     TrustedDeviceRepositoryInterface,
 )
+from xtr_security_two_factor.trusted_device.trusted_device_manager_interface import (  # noqa: TC001 — container hydrates this constructor at runtime
+    TrustedDeviceManagerInterface,
+)
 
 from ._registry import TWO_FACTOR_COMMANDS
 
@@ -23,13 +26,20 @@ class ForgetTrustedDevicesCommand:
     A browser is named by the identifier ``two-factor:trusted-devices:list``
     shows, and forgotten only when it is the user's in the realm: an
     identifier of someone else's is reported as unknown, never forgotten.
+    The forgetting goes through the manager, so it is announced as a route's
+    is.
     """
 
-    __slots__ = ("_trusted_device_repository",)
+    __slots__ = ("_trusted_device_manager", "_trusted_device_repository")
 
-    def __init__(self, trusted_device_repository: TrustedDeviceRepositoryInterface) -> None:
-        """Forget through ``trusted_device_repository``."""
+    def __init__(
+        self,
+        trusted_device_repository: TrustedDeviceRepositoryInterface,
+        trusted_device_manager: TrustedDeviceManagerInterface,
+    ) -> None:
+        """Look browsers up in ``trusted_device_repository``, forget them through the manager."""
         self._trusted_device_repository = trusted_device_repository
+        self._trusted_device_manager = trusted_device_manager
 
     async def __call__(
         self,
@@ -54,16 +64,15 @@ class ForgetTrustedDevicesCommand:
         if forget_all == (identifier is not None):
             io.error("Name the browser to forget, or pass --all to forget every one; not both.")
             return ExitCode.INVALID
-        repository = self._trusted_device_repository
         if identifier is None:
-            await repository.remove_all(realm, user)
+            await self._trusted_device_manager.forget_all(user, realm=realm)
             io.success(f"Every browser {whose} trusted is forgotten.")
             return ExitCode.SUCCESS
-        device = await repository.find(identifier)
+        device = await self._trusted_device_repository.find(identifier)
         if device is None or (device.get_realm(), device.get_user_identifier()) != (realm, user):
             io.error(f'{whose} trusted no browser identified as "{escape(identifier)}".')
             return ExitCode.FAILURE
-        await repository.remove(device)
+        await self._trusted_device_manager.forget(device)
         io.success(f'The browser "{escape(identifier)}" {whose} trusted is forgotten.')
 
         return ExitCode.SUCCESS

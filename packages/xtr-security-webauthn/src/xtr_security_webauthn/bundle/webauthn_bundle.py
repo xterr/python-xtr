@@ -138,7 +138,7 @@ class WebauthnBundle(Bundle[WebauthnConfig]):
         )
         # Probed, never brought along: the commands need the console package.
         if bundle_active(builder, "console"):
-            register_commands(services)
+            register_commands(services, builder)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:

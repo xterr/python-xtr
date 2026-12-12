@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
+
 from xtr_security_two_factor.repository.backup_code_repository_interface import (
     BackupCodeRepositoryInterface,
 )
@@ -72,7 +74,8 @@ def credentials_revoker_factory(
     parameter is left unnamed, and the container leaves it at its default.
     """
 
-    def two_factor_credentials_revoker(
+    def two_factor_credentials_revoker(  # noqa: PLR0913, PLR0917 -- the container fills each, by name: the announcer, then one repository per factor
+        event_dispatcher: EventDispatcherInterface,
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         backup_code_repository: BackupCodeRepositoryInterface | None = None,
         trusted_device_repository: TrustedDeviceRepositoryInterface | None = None,
@@ -80,6 +83,7 @@ def credentials_revoker_factory(
         email_auth_code_repository: EmailAuthCodeRepositoryInterface | None = None,
     ) -> CredentialsRevoker:
         return CredentialsRevoker(
+            event_dispatcher,
             totp_credential_repository=totp_credential_repository,
             backup_code_repository=backup_code_repository,
             trusted_device_repository=trusted_device_repository,
@@ -87,7 +91,10 @@ def credentials_revoker_factory(
             email_auth_code_repository=email_auth_code_repository,
         )
 
-    annotations: dict[str, object] = {"return": CredentialsRevoker}
+    annotations: dict[str, object] = {
+        "event_dispatcher": EventDispatcherInterface,
+        "return": CredentialsRevoker,
+    }
     # Named only when kept, and never as an optional: the container leaves a
     # parameter annotated ``T | None`` to its default.
     if totp_credentials:

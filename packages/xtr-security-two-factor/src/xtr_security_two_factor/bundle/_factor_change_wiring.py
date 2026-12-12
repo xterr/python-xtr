@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from xtr_dependency_injection import ServiceLocator, named_factory
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security_core.authentication.authentication_trust_resolver_interface import (
     AuthenticationTrustResolverInterface,
 )
@@ -87,17 +88,22 @@ def _enrolled_factors(kept: KeptFactors) -> Callable[..., EnrolledFactors]:
     """
 
     def two_factor_enrolled_factors(
+        event_dispatcher: EventDispatcherInterface,
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         email_credential_repository: EmailCredentialRepositoryInterface | None = None,
         backup_code_repository: BackupCodeRepositoryInterface | None = None,
     ) -> EnrolledFactors:
         return EnrolledFactors(
+            event_dispatcher,
             totp_credential_repository=totp_credential_repository,
             email_credential_repository=email_credential_repository,
             backup_code_repository=backup_code_repository,
         )
 
-    annotations: dict[str, object] = {"return": EnrolledFactors}
+    annotations: dict[str, object] = {
+        "event_dispatcher": EventDispatcherInterface,
+        "return": EnrolledFactors,
+    }
     # Named only when kept, and never as an optional: the container leaves a
     # parameter annotated ``T | None`` to its default.
     if kept.totp_credentials:

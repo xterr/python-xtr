@@ -29,7 +29,8 @@ __all__ = ["FactorChangeNoticeListener"]
 class FactorChangeNoticeListener(EventSubscriberInterface):
     """Tells a user's confirmed address that one of their factors changed.
 
-    A factor enrolled, replaced, removed, or backup codes issued again: a
+    A factor enrolled, replaced, removed, backup codes issued again, or a
+    trusted browser forgotten: a
     change the user made is noise to them, and one they did not make is the
     first sign that someone else holds their sign-in. The email goes to the
     address confirmed when the change is stored — to the one a replacement or
@@ -38,9 +39,10 @@ class FactorChangeNoticeListener(EventSubscriberInterface):
     is told nothing: there is nowhere to tell them.
 
     It listens to the family's
-    :class:`~xtr_security_http.event.FactorChangedEvent`, which the step
-    dispatches beside its own events and any other package changing what
-    protects an account dispatches too: a passkey added or removed is told to
+    :class:`~xtr_security_http.event.FactorChangedEvent`, which the step's
+    services dispatch once a change is stored — whether a route, a console
+    command or the application called them — and any other package changing
+    what protects an account dispatches too: a passkey added or removed is told to
     the address confirmed in the realm the event names, as a second factor is.
 
     A notice that cannot be sent — whatever stops it: the transport refusing

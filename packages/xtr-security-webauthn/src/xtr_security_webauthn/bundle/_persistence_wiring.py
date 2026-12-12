@@ -14,6 +14,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, final
 
 from xtr_dependency_injection import bundle_active, named_factory
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 
 from xtr_security_webauthn.exception.invalid_configuration_error import InvalidConfigurationError
 from xtr_security_webauthn.repository import in_memory
@@ -216,12 +217,16 @@ def _register_revoker(services: ServiceConfigurator) -> None:
     def webauthn_credentials_revoker(
         credential_record_repository: CredentialRecordRepositoryInterface,
         user_entity_repository: PublicKeyCredentialUserEntityRepositoryInterface,
+        event_dispatcher: EventDispatcherInterface,
     ) -> CredentialsRevoker:
-        return CredentialsRevoker(credential_record_repository, user_entity_repository)
+        return CredentialsRevoker(
+            credential_record_repository, user_entity_repository, event_dispatcher
+        )
 
     webauthn_credentials_revoker.__annotations__ = {
         "credential_record_repository": CredentialRecordRepositoryInterface,
         "user_entity_repository": PublicKeyCredentialUserEntityRepositoryInterface,
+        "event_dispatcher": EventDispatcherInterface,
         "return": CredentialsRevoker,
     }
     _ = services.set(named_factory(webauthn_credentials_revoker, "webauthn_credentials_revoker"))

@@ -6,15 +6,18 @@ import secrets
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_clock import SystemClock
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.model.email_auth_code_purpose import EmailAuthCodePurpose
 from xtr_security_two_factor.model.email_credential import EmailCredential
 
 from ._codes import normalised_code, resend_result_of
 from ._enrolled_address import enrolled_address
+from .email_two_factor_provider import EmailTwoFactorProvider
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_security_core.user.user_interface import UserInterface
 
     from xtr_security_two_factor.model.abstract_email_credential import AbstractEmailCredential
@@ -33,6 +36,9 @@ __all__ = ["EmailEnrollment"]
 
 _ENROLLMENT: Final = EmailAuthCodePurpose.ENROLLMENT
 """The purpose of every code this sends and checks."""
+
+_KIND: Final = EmailTwoFactorProvider.ALIAS
+"""The factor this enrols, as a change of it is announced."""
 
 
 @final
@@ -57,6 +63,12 @@ class EmailEnrollment:
     under the same wait and limits as every code. :meth:`remove` forgets the
     addresses and every code sent to them.
 
+    An address confirmed or forgotten is announced on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` once stored, naming
+    the address confirmed until then — the one a notice goes to, since the
+    address replacing it may be someone else's. A route, a console command
+    and an application's own page announce it alike.
+
     The address and the code sent there are stored apart, with no transaction
     between them: what keeps the enrolment safe is the binding of a code to
     the address it was sent to, and the confirmation of the address only
@@ -71,15 +83,17 @@ class EmailEnrollment:
         "_email_auth_code_repository",
         "_email_code_hasher",
         "_email_credential_repository",
+        "_event_dispatcher",
         "_max_attempts",
     )
 
-    def __init__(  # noqa: PLR0913 -- the stores, the hasher, the sender, the tries allowed, the class and the clock
+    def __init__(  # noqa: PLR0913 -- the stores, the hasher, the sender, the announcer, the tries allowed, the class and the clock
         self,
         email_credential_repository: EmailCredentialRepositoryInterface,
         email_auth_code_repository: EmailAuthCodeRepositoryInterface,
         email_code_hasher: EmailCodeHasher,
         code_generator: CodeGeneratorInterface,
+        event_dispatcher: EventDispatcherInterface,
         *,
         max_attempts: int = 5,
         credential_class: type[AbstractEmailCredential] = EmailCredential,
@@ -93,6 +107,8 @@ class EmailEnrollment:
                 and spent.
             email_code_hasher: Tells a typed code from the hash kept of it.
             code_generator: Sends an enrolment code.
+            event_dispatcher: Where an address confirmed or forgotten is
+                announced.
             max_attempts: How many wrong codes a code takes before it is
                 spent.
             credential_class: The class an address is created as.
@@ -103,6 +119,7 @@ class EmailEnrollment:
         self._email_auth_code_repository = email_auth_code_repository
         self._email_code_hasher = email_code_hasher
         self._code_generator = code_generator
+        self._event_dispatcher = event_dispatcher
         self._max_attempts = max_attempts
         self._credential_class = credential_class
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
@@ -201,7 +218,19 @@ class EmailEnrollment:
             return False
         if not await self._email_auth_code_repository.spend(live, now):
             return False
-        return await self._email_credential_repository.confirm(pending, now)
+        replaced = await self._email_credential_repository.find(realm, user_identifier)
+        if not await self._email_credential_repository.confirm(pending, now):
+            return False
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(
+                user,
+                realm,
+                _KIND,
+                "enrolled",
+                notice_recipient=None if replaced is None else replaced.get_recipient(),
+            ),
+        )
+        return True
 
     async def remove(self, user: UserInterface, *, realm: str = "default") -> bool:
         """Forget every address of ``user`` in ``realm``, and every code sent to them.
@@ -218,4 +247,15 @@ class EmailEnrollment:
         begun = await self._email_credential_repository.find_pending(realm, user_identifier)
         await self._email_auth_code_repository.remove_all(realm, user_identifier)
         await self._email_credential_repository.remove_all(realm, user_identifier)
-        return confirmed is not None or begun is not None
+        if confirmed is None and begun is None:
+            return False
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(
+                user,
+                realm,
+                _KIND,
+                "removed",
+                notice_recipient=None if confirmed is None else confirmed.get_recipient(),
+            ),
+        )
+        return True

@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from xtr_clock import ClockInterface
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_security_core.authentication.authentication_method import AuthenticationMethod
 
 from xtr_security_two_factor.decorator.as_two_factor_provider import TWO_FACTOR_PROVIDER_TAG
@@ -98,12 +99,14 @@ def _totp_enrollment(config: TwoFactorConfig) -> Callable[..., TotpEnrollment]:
         totp_credential_repository: TotpCredentialRepositoryInterface,
         secret_encrypter: SecretEncrypterInterface,
         totp_authenticator: TotpAuthenticatorInterface,
+        event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
     ) -> TotpEnrollment:
         return TotpEnrollment(
             totp_credential_repository,
             secret_encrypter,
             totp_authenticator,
+            event_dispatcher,
             issuer=totp.issuer,
             server_name=totp.server_name,
             algorithm=totp.algorithm,
@@ -117,6 +120,7 @@ def _totp_enrollment(config: TwoFactorConfig) -> Callable[..., TotpEnrollment]:
         "totp_credential_repository": TotpCredentialRepositoryInterface,
         "secret_encrypter": SecretEncrypterInterface,
         "totp_authenticator": TotpAuthenticatorInterface,
+        "event_dispatcher": EventDispatcherInterface,
         "clock": ClockInterface,
         "return": TotpEnrollment,
     }

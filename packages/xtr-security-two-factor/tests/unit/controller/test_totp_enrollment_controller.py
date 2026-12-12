@@ -30,24 +30,25 @@ from xtr_security_two_factor.totp.totp_enrollment import TotpEnrollment
 pytestmark = pytest.mark.anyio
 
 
-def _controller(
-    enrolling: Enrolling,
-    announcements: Announcements | None = None,
-    *,
-    enabled: bool = True,
-) -> TotpEnrollmentController:
+def _controller(enrolling: Enrolling, *, enabled: bool = True) -> TotpEnrollmentController:
     enrollment = TotpEnrollment(
         enrolling.totp_credentials,
         AesGcmSecretEncrypter([KEY]),
         TotpAuthenticator(clock=enrolling.clock),
+        enrolling.event_dispatcher,
         clock=enrolling.clock,
     )
     return TotpEnrollmentController(
         enrolling.guard(),
         OneServiceLocator(enrollment).as_locator(),
-        (announcements or Announcements()).dispatcher,
+        enrolling.event_dispatcher,
         enabled=enabled,
     )
+
+
+def _announcing(*event_classes: type) -> tuple[Enrolling, Announcements]:
+    announcements = Announcements(*event_classes)
+    return Enrolling(event_dispatcher=announcements.dispatcher), announcements
 
 
 async def _document(answered: Response) -> dict[str, object]:
@@ -88,9 +89,9 @@ async def test_beginning_by_a_form_keeps_only_that_it_began() -> None:
 
 
 async def test_confirming_with_the_apps_code_records_a_second_factor_and_announces_it() -> None:
-    enrolling, announcements = Enrolling(), Announcements(TwoFactorEnrolledEvent)
+    enrolling, announcements = _announcing(TwoFactorEnrolledEvent)
     token = enrolling.signed_in()
-    controller = _controller(enrolling, announcements)
+    controller = _controller(enrolling)
     secret = await _begun(enrolling, controller)
 
     confirmed = await controller.confirm_action(
@@ -140,20 +141,25 @@ async def test_a_code_past_the_accounts_limit_is_refused_with_the_wait() -> None
 
 
 async def test_removing_the_last_factor_takes_the_backup_codes_and_is_announced() -> None:
-    enrolling, announcements = Enrolling(), Announcements(TwoFactorRemovedEvent)
+    enrolling, announcements = _announcing(TwoFactorRemovedEvent, FactorChangedEvent)
     now = int(enrolling.clock.now().timestamp())
     _ = enrolling.signed_in({"pwd": now, "otp": now})
     await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
     await enrolling.backup_codes.replace_all("default", "ada", [a_backup_code()])
 
-    removed = await _controller(enrolling, announcements).remove_action(
+    removed = await _controller(enrolling).remove_action(
         await enrolling.request(),
         a_response(),
     )
 
     assert await _document(removed) == {"status": "removed"}
     assert not await enrolling.backup_codes.find_unused("default", "ada")
-    assert announcements.kinds() == [TwoFactorRemovedEvent]
+    assert announcements.kinds() == [FactorChangedEvent, FactorChangedEvent, TwoFactorRemovedEvent]
+    changes = cast("list[FactorChangedEvent]", announcements.events[:2])
+    assert [(changed.get_kind(), changed.get_change()) for changed in changes] == [
+        ("totp", "removed"),
+        ("backup_codes", "removed"),
+    ]
 
 
 async def test_removing_an_app_never_enrolled_is_refused() -> None:
@@ -186,11 +192,10 @@ def test_its_reading_names_whether_apps_are_enrolled_here() -> None:
     assert repr(_controller(Enrolling(), enabled=True)) == "TotpEnrollmentController(enabled=True)"
 
 
-async def test_confirming_announces_the_app_on_the_shared_event_after_its_own() -> None:
-    enrolling = Enrolling()
-    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+async def test_confirming_announces_the_app_on_the_shared_event_before_its_own() -> None:
+    enrolling, announcements = _announcing(TwoFactorEnrolledEvent, FactorChangedEvent)
     _ = enrolling.signed_in()
-    controller = _controller(enrolling, announcements)
+    controller = _controller(enrolling)
     secret = await _begun(enrolling, controller)
 
     _ = await controller.confirm_action(
@@ -198,8 +203,8 @@ async def test_confirming_announces_the_app_on_the_shared_event_after_its_own() 
         a_response(),
     )
 
-    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
-    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert announcements.kinds() == [FactorChangedEvent, TwoFactorEnrolledEvent]
+    changed = cast("FactorChangedEvent", announcements.events[0])
     assert (
         changed.get_realm(),
         changed.get_kind(),
@@ -208,20 +213,19 @@ async def test_confirming_announces_the_app_on_the_shared_event_after_its_own() 
     ) == ("default", "totp", "enrolled", None)
 
 
-async def test_removing_announces_the_app_on_the_shared_event_after_its_own() -> None:
-    enrolling = Enrolling()
-    announcements = Announcements(TwoFactorRemovedEvent, FactorChangedEvent)
+async def test_removing_announces_the_app_on_the_shared_event_before_its_own() -> None:
+    enrolling, announcements = _announcing(TwoFactorRemovedEvent, FactorChangedEvent)
     now = int(enrolling.clock.now().timestamp())
     _ = enrolling.signed_in({"pwd": now, "otp": now})
     await enrolling.totp_credentials.save(a_totp_credential(confirmed_at=EARLIER))
 
-    _ = await _controller(enrolling, announcements).remove_action(
+    _ = await _controller(enrolling).remove_action(
         await enrolling.request(),
         a_response(),
     )
 
-    assert announcements.kinds() == [TwoFactorRemovedEvent, FactorChangedEvent]
-    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert announcements.kinds() == [FactorChangedEvent, TwoFactorRemovedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[0])
     assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
         "totp",
         "removed",

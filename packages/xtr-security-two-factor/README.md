@@ -920,11 +920,27 @@ enrolment routes announce the rest, naming the realm.
 | `TwoFactorEnrolledEvent` | `ENROLLED` | user, realm, factor, the address replaced | a factor was enrolled through the step's routes, or backup codes issued there |
 | `TwoFactorRemovedEvent` | `REMOVED` | user, realm, factor, the address removed | a factor was removed through the step's routes |
 
-Right after `TwoFactorEnrolledEvent` and `TwoFactorRemovedEvent`, the enrolment routes announce
-the same change on the security family's `FactorChangedEvent` (xtr-security-http): `kind` the
-factor, `change` `"enrolled"` — a replacement and a fresh set of backup codes included — or
-`"removed"`, and `notice_recipient` the address replaced or removed. Every package changing what
-protects an account announces on it, so one listener hears of them all; the step's notice is one.
+The services that store a change announce it on the security family's `FactorChangedEvent`
+(xtr-security-http), on the main dispatcher, once it is stored — so every way in announces it
+alike: the enrolment routes, the console commands, and an application calling the services
+itself. `kind` names the factor, `change` is `"enrolled"` — a replacement and a fresh set of
+backup codes included — or `"removed"`, and `notice_recipient` is the address replaced or removed,
+when it is the address that changes:
+
+| Service | Announces |
+|---|---|
+| `TotpEnrollment` | `totp` enrolled when `confirm` confirms an app; `totp` removed when `remove` forgets one |
+| `EmailEnrollment` | `email` enrolled when `confirm` confirms an address, naming the one it replaced; `email` removed when `remove` forgets one, naming the address confirmed until then |
+| `BackupCodeManager` | `backup_codes` enrolled when `generate` issues a set — never when a sign-in spends a code |
+| `TrustedDeviceManager` | `trusted_device` removed when `forget` forgets a browser, when `forget_all` forgets at least one, and when a copied cookie forgets them all — never for a trust that ran out or was outlived |
+| `CredentialsRevoker` | each kind the user held — `trusted_device`, `backup_codes`, `totp`, `email` — removed, once everything is forgotten |
+| the enrolment routes' reader of the factors | `backup_codes` removed when the last factor removed takes the codes with it |
+
+A refused or empty call announces nothing. Every package changing what protects an account
+announces on the same event, so one listener hears of them all; the step's notice is one. The
+routes' own `TwoFactorEnrolledEvent` and `TwoFactorRemovedEvent` follow the family's event, for an
+application auditing what its users did there. An application providing its own revoker announces
+each kind it forgets the same way.
 
 The code events keep the code out of their text form — a one-time code is a secret until it is
 spent — and a listener writing a log line leaves it out too. `TwoFactorAuthenticationCompleteEvent`,
@@ -1002,8 +1018,11 @@ def two_factor() -> TwoFactorConfig:
   codes, the emailed codes, the authenticator app and the email addresses of a user in a realm —
   `await revoker.revoke_credentials_for_user("default", "ada")` — through the repositories, the
   trusted browsers first: stopped halfway, a user is asked for a factor they still hold, never let
-  past one they lost. The bundle registers it as `CredentialsRevokerInterface`; a
-  `CustomPersistenceConfig` may name the application's own instead.
+  past one they lost. Once it is done, each kind the user held is announced removed on
+  `FactorChangedEvent` ([Events](#events)). The bundle registers it as
+  `CredentialsRevokerInterface`; a `CustomPersistenceConfig` may name the application's own
+  instead, which announces each kind it forgets the same way — announcing is part of the
+  interface's contract.
 - **Classes of the application's own.** `totp_credential`, `backup_code`, `trusted_device`,
   `email_credential` and `email_auth_code` each take a `classname`: a class deriving from
   `AbstractTotpCredential`, `AbstractBackupCode`, `AbstractTrustedDevice`,
@@ -1083,7 +1102,9 @@ def two_factor() -> TwoFactorConfig:
   swap whole records — identifier, secret and all — between users and realms, and they read back.
   Guard who writes the store as you guard the keys.
   A `SecretEncrypterInterface` of the application's own takes the same `associated_data` and
-  refuses text read back without it.
+  refuses text read back without it. `secret_binding(identifier)`, exported by the package, is
+  that associated data — what code of the application's own reading a stored secret passes to
+  `decrypt`.
 - **Kept out of the text form.** `TwoFactorConfig` leaves `encryption_keys` out of its `repr`, and
   the encrypter says how many keys it holds, never which.
 
@@ -1159,6 +1180,10 @@ async def confirm(
   secret in base32, unpadded, and the issuer. The hash, the digits and the period are written only
   when they are not the defaults, which several apps ignore. Drawing the QR code is the
   application's; `provisioning_uri()` writes the URI for a `TotpConfiguration` of its own.
+- **The account the app shows.** The label's account is the user's identifier, unless the user
+  class implements `TotpAccountNameInterface`: its `get_totp_account_name()` — an email address
+  rather than an opaque number — is shown instead, trimmed; an empty or blank one falls back to the
+  identifier. Only the label changes: the enrolment is stored, and looked up, under the identifier.
 - **The shape of the codes.** SHA-1, six digits, thirty seconds unless `TotpConfig` says otherwise;
   each enrolment keeps the shape it was begun with.
 - **A secret that cannot be read.** A stored secret that does not decrypt fails the sign-in with the
@@ -1338,16 +1363,18 @@ async def confirm(
   form is shown, or sent again from the form or by a client speaking JSON — and so does one an
   enrolment sends to the address begun, for the enrolment page. A code that went out but could
   not be kept is answered the same way. Nothing is announced as sent, and no request fails for it.
-- **Changes told.** With `notify_factor_changes` — on by default — enrolling or removing a factor
-  through the step's routes, or issuing backup codes there, emails the user's confirmed address,
-  or the address replaced or removed when it is the address that changes, from the `notice_*`
-  templates. A notice that could not be sent — the transport refusing it, the sender left unset,
-  anything else — is logged, redacted as a code's failure is, and undoes nothing: the request that
-  made the change never fails for it. The notice follows the family's `FactorChangedEvent`, once
-  per change: any package announcing a change through it is told too — a passkey added or removed
-  is mailed to the address confirmed in the realm the event names, so register passkeys in the
-  realm the step keeps that address in. An application dispatching `TwoFactorEnrolledEvent` or
-  `TwoFactorRemovedEvent` itself dispatches `FactorChangedEvent` too, to keep its notices.
+- **Changes told.** With `notify_factor_changes` — on by default — enrolling, replacing or
+  removing a factor, issuing backup codes, or forgetting trusted browsers emails the user's
+  confirmed address, or the address replaced or removed when it is the address that changes, from
+  the `notice_*` templates — whatever made the change: the step's routes, a console command, or the
+  application calling the services. A notice that could not be sent — the transport refusing it,
+  the sender left unset, anything else — is logged, redacted as a code's failure is, and undoes
+  nothing: the request or command that made the change never fails for it. The notice follows the
+  family's `FactorChangedEvent`, once per change, which the services announce
+  ([Events](#events)): any package announcing a change through it is told too — a passkey added or
+  removed is mailed to the address confirmed in the realm the event names, so register passkeys in
+  the realm the step keeps that address in. An application storing a change through its own code
+  rather than the services dispatches `FactorChangedEvent` itself, to keep its notices.
 - **The secret is what protects the stored codes.** A code is kept as an HMAC-SHA256 under
   `email.secret` of the code and what it was sent for — the purpose, the realm, the user and the
   code's identifier, after a prefix of its own — compared in constant time. Whoever holds the store
@@ -1603,6 +1630,23 @@ factors offered — the console is probed, never brought along:
 | `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` | lists the user's browsers: identifier, label, firewall, trusted, last used, until |
 | `two-factor:trusted-devices:forget <user> [<identifier> \| --all] [--realm]` | with `trusted_device` | forgets one browser of the user, or every one |
 | `two-factor:clear-expired` | with `trusted_device` or `email` | sweeps the trusted browsers whose trust has ended and the emailed codes that ended — the one to run on a schedule |
+| `two-factor:dev:code <user> [--realm] [--pending]` | with `totp`, in the `dev` environment only | prints the code the user's authenticator app shows now, and the seconds it lasts |
+
+A command changing what protects an account goes through the same service a route does, so it is
+announced on `FactorChangedEvent` as the route's change is, and the user is told of it
+([Events](#events)): `disable` announces each kind forgotten, `backup-codes:generate` the codes
+issued, `trusted-devices:forget` the browsers forgotten — nothing when there was none.
+`clear-expired` only sweeps what ran out, and announces nothing.
+
+### A code without the phone, in development
+
+A developer signing in as a seeded user rarely holds that user's authenticator app.
+`two-factor:dev:code` reads the enrolment's secret and prints the code the app would show now —
+`two-factor:dev:code ada` prints the one finishing a real sign-in as `ada`;
+`two-factor:dev:code ada --pending` prints the one of the enrolment begun and not confirmed yet,
+which confirming it asks for. It is gated twice: the bundle registers it in the
+`dev` environment alone, and it refuses to run in any other before reading anything. It prints
+the code and how many seconds it lasts — never the secret, never the `otpauth://` URI.
 
 ## Use in an application
 

@@ -353,8 +353,8 @@ The count and the removal run under the xtr-lock key `webauthn:user:<handle>`, s
 once never leave a password-less user without a way in. The lock spans processes only with a
 shared lock store: on several workers, configure the lock bundle with one (Redis).
 
-A removal drops the session's pending ceremonies, removes the record, announces
-`CredentialRecordRemovedEvent` then the family's `FactorChangedEvent`, and every session signed in
+A removal drops the session's pending ceremonies, removes the record, announces the family's
+`FactorChangedEvent` then `CredentialRecordRemovedEvent`, and every session signed in
 with the passkey — this one included — is signed out at its next request. The user's entity stays,
 so a passkey registered again replaces the authenticator's old one.
 
@@ -403,7 +403,11 @@ else registered one. An application's own guard is a factory returning
 the interface outranks the bundle's alias, a second alias is refused.
 
 Each registration and removal — never a rename — is announced on the family's
-`FactorChangedEvent(user, realm, "passkey", "enrolled" | "removed")`, once stored. With
+`FactorChangedEvent(user, realm, "passkey", "enrolled" | "removed")`, once stored. The services
+storing the change announce it — `PasskeyRegistration.finish`, `PasskeyInventory.remove` and the
+`CredentialsRevokerInterface` — so every entry point inherits it: the routes, the console commands
+and a page of the application's own alike. A revoker the application names in
+`persistence.credentials_revoker` announces too, once a user lost at least one passkey. With
 two-factor's codes by email on and `notify_factor_changes`, the user's confirmed address in the
 same realm is mailed a notice. Without it, subscribe to the event and tell the user yourself:
 NIST SP 800-63B-4 asks that a subscriber be told when an authenticator is bound or removed.
@@ -471,7 +475,9 @@ async function signalDetails(signal) {
   still reach a page: after `webauthn:disable` the handle is gone, and the command prints it for
   an application that keeps it to signal later.
 - A user class implementing `WebauthnDisplayNameInterface` (`get_webauthn_display_name()`)
-  names itself to the browser; otherwise the identifier is shown.
+  names itself to the browser; otherwise the identifier is shown. One implementing
+  `WebauthnNameInterface` (`get_webauthn_name()`) gives the username line the passkey picker
+  shows — for an identifier no person recognises; a blank one, or none, shows the identifier.
 
 ## Proof methods and assurance
 
@@ -612,7 +618,7 @@ lookups of an unknown id use: every store refuses that handle.
 | `CredentialRecordRegisteredEvent`, `CredentialRecordRemovedEvent` | a passkey the user registered or removed, once stored or gone |
 
 All from `xtr_security_webauthn.event`, on the main dispatcher; the family's
-`FactorChangedEvent` follows a registration and a removal.
+`FactorChangedEvent` precedes them, announced by the service storing a registration or a removal.
 
 ## Commands
 
@@ -625,8 +631,37 @@ registers:
 | `webauthn:credentials:remove <realm> <user> <credential-id>` | removes one passkey — an administrator's tool, so the last one too, with a warning; its sessions end at their next request |
 | `webauthn:disable <realm> <user>` | forgets every passkey of the user, then the user; first warns that the Signal API can no longer clear them and prints the handle |
 
-An unknown user or passkey exits non-zero, naming it. The commands announce nothing: tell the user
-yourself.
+An unknown user or passkey exits non-zero, naming it, and announces nothing. The commands go through
+the same services as the routes — `webauthn:credentials:remove` through `PasskeyInventory`, under
+the user's lock, `webauthn:disable` through the revoker — so each change is announced on
+`FactorChangedEvent` and the user is told of it as of their own.
+
+### Dev commands
+
+In the `dev` environment alone, two more drive the real ceremonies with a virtual authenticator,
+for signing in without a browser:
+
+| Command | Does |
+|---|---|
+| `webauthn:dev:register <user> [--realm default] [--label ...] [--display-name ...]` | makes a P-256 passkey and stores it as a registration does — the user's entity first, with a new random handle when they hold none (a stored user keeps their display name) — announces `FactorChangedEvent`, and prints its credential id and key file |
+| `webauthn:dev:assert <user> --options <file\|-> [--realm default] [--origin ...] [--no-uv]` | signs a sign-in's options with the user's dev passkey — the one `allowCredentials` names, or their only one — and prints the whole answer the check path takes, as JSON; the counter rises in the key file |
+
+They are gated twice: the bundle registers them only when the kernel's environment is `dev`, and
+each refuses to run anywhere else before reading anything. Each refuses an empty `rp_id` too,
+naming the setting. The private key is kept in `var/dev/passkeys/<user>-<credential id, hex>.json`
+in the project, readable by its owner alone (`0600`), and never printed; a second registration
+writes a file of its own. `--origin` defaults to `https://<rp_id>`; `--no-uv` reports the user
+present, not verified. `webauthn:dev:assert` sends nothing — the loop runs through the
+application's own paths, one cookie jar between them:
+
+```sh
+uv run <script> webauthn:dev:register ada
+curl -s -c jar -b jar -H 'Content-Type: application/json' -d '{}' \
+    https://<rp_id>/login/passkey/options \
+  | uv run <script> webauthn:dev:assert ada --options - \
+  | curl -s -c jar -b jar -H 'Content-Type: application/json' -d @- \
+    https://<rp_id>/login/passkey/check
+```
 
 ## Frontend
 
@@ -722,7 +757,8 @@ it undoes.
   with — each secret 32 bytes at least, and each its own. Set the secrets in `.env.local` or the
   deployment's environment, never in `.env`; each is read the first time it is needed, and a
   missing one is named then.
-- **Ignore** — nothing: this package writes no file into the project.
+- **Ignore** — nothing of its own: only the dev commands write into the project, under
+  `var/dev/passkeys/`, which the console's recipe already ignores with the rest of `var/`.
 - **Remove** — `uv run xtr-recipes recipes:remove xtr-security-webauthn`, then undo the steps it
   printed: drop the `WebauthnAuthenticatorConfig` and the `^/account/passkeys` and `^/login/passkey`
   rules from `config/packages/security.py`, the page, and the tables of a database persistence in a

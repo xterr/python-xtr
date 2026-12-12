@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Final
 
 from xtr_clock import ClockInterface
 from xtr_dependency_injection import Target, named_factory
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_password_hasher import PasswordHasherInterface, create_auto_password_hasher
 
 from xtr_security_two_factor.backup_code.backup_code_manager import BackupCodeManager
@@ -69,11 +70,13 @@ def _backup_code_manager(config: TwoFactorConfig) -> Callable[..., BackupCodeMan
     def two_factor_backup_code_manager(
         backup_code_repository: BackupCodeRepositoryInterface,
         password_hasher: PasswordHasherInterface,
+        event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
     ) -> BackupCodeManager:
         return BackupCodeManager(
             backup_code_repository,
             password_hasher,
+            event_dispatcher,
             count=count,
             code_class=code_class,
             clock=clock,
@@ -82,6 +85,7 @@ def _backup_code_manager(config: TwoFactorConfig) -> Callable[..., BackupCodeMan
     two_factor_backup_code_manager.__annotations__ = {
         "backup_code_repository": BackupCodeRepositoryInterface,
         "password_hasher": Annotated[PasswordHasherInterface, Target(HASHER_QUALIFIER)],
+        "event_dispatcher": EventDispatcherInterface,
         "clock": ClockInterface,
         "return": BackupCodeManager,
     }

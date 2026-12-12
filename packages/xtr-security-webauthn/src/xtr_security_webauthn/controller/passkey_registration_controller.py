@@ -6,7 +6,6 @@ import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
-from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 from xtr_security_http.util import json_answer
 
 from xtr_security_webauthn._label import normalized_label
@@ -48,9 +47,6 @@ if TYPE_CHECKING:
 
 __all__ = ["PasskeyRegistrationController"]
 
-_KIND = "passkey"
-"""The kind of factor a passkey is announced as."""
-
 
 @final
 class PasskeyRegistrationController:
@@ -69,12 +65,12 @@ class PasskeyRegistrationController:
       user's, and stored: ``201`` with the passkey as the list shows it. Any
       failed check is ``422 invalid_credential``, one message for all.
 
-    A registration is announced with a
-    :class:`~xtr_security_webauthn.event.CredentialRecordRegisteredEvent`
-    once stored, then on the family's
-    :class:`~xtr_security_http.event.FactorChangedEvent`. The services are
-    reached through locators, so a firewall without passkeys answers ``404``
-    whatever they would refuse.
+    A registration is announced once stored — on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` by the registration
+    service that stored it, then here with a
+    :class:`~xtr_security_webauthn.event.CredentialRecordRegisteredEvent`.
+    The services are reached through locators, so a firewall without passkeys
+    answers ``404`` whatever they would refuse.
     """
 
     __slots__ = (
@@ -200,9 +196,6 @@ class PasskeyRegistrationController:
         realm = admitted.firewall.realm
         _ = await self._event_dispatcher.dispatch(
             CredentialRecordRegisteredEvent(admitted.user, realm, record)
-        )
-        _ = await self._event_dispatcher.dispatch(
-            FactorChangedEvent(admitted.user, realm, _KIND, "enrolled")
         )
         inventory = await self._inventories.get(None)
         listed = await inventory.listed(record, current=current_credential_of(admitted.token))

@@ -87,8 +87,13 @@ the same way.
 ## Forgetting a user
 
 `CredentialsRevokerInterface` forgets every factor of a user in a realm —
-`await revoker.revoke_credentials_for_user("default", "ada")` — trusted browsers first. The
-`two-factor:disable <user>` command uses it.
+`await revoker.revoke_credentials_for_user("default", "ada")` — trusted browsers first — then
+announces each kind the user held (`trusted_device`, `backup_codes`, `totp`, `email`) as removed on
+`FactorChangedEvent`. A revoker of the application's own (`credentials_revoker=`) must announce the
+same way: it is part of the contract. The `two-factor:disable <user>` command uses it.
+
+The commands that change factors — `disable`, `backup-codes:generate`, `trusted-devices:forget` —
+go through the services, so they announce as the routes do; `clear-expired` announces nothing.
 
 ## Commands (xtr-console installed)
 
@@ -100,3 +105,4 @@ the same way.
 | `two-factor:trusted-devices:list <user> [--realm]` | with `trusted_device` |
 | `two-factor:trusted-devices:forget <user> [<identifier> \| --all] [--realm]` | with `trusted_device` |
 | `two-factor:clear-expired` | with `trusted_device` or `email` — the trusts and the emailed codes that ended; run it on a schedule |
+| `two-factor:dev:code <user> [--realm] [--pending]` | with `totp`, in `dev` only — prints the app's current code (`--pending`: the enrolment begun), never the secret |

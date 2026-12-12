@@ -8,16 +8,20 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, final
 
 from xtr_clock import SystemClock
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.model.totp_credential import TotpCredential
 
 from ._secret_binding import secret_binding
 from .provisioning_uri import provisioning_uri
+from .totp_account_name_interface import TotpAccountNameInterface
+from .totp_authenticator_two_factor_provider import TotpAuthenticatorTwoFactorProvider
 from .totp_configuration import TotpConfiguration
 from .totp_enrollment_state import TotpEnrollmentState
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_security_core.user.user_interface import UserInterface
 
     from xtr_security_two_factor.encryption.secret_encrypter_interface import (
@@ -31,6 +35,9 @@ if TYPE_CHECKING:
     from .totp_authenticator_interface import TotpAuthenticatorInterface
 
 __all__ = ["TotpEnrollment"]
+
+_KIND = TotpAuthenticatorTwoFactorProvider.ALIAS
+"""The factor this enrols, as a change of it is announced."""
 
 
 @final
@@ -57,10 +64,20 @@ class TotpEnrollment:
     The code confirming an enrolment is spent like any other: its time step is
     claimed, so it cannot sign anyone in afterwards.
 
-    :meth:`remove` forgets the app, confirmed or begun. :meth:`pending_state`
+    :meth:`remove` forgets the app, confirmed or begun. An app confirmed or
+    forgotten is announced on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` once stored, so a
+    route, a console command and an application's own page announce it
+    alike. :meth:`pending_state`
     reads the secret of an enrolment begun back, for a page showing it again
     a little while after it began — to the user, on a recent sign-in, and
     never through the session.
+
+    The app shows the enrolment under the user's identifier, or under the
+    account a user class implementing
+    :class:`~xtr_security_two_factor.totp.totp_account_name_interface.TotpAccountNameInterface`
+    names — an email address rather than an opaque number. Only that label
+    changes: the enrolment is stored, and looked up, under the identifier.
     """
 
     __slots__ = (
@@ -68,6 +85,7 @@ class TotpEnrollment:
         "_clock",
         "_credential_class",
         "_digits",
+        "_event_dispatcher",
         "_issuer",
         "_period",
         "_secret_encrypter",
@@ -81,6 +99,7 @@ class TotpEnrollment:
         totp_credential_repository: TotpCredentialRepositoryInterface,
         secret_encrypter: SecretEncrypterInterface,
         totp_authenticator: TotpAuthenticatorInterface,
+        event_dispatcher: EventDispatcherInterface,
         *,
         issuer: str | None = None,
         server_name: str | None = None,
@@ -97,6 +116,8 @@ class TotpEnrollment:
             secret_encrypter: Encrypts the secret before it is stored, and
                 reads it back to check the confirming code.
             totp_authenticator: Draws the secret and checks the code.
+            event_dispatcher: Where an app confirmed or forgotten is
+                announced.
             issuer: The application's name, as the app shows it.
             server_name: Written after the account in the app's label.
             algorithm: The hash the codes are computed with.
@@ -109,6 +130,7 @@ class TotpEnrollment:
         self._totp_credential_repository = totp_credential_repository
         self._secret_encrypter = secret_encrypter
         self._totp_authenticator = totp_authenticator
+        self._event_dispatcher = event_dispatcher
         self._issuer = issuer
         self._server_name = server_name
         self._algorithm = algorithm
@@ -121,7 +143,9 @@ class TotpEnrollment:
         """Store a new enrolment ``user`` begins in ``realm``, and return what to show.
 
         The app the user confirmed before, if any, stays the one a sign-in
-        asks a code of until this one is confirmed.
+        asks a code of until this one is confirmed. The URI labels the app's
+        account with the name the user gives, if any; the enrolment is stored
+        under the user's identifier either way.
 
         Raises:
             InvalidArgumentError: When the codes' shape is not one an app
@@ -131,10 +155,9 @@ class TotpEnrollment:
         """
         secret = self._totp_authenticator.generate_secret()
         configuration = TotpConfiguration(secret, self._algorithm, self._digits, self._period)
-        account_name = user.get_user_identifier()
         uri = provisioning_uri(
             configuration,
-            account_name,
+            _account_label(user),
             issuer=self._issuer,
             server_name=self._server_name,
         )
@@ -142,7 +165,7 @@ class TotpEnrollment:
         credential = self._credential_class(
             identifier,
             realm,
-            account_name,
+            user.get_user_identifier(),
             secret=self._secret_encrypter.encrypt(
                 secret,
                 associated_data=secret_binding(identifier),
@@ -168,7 +191,7 @@ class TotpEnrollment:
         step already spent, confirms nothing; neither does a code for a user
         who began no enrolment — not even one of the app already confirmed,
         which is weighed against nothing and spends none of its time steps:
-        only a sign-in does.
+        only a sign-in does. Only an app confirmed is announced.
 
         Raises:
             SecretDecryptionError: When the stored secret does not decrypt.
@@ -202,6 +225,9 @@ class TotpEnrollment:
             return False
         _ = credential.confirm(now)
         await self._totp_credential_repository.save(credential)
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(user, realm, _KIND, "enrolled"),
+        )
 
         return True
 
@@ -210,7 +236,8 @@ class TotpEnrollment:
 
         From the next sign-in on, the user is asked for no code of an app.
         A browser trusted under the factors the app was part of is retired with
-        it: the generation it was bound to no longer stands.
+        it: the generation it was bound to no longer stands. Forgetting one is
+        announced; finding none, nothing is.
         """
         user_identifier = user.get_user_identifier()
         removed = False
@@ -221,6 +248,10 @@ class TotpEnrollment:
             if credential is not None:
                 await self._totp_credential_repository.remove(credential)
                 removed = True
+        if removed:
+            _ = await self._event_dispatcher.dispatch(
+                FactorChangedEvent(user, realm, _KIND, "removed"),
+            )
         return removed
 
     async def pending_state(
@@ -236,14 +267,18 @@ class TotpEnrollment:
         again for that long, so a form that posted the beginning lands on a
         page that can show them without the secret ever entering the session.
         Older, or with none begun, nothing is shown: the user begins again.
+        The enrolment is looked up under the user's identifier, and its URI
+        labelled as :meth:`begin` labels it.
 
         Raises:
             SecretDecryptionError: When the stored secret does not decrypt.
             InvalidConfigurationError: When no key to decrypt it with is
                 configured.
         """
-        account_name = user.get_user_identifier()
-        credential = await self._totp_credential_repository.find_pending(realm, account_name)
+        credential = await self._totp_credential_repository.find_pending(
+            realm,
+            user.get_user_identifier(),
+        )
         if credential is None:
             return None
         if self._clock.now() >= credential.get_created_at() + timedelta(seconds=max_age):
@@ -261,9 +296,18 @@ class TotpEnrollment:
         return TotpEnrollmentState(
             provisioning_uri=provisioning_uri(
                 configuration,
-                account_name,
+                _account_label(user),
                 issuer=self._issuer,
                 server_name=self._server_name,
             ),
             secret=base64.b32encode(secret).decode("ascii").rstrip("="),
         )
+
+
+def _account_label(user: UserInterface) -> str:
+    """Return the account ``user``'s app shows: the name it gives, else its identifier."""
+    if isinstance(user, TotpAccountNameInterface):
+        name = user.get_totp_account_name().strip()
+        if name:
+            return name
+    return user.get_user_identifier()

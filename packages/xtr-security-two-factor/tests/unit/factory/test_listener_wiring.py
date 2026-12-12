@@ -210,7 +210,9 @@ def test_backup_codes_offered_are_accepted_on_the_firewalls_own_dispatcher() -> 
 
 @pytest.mark.anyio
 async def test_the_backup_code_listener_reads_the_codes_in_the_firewalls_realm() -> None:
-    manager = BackupCodeManager(BackupCodeRepository(), PlaintextPasswordHasher())
+    manager = BackupCodeManager(
+        BackupCodeRepository(), PlaintextPasswordHasher(), EventDispatcher()
+    )
     codes = await manager.generate(a_user(), realm="staff")
     build = (
         _registered("main", realm="staff", backup_codes=True)

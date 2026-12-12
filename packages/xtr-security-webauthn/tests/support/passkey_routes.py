@@ -194,7 +194,11 @@ class PasskeyRoutes:
         )
 
     def registration(self) -> PasskeyRegistration:
-        """Return the registration over these stores, on the test relying party."""
+        """Return the registration over these stores, on the test relying party.
+
+        The ceremony's own events go to a dispatcher no one reads; the change
+        stored is announced where the controllers announce theirs.
+        """
         dispatcher = Announcements().dispatcher
         return PasskeyRegistration(
             PublicKeyCredentialCreationOptionsFactory(
@@ -207,6 +211,7 @@ class PasskeyRoutes:
             AuthenticatorAttestationResponseValidator(
                 CeremonyStepManagerFactory(), dispatcher, clock=self.clock
             ),
+            self.announcements.dispatcher,
             clock=self.clock,
         )
 
@@ -218,6 +223,7 @@ class PasskeyRoutes:
             self._guesser(),
             PasswordAlternativeSignInChecker(),
             LockFactory(InMemoryStore()),
+            self.announcements.dispatcher,
             rp_id="testserver",
         )
 

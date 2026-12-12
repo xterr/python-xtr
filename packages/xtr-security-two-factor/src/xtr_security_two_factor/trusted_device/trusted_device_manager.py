@@ -7,6 +7,8 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, final, override
 
 from xtr_clock import SystemClock
+from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.event.trusted_device_added_event import TrustedDeviceAddedEvent
 from xtr_security_two_factor.event.trusted_device_theft_event import TrustedDeviceTheftEvent
@@ -45,6 +47,9 @@ if TYPE_CHECKING:
 
 __all__ = ["GRACE", "TrustedDeviceManager"]
 
+_KIND = "trusted_device"
+"""What a browser forgotten is announced as, on the family's event."""
+
 
 @final
 class TrustedDeviceManager(TrustedDeviceManagerInterface):
@@ -68,6 +73,13 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
     presented for a stored browser is a copied cookie: every browser of the
     user is forgotten, the cookie cleared, and
     :class:`~xtr_security_two_factor.event.TrustedDeviceTheftEvent` announced.
+
+    A browser forgotten on purpose — by :meth:`forget`, :meth:`forget_all`,
+    or for a copied cookie — changes what protects the account, and is
+    announced on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` once stored, whoever
+    asked: a route, a console command, the application. A trust that merely
+    ran out, or was outlived by a change of factors, announces nothing.
 
     The validator is hashed with the first of the secrets handed in, and
     checked against each, so a secret is replaced without forgetting a
@@ -103,8 +115,8 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
             trusted_device_repository: Where the trusted browsers are kept.
             factor_generation: Tells the generation of a user's second
                 factors standing now.
-            event_dispatcher: Where a trusted browser and a copied cookie are
-                announced.
+            event_dispatcher: Where a trusted browser, a browser forgotten and
+                a copied cookie are announced.
             secret: The secret the validators are hashed with, or several —
                 the first hashes, every one verifies.
             cookie: The cookie's shape: its name and attributes. Its value and
@@ -205,13 +217,20 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
 
     @override
     async def forget(self, device: TrustedDeviceInterface) -> None:
-        """Stop trusting ``device``."""
+        """Stop trusting ``device``, and announce it."""
         await self._trusted_device_repository.remove(device)
+        await self._announce_forgotten(device.get_realm(), device.get_user_identifier())
 
     @override
     async def forget_all(self, user_identifier: str, *, realm: str = "default") -> None:
-        """Stop trusting every browser ``user_identifier`` trusted in ``realm``."""
+        """Stop trusting every browser ``user_identifier`` trusted in ``realm``.
+
+        Announced when a browser was trusted; with none, nothing changed.
+        """
+        if not await self._trusted_device_repository.list(realm, user_identifier):
+            return
         await self._trusted_device_repository.remove_all(realm, user_identifier)
+        await self._announce_forgotten(realm, user_identifier)
 
     async def _honours(  # noqa: PLR0913, PLR0917 -- the browser, what it presented, and the sign-in it is weighed for
         self,
@@ -321,11 +340,24 @@ class TrustedDeviceManager(TrustedDeviceManagerInterface):
         firewall_name: str,
         realm: str,
     ) -> None:
-        """Forget every browser of the user, clear the cookie, and announce the copy."""
+        """Forget every browser of the user, clear the cookie, and announce the copy.
+
+        The browsers forgotten are announced beside the copy: the user lost
+        every trust they held, which changes what protects the account.
+        """
         await self._trusted_device_repository.remove_all(realm, user.get_user_identifier())
         self._stage(request, None)
         _ = await self._event_dispatcher.dispatch(
             TrustedDeviceTheftEvent(request, user, firewall_name),
+        )
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(user, realm, _KIND, "removed"),
+        )
+
+    async def _announce_forgotten(self, realm: str, user_identifier: str) -> None:
+        """Announce that ``user_identifier`` lost a trusted browser in ``realm``."""
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(InMemoryUser(user_identifier), realm, _KIND, "removed"),
         )
 
     def _stage(

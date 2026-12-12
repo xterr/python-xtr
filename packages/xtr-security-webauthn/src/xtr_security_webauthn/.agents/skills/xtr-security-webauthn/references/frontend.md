@@ -71,5 +71,7 @@ async function signalDetails(signal) {
   user's name changes. Before `webauthn:disable`, signal an empty accepted list where the user can
   still reach a page.
 - One credential store per RP id: two would make browsers drop each other's passkeys.
-- A user class implementing `WebauthnDisplayNameInterface` names itself to the browser.
+- A user class implementing `WebauthnDisplayNameInterface` names itself to the browser; one
+  implementing `WebauthnNameInterface` (`get_webauthn_name()`) sets the username line the passkey
+  picker shows. Blank or absent, the identifier is shown.
 - Never CORS with credentials on these paths.

@@ -9,6 +9,7 @@ import secrets
 from typing import TYPE_CHECKING, Final, final, override
 
 from xtr_clock import SystemClock
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.email._codes import normalised_code
 from xtr_security_two_factor.exception.invalid_argument_error import InvalidArgumentError
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from xtr_clock import ClockInterface
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
     from xtr_password_hasher import PasswordHasherInterface
     from xtr_security_core.user.user_interface import UserInterface
 
@@ -33,6 +35,9 @@ __all__ = ["BackupCodeManager"]
 
 CODE_BYTES: Final = 10
 """How many random bytes a code is: 80 bits, sixteen base32 characters."""
+
+_KIND: Final = "backup_codes"
+"""The factor this issues, as a change of it is announced."""
 
 _GROUP: Final = 4
 """How many characters a code is shown in groups of, so it is read and typed in pieces."""
@@ -49,7 +54,12 @@ class BackupCodeManager(BackupCodeManagerInterface):
     four groups — ``ABCD-EFGH-IJKL-MNOP`` — and read back however the user
     types it: the dashes and spaces taken out, upper-cased. Each is hashed with
     the password hasher handed in — argon2id, in the bundle — so a copy of the
-    store hands nobody a code; issuing a set replaces every code the user had.
+    store hands nobody a code; issuing a set replaces every code the user had,
+    and is announced on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent` once stored —
+    whoever asked for it, a route, a console command or the application.
+    Spending a code at a sign-in changes nothing that protects the account,
+    and announces nothing here.
 
     Checking a code weighs it against the hash of every code the user has left,
     stopping at the first that matches. Hashing is slow on purpose, so it runs
@@ -59,12 +69,20 @@ class BackupCodeManager(BackupCodeManagerInterface):
     sign-ins submitting one code at once, exactly one spends it.
     """
 
-    __slots__ = ("_backup_code_repository", "_clock", "_code_class", "_count", "_password_hasher")
+    __slots__ = (
+        "_backup_code_repository",
+        "_clock",
+        "_code_class",
+        "_count",
+        "_event_dispatcher",
+        "_password_hasher",
+    )
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- the store, the hasher and the announcer, then the set's size, class and clock
         self,
         backup_code_repository: BackupCodeRepositoryInterface,
         password_hasher: PasswordHasherInterface,
+        event_dispatcher: EventDispatcherInterface,
         *,
         count: int = 10,
         code_class: type[AbstractBackupCode] = BackupCode,
@@ -75,6 +93,7 @@ class BackupCodeManager(BackupCodeManagerInterface):
         Args:
             backup_code_repository: Where the codes are kept and spent.
             password_hasher: Hashes a code, and checks one against a hash.
+            event_dispatcher: Where a set issued is announced.
             count: How many codes a set has.
             code_class: The class a stored code is created as.
             clock: The reader of the instant a code is issued and spent at.
@@ -87,6 +106,7 @@ class BackupCodeManager(BackupCodeManagerInterface):
             raise InvalidArgumentError(f"A set of backup codes has one code at least; not {count}.")
         self._backup_code_repository = backup_code_repository
         self._password_hasher = password_hasher
+        self._event_dispatcher = event_dispatcher
         self._count = count
         self._code_class = code_class
         self._clock: ClockInterface = clock if clock is not None else SystemClock()
@@ -121,6 +141,9 @@ class BackupCodeManager(BackupCodeManagerInterface):
                 )
                 for code_hash in hashes
             ],
+        )
+        _ = await self._event_dispatcher.dispatch(
+            FactorChangedEvent(user, realm, _KIND, "enrolled"),
         )
 
         return tuple(_shown(code) for code in codes)

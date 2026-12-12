@@ -11,6 +11,7 @@ def test_the_package_exports_every_command() -> None:
         "ForgetTrustedDevicesCommand",
         "GenerateBackupCodesCommand",
         "ListTrustedDevicesCommand",
+        "TwoFactorDevCodeCommand",
         "TwoFactorDisableCommand",
         "TwoFactorStatusCommand",
     ]

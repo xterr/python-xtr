@@ -9,13 +9,18 @@ deployment does not keep is handed no repository, and holds nothing.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Final, final, override
+
+from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 
 from xtr_security_two_factor.email._masked_recipient import masked_recipient
 
 from .two_factor_enrollment_status import TwoFactorEnrollmentStatus
 
 if TYPE_CHECKING:
+    from xtr_event_dispatcher_contracts import EventDispatcherInterface
+
     from xtr_security_two_factor.repository.backup_code_repository_interface import (
         BackupCodeRepositoryInterface,
     )
@@ -28,6 +33,9 @@ if TYPE_CHECKING:
 
 __all__ = ["EnrolledFactors"]
 
+_BACKUP_CODES: Final = "backup_codes"
+"""What the backup codes dropped are announced as, on the family's event."""
+
 
 @final
 class EnrolledFactors:
@@ -36,17 +44,21 @@ class EnrolledFactors:
     Backup codes finish a step a factor started: with no factor left they
     finish nothing, and a set kept would come back to life with the next
     factor enrolled. So the last factor removed takes the backup codes with
-    it.
+    it — announced on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent`, as the revoker
+    announces codes it forgets.
     """
 
     __slots__ = (
         "_backup_code_repository",
         "_email_credential_repository",
+        "_event_dispatcher",
         "_totp_credential_repository",
     )
 
     def __init__(
         self,
+        event_dispatcher: EventDispatcherInterface,
         *,
         totp_credential_repository: TotpCredentialRepositoryInterface | None = None,
         email_credential_repository: EmailCredentialRepositoryInterface | None = None,
@@ -55,6 +67,7 @@ class EnrolledFactors:
         """Read the factors kept in the repositories handed in.
 
         Args:
+            event_dispatcher: Where the backup codes dropped are announced.
             totp_credential_repository: Where the authenticator-app enrolments
                 are kept, or ``None`` when the deployment keeps none.
             email_credential_repository: Where the addresses codes are sent to
@@ -62,6 +75,7 @@ class EnrolledFactors:
             backup_code_repository: Where the backup codes are kept, or
                 ``None`` when the deployment keeps none.
         """
+        self._event_dispatcher = event_dispatcher
         self._totp_credential_repository = totp_credential_repository
         self._email_credential_repository = email_credential_repository
         self._backup_code_repository = backup_code_repository
@@ -115,11 +129,17 @@ class EnrolledFactors:
         realm: str,
         user_identifier: str,
     ) -> bool:
-        """Forget the backup codes of ``user_identifier`` once no factor is left; say whether so."""
-        if self._backup_code_repository is None or await self.holds_a_factor(
-            realm,
-            user_identifier,
-        ):
+        """Forget the backup codes of ``user_identifier`` once no factor is left; say whether so.
+
+        Codes dropped are announced; a user who held none hears nothing.
+        """
+        codes = self._backup_code_repository
+        if codes is None or await self.holds_a_factor(realm, user_identifier):
             return False
-        await self._backup_code_repository.remove_all(realm, user_identifier)
+        held = bool(await codes.find_unused(realm, user_identifier))
+        await codes.remove_all(realm, user_identifier)
+        if held:
+            _ = await self._event_dispatcher.dispatch(
+                FactorChangedEvent(InMemoryUser(user_identifier), realm, _BACKUP_CODES, "removed"),
+            )
         return True

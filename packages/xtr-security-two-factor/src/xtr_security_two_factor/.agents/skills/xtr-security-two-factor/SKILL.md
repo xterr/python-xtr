@@ -29,7 +29,9 @@ Firewalls, access rules, form login and user providers belong to the family: loa
   `secrets.token_urlsafe(32)` writes one.
 - Throttling is on by default and needs a registered `StorageInterface` (xtr-rate-limiter).
 - The code form page takes `Annotated[TwoFactorFormContext, TwoFactorForm()]`.
-- Enrolment: `TotpEnrollment.begin(user)` / `.confirm(user, code)`;
+- Enrolment: `TotpEnrollment.begin(user)` / `.confirm(user, code)` — a user class implementing
+  `TotpAccountNameInterface` (`get_totp_account_name()`) names the account the app shows; the
+  enrolment stays keyed by the identifier;
   `EmailEnrollment.begin(user, address)` / `.confirm(user, code)`;
   `BackupCodeManagerInterface.generate(user)`. Put those pages behind `IS_AUTHENTICATED_FULLY` —
   or switch the step's own enrolment routes on (`EnrollmentConfig(enabled=True)`, with

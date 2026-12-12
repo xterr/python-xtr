@@ -9,5 +9,7 @@ def test_every_command_is_exported() -> None:
     assert command.__all__ == [
         "ListCredentialsCommand",
         "RemoveCredentialCommand",
+        "WebauthnDevAssertCommand",
+        "WebauthnDevRegisterCommand",
         "WebauthnDisableCommand",
     ]

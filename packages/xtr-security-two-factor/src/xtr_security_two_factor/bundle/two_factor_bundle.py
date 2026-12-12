@@ -169,7 +169,8 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         The controllers of the step's own routes are registered whatever is
         offered, and the routes loaded for ``setup()`` to hand the
         application's routes files. With the console bundle active, the
-        commands of the factors offered join them.
+        commands of the factors offered join them — the one printing an
+        app's current code in the ``dev`` environment alone.
         """
         register_shared_services(services, config)
         register_totp(services, config)
@@ -179,7 +180,7 @@ class TwoFactorBundle(Bundle[TwoFactorConfig]):
         self._persistence.register(config, services, builder)
         register_routes(services, config, builder)
         if bundle_active(builder, "console"):
-            register_commands(services, config)
+            register_commands(services, config, builder)
 
     @override
     def process(self, builder: ContainerBuilder) -> None:

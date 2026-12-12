@@ -213,7 +213,11 @@ def test_in_the_applications_stores_the_bundles_revoker_names_only_the_stores_na
 
     factory = services.registered(CredentialsRevoker, None).provider
 
-    assert set(factory.__annotations__) == {"totp_credential_repository", "return"}
+    assert set(factory.__annotations__) == {
+        "event_dispatcher",
+        "totp_credential_repository",
+        "return",
+    }
 
 
 def test_in_the_applications_stores_an_app_switched_on_with_no_store_is_refused() -> None:

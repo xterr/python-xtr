@@ -39,7 +39,8 @@ WEBAUTHN_OPTIONS_THROTTLING_SECRET = ""
 WEBAUTHN_FAKE_CREDENTIALS_SECRET = ""
 
 [gitignore]
-# Nothing: passkeys write no file into the project.
+# Nothing: only the dev commands write into the project, under var/dev/passkeys,
+# which the console's recipe already ignores with the rest of var/.
 lines = []
 
 [notes]

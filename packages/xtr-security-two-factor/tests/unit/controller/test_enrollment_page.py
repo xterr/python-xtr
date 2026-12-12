@@ -25,6 +25,7 @@ def _totp(enrolling: Enrolling) -> TotpEnrollment:
         enrolling.totp_credentials,
         AesGcmSecretEncrypter([KEY]),
         TotpAuthenticator(clock=enrolling.clock),
+        enrolling.event_dispatcher,
         clock=enrolling.clock,
     )
 

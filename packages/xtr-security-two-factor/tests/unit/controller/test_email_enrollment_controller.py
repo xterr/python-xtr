@@ -29,7 +29,6 @@ pytestmark = pytest.mark.anyio
 def _controller(
     enrolling: Enrolling,
     sent: Sending,
-    announcements: Announcements | None = None,
     *,
     enabled: bool = True,
 ) -> EmailEnrollmentController:
@@ -38,19 +37,23 @@ def _controller(
         sent.codes,
         sent.hasher,
         sent.generator(),
+        enrolling.event_dispatcher,
         clock=sent.clock,
     )
     return EmailEnrollmentController(
         enrolling.guard(),
         OneServiceLocator(enrollment).as_locator(),
-        (announcements or Announcements()).dispatcher,
+        enrolling.event_dispatcher,
         enabled=enabled,
     )
 
 
-def _enrolling() -> tuple[Enrolling, Sending]:
+def _enrolling(announcements: Announcements | None = None) -> tuple[Enrolling, Sending]:
     sent = sending()
-    enrolling = Enrolling(clock=sent.clock)
+    enrolling = Enrolling(
+        clock=sent.clock,
+        event_dispatcher=(announcements or Announcements()).dispatcher,
+    )
     now = int(sent.clock.now().timestamp())
     _ = enrolling.signed_in({"pwd": now, "otp": now})
     return enrolling, sent
@@ -152,12 +155,12 @@ async def test_sending_again_with_nothing_begun_is_refused() -> None:
 
 
 async def test_confirming_replaces_the_address_and_names_the_one_replaced() -> None:
-    enrolling, sent = _enrolling()
+    announcements = Announcements(TwoFactorEnrolledEvent)
+    enrolling, sent = _enrolling(announcements)
     await enrolling.email_credentials.save(
         an_email_credential("old", recipient="old@example.com", confirmed_at=EARLIER),
     )
-    announcements = Announcements(TwoFactorEnrolledEvent)
-    controller = _controller(enrolling, sent, announcements)
+    controller = _controller(enrolling, sent)
     _ = await controller.begin_action(
         await enrolling.request(fields={"email": "new@example.com"}),
         a_response(),
@@ -225,11 +228,11 @@ async def test_a_confirmation_past_the_accounts_limit_is_refused() -> None:
 
 
 async def test_removing_names_the_address_removed() -> None:
-    enrolling, sent = _enrolling()
-    await enrolling.email_credentials.save(an_email_credential(confirmed_at=EARLIER))
     announcements = Announcements(TwoFactorRemovedEvent)
+    enrolling, sent = _enrolling(announcements)
+    await enrolling.email_credentials.save(an_email_credential(confirmed_at=EARLIER))
 
-    removed = await _controller(enrolling, sent, announcements).remove_action(
+    removed = await _controller(enrolling, sent).remove_action(
         await enrolling.request(media_type=FORM, with_token=True),
         a_response(),
     )
@@ -280,12 +283,12 @@ def test_its_reading_names_whether_addresses_are_enrolled_here() -> None:
 
 
 async def test_confirming_announces_the_address_replaced_on_the_shared_event() -> None:
-    enrolling, sent = _enrolling()
+    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
+    enrolling, sent = _enrolling(announcements)
     await enrolling.email_credentials.save(
         an_email_credential("old", recipient="old@example.com", confirmed_at=EARLIER),
     )
-    announcements = Announcements(TwoFactorEnrolledEvent, FactorChangedEvent)
-    controller = _controller(enrolling, sent, announcements)
+    controller = _controller(enrolling, sent)
     _ = await controller.begin_action(
         await enrolling.request(fields={"email": "new@example.com"}),
         a_response(),
@@ -296,8 +299,8 @@ async def test_confirming_announces_the_address_replaced_on_the_shared_event() -
         a_response(),
     )
 
-    assert announcements.kinds() == [TwoFactorEnrolledEvent, FactorChangedEvent]
-    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert announcements.kinds() == [FactorChangedEvent, TwoFactorEnrolledEvent]
+    changed = cast("FactorChangedEvent", announcements.events[0])
     assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
         "email",
         "enrolled",
@@ -306,17 +309,17 @@ async def test_confirming_announces_the_address_replaced_on_the_shared_event() -
 
 
 async def test_removing_announces_the_address_removed_on_the_shared_event() -> None:
-    enrolling, sent = _enrolling()
-    await enrolling.email_credentials.save(an_email_credential(confirmed_at=EARLIER))
     announcements = Announcements(TwoFactorRemovedEvent, FactorChangedEvent)
+    enrolling, sent = _enrolling(announcements)
+    await enrolling.email_credentials.save(an_email_credential(confirmed_at=EARLIER))
 
-    _ = await _controller(enrolling, sent, announcements).remove_action(
+    _ = await _controller(enrolling, sent).remove_action(
         await enrolling.request(),
         a_response(),
     )
 
-    assert announcements.kinds() == [TwoFactorRemovedEvent, FactorChangedEvent]
-    changed = cast("FactorChangedEvent", announcements.events[1])
+    assert announcements.kinds() == [FactorChangedEvent, TwoFactorRemovedEvent]
+    changed = cast("FactorChangedEvent", announcements.events[0])
     assert (changed.get_kind(), changed.get_change(), changed.get_notice_recipient()) == (
         "email",
         "removed",

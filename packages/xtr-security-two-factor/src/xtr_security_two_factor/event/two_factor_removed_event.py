@@ -18,14 +18,16 @@ __all__ = ["TwoFactorRemovedEvent"]
 class TwoFactorRemovedEvent(Event):
     """Announces that a user removed a second factor.
 
-    Dispatched once the change is stored, whichever route or service made it,
-    so an application tells the user, audits the change, or retires what the
-    change makes stale. A factor may change outside any firewall — an
+    Dispatched by the enrolment routes once the change is stored, so an
+    application audits a change its users made there, or retires what it
+    makes stale. A factor may change outside any firewall — an
     administrator's page — so the event names the realm the user's second
-    factors are kept under rather than a firewall. The step announces the
-    same change on the family's ``FactorChangedEvent`` right after it: the
-    notice to the user's confirmed address follows that one, so whoever
-    dispatches this event by hand dispatches that one too to keep the notice.
+    factors are kept under rather than a firewall. The service that stored
+    the change has already announced it on the family's
+    ``FactorChangedEvent`` by then, whoever called it — a route, a console
+    command, the application — and the notice to the user's address follows
+    that one: listen there to hear of every change, this event only of the
+    routes'.
 
     Attributes:
         user: The user whose factors changed.

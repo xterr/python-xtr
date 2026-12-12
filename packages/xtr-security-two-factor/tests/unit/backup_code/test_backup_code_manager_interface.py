@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from xtr_event_dispatcher import EventDispatcher
 from xtr_password_hasher import PlaintextPasswordHasher
 
 from xtr_security_two_factor.backup_code.backup_code_manager import BackupCodeManager
@@ -14,7 +15,9 @@ from xtr_security_two_factor.repository.in_memory.backup_code_repository import 
 
 
 def test_the_shipped_manager_answers_to_it() -> None:
-    manager = BackupCodeManager(BackupCodeRepository(), PlaintextPasswordHasher())
+    manager = BackupCodeManager(
+        BackupCodeRepository(), PlaintextPasswordHasher(), EventDispatcher()
+    )
 
     assert isinstance(manager, BackupCodeManagerInterface)
 

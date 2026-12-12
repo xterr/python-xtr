@@ -60,7 +60,7 @@ registration options count on the firewall's options limit.
 - Count and delete run under the xtr-lock key `webauthn:user:<handle>`: a shared lock store
   (Redis) on several workers.
 - A removal ends every session the passkey signed in, at its next request; announces
-  `CredentialRecordRemovedEvent` then `FactorChangedEvent`.
+  `FactorChangedEvent` (from `PasskeyInventory.remove`) then `CredentialRecordRemovedEvent`.
 
 ## Services for pages of your own
 

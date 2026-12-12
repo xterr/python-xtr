@@ -5,7 +5,6 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, final, override
 
-from xtr_security_http.event.factor_changed_event import FactorChangedEvent
 from xtr_security_http.util import decoded_base64url, json_answer
 
 from xtr_security_webauthn._label import normalized_label
@@ -48,9 +47,10 @@ class PasskeyController:
     - ``remove_action`` takes ``{"credential_id"}``: the last passkey of a
       user with no other way in is kept, ``409 last_sign_in_method``;
       otherwise it is removed, the session's pending ceremonies dropped, and
-      the removal announced with a
-      :class:`~xtr_security_webauthn.event.CredentialRecordRemovedEvent`,
-      then on the family's :class:`~xtr_security_http.event.FactorChangedEvent`.
+      the removal announced — on the family's
+      :class:`~xtr_security_http.event.FactorChangedEvent` by the inventory
+      that removed it, then here with a
+      :class:`~xtr_security_webauthn.event.CredentialRecordRemovedEvent`.
       Every session the passkey signed in is signed out at its next request.
 
     A passkey another user holds and an unknown id are one answer,
@@ -156,9 +156,6 @@ class PasskeyController:
             CredentialRecordRemovedEvent(
                 admitted.user, realm, removal.record, last_passkey=removal.last_passkey
             )
-        )
-        _ = await self._event_dispatcher.dispatch(
-            FactorChangedEvent(admitted.user, realm, "passkey", "removed")
         )
         document = {"status": "removed", "last_passkey": removal.last_passkey}
         return await json_answer(response, HTTPStatus.OK, document)

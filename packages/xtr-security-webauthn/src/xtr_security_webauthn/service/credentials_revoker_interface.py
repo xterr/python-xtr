@@ -18,6 +18,13 @@ class CredentialsRevokerInterface(Protocol):
     Awaitable, and it reports nothing: the honest answer is "everything that
     could be forgotten has been", and a count would invite a caller to read
     zero as a failure.
+
+    Announcing is part of the contract: once a user has lost at least one
+    passkey, an implementation announces it on the family's
+    :class:`~xtr_security_http.event.FactorChangedEvent`, as a ``passkey``
+    ``removed``, so the user is told whoever forgot them. A revoker of the
+    application's own — the one ``persistence.credentials_revoker`` names —
+    announces too: nothing around it does.
     """
 
     async def revoke_credentials_for_user(self, realm: str, user_identifier: str) -> None:

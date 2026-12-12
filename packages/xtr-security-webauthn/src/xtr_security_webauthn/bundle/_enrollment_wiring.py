@@ -181,6 +181,7 @@ def _passkey_registration(config: WebauthnConfig) -> Callable[..., PasskeyRegist
         user_entity_repository: PublicKeyCredentialUserEntityRepositoryInterface,
         credential_record_repository: CredentialRecordRepositoryInterface,
         attestation_validator: AuthenticatorAttestationResponseValidator,
+        event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
     ) -> PasskeyRegistration:
         return PasskeyRegistration(
@@ -190,6 +191,7 @@ def _passkey_registration(config: WebauthnConfig) -> Callable[..., PasskeyRegist
             user_entity_repository,
             credential_record_repository,
             attestation_validator,
+            event_dispatcher,
             user_entity_class=user_entity_class,
             clock=clock,
         )
@@ -201,6 +203,7 @@ def _passkey_registration(config: WebauthnConfig) -> Callable[..., PasskeyRegist
         "user_entity_repository": PublicKeyCredentialUserEntityRepositoryInterface,
         "credential_record_repository": CredentialRecordRepositoryInterface,
         "attestation_validator": AuthenticatorAttestationResponseValidator,
+        "event_dispatcher": EventDispatcherInterface,
         "clock": ClockInterface,
         "return": PasskeyRegistration,
     }
@@ -214,6 +217,7 @@ def _passkey_inventory(config: WebauthnConfig) -> Callable[..., PasskeyInventory
         user_entity_guesser: UserEntityGuesserInterface,
         alternative_sign_in_checker: AlternativeSignInCheckerInterface,
         lock_factory: LockFactory,
+        event_dispatcher: EventDispatcherInterface,
         rp_id: str,
         aaguid_name_provider: AaguidNameProviderInterface | None = None,
     ) -> PasskeyInventory:
@@ -223,6 +227,7 @@ def _passkey_inventory(config: WebauthnConfig) -> Callable[..., PasskeyInventory
             user_entity_guesser,
             alternative_sign_in_checker,
             lock_factory,
+            event_dispatcher,
             rp_id=required_rp_id(rp_id),
             aaguid_name_provider=aaguid_name_provider,
         )
@@ -233,6 +238,7 @@ def _passkey_inventory(config: WebauthnConfig) -> Callable[..., PasskeyInventory
         "user_entity_guesser": UserEntityGuesserInterface,
         "alternative_sign_in_checker": AlternativeSignInCheckerInterface,
         "lock_factory": LockFactory,
+        "event_dispatcher": EventDispatcherInterface,
         "rp_id": str,
         "return": PasskeyInventory,
     }

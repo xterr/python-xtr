@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import pytest
 from xtr_event_dispatcher_contracts import Event
+from xtr_security_core.user.in_memory_user import InMemoryUser
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 
@@ -47,3 +49,16 @@ async def test_it_names_the_class_of_every_event_in_order() -> None:
     _ = await announcements.dispatcher.dispatch(_Heard("two"))
 
     assert announcements.kinds() == [_Ignored, _Heard]
+
+
+async def test_it_reads_each_change_of_factors_and_only_those() -> None:
+    announcements = Announcements(_Heard, FactorChangedEvent)
+
+    _ = await announcements.dispatcher.dispatch(_Heard("aside"))
+    _ = await announcements.dispatcher.dispatch(
+        FactorChangedEvent(InMemoryUser("ada"), "staff", "email", "removed", "ada@example.com"),
+    )
+
+    assert announcements.factor_changes() == [
+        ("ada", "staff", "email", "removed", "ada@example.com"),
+    ]

@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import final, override
 
 import pytest
+from xtr_event_dispatcher import EventDispatcher
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 from xtr_orm.bundle import OrmMappingsPass
 
 from tests.support.wiring import RecordingBuilder, RecordingConfigurator
@@ -71,14 +73,20 @@ def test_passkeys_kept_in_this_process_are_kept_in_the_in_memory_stores() -> Non
     }
 
 
-def test_the_revoker_built_revokes_through_the_two_stores() -> None:
+def test_the_revoker_built_revokes_through_the_two_stores_and_announces_on_the_dispatcher() -> None:
     configurator, _, _ = _registered(WebauthnConfig(persistence=InMemoryPersistenceConfig()))
+    definition = configurator.registered(CredentialsRevoker)
+    dispatcher = EventDispatcher()
 
-    built = configurator.registered(CredentialsRevoker).provider(
-        in_memory.CredentialRecordRepository(), in_memory.PublicKeyCredentialUserEntityRepository()
+    built = definition.provider(
+        in_memory.CredentialRecordRepository(),
+        in_memory.PublicKeyCredentialUserEntityRepository(),
+        dispatcher,
     )
 
+    assert definition.parameters["event_dispatcher"] is EventDispatcherInterface
     assert isinstance(built, CredentialsRevoker)
+    assert built._event_dispatcher is dispatcher
 
 
 def test_with_no_persistence_every_store_refuses_naming_the_setting_when_asked_for() -> None:

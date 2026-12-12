@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, final, override
 
 import pytest
 from xtr_clock import MockClock
+from xtr_event_dispatcher import EventDispatcher
+from xtr_event_dispatcher_contracts import EventDispatcherInterface
 
 from tests.support.app_models import AppUserEntity
 from tests.support.wiring import RecordingConfigurator
@@ -144,9 +146,32 @@ def test_a_checker_and_a_name_provider_the_application_names_are_used() -> None:
     assert parameters["aaguid_name_provider"] is AaguidNameProviderInterface
 
 
+@pytest.mark.parametrize("service_type", [PasskeyRegistration, PasskeyInventory])
+def test_the_services_storing_a_change_are_handed_the_main_dispatcher(service_type: type) -> None:
+    definition = _enrolled(WebauthnConfig()).registered(service_type)
+
+    assert definition.parameters["event_dispatcher"] is EventDispatcherInterface
+
+
+def test_the_services_built_announce_on_the_dispatcher_handed_over() -> None:
+    configurator = _enrolled(WebauthnConfig())
+    dispatcher = EventDispatcher()
+
+    registration = configurator.registered(PasskeyRegistration).provider(
+        *(object() for _ in range(6)), dispatcher, MockClock()
+    )
+    inventory = configurator.registered(PasskeyInventory).provider(
+        *(object() for _ in range(5)), dispatcher, "example.com"
+    )
+
+    assert isinstance(registration, PasskeyRegistration)
+    assert isinstance(inventory, PasskeyInventory)
+    assert registration._event_dispatcher is inventory._event_dispatcher is dispatcher
+
+
 def test_the_inventory_built_refuses_a_relying_party_never_configured() -> None:
     definition = _enrolled(WebauthnConfig()).registered(PasskeyInventory)
-    handed = [object() for _ in range(5)]
+    handed = [object() for _ in range(6)]
 
     built = definition.provider(*handed, "example.com")
 
@@ -162,7 +187,7 @@ def test_users_are_made_and_stored_as_the_class_the_application_configured() -> 
 
     generator = configurator.registered(UserEntityGenerator).provider(MockClock())
     registration = configurator.registered(PasskeyRegistration).provider(
-        *(object() for _ in range(6)), MockClock()
+        *(object() for _ in range(7)), MockClock()
     )
 
     assert isinstance(generator, UserEntityGenerator)

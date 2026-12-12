@@ -107,8 +107,11 @@ revision from `orm:migrations:diff`), or `CustomPersistenceConfig(...)`:
 - A sign-in that proved no second factor changes no passkey of a user holding one in the realm —
   `403 second_factor_required` — even on a firewall without the step. Give the passkey firewall
   the step's `realm`.
-- Registrations and removals are announced on `FactorChangedEvent` (`xtr_security_http.event`);
-  two-factor's email notice hears it. Without it, listen yourself and tell the user.
+- Registrations and removals are announced on `FactorChangedEvent` (`xtr_security_http.event`)
+  by the services storing them — `PasskeyRegistration`, `PasskeyInventory`, the revoker — so the
+  routes, the console commands and your own pages all announce; a revoker you name in
+  `persistence.credentials_revoker` must announce too. Two-factor's email notice hears it.
+  Without it, listen yourself and tell the user.
 - An application's own `FactorChangeGuardInterface` is a factory registered in its bundle's
   `load_extension` — never in `process`, never an alias.
 
@@ -116,7 +119,15 @@ revision from `orm:migrations:diff`), or `CustomPersistenceConfig(...)`:
 
 `webauthn:credentials:list <realm> <user>`, `webauthn:credentials:remove <realm> <user> <id>`
 (removes the last one too, warning), `webauthn:disable <realm> <user>` (prints the handle and a
-Signal API warning first). Registered with the console bundle active.
+Signal API warning first). Registered with the console bundle active. Both removals go through the
+same services as the routes and announce `FactorChangedEvent`.
+
+In `dev` alone (registered only there, and each refuses any other environment and an empty
+`rp_id` before reading anything): `webauthn:dev:register <user>` stores a virtual
+authenticator's P-256 passkey and keeps its key in `var/dev/passkeys/<user>-<id hex>.json`
+(`0600`, never printed); `webauthn:dev:assert <user> --options <file|->` (`--realm`, `--origin`,
+`--no-uv`) prints the check path's whole answer as JSON. Loop: `curl` the options path → pipe to
+`webauthn:dev:assert ada --options -` → `curl -d @-` the check path, one cookie jar.
 
 ## Testing
 
@@ -183,7 +194,8 @@ async def test_a_passkey_signs_in() -> None:
    listener without two-factor's email, the page; with a database, the revision.
 6. **Environment** — `WEBAUTHN_RP_ID`; the two secrets in `.env.local` or the deployment's
    environment.
-7. **Ignore** — nothing.
+7. **Ignore** — nothing of its own: the dev commands write under `var/dev/passkeys/`, which the
+   console's recipe already ignores.
 8. **Remove** — `uv run xtr-recipes recipes:remove xtr-security-webauthn`, undo the printed steps,
    `uv remove xtr-security-webauthn`.
 9. **Check** — `debug:bundles` shows `webauthn` active; `debug:firewall main` shows the passkey

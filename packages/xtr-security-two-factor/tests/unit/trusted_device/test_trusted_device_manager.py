@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, final, override
 
 import pytest
+from xtr_security_http.event import FactorChangedEvent
 
 from tests.support.announcements import Announcements
 from tests.support.custom_repositories import ApplicationTrustedDeviceStore
@@ -408,6 +409,91 @@ async def test_forgetting_every_browser_leaves_other_users_trusted() -> None:
 
     assert await _honoured(trusted, eve_browser, user="eve")
     assert await trusted.repository.list("default", "ada") == ()
+
+
+def _changes_heard(trusted: TrustedDevices) -> Announcements:
+    """Record every change of factors ``trusted``'s manager announces from now on."""
+    announcements = Announcements()
+    trusted.dispatcher.add_listener(FactorChangedEvent, announcements.events.append)
+    return announcements
+
+
+async def test_forgetting_a_browser_is_announced_removed() -> None:
+    trusted = TrustedDevices()
+    device = await _stored(trusted, await _trusted(trusted, Browser()))
+    announcements = _changes_heard(trusted)
+
+    await trusted.manager.forget(device)
+
+    assert announcements.factor_changes() == [
+        ("ada", "default", "trusted_device", "removed", None),
+    ]
+
+
+async def test_forgetting_every_browser_is_announced_once() -> None:
+    trusted = TrustedDevices()
+    _ = await _trusted(trusted, Browser())
+    _ = await _trusted(trusted, Browser())
+    announcements = _changes_heard(trusted)
+
+    await trusted.manager.forget_all("ada")
+
+    assert announcements.factor_changes() == [
+        ("ada", "default", "trusted_device", "removed", None),
+    ]
+
+
+async def test_forgetting_every_browser_of_a_user_trusting_none_announces_nothing() -> None:
+    trusted = TrustedDevices()
+    announcements = _changes_heard(trusted)
+
+    await trusted.manager.forget_all("ada")
+
+    assert announcements.events == []
+
+
+async def test_a_copied_cookie_announces_the_browsers_forgotten_beside_the_copy() -> None:
+    trusted = TrustedDevices()
+    browser = Browser()
+    stolen = await _trusted(trusted, browser)
+    _ = await _honoured(trusted, browser)
+    trusted.clock.sleep(GRACE.total_seconds() + 1)
+    announcements = _changes_heard(trusted)
+    trusted.dispatcher.add_listener(TrustedDeviceTheftEvent, announcements.events.append)
+
+    _ = await _honoured(trusted, Browser(stolen))
+
+    assert announcements.kinds() == [TrustedDeviceTheftEvent, FactorChangedEvent]
+    assert announcements.factor_changes() == [
+        ("ada", "default", "trusted_device", "removed", None),
+    ]
+
+
+async def test_a_trust_ended_or_outlived_announces_no_change() -> None:
+    enrolments = TotpCredentialRepository()
+    trusted = TrustedDevices(FactorGeneration(totp_credential_repository=enrolments), lifetime=60)
+    ended, outlived = Browser(), Browser()
+    _ = await _trusted(trusted, ended)
+    trusted.clock.sleep(61)
+    _ = await _trusted(trusted, outlived)
+    await enrolments.save(a_totp_credential(confirmed_at=NOW))
+    announcements = _changes_heard(trusted)
+
+    _ = await _honoured(trusted, ended)
+    _ = await _honoured(trusted, outlived)
+
+    assert announcements.events == []
+
+
+async def test_trusting_a_browser_again_announces_no_change() -> None:
+    trusted = TrustedDevices()
+    browser = Browser()
+    _ = await _trusted(trusted, browser)
+    announcements = _changes_heard(trusted)
+
+    _ = await _trusted(trusted, browser)
+
+    assert announcements.events == []
 
 
 @final

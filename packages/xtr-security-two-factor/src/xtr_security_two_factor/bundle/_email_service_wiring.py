@@ -172,11 +172,12 @@ def email_enrollment(config: TwoFactorConfig) -> Callable[..., EmailEnrollment]:
     max_attempts = config.email.max_attempts
     credential_class = config.email_credential.classname
 
-    def two_factor_email_enrollment(
+    def two_factor_email_enrollment(  # noqa: PLR0913, PLR0917 -- the container fills each, by name: what keeps, hashes, sends and announces an address, and the clock
         email_credential_repository: EmailCredentialRepositoryInterface,
         email_auth_code_repository: EmailAuthCodeRepositoryInterface,
         email_code_hasher: EmailCodeHasher,
         code_generators: ServiceLocator[CodeGeneratorInterface],
+        event_dispatcher: EventDispatcherInterface,
         clock: ClockInterface,
     ) -> EmailEnrollment:
         return EmailEnrollment(
@@ -184,6 +185,7 @@ def email_enrollment(config: TwoFactorConfig) -> Callable[..., EmailEnrollment]:
             email_auth_code_repository,
             email_code_hasher,
             code_generator_on_first_use(code_generators),
+            event_dispatcher,
             max_attempts=max_attempts,
             credential_class=credential_class,
             clock=clock,
@@ -194,6 +196,7 @@ def email_enrollment(config: TwoFactorConfig) -> Callable[..., EmailEnrollment]:
         "email_auth_code_repository": EmailAuthCodeRepositoryInterface,
         "email_code_hasher": EmailCodeHasher,
         "code_generators": ServiceLocator[CodeGeneratorInterface],
+        "event_dispatcher": EventDispatcherInterface,
         "clock": ClockInterface,
         "return": EmailEnrollment,
     }
