@@ -18,8 +18,11 @@ from xtr_security_core.user.user_provider_interface import UserProviderInterface
 
 __all__ = ["LOADS", "RequestUnit", "ScopedUserProvider"]
 
-#: Every load, as the identifier asked for and the identity of the provider asked.
-LOADS: Final[list[tuple[str, int]]] = []
+#: Every load, as the identifier asked for and the provider that answered — the
+#: instance itself, kept alive: a request's provider is freed when the request
+#: ends, and the next request's can be built at the same address, so two ids
+#: alone cannot tell two providers apart.
+LOADS: Final[list[tuple[str, ScopedUserProvider]]] = []
 
 
 @final
@@ -47,7 +50,7 @@ class ScopedUserProvider(UserProviderInterface):
         Raises:
             UserNotFoundError: For anyone but ``ada``.
         """
-        LOADS.append((identifier, id(self)))
+        LOADS.append((identifier, self))
         if identifier != "ada":
             raise UserNotFoundError(user_identifier=identifier)
         return InMemoryUser(identifier, roles=["ROLE_USER"])
