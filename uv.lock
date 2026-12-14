@@ -5086,7 +5086,6 @@ dependencies = [
     { name = "markupsafe" },
     { name = "xtr-clock" },
     { name = "xtr-dependency-injection" },
-    { name = "xtr-logging-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -5116,7 +5115,6 @@ requires-dist = [
     { name = "markupsafe", specifier = ">=2.1" },
     { name = "xtr-clock", editable = "packages/xtr-clock" },
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
-    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
 ]
 
 [package.metadata.requires-dev]

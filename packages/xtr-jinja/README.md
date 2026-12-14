@@ -37,9 +37,8 @@ uv add xtr-jinja
 ```
 
 Requires Python 3.14.4+. The package depends on Jinja2 (held to `>=3.1.6,<3.2`, because the
-profiler hooks subclass engine internals), `markupsafe`, [xtr-clock](../xtr-clock),
-[xtr-dependency-injection](../xtr-dependency-injection) and
-[xtr-logging-contracts](../xtr-logging-contracts).
+profiler hooks subclass engine internals), `markupsafe`, [xtr-clock](../xtr-clock) and
+[xtr-dependency-injection](../xtr-dependency-injection).
 
 Nothing else is needed. The commands, the template extensions of the other libraries and the
 profiler panel are wired when the package they belong to is installed and its bundle is active:

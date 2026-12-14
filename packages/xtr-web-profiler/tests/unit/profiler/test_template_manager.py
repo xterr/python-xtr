@@ -104,3 +104,15 @@ async def test_the_environment_it_renders_through_stays_lenient() -> None:
     page = await shared.get_template(_REDIRECT).render_async(status_code=302, toolbar="")
 
     assert 'href=""' in page
+
+
+@pytest.mark.anyio
+async def test_a_page_escapes_whatever_escaping_the_application_chose() -> None:
+    unescaping = environment()
+    unescaping.autoescape = False
+    manager = TemplateManager(unescaping, DataCollectorTemplates(()))
+
+    html = await manager.render(_REDIRECT, {"location": "<b>", "status_code": 302, "toolbar": ""})
+
+    assert "<b>" not in html
+    assert "&lt;b&gt;" in html

@@ -25,7 +25,6 @@ dependencies = [
     "markupsafe>=2.1",
     "xtr-clock>=7.10,<8",
     "xtr-dependency-injection>=7.10,<8",
-    "xtr-logging-contracts>=7.10,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.

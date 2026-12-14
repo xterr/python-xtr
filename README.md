@@ -135,7 +135,6 @@ graph LR
     webprofiler --> jinja
     jinja[xtr-jinja] --> di
     jinja --> clock
-    jinja --> logcon
     httpfoundation[xtr-http-foundation] --> httpmsgcon
     httpfoundation --> clock
     httpclientcon[xtr-http-client-contracts] --> httpmsgcon

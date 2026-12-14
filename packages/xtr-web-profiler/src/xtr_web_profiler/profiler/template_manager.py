@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, final
 
 from jinja2 import StrictUndefined, TemplateNotFound
 from markupsafe import Markup
-from xtr_jinja import TemplateRenderer
+from xtr_jinja import FileExtensionEscapingStrategy, TemplateRenderer
 
 from xtr_web_profiler.exception.template_not_found_error import TemplateNotFoundError
 
@@ -42,14 +42,19 @@ class TemplateManager:
 
         Args:
             environment: The application's async template environment. The pages render
-                through an overlay of it — its loader, extensions and compiled-template
-                cache, with templates loaded on their own — where an undefined name is an
-                error; the environment itself is left as it is.
+                through an overlay of it — its loader and extensions, with templates loaded
+                on their own — where an undefined name is an error and every page escapes
+                by its file name, whatever escaping the application chose for its own
+                templates; the environment itself is left as it is.
             templates: The panel template of each collector.
         """
-        # An undefined name is read as the template runs, never compiled in: the overlay
-        # shares the environment's compiled templates, on disk, as they are.
-        self._environment = environment.overlay(undefined=StrictUndefined)
+        # Escaping is compiled into a template, so the overlay keeps no compiled templates on
+        # disk: they would share keys with the application's, compiled with its escaping.
+        self._environment = environment.overlay(
+            undefined=StrictUndefined,
+            autoescape=FileExtensionEscapingStrategy.guess,
+            bytecode_cache=None,
+        )
         self._renderer = TemplateRenderer(self._environment)
         self._templates = templates
 

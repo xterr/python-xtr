@@ -50,8 +50,14 @@ class StopwatchTag(jinja2.ext.Extension):
         return nodes.CallBlock(self.call_method("time", [name]), [], [], body, lineno=lineno)
 
     def time(self, name: str, caller: Callable[[], str | Awaitable[str]]) -> str | Awaitable[str]:
-        """Return what ``caller`` renders, timed as ``name``: what a tag compiles to."""
-        stopwatch = cast("Stopwatch", vars(self.environment)[STOPWATCH_ATTRIBUTE])
+        """Return what ``caller`` renders, timed as ``name``: what a tag compiles to.
+
+        A template compiled while a stopwatch was set may be loaded from the compiled-template
+        cache by an environment without one; it then renders what the tag encloses, untimed.
+        """
+        stopwatch = cast("Stopwatch | None", vars(self.environment).get(STOPWATCH_ATTRIBUTE))
+        if stopwatch is None:
+            return caller()
         if self.environment.is_async:
             # An async environment's caller renders into an awaitable.
             return _timed_async(stopwatch, name, cast("Callable[[], Awaitable[str]]", caller))

@@ -111,3 +111,13 @@ def test_a_synchronous_environment_times_too() -> None:
 def test_a_tag_without_a_name_is_refused() -> None:
     with pytest.raises(jinja2.TemplateSyntaxError):
         _ = _environment(Stopwatch()).from_string("{% stopwatch %}items{% endstopwatch %}")
+
+
+async def test_a_template_compiled_with_a_stopwatch_renders_untimed_where_there_is_none() -> None:
+    compiled_with = _environment(_timing())
+    code = compiled_with.compile("[{% stopwatch 'list' %}items{% endstopwatch %}]")
+    without = _environment(None)
+
+    rendered = await without.template_class.from_code(without, code, {}).render_async()
+
+    assert rendered == "[items]"
