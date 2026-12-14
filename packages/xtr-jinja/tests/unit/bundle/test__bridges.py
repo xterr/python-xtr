@@ -1,18 +1,22 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final
 
+from xtr_security_csrf import CsrfTokenManagerInterface
 from xtr_translation.bundle import EXTRACTOR_TAG
 
 from tests.support.builds import build_state, builder_of, definition_of, services_of
-from xtr_jinja.bundle import EXTENSION_TAG, JinjaConfig
-from xtr_jinja.bundle._bridges import register_bridges
+from xtr_jinja.bundle import EXTENSION_TAG, JinjaConfig, _bridges
+from xtr_jinja.bundle._bridges import process_bridges, register_bridges
+from xtr_jinja.extension.csrf_extension import CsrfExtension
+from xtr_jinja.extension.security_extension import SecurityExtension
 from xtr_jinja.extension.serializer_extension import SerializerExtension
 from xtr_jinja.extension.translation_extension import TranslationExtension
 from xtr_jinja.extension.workflow_extension import WorkflowExtension
 from xtr_jinja.translation import TemplateExtractor
 
 if TYPE_CHECKING:
+    import pytest
     from xtr_dependency_injection.builder.service_configurator import BuildState
 
 
@@ -55,3 +59,50 @@ def test_with_workflows_their_extension_reaches_the_environment() -> None:
     state = _registered("workflow")
 
     assert definition_of(state, WorkflowExtension).get_tag(EXTENSION_TAG) == [{}]
+
+
+def test_with_security_its_extension_reaches_the_environment() -> None:
+    state = _registered("security")
+
+    assert definition_of(state, SecurityExtension).get_tag(EXTENSION_TAG) == [{}]
+
+
+@final
+class _Manager:
+    pass
+
+
+def _processed(*, manager: bool) -> BuildState:
+    """Process the bridges in a build holding a forgery token manager when ``manager``."""
+    state = build_state()
+    if manager:
+        services = services_of(state)
+        _ = services.set(_Manager)
+        services.alias(CsrfTokenManagerInterface, _Manager)
+    process_bridges(builder_of(state))
+    return state
+
+
+def test_with_a_token_manager_the_csrf_extension_reaches_the_environment() -> None:
+    state = _processed(manager=True)
+
+    assert definition_of(state, CsrfExtension).get_tag(EXTENSION_TAG) == [{}]
+
+
+def test_without_a_token_manager_no_csrf_extension_is_registered() -> None:
+    state = _processed(manager=False)
+
+    assert not builder_of(state).has(CsrfExtension)
+
+
+def test_without_the_csrf_package_no_csrf_extension_is_registered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def nowhere(name: str) -> None:
+        del name
+
+    monkeypatch.setattr(_bridges, "find_spec", nowhere)
+
+    state = _processed(manager=True)
+
+    assert not builder_of(state).has(CsrfExtension)

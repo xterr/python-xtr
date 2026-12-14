@@ -35,7 +35,7 @@ from xtr_jinja.template_iterator import TemplateIterator
 from xtr_jinja.template_renderer import TemplateRenderer
 from xtr_jinja.template_renderer_interface import TemplateRendererInterface
 
-from ._bridges import register_bridges
+from ._bridges import process_bridges, register_bridges
 from ._factories import (
     chain_loader,
     environment_options_factory,
@@ -124,6 +124,11 @@ class JinjaBundle(Bundle[JinjaConfig]):
                 "name_patterns", bag.escape_value(list(config.file_name_pattern))
             )
             _ = services.set(TemplateCacheWarmer).add_tag("kernel.cache_warmer")
+
+    @override
+    def process(self, builder: ContainerBuilder) -> None:
+        """Add the extensions over services another bundle registers, once every bundle loaded."""
+        process_bridges(builder)
 
 
 def _register_options(

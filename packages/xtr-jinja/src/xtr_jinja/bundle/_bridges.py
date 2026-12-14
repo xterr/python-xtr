@@ -1,17 +1,21 @@
 """The template extensions of the other libraries, wired when the application has them.
 
 Every library bridged is optional: its package is imported only once its bundle is known to be
-active, so an application without it never loads it.
+active, so an application without it never loads it. An extension needing a service that some
+bundle may register is wired once every bundle has loaded, when its package is installed and
+the service is there.
 """
 
 from __future__ import annotations
+
+from importlib.util import find_spec
 
 from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, bundle_active
 
 from .environment_pass import EXTENSION_TAG
 from .jinja_config import JinjaConfig
 
-__all__ = ["register_bridges"]
+__all__ = ["process_bridges", "register_bridges"]
 
 
 def register_bridges(
@@ -24,6 +28,14 @@ def register_bridges(
         _register_serializer(services)
     if bundle_active(builder, "workflow"):
         _register_workflow(services)
+    if bundle_active(builder, "security"):
+        _register_security(services)
+
+
+def process_bridges(builder: ContainerBuilder) -> None:
+    """Register the extension of every bridged service some bundle registered."""
+    if find_spec("xtr_security_csrf") is not None:
+        _process_csrf(builder)
 
 
 def _register_translation(
@@ -65,3 +77,26 @@ def _register_workflow(services: ServiceConfigurator) -> None:
     )
 
     _ = services.set(WorkflowExtension).add_tag(EXTENSION_TAG)
+
+
+def _register_security(services: ServiceConfigurator) -> None:
+    """Decide roles from templates; ``app.user`` and ``app.token`` follow the bundle too."""
+    from xtr_jinja.extension.security_extension import (  # noqa: PLC0415 — imports the optional peer
+        SecurityExtension,
+    )
+
+    _ = services.set(SecurityExtension).add_tag(EXTENSION_TAG)
+
+
+def _process_csrf(builder: ContainerBuilder) -> None:
+    """Mint forgery tokens from templates, when a token manager was registered."""
+    # Imported here: xtr-security-csrf is optional; find_spec found it installed.
+    from xtr_security_csrf import CsrfTokenManagerInterface  # noqa: PLC0415 — optional peer
+
+    if not builder.has(CsrfTokenManagerInterface):
+        return
+    from xtr_jinja.extension.csrf_extension import (  # noqa: PLC0415 — imports the optional peer
+        CsrfExtension,
+    )
+
+    _ = builder.register(CsrfExtension).add_tag(EXTENSION_TAG)
