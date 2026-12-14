@@ -6,7 +6,7 @@
   matched at all.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set matched = collector.data.get("matched") %}
 {% set name = collector.data.get("name") %}
 {% set icon %}

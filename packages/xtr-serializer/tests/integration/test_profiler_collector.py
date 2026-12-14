@@ -84,7 +84,7 @@ async def test_with_the_profiler_on_the_collector_joins_with_its_template() -> N
 
     assert profiler.has("serializer")
     assert isinstance(profiler.get("serializer"), SerializerDataCollector)
-    assert templates.template_of("serializer") == "@xtr_serializer/collector/serializer.html.j2"
+    assert templates.template_of("serializer") == "@serializer/collector/serializer.html.j2"
 
 
 async def test_every_interface_of_every_serializer_gives_the_traced_one() -> None:

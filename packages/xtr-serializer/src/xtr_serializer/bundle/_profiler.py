@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 __all__ = ["register_profiler"]
 
 _NAME: Final = "serializer"
-_TEMPLATE: Final = "@xtr_serializer/collector/serializer.html.j2"
+_TEMPLATE: Final = "@serializer/collector/serializer.html.j2"
 _PRIORITY: Final = 210
 
 _TRACE: Final[RequestTrace[SerializerCall]] = RequestTrace("serializer_calls")

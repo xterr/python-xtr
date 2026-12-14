@@ -140,12 +140,12 @@ blocks:
 - `head` — anything the panel needs in the page's head.
 
 The template is a file of the collector's own package, under `templates/`, named
-`"@<import package>/<path>"`; the package needs no template engine of its own:
+`"@<bundle name>/<path>"`; the package needs no template engine of its own:
 
 ```jinja
 {# src/xtr_orm/templates/collector/orm.html.j2 #}
 {% block toolbar %}
-  {% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+  {% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
   {% set icon %}<span class="xtr-toolbar-value">{{ collector.data.count }} queries</span>{% endset %}
   {% set text %}<b>Time</b> {{ collector.data.duration_ms | format_ms }}{% endset %}
   {{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name)) }}

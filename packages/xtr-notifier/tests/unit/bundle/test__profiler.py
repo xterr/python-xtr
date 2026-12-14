@@ -41,7 +41,7 @@ def test_the_collector_is_registered_as_the_notifier_panel_and_a_message_listene
             DATA_COLLECTOR_TAG,
             {
                 "name": "notifier",
-                "template": "@xtr_notifier/collector/notifier.html.j2",
+                "template": "@notifier/collector/notifier.html.j2",
                 "priority": 225,
             },
         ),

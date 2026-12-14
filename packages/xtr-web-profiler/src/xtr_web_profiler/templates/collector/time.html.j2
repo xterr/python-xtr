@@ -6,7 +6,7 @@
   the section itself is the total, and is left out of the rows.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set events = collector.data.get("events") or {} %}
 {% set section = events.get("__section__") %}
 {% set total = (section.duration if section else none) or collector.data.get("duration_ms") %}

@@ -1,14 +1,12 @@
-"""How the profiler's pages are rendered: the environment, its loader and its filters."""
+"""What the profiler's pages are drawn with: its template extension and the filters it adds."""
 
 from __future__ import annotations
 
 from .dump import dump
-from .environment_factory import create_environment, format_bytes, format_ms, format_time
-from .template_loader import TemplateLoader
+from .web_profiler_extension import WebProfilerExtension, format_bytes, format_ms, format_time
 
 __all__ = [
-    "TemplateLoader",
-    "create_environment",
+    "WebProfilerExtension",
     "dump",
     "format_bytes",
     "format_ms",

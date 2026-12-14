@@ -132,6 +132,7 @@ graph LR
     webprofiler[xtr-web-profiler] --> httpkernel
     webprofiler --> di
     webprofiler --> httpmsgcon
+    webprofiler --> jinja
     jinja[xtr-jinja] --> di
     jinja --> clock
     jinja --> logcon

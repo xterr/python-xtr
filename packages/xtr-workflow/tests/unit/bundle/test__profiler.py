@@ -63,7 +63,7 @@ def test_the_collector_is_tagged_as_the_workflow_panel() -> None:
     assert definition.get_tag(DATA_COLLECTOR_TAG) == [
         {
             "name": "workflow",
-            "template": "@xtr_workflow/collector/workflow.html.j2",
+            "template": "@workflow/collector/workflow.html.j2",
             "priority": 220,
         }
     ]

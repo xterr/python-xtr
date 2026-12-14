@@ -25,8 +25,8 @@ _CARRY: Final = len(_BODY_END) - 1
 _REDIRECTION: Final = range(300, 400)
 _TOKEN_HEADER: Final = "x-debug-token"  # noqa: S105 — a header name, not a secret
 _DOCUMENTS: Final = frozenset({"document", "iframe", "frame", "embed", "object"})
-_SNIPPET: Final = "@xtr_web_profiler/profiler/toolbar_js.html.j2"
-_REDIRECT_PAGE: Final = "@xtr_web_profiler/profiler/toolbar_redirect.html.j2"
+_SNIPPET: Final = "@web_profiler/profiler/toolbar_js.html.j2"
+_REDIRECT_PAGE: Final = "@web_profiler/profiler/toolbar_redirect.html.j2"
 
 
 @final
@@ -103,7 +103,7 @@ class WebDebugToolbarMiddleware:
             }
         await self._app(scope, receive, _Exchange(self, scope, send).send)
 
-    def snippet(self, scope: Scope, token: str, nonces: dict[str, str]) -> bytes | None:
+    async def snippet(self, scope: Scope, token: str, nonces: dict[str, str]) -> bytes | None:
         """Return the toolbar's loader for the profile ``token``, or ``None`` when unrouted."""
         request = Request(scope)
         try:
@@ -118,16 +118,16 @@ class WebDebugToolbarMiddleware:
             }
         except NoMatchFound:
             return None
-        return self._manager.render(_SNIPPET, context).encode()
+        return (await self._manager.render(_SNIPPET, context)).encode()
 
-    def redirect_page(self, location: str, status: int, snippet: bytes) -> bytes:
+    async def redirect_page(self, location: str, status: int, snippet: bytes) -> bytes:
         """Return the page standing in for a redirect to ``location``."""
         context = {
             "location": location,
             "status_code": status,
             "toolbar": Markup(snippet.decode()),  # noqa: S704 — rendered by the escaping environment
         }
-        return self._manager.render(_REDIRECT_PAGE, context).encode()
+        return (await self._manager.render(_REDIRECT_PAGE, context)).encode()
 
     @property
     def config(self) -> WebProfilerConfig:
@@ -198,7 +198,7 @@ class _Exchange:
         if not config.toolbar or not _drawable(status, headers):
             await self._send(message)
             return
-        snippet = middleware.snippet(self._scope, token, nonces)
+        snippet = await middleware.snippet(self._scope, token, nonces)
         if snippet is None:
             await self._send(message)
             return
@@ -221,9 +221,11 @@ class _Exchange:
     async def _replace(
         self, message: Message, headers: MutableHeaders, token: str, nonces: dict[str, str]
     ) -> None:
-        snippet = self._middleware.snippet(self._scope, token, nonces) or b""
+        snippet = await self._middleware.snippet(self._scope, token, nonces) or b""
         location = headers["location"]
-        page = self._middleware.redirect_page(location, cast("int", message["status"]), snippet)
+        page = await self._middleware.redirect_page(
+            location, cast("int", message["status"]), snippet
+        )
         kept = [
             (name, value)
             for name, value in headers.raw

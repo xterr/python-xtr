@@ -9,7 +9,7 @@
   nothing for the send itself. Credential-named headers are already masked.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set count = collector.data.get("count") or 0 %}
 {% set failed = collector.data.get("failed") or 0 %}
 {% set icon %}

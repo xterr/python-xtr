@@ -26,7 +26,7 @@ from .workflow_service_registrar import WORKFLOW_TAG
 __all__ = ["register_profiler", "wire_profiler"]
 
 _NAME: Final = "workflow"
-_TEMPLATE: Final = "@xtr_workflow/collector/workflow.html.j2"
+_TEMPLATE: Final = "@workflow/collector/workflow.html.j2"
 _PRIORITY: Final = 220
 
 

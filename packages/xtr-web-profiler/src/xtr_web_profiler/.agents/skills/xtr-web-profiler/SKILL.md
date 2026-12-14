@@ -20,7 +20,7 @@ them and the panels that show them.
   `xtr_web_profiler.bundle`.
 - What is profiled is the http kernel's business: `HttpKernelConfig.profiler` — see the
   `xtr-http-kernel` skill.
-- Template names: `"@<import package>/<path under templates/>"`.
+- Template names: `"@<bundle name>/<path under templates/>"`.
 
 ## Open frame links in the editor
 
@@ -47,7 +47,7 @@ Register the collector in the library's bundle with the template it is shown wit
 ```jinja
 {# src/xtr_orm/templates/collector/orm.html.j2 #}
 {% block toolbar %}
-  {% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+  {% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
   {% set icon %}<span class="xtr-toolbar-value">{{ collector.data.count }} queries</span>{% endset %}
   {% set text %}<b>Time</b> {{ collector.data.duration_ms | format_ms }}{% endset %}
   {{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name)) }}

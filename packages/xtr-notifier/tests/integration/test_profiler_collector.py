@@ -51,7 +51,7 @@ async def test_the_collector_joins_the_profiler_when_profiling_is_on() -> None:
         templates = await booted.container.get(DataCollectorTemplates)
 
     assert profiler.has("notifier")
-    assert templates.template_of("notifier") == "@xtr_notifier/collector/notifier.html.j2"
+    assert templates.template_of("notifier") == "@notifier/collector/notifier.html.j2"
 
 
 async def test_a_profiled_request_s_messages_are_collected() -> None:

@@ -7,7 +7,7 @@
 #}
 {% block toolbar %}
 {% if collector.data.get("has_exception") %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set chain = collector.data.get("chain") or [] %}
 {% set raised = chain[0] if chain else {} %}
 {% set qualified = raised.get("class") or "Error" %}

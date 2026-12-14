@@ -9,7 +9,7 @@
   else keeps its error instead.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set counts = collector.data.get("counts") or {} %}
 {% set calls = collector.data.get("calls") or [] %}
 {% set tally = namespace(errors=0) %}

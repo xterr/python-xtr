@@ -18,7 +18,7 @@ from xtr_mailer.event import FailedMessageEvent, MessageEvent, SentMessageEvent
 __all__ = ["register_profiler"]
 
 _NAME: Final = "mailer"
-_TEMPLATE: Final = "@xtr_mailer/collector/mailer.html.j2"
+_TEMPLATE: Final = "@mailer/collector/mailer.html.j2"
 _PRIORITY: Final = 230
 
 

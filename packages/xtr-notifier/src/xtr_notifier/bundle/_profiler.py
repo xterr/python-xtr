@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 __all__ = ["notifier_data_collector", "register_profiler"]
 
 _NAME: Final = "notifier"
-_TEMPLATE: Final = "@xtr_notifier/collector/notifier.html.j2"
+_TEMPLATE: Final = "@notifier/collector/notifier.html.j2"
 _PRIORITY: Final = 225
 
 

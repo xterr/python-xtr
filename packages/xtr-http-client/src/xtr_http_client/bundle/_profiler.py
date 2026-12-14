@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 __all__ = ["register_profiler"]
 
 _NAME: Final = "http_client"
-_TEMPLATE: Final = "@xtr_http_client/collector/http_client.html.j2"
+_TEMPLATE: Final = "@http_client/collector/http_client.html.j2"
 _PRIORITY: Final = 250
 
 

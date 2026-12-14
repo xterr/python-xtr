@@ -82,7 +82,7 @@ class ProfilerController:
             {"name": name, "html": html}
             for name, template in self._manager.get_names(profile, profiler)
             if (
-                html := self._manager.render_block(
+                html := await self._manager.render_block(
                     template, "toolbar", self._panel_context(request, profile, name, url)
                 )
             )
@@ -96,13 +96,14 @@ class ProfilerController:
             **nonces,
         }
         return _html(
-            response, self._manager.render("@xtr_web_profiler/profiler/toolbar.html.j2", context)
+            response,
+            await self._manager.render("@web_profiler/profiler/toolbar.html.j2", context),
         )
 
     async def stylesheet(self, response: Response) -> Response:
         """Return the toolbar's stylesheet, which a page may cache for ten minutes."""
         _ = self._enter()
-        css = self._manager.render("@xtr_web_profiler/profiler/toolbar.css.j2", {})
+        css = await self._manager.render("@web_profiler/profiler/toolbar.css.j2", {})
         response.body = css.encode()
         return (
             response.with_header("content-type", "text/css; charset=utf-8")
@@ -154,7 +155,8 @@ class ProfilerController:
             **_nonces(request),
         }
         return _html(
-            response, self._manager.render("@xtr_web_profiler/profiler/results.html.j2", context)
+            response,
+            await self._manager.render("@web_profiler/profiler/results.html.j2", context),
         )
 
     async def panel(self, request: Request, response: Response, token: str) -> Response:
@@ -166,7 +168,7 @@ class ProfilerController:
         profile = await self._load(profiler, token)
         if profile is None:
             context = {"token": token, "url": url, **_nonces(request)}
-            page = self._manager.render("@xtr_web_profiler/profiler/info.html.j2", context)
+            page = await self._manager.render("@web_profiler/profiler/info.html.j2", context)
             return _html(response, page, _NOT_FOUND)
         names = self._manager.get_names(profile, profiler)
         selected = _selected(
@@ -179,14 +181,14 @@ class ProfilerController:
             items.append(
                 {
                     "name": name,
-                    "menu": self._manager.render_block(template, "menu", context),
+                    "menu": await self._manager.render_block(template, "menu", context),
                     "url": _panel_url(url, profile.token, name),
                     "selected": name == selected,
                 }
             )
             if name == selected:
-                panel_html = self._manager.render_block(template, "panel", context)
-                head_html = self._manager.render_block(template, "head", context)
+                panel_html = await self._manager.render_block(template, "panel", context)
+                head_html = await self._manager.render_block(template, "head", context)
         context = {
             "token": profile.token,
             "profile": profile,
@@ -199,7 +201,8 @@ class ProfilerController:
             **_nonces(request),
         }
         return _html(
-            response, self._manager.render("@xtr_web_profiler/profiler/layout.html.j2", context)
+            response,
+            await self._manager.render("@web_profiler/profiler/layout.html.j2", context),
         )
 
     async def open_file(self, request: Request, response: Response) -> Response:
@@ -222,7 +225,7 @@ class ProfilerController:
             **_nonces(request),
         }
         return _html(
-            response, self._manager.render("@xtr_web_profiler/profiler/open.html.j2", context)
+            response, await self._manager.render("@web_profiler/profiler/open.html.j2", context)
         )
 
     def _enter(self) -> Profiler | None:

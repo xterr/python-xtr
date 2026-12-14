@@ -43,7 +43,7 @@ async def test_the_panel_is_shown_with_its_template_after_the_router() -> None:
         templates = await booted.container.get(DataCollectorTemplates)
 
     names = [name for name, _ in templates.entries]
-    assert templates.template_of("security") == "@xtr_security/collector/security.html.j2"
+    assert templates.template_of("security") == "@security/collector/security.html.j2"
     # Priority 270: after the router's 285, ahead of the config's -255.
     assert names.index("router") < names.index("security") < names.index("config")
 

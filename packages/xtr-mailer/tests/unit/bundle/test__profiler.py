@@ -35,7 +35,7 @@ async def test_the_collector_is_tagged_with_its_panel_template() -> None:
     async with await _kernel().boot() as booted:
         templates = await booted.container.get(DataCollectorTemplates)
 
-    assert templates.template_of("mailer") == "@xtr_mailer/collector/mailer.html.j2"
+    assert templates.template_of("mailer") == "@mailer/collector/mailer.html.j2"
 
 
 async def test_without_the_event_dispatcher_no_collector_is_registered(
