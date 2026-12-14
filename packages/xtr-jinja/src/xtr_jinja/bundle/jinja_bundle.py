@@ -35,6 +35,7 @@ from xtr_jinja.template_iterator import TemplateIterator
 from xtr_jinja.template_renderer import TemplateRenderer
 from xtr_jinja.template_renderer_interface import TemplateRendererInterface
 
+from ._bridges import register_bridges
 from ._factories import (
     chain_loader,
     environment_options_factory,
@@ -105,6 +106,7 @@ class JinjaBundle(Bundle[JinjaConfig]):
         )
         _ = services.set(chain_loader).set_argument("loader_names", [])
         _register_options(config, services, builder)
+        register_bridges(config, services, builder)
         _ = services.set(AppVariable).set_arguments(
             {
                 "environment": "%kernel.environment%",

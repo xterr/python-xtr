@@ -1,0 +1,45 @@
+"""The template extensions of the other libraries, wired when the application has them.
+
+Every library bridged is optional: its package is imported only once its bundle is known to be
+active, so an application without it never loads it.
+"""
+
+from __future__ import annotations
+
+from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, bundle_active
+
+from .environment_pass import EXTENSION_TAG
+from .jinja_config import JinjaConfig
+
+__all__ = ["register_bridges"]
+
+
+def register_bridges(
+    config: JinjaConfig, services: ServiceConfigurator, builder: ContainerBuilder
+) -> None:
+    """Register the extension of every bridged library whose bundle is active."""
+    if bundle_active(builder, "translation"):
+        _register_translation(config, services, builder)
+
+
+def _register_translation(
+    config: JinjaConfig, services: ServiceConfigurator, builder: ContainerBuilder
+) -> None:
+    """Translate in templates, and find the messages templates translate for the extract command."""
+    # Imported here: xtr-translation is optional; its active bundle proves it installed.
+    from xtr_translation.bundle import EXTRACTOR_TAG  # noqa: PLC0415 — optional peer
+
+    from xtr_jinja.extension.translation_extension import (  # noqa: PLC0415 — imports the optional peer
+        TranslationExtension,
+    )
+    from xtr_jinja.translation import TemplateExtractor  # noqa: PLC0415 — imports the optional peer
+
+    _ = services.set(TranslationExtension).add_tag(EXTENSION_TAG)
+    _ = (
+        services.set(TemplateExtractor)
+        .set_argument(
+            "name_patterns",
+            builder.get_parameter_bag().escape_value(list(config.file_name_pattern)),
+        )
+        .add_tag(EXTRACTOR_TAG, alias="jinja")
+    )

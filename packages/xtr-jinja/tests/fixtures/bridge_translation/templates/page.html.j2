@@ -1,0 +1,4 @@
+{% trans_default_domain 'admin' %}
+<h1>{{ 'hello'|trans(locale='fr') }}</h1>
+<p>{% trans count apples from 'messages' into 'fr' %}%count% apples{% endtrans %}</p>
+<p>{{ t('goodbye', domain='mail')|trans }}</p>
