@@ -41,7 +41,7 @@ class AttributeExtension(AbstractExtension):
             test may share one.
     """
 
-    __slots__: tuple[str, ...] = ("_filters", "_functions", "_tests")
+    __slots__: tuple[str, ...] = ("_filters", "_functions", "_owner", "_tests")
 
     def __init__(self, service: object) -> None:
         """Collect the callables ``service`` declares, bound to it."""
@@ -50,6 +50,7 @@ class AttributeExtension(AbstractExtension):
         self._tests: dict[str, Callable[..., object]] = {}
         declared_by: dict[tuple[JinjaCallableKind, str], str] = {}
         owner = type(service).__qualname__
+        self._owner = owner
         for method, markers in jinja_callable_methods_of(type(service)).items():
             for marker in markers:
                 name = method if marker.name is None else marker.name
@@ -64,6 +65,11 @@ class AttributeExtension(AbstractExtension):
                 # name is that function bound to the service.
                 bound = cast("Callable[..., object]", getattr(service, method))
                 self._callables_of(marker.kind)[name] = _template_callable(bound, marker)
+
+    @override
+    def __repr__(self) -> str:
+        """Return the class of the service the extension was built from, which errors name."""
+        return f"AttributeExtension({self._owner})"
 
     @override
     def get_filters(self) -> Mapping[str, Callable[..., object]]:

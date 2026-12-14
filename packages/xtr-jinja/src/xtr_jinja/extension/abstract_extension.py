@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -25,6 +25,11 @@ class AbstractExtension:
     """
 
     __slots__: tuple[str, ...] = ()
+
+    @override
+    def __repr__(self) -> str:
+        """Return the extension's class name, which an error about what it adds names."""
+        return type(self).__qualname__
 
     def get_filters(self) -> Mapping[str, Callable[..., object]]:
         """Return no filter."""

@@ -241,3 +241,7 @@ async def test_a_static_method_is_exposed() -> None:
 
 def test_building_it_reads_no_property_of_the_service() -> None:
     assert list(AttributeExtension(_Guarded()).get_filters()) == ["shout"]
+
+
+def test_it_reads_as_the_service_it_was_built_from() -> None:
+    assert repr(AttributeExtension(_Formatter())) == "AttributeExtension(_Formatter)"

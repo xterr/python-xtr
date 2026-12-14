@@ -40,3 +40,7 @@ def test_it_sets_no_environment_attributes() -> None:
 
 def test_a_subclass_overriding_one_getter_keeps_the_others_empty() -> None:
     assert _Shouting().get_functions() == {}
+
+
+def test_an_extension_reads_as_its_class_name() -> None:
+    assert repr(_Shouting()) == "_Shouting"

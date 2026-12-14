@@ -18,6 +18,7 @@ class _Arguments:
     autoescape_id: str = "xtr_jinja.FileExtensionEscapingStrategy.guess"
     code_generator: str = "jinja2.compiler.CodeGenerator"
     extensions: tuple[str, ...] = ("jinja2.ext.do", "jinja2.ext.loopcontrols")
+    callables: tuple[str, ...] = ("filter:shout:none:sync", "test:odd:context:async")
 
 
 def _salt(arguments: _Arguments) -> str:
@@ -27,6 +28,7 @@ def _salt(arguments: _Arguments) -> str:
         autoescape_id=arguments.autoescape_id,
         code_generator=arguments.code_generator,
         extensions=arguments.extensions,
+        callables=arguments.callables,
     )
 
 
@@ -42,6 +44,12 @@ def test_the_order_options_are_given_in_does_not_change_the_salt() -> None:
 
 def test_the_order_extensions_are_given_in_does_not_change_the_salt() -> None:
     reordered = _Arguments(extensions=("jinja2.ext.loopcontrols", "jinja2.ext.do"))
+
+    assert _salt(reordered) == _salt(_Arguments())
+
+
+def test_the_order_callables_are_given_in_does_not_change_the_salt() -> None:
+    reordered = _Arguments(callables=("test:odd:context:async", "filter:shout:none:sync"))
 
     assert _salt(reordered) == _salt(_Arguments())
 
@@ -64,6 +72,10 @@ def test_the_order_extensions_are_given_in_does_not_change_the_salt() -> None:
             _Arguments(code_generator="tests.ProfilingCodeGenerator"), id="code_generator"
         ),
         pytest.param(_Arguments(extensions=("jinja2.ext.do",)), id="extensions"),
+        pytest.param(
+            _Arguments(callables=("filter:shout:context:sync", "test:odd:context:async")),
+            id="callables",
+        ),
     ],
 )
 def test_every_argument_changes_the_salt(changed: _Arguments) -> None:

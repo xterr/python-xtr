@@ -33,6 +33,7 @@ def _environment(directory: Path, *, trim_blocks: bool) -> jinja2.Environment:
         autoescape_id="True",
         code_generator="jinja2.compiler.CodeGenerator",
         extensions=(),
+        callables=(),
     )
     return jinja2.Environment(
         loader=jinja2.DictLoader({"page.txt": _SOURCE}),
