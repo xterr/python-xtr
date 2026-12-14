@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import ClassName, FileManager, Generator, InvalidArgumentError, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import ClassName, FileManager, Generator, InvalidArgumentError
 from xtr_maker.entity import EntityField, EntityRelation, EntitySourceEditor, EntityWorkspace
 
 if TYPE_CHECKING:
@@ -31,7 +32,7 @@ class Author(UUIDAuditBase):
 
 def _workspace(project: Path, name: str, *, is_new: bool) -> tuple[EntityWorkspace, Generator]:
     manager = FileManager(project, "app")
-    generator = Generator(manager, TemplateRenderer())
+    generator = Generator(manager, shipped_renderer())
     entity = ClassName.create(name, root_package="app", kind="entity")
     path = manager.package_dir / entity.path
     source = _AUTHOR.replace("Author", name).replace("authors", f"{name.lower()}s")

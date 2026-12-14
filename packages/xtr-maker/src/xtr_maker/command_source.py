@@ -34,7 +34,7 @@ class CommandSource:
     unique, an optional argument is never followed by a required one, and a
     list argument, which takes every value left, comes last.
 
-    :meth:`context` returns what the ``command/command.py.jinja`` template
+    :meth:`context` returns what the ``@maker/command/command.py.jinja`` template
     reads: the imports, the ``@as_command`` line, the ``__call__`` signature,
     its docstring's ``Args:`` lines and a body echoing every parameter, each
     written the way the formatter and the linter want it.

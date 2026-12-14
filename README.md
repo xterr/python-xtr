@@ -295,6 +295,7 @@ graph LR
     recipes --> console
     maker[xtr-maker] --> di
     maker --> console
+    maker --> jinja
     maker -. optional .-> messenger
     maker -. optional .-> scheduler
     maker -. optional .-> webhook

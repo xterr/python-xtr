@@ -2207,19 +2207,19 @@ name = "xtr-maker"
 version = "7.10.0"
 source = { editable = "../../packages/xtr-maker" }
 dependencies = [
-    { name = "jinja2" },
     { name = "libcst" },
     { name = "xtr-console" },
     { name = "xtr-dependency-injection" },
+    { name = "xtr-jinja" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "jinja2", specifier = ">=3.1" },
     { name = "libcst", specifier = ">=1.8.6" },
     { name = "xtr-console", editable = "../../packages/xtr-console" },
     { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
     { name = "xtr-event-dispatcher", marker = "extra == 'event-dispatcher'", editable = "../../packages/xtr-event-dispatcher" },
+    { name = "xtr-jinja", editable = "../../packages/xtr-jinja" },
     { name = "xtr-messenger", marker = "extra == 'messenger'", editable = "../../packages/xtr-messenger" },
     { name = "xtr-orm", marker = "extra == 'orm'", editable = "../../packages/xtr-orm" },
     { name = "xtr-scheduler", marker = "extra == 'scheduler'", editable = "../../packages/xtr-scheduler" },
@@ -2231,6 +2231,7 @@ provides-extras = ["event-dispatcher", "messenger", "orm", "scheduler", "webhook
 dev = [
     { name = "anyio", specifier = ">=4.10" },
     { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "jinja2", specifier = ">=3.1.6,<3.2" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },

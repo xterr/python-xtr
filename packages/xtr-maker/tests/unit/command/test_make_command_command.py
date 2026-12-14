@@ -9,7 +9,8 @@ from xtr_console import CommandsLocator, ExitCode, as_command
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_command_command import MakeCommandCommand
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ async def _run(  # noqa: PLR0913 — the command's own parameters, plus what it 
     commands: CommandsLocator | None = None,
 ) -> int:
     manager = FileManager(project, "app")
-    generator = Generator(manager, TemplateRenderer(), final_classes=final_classes)
+    generator = Generator(manager, shipped_renderer(), final_classes=final_classes)
     command = MakeCommandCommand(manager, commands or CommandsLocator())
     return await command(style.io, generator, name, argument=argument, option=option)
 

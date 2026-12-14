@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.support.captured_style import CapturedStyle
+from tests.support.shipped_renderer import shipped_renderer
 from xtr_maker import (
     ClassName,
     FileManager,
     Generator,
     InvalidArgumentError,
     TargetExistsError,
-    TemplateRenderer,
 )
 from xtr_maker.entity import EntityRelation, EntitySourceEditor, RelationKind, RelationWriter
 
@@ -42,7 +42,7 @@ def _entity(name: str, base: str = "UUIDAuditBase", table: str | None = None) ->
 
 
 def _generator(project: Path) -> Generator:
-    return Generator(FileManager(project, "app"), TemplateRenderer())
+    return Generator(FileManager(project, "app"), shipped_renderer())
 
 
 def _body(editor: EntitySourceEditor) -> str:

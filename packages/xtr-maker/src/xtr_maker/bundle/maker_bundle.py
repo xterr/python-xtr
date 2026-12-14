@@ -1,5 +1,11 @@
 """The xtr-maker bundle: the generator the ``make:*`` commands share, and the commands.
 
+It requires the console bundle, whose commands the makers are, and the jinja
+bundle, whose loader finds the makers' templates: ``@maker/<path>``, read from
+the application's ``templates/bundles/maker/`` before this package's own. The
+makers render them through an environment of their own, synchronous and
+escaping nothing, never through the application's.
+
 Each maker writes code for one library, so its command is registered only when
 that library's bundle is active: an application never sees a maker for a
 library it does not use. Those bundles are not required from here: making code
@@ -25,6 +31,8 @@ from xtr_dependency_injection import (
     bundle_active,
     required_bundle,
 )
+from xtr_jinja import FilesystemLoader  # noqa: TC002 — read at runtime by the container
+from xtr_jinja.bundle import JinjaBundle
 
 from xtr_maker.file_manager import FileManager
 from xtr_maker.generator import Generator
@@ -49,6 +57,7 @@ _MAKERS: Final[tuple[tuple[str, str | None], ...]] = (
 
 @final
 @required_bundle(ConsoleBundle)
+@required_bundle(JinjaBundle)
 @as_bundle("maker", config=MakerConfig)
 class MakerBundle(Bundle[MakerConfig]):
     """Registers the generator, and the makers whose library's bundle is active."""
@@ -95,9 +104,9 @@ def _set_routed_webhook_types(builder: ContainerBuilder) -> None:
     builder.set_parameter(ROUTED_TYPES_PARAMETER, sorted(config.routing))
 
 
-def _template_renderer() -> TemplateRenderer:
-    """Render the templates this package ships."""
-    return TemplateRenderer()
+def _template_renderer(loader: FilesystemLoader) -> TemplateRenderer:
+    """Render the templates the jinja bundle's loader finds, an application's copy first."""
+    return TemplateRenderer(loader)
 
 
 def _file_manager(kernel: KernelInterface, config: MakerConfig) -> FileManager:

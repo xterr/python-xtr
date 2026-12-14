@@ -459,9 +459,11 @@ it undoes.
 
   Production still starts without the development dependencies installed: there the kernel stands
   in for the bundle, which is not active, and never needs its package.
-- **Brings along** — the console bundle, which the makers are commands of. The messenger,
-  scheduler, webhook, orm and event dispatcher bundles are not brought along: each is read, not
-  required, and decides which makers are registered.
+- **Brings along** — the console bundle, which the makers are commands of, and the jinja bundle,
+  whose loader finds the makers' templates: `@maker/<path>`, where a copy in the application's
+  `templates/bundles/maker/<path>` replaces the shipped one. The messenger, scheduler, webhook, orm
+  and event dispatcher bundles are not brought along: each is read, not required, and decides
+  which makers are registered.
 - **Configure** — nothing to configure: the code goes into the kernel's own package and every
   class is `@final`. To change either, put the settings in the `dev` environment folder,
   `<app>/config/packages/dev/`: production does not install this package, and only a `dev` build
@@ -484,18 +486,18 @@ it undoes.
 - **Remove** — `uv run xtr-recipes recipes:remove xtr-maker`: it runs `uv remove --dev xtr-maker`,
   and the sync after it drops the `BUNDLES` entry. Delete `<app>/config/packages/dev/maker.py` if
   you wrote one. The code the makers wrote stays yours.
-- **Check** — `debug:bundles` lists `maker` as active in `dev`; `list make` shows one `make:*`
-  command for each library whose bundle is active.
+- **Check** — `debug:bundles` lists `maker` as active in `dev`, and `console` and `jinja` as
+  `required`; `list make` shows one `make:*` command for each library whose bundle is active.
 
 ## Kernel / bundle
 
-`MakerBundle` is declared `@as_bundle("maker", config=MakerConfig)` and requires the console
-bundle. Its `load_extension` registers three services and then the command module of each maker
-whose library's bundle is active:
+`MakerBundle` is declared `@as_bundle("maker", config=MakerConfig)` and requires the console and
+jinja bundles. Its `load_extension` registers three services and then the command module of each
+maker whose library's bundle is active:
 
 | Service | Lifetime | Is |
 | --- | --- | --- |
-| `TemplateRenderer` | singleton | The templates this package ships, rendered, then parsed before anything is queued |
+| `TemplateRenderer` | singleton | The `@maker/` templates the jinja bundle's loader finds, rendered through a synchronous environment of its own that escapes nothing, then parsed before anything is queued |
 | `FileManager` | singleton | The project directory and the application package, and the only way a maker writes |
 | `Generator` | scoped | One maker run's queue of files: a failed run leaves nothing queued for the next |
 

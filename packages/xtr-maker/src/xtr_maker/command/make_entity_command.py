@@ -34,8 +34,8 @@ __all__ = ["MakeEntityCommand"]
 _ATTEMPTS: Final = 3
 """How many times the name is asked: an input that has ended answers empty every time."""
 
-_ENTITY_TEMPLATE: Final = "entity/entity.py.jinja"
-_REPOSITORY_TEMPLATE: Final = "entity/repository.py.jinja"
+_ENTITY_TEMPLATE: Final = "@maker/entity/entity.py.jinja"
+_REPOSITORY_TEMPLATE: Final = "@maker/entity/repository.py.jinja"
 
 _REFUSED: Final = (InvalidArgumentError, InvalidClassNameError)
 

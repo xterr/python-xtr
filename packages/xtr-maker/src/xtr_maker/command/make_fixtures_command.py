@@ -25,7 +25,7 @@ _DEFAULT_NAME: Final = "AppFixtures"
 _ATTEMPTS: Final = 3
 """How many times the name is asked: an input that has ended answers empty every time."""
 
-_TEMPLATE: Final = "fixtures/fixtures.py.jinja"
+_TEMPLATE: Final = "@maker/fixtures/fixtures.py.jinja"
 
 
 @final
