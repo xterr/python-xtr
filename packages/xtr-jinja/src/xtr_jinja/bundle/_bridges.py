@@ -9,13 +9,23 @@ the service is there.
 from __future__ import annotations
 
 from importlib.util import find_spec
+from typing import Final
 
-from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, bundle_active
+from xtr_dependency_injection import (
+    ContainerBuilder,
+    Definition,
+    Origin,
+    ServiceConfigurator,
+    bundle_active,
+    named_factory,
+)
 
 from .environment_pass import EXTENSION_TAG
 from .jinja_config import JinjaConfig
 
 __all__ = ["process_bridges", "register_bridges"]
+
+_ORIGIN: Final = Origin("bundle", "jinja")
 
 
 def register_bridges(
@@ -36,6 +46,8 @@ def process_bridges(builder: ContainerBuilder) -> None:
     """Register the extension of every bridged service some bundle registered."""
     if find_spec("xtr_security_csrf") is not None:
         _process_csrf(builder)
+    if find_spec("xtr_stopwatch") is not None:
+        _process_stopwatch(builder)
 
 
 def _register_translation(
@@ -100,3 +112,40 @@ def _process_csrf(builder: ContainerBuilder) -> None:
     )
 
     _ = builder.register(CsrfExtension).add_tag(EXTENSION_TAG)
+
+
+def _process_stopwatch(builder: ContainerBuilder) -> None:
+    """Time sections of templates in debug mode, on the stopwatch when one was registered.
+
+    The tag is there whether or not a stopwatch is, so a template using it renders in every
+    environment; without one, or out of debug mode, it times nothing.
+    """
+    # Imported here: xtr-stopwatch is optional; find_spec found it installed.
+    from xtr_stopwatch import Stopwatch  # noqa: PLC0415 — optional peer
+
+    from xtr_jinja.extension.stopwatch_extension import (  # noqa: PLC0415 — imports the optional peer
+        StopwatchExtension,
+    )
+
+    def stopwatch_extension(
+        enabled: bool, stopwatch: Stopwatch | None = None
+    ) -> StopwatchExtension:
+        return StopwatchExtension(stopwatch, enabled)
+
+    # The container hands over what the annotations name: the stopwatch only when there is one.
+    annotations: dict[str, object] = {"enabled": bool, "return": StopwatchExtension}
+    if builder.has(Stopwatch):
+        annotations["stopwatch"] = Stopwatch
+    stopwatch_extension.__annotations__ = annotations
+    definition = Definition(
+        (StopwatchExtension, None),
+        named_factory(stopwatch_extension, "jinja_stopwatch_extension"),
+        "factory",
+        "singleton",
+        _ORIGIN,
+    )
+    _ = (
+        builder.set_definition(definition)
+        .set_argument("enabled", "%kernel.debug%")
+        .add_tag(EXTENSION_TAG)
+    )
