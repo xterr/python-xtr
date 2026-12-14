@@ -20,6 +20,10 @@ def register_bridges(
     """Register the extension of every bridged library whose bundle is active."""
     if bundle_active(builder, "translation"):
         _register_translation(config, services, builder)
+    if bundle_active(builder, "serializer"):
+        _register_serializer(services)
+    if bundle_active(builder, "workflow"):
+        _register_workflow(services)
 
 
 def _register_translation(
@@ -43,3 +47,21 @@ def _register_translation(
         )
         .add_tag(EXTRACTOR_TAG, alias="jinja")
     )
+
+
+def _register_serializer(services: ServiceConfigurator) -> None:
+    """Serialize and normalize in templates, through the default serializer."""
+    from xtr_jinja.extension.serializer_extension import (  # noqa: PLC0415 — imports the optional peer
+        SerializerExtension,
+    )
+
+    _ = services.set(SerializerExtension).add_tag(EXTENSION_TAG)
+
+
+def _register_workflow(services: ServiceConfigurator) -> None:
+    """Ask the application's workflows from templates."""
+    from xtr_jinja.extension.workflow_extension import (  # noqa: PLC0415 — imports the optional peer
+        WorkflowExtension,
+    )
+
+    _ = services.set(WorkflowExtension).add_tag(EXTENSION_TAG)

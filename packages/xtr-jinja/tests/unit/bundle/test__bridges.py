@@ -7,7 +7,9 @@ from xtr_translation.bundle import EXTRACTOR_TAG
 from tests.support.builds import build_state, builder_of, definition_of, services_of
 from xtr_jinja.bundle import EXTENSION_TAG, JinjaConfig
 from xtr_jinja.bundle._bridges import register_bridges
+from xtr_jinja.extension.serializer_extension import SerializerExtension
 from xtr_jinja.extension.translation_extension import TranslationExtension
+from xtr_jinja.extension.workflow_extension import WorkflowExtension
 from xtr_jinja.translation import TemplateExtractor
 
 if TYPE_CHECKING:
@@ -41,3 +43,15 @@ def test_with_translation_the_extractor_reads_the_configured_templates() -> None
     extractor = definition_of(state, TemplateExtractor)
     assert extractor.get_tag(EXTRACTOR_TAG) == [{"alias": "jinja"}]
     assert extractor.arguments["name_patterns"] == ["*.tpl"]
+
+
+def test_with_the_serializer_its_extension_reaches_the_environment() -> None:
+    state = _registered("serializer")
+
+    assert definition_of(state, SerializerExtension).get_tag(EXTENSION_TAG) == [{}]
+
+
+def test_with_workflows_their_extension_reaches_the_environment() -> None:
+    state = _registered("workflow")
+
+    assert definition_of(state, WorkflowExtension).get_tag(EXTENSION_TAG) == [{}]
