@@ -68,8 +68,7 @@ class LintCommand:
             loader: The loader whose namespaces name directories.
             config: The template configuration, naming which files are templates.
             project_dir: The project directory, which relative template directories are in.
-            output_format: The output format ("txt", "json", "github"); "github" when run in
-                GitHub Actions, "txt" otherwise
+            output_format: The output format ("txt", "json", "github"); "github" when run in GitHub Actions, "txt" otherwise
             excludes: Directories left out of a directory linted.
         """  # noqa: E501 -- the help shows each command line whole, as it is typed
         chosen = output_format or ("github" if "GITHUB_ACTIONS" in os.environ else "txt")
