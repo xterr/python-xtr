@@ -12,6 +12,9 @@ An extension is any service subclassing :class:`~xtr_jinja.AbstractExtension`, o
 declaring filters, functions or tests with the decorators; a service tagged ``jinja.loader``
 adds a loader. Nothing is read from disk until a template is, and compiled templates are kept
 under the kernel's cache directory once the first is compiled.
+
+While the http kernel profiles requests, the environment records every template, block and
+macro a profiled request renders, and the profiler shows them in its ``jinja`` panel.
 """
 
 from __future__ import annotations
@@ -51,7 +54,7 @@ from .loader_pass import LOADER_TAG, LoaderPass
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator
+    from xtr_dependency_injection import ContainerBuilder, Definition, ServiceConfigurator
 
 __all__ = ["JinjaBundle"]
 
@@ -105,7 +108,8 @@ class JinjaBundle(Bundle[JinjaConfig]):
             .add_tag(LOADER_TAG, priority=0)
         )
         _ = services.set(chain_loader).set_argument("loader_names", [])
-        _register_options(config, services, builder)
+        profiling = _register_profiler(services, builder)
+        _ = _register_options(config, services, builder).set_argument("profiling", profiling)
         register_bridges(config, services, builder)
         _ = services.set(AppVariable).set_arguments(
             {
@@ -127,14 +131,49 @@ class JinjaBundle(Bundle[JinjaConfig]):
 
     @override
     def process(self, builder: ContainerBuilder) -> None:
-        """Add the extensions over services another bundle registers, once every bundle loaded."""
+        """Add what needs services another bundle registers, once every bundle loaded.
+
+        That is the extensions over them and, while requests are profiled, the recorder, which
+        times templates on the stopwatch too when one was registered.
+        """
         process_bridges(builder)
+        if _profiling(builder):
+            from ._profiler import (  # noqa: PLC0415 — imports xtr-http-kernel, optional
+                process_profiler,
+            )
+
+            process_profiler(builder)
+
+
+def _profiling(builder: ContainerBuilder) -> bool:
+    """Tell whether the http kernel profiles requests, and templates with them."""
+    if not bundle_active(builder, "http_kernel"):
+        return False
+    from xtr_http_kernel.bundle import (  # noqa: PLC0415 — xtr-http-kernel is optional; its bundle being active proves it installed
+        profiling_active,
+    )
+
+    return profiling_active(builder)
+
+
+def _register_profiler(services: ServiceConfigurator, builder: ContainerBuilder) -> bool:
+    """Register the profiler panel when the http kernel profiles requests, and say whether."""
+    if not _profiling(builder):
+        return False
+    from ._profiler import register_profiler  # noqa: PLC0415 — imports xtr-http-kernel, optional
+
+    register_profiler(services)
+    return True
 
 
 def _register_options(
     config: JinjaConfig, services: ServiceConfigurator, builder: ContainerBuilder
-) -> None:
-    """Register the environment's options, and the service deciding what is escaped, if any."""
+) -> Definition:
+    """Register the environment's options, and the service deciding what is escaped, if any.
+
+    Returns:
+        The options' definition, for the caller to hand it what it decided.
+    """
     options = services.set(environment_options_factory(config.autoescape_service))
     _ = options.set_arguments(
         {"kernel_debug": "%kernel.debug%", "cache_dir": _cache_dir(config, builder)}
@@ -143,6 +182,7 @@ def _register_options(
         _ = options.set_argument("autoescape_service", None)
     else:
         _ = services.set(config.autoescape_service)
+    return options
 
 
 def _cache_dir(config: JinjaConfig, builder: ContainerBuilder) -> object:

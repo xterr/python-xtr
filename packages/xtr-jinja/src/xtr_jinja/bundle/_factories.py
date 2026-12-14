@@ -43,6 +43,7 @@ def environment_options_factory(
         config: JinjaConfig,
         kernel_debug: bool,
         cache_dir: str | None,
+        profiling: bool,
         autoescape_service: object,
     ) -> EnvironmentOptions:
         """Build the options ``config`` describes, its unset switches following debug mode.
@@ -51,6 +52,7 @@ def environment_options_factory(
             config: The bundle's configuration.
             kernel_debug: Whether the kernel runs in debug mode.
             cache_dir: Where compiled templates are kept, already worked out from ``cache``.
+            profiling: Whether the http kernel profiles requests, and templates with them.
             autoescape_service: The service deciding what is escaped, or ``None``.
         """
         debug = kernel_debug if config.debug is None else config.debug
@@ -70,6 +72,7 @@ def environment_options_factory(
             keep_trailing_newline=config.keep_trailing_newline,
             cache_size=config.cache_size,
             extensions=config.extensions,
+            profiling=profiling,
         )
 
     if autoescape_service_class is not None:
@@ -117,6 +120,9 @@ async def jinja_environment(  # noqa: PLR0913 — the container hands each in by
 ) -> jinja2.Environment:
     """Build the environment every template is rendered through.
 
+    When ``options`` profile, templates are compiled and loaded to record each template, block
+    and macro they render; the profiler extension, among ``extensions``, holds the recorder.
+
     Args:
         options: How the environment is set up.
         loader: Where templates are read from — written by
@@ -129,7 +135,24 @@ async def jinja_environment(  # noqa: PLR0913 — the container hands each in by
             the application variable.
     """
     built = [await extensions.get(name) for name in extension_names]
-    return create_environment(options, loader, built, {"app": app, **globals_})
+    variables = {"app": app, **globals_}
+    if not options.profiling:
+        return create_environment(options, loader, built, variables)
+    # Imported here: the profiler records through xtr-http-kernel, which an environment
+    # profiling — the http kernel's profiler being on — proves installed.
+    from xtr_jinja.profiler import (  # noqa: PLC0415 — needs xtr-http-kernel, optional
+        ProfilingCodeGenerator,
+        ProfilingTemplate,
+    )
+
+    return create_environment(
+        options,
+        loader,
+        built,
+        variables,
+        code_generator_class=ProfilingCodeGenerator,
+        template_class=ProfilingTemplate,
+    )
 
 
 def template_renderer(environment: jinja2.Environment) -> TemplateRenderer:

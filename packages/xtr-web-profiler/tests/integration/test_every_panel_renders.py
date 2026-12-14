@@ -31,6 +31,7 @@ pytestmark = pytest.mark.anyio
 _PANELS: Final = (
     "cache",
     "http_client",
+    "jinja",
     "mailer",
     "messenger",
     "notifier",

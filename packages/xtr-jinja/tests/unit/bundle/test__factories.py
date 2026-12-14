@@ -1,21 +1,32 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final, get_type_hints
+from typing import TYPE_CHECKING, cast, final, get_type_hints
 
 import jinja2
+import pytest
+from xtr_dependency_injection import ServiceLocator
 
-from xtr_jinja import FileExtensionEscapingStrategy, FilesystemLoader, TemplateRenderer
+from xtr_jinja import (
+    AppVariable,
+    EnvironmentOptions,
+    FileExtensionEscapingStrategy,
+    FilesystemLoader,
+    TemplateRenderer,
+)
 from xtr_jinja.bundle import JinjaConfig
 from xtr_jinja.bundle._factories import (
     environment_options_factory,
     filesystem_loader,
+    jinja_environment,
     template_renderer,
 )
+from xtr_jinja.extension import ExtensionInterface
+from xtr_jinja.profiler import ProfilingCodeGenerator, ProfilingTemplate
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xtr_jinja import EnvironmentOptions
+    from xtr_service_contracts import ContainerInterface
 
 
 @final
@@ -25,10 +36,18 @@ class _Deciding:
 
 
 def _options(
-    config: JinjaConfig, *, kernel_debug: bool = False, cache_dir: str | None = None
+    config: JinjaConfig,
+    *,
+    kernel_debug: bool = False,
+    cache_dir: str | None = None,
+    profiling: bool = False,
 ) -> EnvironmentOptions:
     return environment_options_factory(None)(
-        config, kernel_debug=kernel_debug, cache_dir=cache_dir, autoescape_service=None
+        config,
+        kernel_debug=kernel_debug,
+        cache_dir=cache_dir,
+        profiling=profiling,
+        autoescape_service=None,
     )
 
 
@@ -69,6 +88,11 @@ def test_the_configured_settings_are_the_environments() -> None:
     assert options.enable_async
 
 
+@pytest.mark.parametrize("profiling", [True, False])
+def test_the_options_say_whether_templates_are_profiled(profiling: bool) -> None:
+    assert _options(JinjaConfig(), profiling=profiling).profiling is profiling
+
+
 def test_without_an_autoescape_service_the_file_name_decides() -> None:
     assert _options(JinjaConfig()).autoescape == FileExtensionEscapingStrategy.guess
 
@@ -78,7 +102,7 @@ def test_an_autoescape_service_decides_through_its_method() -> None:
     service = _Deciding()
 
     options = environment_options_factory(_Deciding)(
-        config, kernel_debug=False, cache_dir=None, autoescape_service=service
+        config, kernel_debug=False, cache_dir=None, profiling=False, autoescape_service=service
     )
 
     assert options.autoescape == service.decide
@@ -108,6 +132,35 @@ def test_the_loader_resolves_a_relative_directory_against_the_project(tmp_path: 
     loader = filesystem_loader(str(tmp_path), {FilesystemLoader.MAIN_NAMESPACE: ["templates"]})
 
     assert loader.exists("page.html.j2")
+
+
+async def _environment(*, profiling: bool) -> jinja2.Environment:
+    """Build the environment from options profiling or not, and no extension."""
+    nowhere = cast("ContainerInterface", object())
+    return await jinja_environment(
+        EnvironmentOptions(profiling=profiling),
+        jinja2.DictLoader({}),
+        AppVariable("test", debug=False),
+        ServiceLocator[ExtensionInterface](nowhere, {}),
+        extension_names=[],
+        globals_={},
+    )
+
+
+@pytest.mark.anyio
+async def test_a_profiling_environment_compiles_and_loads_templates_to_be_recorded() -> None:
+    environment = await _environment(profiling=True)
+
+    assert environment.code_generator_class is ProfilingCodeGenerator
+    assert environment.template_class is ProfilingTemplate
+
+
+@pytest.mark.anyio
+async def test_an_environment_not_profiling_keeps_the_engine_classes() -> None:
+    environment = await _environment(profiling=False)
+
+    assert environment.code_generator_class is jinja2.Environment.code_generator_class
+    assert environment.template_class is jinja2.Template
 
 
 def test_the_renderer_renders_through_the_environment() -> None:
