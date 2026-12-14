@@ -91,6 +91,8 @@ class JinjaBundle(Bundle[JinjaConfig]):
         Nothing here reads the disk: every directory a template may be in is handed to the
         loader by name, and searched only when a template is looked up.
         """
+        if bundle_active(builder, "console"):
+            services.load("xtr_jinja.command")
         bag = builder.get_parameter_bag()
         # The configuration was resolved already — ``%%`` became ``%`` — and the container
         # resolves parameters and arguments again: a ``%`` in a path must stay as written.
