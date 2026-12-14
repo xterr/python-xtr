@@ -21,7 +21,7 @@ steps = [
   "Call setup(app, kernel) where the application is built, as the http kernel requires: the toolbar is drawn by the middleware it composes, and config/routes/dev/web_profiler.py registers the pages under /_wdt and /_profiler.",
 ]
 check = [
-  "<script> debug:bundles — web_profiler is listed and active in dev, http_kernel and event_dispatcher required",
+  "<script> debug:bundles — web_profiler is listed and active in dev, http_kernel, event_dispatcher and jinja required",
   "Open any HTML page of the application in dev — the toolbar is at its foot",
   "GET /_profiler/latest — the profile of the last request",
 ]

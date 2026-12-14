@@ -497,7 +497,7 @@ maker whose library's bundle is active:
 
 | Service | Lifetime | Is |
 | --- | --- | --- |
-| `TemplateRenderer` | singleton | The `@maker/` templates the jinja bundle's loader finds, rendered through a synchronous environment of its own that escapes nothing, then parsed before anything is queued |
+| `TemplateRenderer` | singleton | The `@maker/` templates the jinja bundle's loader finds, rendered through a synchronous environment of its own that escapes nothing, then parsed before anything is queued; built by hand, `TemplateRenderer(loader)` takes that loader |
 | `FileManager` | singleton | The project directory and the application package, and the only way a maker writes |
 | `Generator` | scoped | One maker run's queue of files: a failed run leaves nothing queued for the next |
 
