@@ -20,11 +20,11 @@
 </svg>
 <span class="xtr-toolbar-value">{{ count }}</span>
 <span class="xtr-toolbar-sep">·</span>
-<span class="xtr-toolbar-value">{{ collector.data.get("duration_ms")|format_ms }}</span>
+<span class="xtr-toolbar-value">{{ "n/a" if collector.data.get("duration_ms") is none else "%.1f ms"|format(collector.data.get("duration_ms")) }}</span>
 {% endset %}
 {% set text %}
 <dl class="xtr-toolbar-rows">
-  <dt>Render time</dt><dd>{{ collector.data.get("duration_ms")|format_ms }}</dd>
+  <dt>Render time</dt><dd>{{ "n/a" if collector.data.get("duration_ms") is none else "%.1f ms"|format(collector.data.get("duration_ms")) }}</dd>
   <dt>Templates</dt><dd>{{ count }}</dd>
   <dt>Blocks</dt><dd>{{ collector.data.get("block_count") or 0 }}</dd>
   <dt>Macros</dt><dd>{{ collector.data.get("macro_count") or 0 }}</dd>
@@ -53,14 +53,14 @@
 {% set tone = "blue" if kind == "template" else ("green" if kind == "block" else "violet") %}
 <span class="xtr-badge xtr-badge-{{ tone }}">{{ kind }}</span>
 <span class="xtr-dump-scalar">{{ node.get("name") if kind == "template" else node.get("template") ~ "::" ~ node.get("name") }}</span>
-<span class="xtr-dump-count">{{ node.get("duration")|format_ms }} · own {{ node.get("self_duration")|format_ms }}</span>
+<span class="xtr-dump-count">{{ "n/a" if node.get("duration") is none else "%.1f ms"|format(node.get("duration")) }} · own {{ "n/a" if node.get("self_duration") is none else "%.1f ms"|format(node.get("self_duration")) }}</span>
 {% endmacro %}
 <h1 class="xtr-panel-title">Templates</h1>
 <section class="xtr-card">
   <div class="xtr-card-body">
     <table class="xtr-table xtr-table-key">
       <tbody>
-        <tr><td>Render time</td><td class="xtr-cell-mono">{{ collector.data.get("duration_ms")|format_ms }}</td></tr>
+        <tr><td>Render time</td><td class="xtr-cell-mono">{{ "n/a" if collector.data.get("duration_ms") is none else "%.1f ms"|format(collector.data.get("duration_ms")) }}</td></tr>
         <tr><td>Template calls</td><td class="xtr-cell-mono">{{ collector.data.get("template_count") or 0 }}</td></tr>
         <tr><td>Block calls</td><td class="xtr-cell-mono">{{ collector.data.get("block_count") or 0 }}</td></tr>
         <tr><td>Macro calls</td><td class="xtr-cell-mono">{{ collector.data.get("macro_count") or 0 }}</td></tr>
@@ -109,7 +109,7 @@
   <div class="xtr-card-body">
     {% if rendered %}
     <details class="xtr-dump" open>
-      <summary><span class="xtr-dump-type">request</span> <span class="xtr-dump-count">{{ collector.data.get("duration_ms")|format_ms }}</span></summary>
+      <summary><span class="xtr-dump-type">request</span> <span class="xtr-dump-count">{{ "n/a" if collector.data.get("duration_ms") is none else "%.1f ms"|format(collector.data.get("duration_ms")) }}</span></summary>
       <ul>
         {% for node in rendered recursive %}
         {% set children = node.get("children") or [] %}

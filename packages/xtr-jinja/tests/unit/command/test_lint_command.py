@@ -277,3 +277,11 @@ async def test_the_bundle_templates_lint_clean(tmp_path: Path) -> None:
 
     assert code == ExitCode.SUCCESS
     assert "All 2 template files contain valid syntax." in display
+
+
+async def test_the_templates_this_package_ships_lint_clean_without_the_web_profiler(
+    tmp_path: Path,
+) -> None:
+    code, display = await _run(tmp_path, ["@jinja"])
+
+    assert code == ExitCode.SUCCESS, display

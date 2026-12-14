@@ -34,8 +34,9 @@ async def test_warming_the_cache_compiles_every_template_once(tmp_path: Path) ->
         code = await tester.execute()
 
     assert code == ExitCode.SUCCESS
-    # The page, and the fixture bundle's two templates, each under one of its names.
-    assert len(_compiled(tmp_path)) == 3
+    # The page, the fixture bundle's two templates and this package's own panel template, each
+    # under one of its names.
+    assert len(_compiled(tmp_path)) == 4
 
 
 async def test_a_template_that_does_not_compile_leaves_the_warmup_successful(
@@ -47,7 +48,8 @@ async def test_a_template_that_does_not_compile_leaves_the_warmup_successful(
         code = await tester.execute()
 
     assert code == ExitCode.SUCCESS
-    assert len(_compiled(tmp_path)) == 3
+    # Everything of the test above but the broken template.
+    assert len(_compiled(tmp_path)) == 4
 
 
 async def test_without_a_cache_no_warmer_is_registered(tmp_path: Path) -> None:
