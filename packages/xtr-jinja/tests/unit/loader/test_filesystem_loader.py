@@ -221,6 +221,65 @@ def test_exists_is_false_for_a_template_it_cannot_load(bundle_loader: Filesystem
     assert not bundle_loader.exists("@ns/missing.html")
 
 
+def test_find_template_returns_the_file_the_name_resolves_to(
+    bundle_loader: FilesystemLoader, override_dir: Path
+) -> None:
+    assert bundle_loader.find_template("@ns/page.html") == str(override_dir / "page.html")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["@ns/missing.html", "@nope/page.html", "@ns", "@ns/../page.html", "/page.html", "page\0"],
+    ids=["missing", "unknown-namespace", "no-slash", "climbing", "absolute", "nul"],
+)
+def test_find_template_is_none_for_a_name_it_cannot_load(
+    bundle_loader: FilesystemLoader, name: str
+) -> None:
+    assert bundle_loader.find_template(name) is None
+
+
+def test_find_all_templates_lists_every_copy_the_first_being_the_one_loaded(
+    bundle_loader: FilesystemLoader, bundle_dir: Path, override_dir: Path
+) -> None:
+    assert bundle_loader.find_all_templates("@ns/page.html") == [
+        str(override_dir / "page.html"),
+        str(bundle_dir / "page.html"),
+    ]
+
+
+def test_find_all_templates_skips_a_directory_lacking_the_file(
+    bundle_loader: FilesystemLoader, bundle_dir: Path
+) -> None:
+    assert bundle_loader.find_all_templates("@ns/only_in_bundle.html") == [
+        str(bundle_dir / "only_in_bundle.html")
+    ]
+
+
+def test_find_all_templates_lists_a_directory_registered_twice_once(tmp_path: Path) -> None:
+    page = _write(tmp_path / "tpl" / "page.html", "page")
+    loader = FilesystemLoader([str(tmp_path / "tpl"), str(tmp_path / "tpl")])
+
+    assert loader.find_all_templates("page.html") == [str(page)]
+
+
+@pytest.mark.parametrize(
+    "name", ["@ns/missing.html", "@ns/../page.html"], ids=["missing", "climbing"]
+)
+def test_find_all_templates_is_empty_for_a_name_it_cannot_load(
+    bundle_loader: FilesystemLoader, name: str
+) -> None:
+    assert bundle_loader.find_all_templates(name) == []
+
+
+def test_find_all_templates_resolves_a_relative_path_against_the_root_path(
+    tmp_path: Path,
+) -> None:
+    page = _write(tmp_path / "templates" / "page.html", "page")
+    loader = FilesystemLoader(["templates"], root_path=str(tmp_path))
+
+    assert loader.find_all_templates("page.html") == [str(page)]
+
+
 def test_list_templates_names_every_template_by_its_namespace(tmp_path: Path) -> None:
     _ = _write(tmp_path / "app" / "base.html", "")
     _ = _write(tmp_path / "app" / "mail" / "welcome.html", "")

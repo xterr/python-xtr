@@ -11,6 +11,8 @@ PUBLIC = {
     "FileExtensionEscapingStrategy",
     "FilesystemLoader",
     "SaltedFileSystemBytecodeCache",
+    "TemplateCacheWarmer",
+    "TemplateIterator",
     "TemplateRenderer",
     "TemplateRendererInterface",
     "as_jinja_filter",

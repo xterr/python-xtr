@@ -80,11 +80,33 @@ class FilesystemLoader(BaseLoader):
 
     def exists(self, name: str) -> bool:
         """Return whether ``name`` resolves to a template file, without reading it."""
+        return self.find_template(name) is not None
+
+    def find_template(self, name: str) -> str | None:
+        """Return the file ``name`` resolves to, without reading it; ``None`` when none does.
+
+        It is the file :meth:`get_source` reads: the first directory of the name's namespace
+        holding it wins. A malformed or unsafe name resolves to no file.
+        """
         try:
-            _ = self._find(name)
+            return str(self._find(name))
         except TemplateNotFound:
-            return False
-        return True
+            return None
+
+    def find_all_templates(self, name: str) -> list[str]:
+        """Return every file ``name`` may resolve to, in the order the directories are searched.
+
+        The first is the file :meth:`get_source` reads; each one after it is a copy the ones
+        before it override. A directory registered twice lists its file once, and a malformed
+        or unsafe name resolves to no file.
+        """
+        try:
+            _, candidates = self._candidates(name)
+        except TemplateNotFound:
+            return []
+        return list(
+            dict.fromkeys(str(candidate) for candidate in candidates if candidate.is_file())
+        )
 
     @override
     def get_source(
@@ -133,6 +155,22 @@ class FilesystemLoader(BaseLoader):
 
     def _find(self, template: str) -> Path:
         """Return the file ``template`` resolves to: the first directory holding it wins."""
+        namespace, candidates = self._candidates(template)
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
+        paths = self._paths.get(namespace, [])
+        searched = ", ".join(paths) if paths else "no directory"
+        raise TemplateNotFound(
+            template, f"{template!r} was not found (namespace {namespace!r}, searched {searched})"
+        )
+
+    def _candidates(self, template: str) -> tuple[str, list[Path]]:
+        """Return the namespace of ``template``, and its file in each directory, in search order.
+
+        Raises:
+            TemplateNotFound: When the name is malformed or reaches outside its directories.
+        """
         namespace, name = self.MAIN_NAMESPACE, template
         if template.startswith("@"):
             namespace, separator, name = template[1:].partition("/")
@@ -143,13 +181,8 @@ class FilesystemLoader(BaseLoader):
         if "\0" in name or name.startswith("/") or ".." in name.split("/"):
             raise TemplateNotFound(template, f"{template!r} reaches outside its directories")
         pieces = split_template_path(name)
-        paths = self._paths.get(namespace, [])
-        for path in paths:
-            # Joined as a POSIX path, a piece such as "C:" cannot switch drives on Windows.
-            candidate = Path(posixpath.join(self._root_path / path, *pieces))
-            if candidate.is_file():
-                return candidate
-        searched = ", ".join(paths) if paths else "no directory"
-        raise TemplateNotFound(
-            template, f"{template!r} was not found (namespace {namespace!r}, searched {searched})"
-        )
+        # Joined as a POSIX path, a piece such as "C:" cannot switch drives on Windows.
+        return namespace, [
+            Path(posixpath.join(self._root_path / path, *pieces))
+            for path in self._paths.get(namespace, [])
+        ]

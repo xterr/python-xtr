@@ -28,8 +28,10 @@ from xtr_dependency_injection import (
 )
 
 from xtr_jinja.app_variable import AppVariable
+from xtr_jinja.cache_warmer import TemplateCacheWarmer
 from xtr_jinja.extension import AbstractExtension
 from xtr_jinja.loader import FilesystemLoader
+from xtr_jinja.template_iterator import TemplateIterator
 from xtr_jinja.template_renderer import TemplateRenderer
 from xtr_jinja.template_renderer_interface import TemplateRendererInterface
 
@@ -113,6 +115,11 @@ class JinjaBundle(Bundle[JinjaConfig]):
         )
         _ = services.set(template_renderer)
         services.alias(TemplateRendererInterface, TemplateRenderer)
+        if config.cache is not False:
+            _ = services.set(TemplateIterator).set_argument(
+                "name_patterns", bag.escape_value(list(config.file_name_pattern))
+            )
+            _ = services.set(TemplateCacheWarmer).add_tag("kernel.cache_warmer")
 
 
 def _register_options(

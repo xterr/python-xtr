@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from .app_variable import AppVariable
 from .cache import SaltedFileSystemBytecodeCache, environment_salt
+from .cache_warmer import TemplateCacheWarmer
 from .decorator import as_jinja_filter, as_jinja_function, as_jinja_test
 from .environment_factory import create_environment
 from .environment_options import EnvironmentOptions
 from .extension import AbstractExtension, AttributeExtension, ExtensionInterface
 from .file_extension_escaping_strategy import FileExtensionEscapingStrategy
 from .loader import FilesystemLoader
+from .template_iterator import TemplateIterator
 from .template_renderer import TemplateRenderer
 from .template_renderer_interface import TemplateRendererInterface
 
@@ -28,6 +30,8 @@ __all__ = [
     "FileExtensionEscapingStrategy",
     "FilesystemLoader",
     "SaltedFileSystemBytecodeCache",
+    "TemplateCacheWarmer",
+    "TemplateIterator",
     "TemplateRenderer",
     "TemplateRendererInterface",
     "as_jinja_filter",
