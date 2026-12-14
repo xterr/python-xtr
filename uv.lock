@@ -27,6 +27,7 @@ members = [
     "xtr-http-kernel",
     "xtr-http-message",
     "xtr-http-message-contracts",
+    "xtr-jinja",
     "xtr-lock",
     "xtr-logging",
     "xtr-logging-contracts",
@@ -5074,6 +5075,69 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+]
+
+[[package]]
+name = "xtr-jinja"
+version = "7.10.0"
+source = { editable = "packages/xtr-jinja" }
+dependencies = [
+    { name = "jinja2" },
+    { name = "markupsafe" },
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-logging-contracts" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+    { name = "xtr-console" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-security" },
+    { name = "xtr-security-core" },
+    { name = "xtr-security-csrf" },
+    { name = "xtr-serializer" },
+    { name = "xtr-stopwatch" },
+    { name = "xtr-translation" },
+    { name = "xtr-translation-contracts" },
+    { name = "xtr-web-profiler" },
+    { name = "xtr-workflow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jinja2", specifier = ">=3.1.6,<3.2" },
+    { name = "markupsafe", specifier = ">=2.1" },
+    { name = "xtr-clock", editable = "packages/xtr-clock" },
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-console", editable = "packages/xtr-console" },
+    { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-security", editable = "packages/xtr-security" },
+    { name = "xtr-security-core", editable = "packages/xtr-security-core" },
+    { name = "xtr-security-csrf", editable = "packages/xtr-security-csrf" },
+    { name = "xtr-serializer", editable = "packages/xtr-serializer" },
+    { name = "xtr-stopwatch", editable = "packages/xtr-stopwatch" },
+    { name = "xtr-translation", editable = "packages/xtr-translation" },
+    { name = "xtr-translation-contracts", editable = "packages/xtr-translation-contracts" },
+    { name = "xtr-web-profiler", editable = "packages/xtr-web-profiler" },
+    { name = "xtr-workflow", editable = "packages/xtr-workflow" },
 ]
 
 [[package]]
