@@ -183,6 +183,7 @@ modules = [
   "packages/xtr-http-kernel/src/xtr_http_kernel",
   "packages/xtr-http-message-contracts/src/xtr_http_message_contracts",
   "packages/xtr-http-message/src/xtr_http_message",
+  "packages/xtr-jinja/src/xtr_jinja",
   "packages/xtr-lock/src/xtr_lock",
   "packages/xtr-logging-contracts/src/xtr_logging_contracts",
   "packages/xtr-logging/src/xtr_logging",
