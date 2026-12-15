@@ -17,7 +17,7 @@ from xtr_http_client.exception import (
     TransportTimeoutError,
 )
 
-__all__ = ["timed_out", "transport_error"]
+__all__ = ["pool_timed_out", "timed_out", "transport_error"]
 
 
 def transport_error(error: Exception, url: str) -> TransportError:
@@ -61,3 +61,27 @@ def timed_out(url: str) -> TransportTimeoutError:
         The error to raise, which the caller is to chain onto the deadline.
     """
     return TransportTimeoutError(f'Maximum duration reached for "{url}".')
+
+
+def pool_timed_out(url: str, max_connections: int, waited: float) -> TransportTimeoutError:
+    """Return the error for a request that waited its whole timeout for a free connection.
+
+    The backend's own error says only that the pool timed out. What the caller
+    needs is why no connection came free: every one the pool may hold is still
+    held by an answer nobody read to its end or closed — which only the caller
+    can do something about.
+
+    Args:
+        url: The URL the transfer was for.
+        max_connections: How many connections the pool may hold at once.
+        waited: How long the request waited, in seconds: its idle timeout.
+
+    Returns:
+        The error to raise, which the caller is to chain onto the backend's.
+    """
+    return TransportTimeoutError(
+        f'No connection came free for "{url}" within the {waited:g}-second "timeout": every '
+        f'connection the pool may hold ("max_host_connections" is {max_connections}) is in use. '
+        "An answer holds its connection until its body is read to its end or the answer is "
+        'closed: close every answer left unread, "buffer" off ones above all.'
+    )

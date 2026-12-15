@@ -8,7 +8,12 @@ import httpx
 import pytest
 
 from xtr_http_client.exception import InvalidArgumentError
-from xtr_http_client.internal.httpx_clients import HttpxClients, _verification, _wants_http2
+from xtr_http_client.internal.httpx_clients import (
+    HttpxClients,
+    _verification,
+    _wants_http2,
+    idle_timeout,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -122,6 +127,33 @@ async def test_options_that_connect_differently_get_pools_of_their_own(
     assert plain is not other
 
     await clients.aclose()
+
+
+@pytest.mark.parametrize(
+    ("options", "waited"),
+    [
+        ({"timeout": 2}, 2.0),
+        ({"timeout": None}, 60.0),
+        ({"timeout": 2, "max_connect_duration": 0.5}, 2.0),
+    ],
+)
+async def test_a_request_waits_for_a_free_connection_as_long_as_the_idle_timeout(
+    options: Mapping[str, object],
+    waited: float,
+) -> None:
+    clients = HttpxClients(3)
+
+    assert clients.for_options(options).timeout.pool == waited
+
+    await clients.aclose()
+
+
+@pytest.mark.parametrize(("options", "waited"), [({"timeout": 2}, 2.0), ({"timeout": None}, 60.0)])
+def test_the_idle_timeout_is_the_one_asked_for_or_60_seconds(
+    options: Mapping[str, object],
+    waited: float,
+) -> None:
+    assert idle_timeout(options) == waited
 
 
 async def test_closing_lets_go_of_every_pool() -> None:

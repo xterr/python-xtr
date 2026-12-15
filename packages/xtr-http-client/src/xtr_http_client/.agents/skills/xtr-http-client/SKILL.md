@@ -56,7 +56,9 @@ async with await client.request("GET", "orders", query={"paid": "1"}) as respons
   `while piece := await response.get_body().read(65536)`. `get_content()` / `to_array()` work
   only while none of it has been read, then raise `TransportError`; the stream's
   `get_contents()` / `rewind()` raise `RuntimeError` and the reader keeps its place. The
-  connection goes back once the body is read to its end or the response is closed.
+  connection goes back once the body is read to its end or the response is closed; until then
+  it is one of the pool's `max_host_connections`. A request finding all of them held waits its
+  `timeout` for one, then raises `TransportTimeoutError` naming that limit.
 - `get_info()` never waits and never raises, so it is readable mid-transfer: `"http_code"`,
   `"url"`, `"redirect_count"`, `"redirect_url"`, `"total_time"`, `"response_headers"` (the raw
   lines of every hop), `"canceled"`, `"error"`, `"user_data"`.
@@ -331,7 +333,7 @@ Everything derives from `HttpClientError`; import from `xtr_http_client.exceptio
 | Error | Raised when |
 | --- | --- |
 | `TransportError` | no answer came — refused connection, broken transfer, cancelled response, guarded address — or a `buffer=False` body read whole after being read from |
-| `TransportTimeoutError` | no answer came in time; a `TransportError` |
+| `TransportTimeoutError` | no answer came in time, or no pooled connection came free within `timeout`; a `TransportError` |
 | `HttpError` | there is an answer and it is not a success |
 | `RedirectionError` | a 3xx read with `throw`, once `max_redirects` was reached |
 | `ClientError` | a 4xx read with `throw` |
@@ -348,7 +350,8 @@ An `HttpError` names itself: `HTTP/1.1 404 Not Found returned for "<url>".`, or 
 - Do not expect `request()` to raise for a 404 or a 503 — read the status, or read the body
   with `throw` left on.
 - Do not read a body without owning the transfer: use `async with`, or `await
-  response.cancel()`, or the connection is held until the response is collected.
+  response.cancel()`, or the connection is held until the response is collected — and once
+  `max_host_connections` answers are held, the next request waits out its `timeout` and fails.
 - Do not pass an option the contract does not name — it is refused. Put what one client
   understands and another ignores in `extra`.
 - Do not set `auth_basic` and `auth_bearer` together, or `json` and `body` together: both are

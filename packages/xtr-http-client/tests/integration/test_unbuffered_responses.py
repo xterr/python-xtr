@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import tempfile
 import tracemalloc
@@ -11,7 +12,9 @@ import pytest
 from xtr_http_client_contracts.testing import TestHttpServer
 
 from xtr_http_client import HttpxHttpClient
+from xtr_http_client.exception import TransportTimeoutError
 from xtr_http_client.internal import response_body
+from xtr_http_client.internal.httpx_errors import pool_timed_out
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
@@ -25,6 +28,9 @@ _READ_SIZE: Final = 65536
 # Long enough for any request on a loopback connection, short enough that a request left
 # waiting for a connection nobody gave back fails the test rather than hanging it.
 _WAIT_FOR_A_CONNECTION: Final = 5
+# How long a request finding every connection held waits before giving up — and so, for a
+# request that is to be seen waiting, how long it is watched for.
+_GIVE_UP_AFTER: Final = 0.25
 
 
 @pytest.fixture(scope="module")
@@ -104,6 +110,53 @@ async def test_a_body_not_kept_gives_its_connection_back_once_closed_half_read(
     async with await client.request(
         "GET", server.base_uri, max_duration=_WAIT_FOR_A_CONNECTION
     ) as second:
+        assert second.get_status_code() == 200
+
+
+async def test_a_request_finding_every_connection_held_gives_up_after_its_timeout(
+    server: TestHttpServer,
+    client: HttpxHttpClient,
+) -> None:
+    async with await client.request(
+        "GET", f"{server.base_uri}/bytes?size={_MEBIBYTE}", buffer=False, timeout=_GIVE_UP_AFTER
+    ):
+        with pytest.raises(TransportTimeoutError):
+            # A wait the timeout does not bound ends here, as a plain `TimeoutError`.
+            async with asyncio.timeout(_WAIT_FOR_A_CONNECTION):
+                _ = await client.request("GET", server.base_uri, timeout=_GIVE_UP_AFTER)
+
+
+async def test_giving_up_on_a_connection_names_the_limit_and_what_holds_it(
+    server: TestHttpServer,
+    client: HttpxHttpClient,
+) -> None:
+    async with await client.request(
+        "GET", f"{server.base_uri}/bytes?size={_MEBIBYTE}", buffer=False, timeout=_GIVE_UP_AFTER
+    ):
+        with pytest.raises(TransportTimeoutError) as raised:
+            async with asyncio.timeout(_WAIT_FOR_A_CONNECTION):
+                _ = await client.request("GET", server.base_uri, timeout=_GIVE_UP_AFTER)
+
+    assert raised.value.reason == pool_timed_out(server.base_uri, 1, _GIVE_UP_AFTER).reason
+
+
+async def test_a_request_waiting_for_a_connection_takes_the_one_an_answer_gives_back(
+    server: TestHttpServer,
+    client: HttpxHttpClient,
+) -> None:
+    async with await client.request(
+        "GET",
+        f"{server.base_uri}/bytes?size={_MEBIBYTE}",
+        buffer=False,
+        timeout=_WAIT_FOR_A_CONNECTION,
+    ):
+        waiting = asyncio.create_task(
+            client.request("GET", server.base_uri, timeout=_WAIT_FOR_A_CONNECTION)
+        )
+        _ = await asyncio.wait({waiting}, timeout=_GIVE_UP_AFTER)
+        assert not waiting.done()
+
+    async with await waiting as second:
         assert second.get_status_code() == 200
 
 

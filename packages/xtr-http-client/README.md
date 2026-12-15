@@ -68,7 +68,9 @@ Three things in that are worth saying out loud.
   closes the body, which frees the connection; `await response.cancel()` does it mid-transfer.
   A response that is neither read to the end nor closed is never freed for you — closing needs
   an `await` no finalizer can make — so it keeps its connection, and enough of them exhaust the
-  pool. Always use the `async with`, or read the body.
+  pool. A request that then finds every connection held waits for one for its `timeout` — 60
+  seconds unless set — and fails with `TransportTimeoutError` naming `max_host_connections`.
+  Always use the `async with`, or read the body.
 
 `get_content()` and `to_array()` are where an unsuccessful status *is* raised —
 `RedirectionError`, `ClientError`, `ServerError`. Pass `throw=False` to read the body a 4xx
@@ -127,9 +129,12 @@ Each `read` hands over what arrives next, and what it handed over is gone. `get_
 `to_array()` still read the whole body — while none of it has been read; once any of it has, they
 raise `TransportError`, and the stream's `get_contents()`, `rewind()` and `seek()` raise
 `RuntimeError`, leaving the reader where it was. The connection goes back to its pool once the
-body is read to its end, or when the response is closed. `buffer=False` can be a client's default
-too (`client.with_options(buffer=False)`); `RetryableHttpClient`, `TraceableHttpClient` and the
-profiler panel never read such a body, wherever the option was given.
+body is read to its end, or when the response is closed; until then it is one of the
+`max_host_connections`, which a request may
+[find all held](#httpxhttpclient--the-one-that-opens-connections). `buffer=False` can be a
+client's default too (`client.with_options(buffer=False)`); `RetryableHttpClient`,
+`TraceableHttpClient` and the profiler panel never read such a body, wherever the option was
+given.
 
 ### Options
 
@@ -223,7 +228,9 @@ async with HttpxHttpClient({"timeout": 5}, max_host_connections=4) as client:
 - Connections are pooled by *how* they connect rather than by host: a proxy, a trust store, a
   client certificate, the protocol version and the deadlines each decide what a connection is,
   so every combination of them gets a pool, made the first time something asks for it.
-  `max_host_connections` is each pool's ceiling across every host it reaches.
+  `max_host_connections` is each pool's ceiling across every host it reaches. A request finding
+  every connection of its pool held waits for one to come free for its `timeout`, then fails
+  with `TransportTimeoutError` naming that ceiling; `max_duration`, when set, bounds the wait too.
 - **Proxy settings are read from the environment** — `http_proxy`, `https_proxy`, `no_proxy` —
   and are part of what picks a pool, so changing them asks for a different pool rather than
   being ignored. The `proxy` option overrides them per request.
@@ -597,7 +604,7 @@ The hierarchy is the [contract's](../xtr-http-client-contracts#errors), re-expor
 |---|---|
 | `HttpClientError` | the root of all of them |
 | `TransportError` | no answer came — a refused connection, a broken transfer, a cancelled response, a guarded address — or a body not kept is read whole after being read from |
-| `TransportTimeoutError` | no answer came in time; a `TransportError` |
+| `TransportTimeoutError` | no answer came in time, or no pooled connection came free within `timeout`; a `TransportError` |
 | `HttpError` | there is an answer and it is not a success |
 | `RedirectionError` | a 3xx read with `throw`, once `max_redirects` was reached |
 | `ClientError` | a 4xx read with `throw` |

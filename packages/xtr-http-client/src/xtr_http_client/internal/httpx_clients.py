@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     type _Key = tuple[object, ...]
 
-__all__ = ["HttpxClients"]
+__all__ = ["HttpxClients", "idle_timeout"]
 
 # What `timeout` of `None` means: long enough for a slow server, short enough
 # to free the connection. The contract names the number; this is where it is
@@ -45,7 +45,9 @@ class HttpxClients:
 
     ``max_connections`` is the backend's pool-wide ceiling, not a per-host
     one: it counts every connection the pool holds, whichever host each of
-    them goes to.
+    them goes to. A request finding every one of them held waits for one to
+    come free for as long as its idle timeout, which the backend applies to
+    that wait as it does to a read.
 
     The event loop is part of what a connection is as well: a connection
     opened on one loop cannot be used from another. Each loop gets pools of
@@ -67,6 +69,11 @@ class HttpxClients:
         self._clients: WeakKeyDictionary[
             asyncio.AbstractEventLoop, dict[_Key, httpx.AsyncClient]
         ] = WeakKeyDictionary()
+
+    @property
+    def max_connections(self) -> int:
+        """How many connections one pool may hold at once, counted across every host."""
+        return self._max_connections
 
     def for_options(self, options: Mapping[str, object]) -> httpx.AsyncClient:
         """Return the running loop's pool a request made with ``options`` belongs to.
@@ -122,10 +129,26 @@ def _key(options: Mapping[str, object]) -> _Key:
     )
 
 
+def idle_timeout(options: Mapping[str, object]) -> float:
+    """How long, in seconds, a request made with ``options`` may go quiet for.
+
+    The pool a request goes through waits this long for a connection to come
+    free, too: the backend's one timeout covers that wait as it does a read.
+
+    Args:
+        options: The request's options, merged over the client's defaults.
+
+    Returns:
+        The ``timeout`` asked for, or what leaving it out means.
+    """
+    timeout = options.get("timeout")
+
+    return float(timeout) if isinstance(timeout, (int, float)) else _IDLE_TIMEOUT
+
+
 def _build(options: Mapping[str, object], max_connections: int) -> httpx.AsyncClient:
     """Open the pool ``options`` asks for."""
     proxy = options.get("proxy")
-    timeout = options.get("timeout")
     connect = options.get("max_connect_duration")
 
     try:
@@ -135,7 +158,7 @@ def _build(options: Mapping[str, object], max_connections: int) -> httpx.AsyncCl
             http2=_wants_http2(options.get("http_version")),
             limits=httpx.Limits(max_connections=max_connections),
             timeout=httpx.Timeout(
-                float(timeout) if isinstance(timeout, (int, float)) else _IDLE_TIMEOUT,
+                idle_timeout(options),
                 connect=float(connect) if isinstance(connect, (int, float)) and connect else None,
             ),
             proxy=str(proxy) if proxy else None,
