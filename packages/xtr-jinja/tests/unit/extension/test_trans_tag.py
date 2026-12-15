@@ -174,6 +174,19 @@ async def test_a_count_stays_a_number_in_an_escaped_template() -> None:
     assert rendered == "une pomme"
 
 
+async def test_a_count_given_as_text_is_escaped_in_an_escaped_template() -> None:
+    rendered = await _render("{% trans count n %}%count% apples{% endtrans %}", {"n": "<script>"})
+
+    assert "<script>" not in rendered
+    assert "&lt;script&gt;" in rendered
+
+
+async def test_a_count_clause_still_picks_the_plural_form_in_an_escaped_template() -> None:
+    rendered = await _render("{% trans count n into 'fr' %}%count% apples{% endtrans %}", {"n": 1})
+
+    assert rendered == "une pomme"
+
+
 def test_a_message_holding_a_variable_is_refused() -> None:
     with pytest.raises(jinja2.TemplateSyntaxError, match="simple text"):
         _ = _environment().from_string("{% trans %}Hello {{ name }}{% endtrans %}")

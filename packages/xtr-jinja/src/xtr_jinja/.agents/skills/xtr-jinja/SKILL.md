@@ -90,7 +90,8 @@ class InvoicePage:
 - `render_block` renders one block alone, with the context given: the way to answer a partial
   request from a full page template. It follows a constant `{% extends %}` up the chain, so an
   inherited block renders as its layout has it and `super()` works; a layout picked from a
-  variable or under a condition is not followed.
+  variable or under a condition is not followed. Code outside the blocks (`{% import %}`,
+  a top-level `{% set %}`) does not run: pass what a block needs in its context.
 - An undefined variable renders empty, unless `strict_variables` is on (it follows `debug`),
   which raises `jinja2.UndefinedError`.
 - A global named in `JinjaConfig.globals` is visible to every template. `app` is always there:

@@ -134,7 +134,9 @@ class TransTag(jinja2.ext.Extension):
         if not eval_context.autoescape:
             return trans(message, merged, domain, locale, count)
         escaped = {name: _escaped(value, trans, locale) for name, value in merged.items()}
-        return Markup(trans(message, escaped, domain, locale, count))  # noqa: S704 — the translation is the application's own text, its parameters escaped
+        # The count is written in as ``%count%`` too: a template may hand it a string.
+        counted = None if count is None else _escaped(count, trans, locale)
+        return Markup(trans(message, escaped, domain, locale, counted))  # noqa: S704 — the translation is the application's own text, its parameters and count escaped
 
 
 def _text_of(body: list[nodes.Node], parser: Parser, lineno: int) -> str:

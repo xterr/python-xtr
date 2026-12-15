@@ -71,8 +71,10 @@ class TemplateRenderer:
     ) -> str:
         """Return the block ``block`` of the template ``name`` rendered with ``context``.
 
-        The block renders as it does inside the whole template: a block the template inherits
-        renders as its layout defines it, and ``super()`` reaches the block it overrides. The
+        A block the template inherits renders as its layout defines it, and ``super()``
+        reaches the block it overrides. What a template does outside its blocks — an
+        ``{% import %}``, a ``{% set %}`` — does not run, in it or in its layouts: ``context``
+        carries what a block needs. The
         layout is the one a constant ``{% extends %}`` at the top of the template names, up
         the whole chain; a template choosing its layout as it renders — from a variable, or
         under a condition — has its own blocks only. A block no template of the chain defines

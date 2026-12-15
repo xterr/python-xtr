@@ -43,9 +43,10 @@ class TemplateRendererInterface(Protocol):
     ) -> str:
         """Return the block ``block`` of the template ``name`` rendered with ``context``.
 
-        The block renders as it does inside the whole template: one the template inherits
-        renders as its layout defines it, and ``super()`` reaches the block it overrides. A
-        block no template of the chain defines renders empty.
+        A block the template inherits renders as its layout defines it, and ``super()``
+        reaches the block it overrides. A block no template of the chain defines renders
+        empty. What a template does outside its blocks — an ``{% import %}``, a ``{% set %}``
+        — does not run, in it or in its layouts: ``context`` carries what a block needs.
 
         Raises:
             jinja2.TemplateNotFound: If no template has that name.
