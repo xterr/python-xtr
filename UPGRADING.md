@@ -2,9 +2,10 @@
 
 ## To 7.11
 
-7.11 adds xtr-jinja, the template environment and loader the packages render through, and names
-the templates a package ships after its bundle. Every package moves to 7.11 together; only the changes
-below are ones you can observe.
+7.11 adds xtr-jinja, the template environment and loader the packages render through, and
+xtr-gotenberg, which makes PDFs and screenshots with a Gotenberg server. It names the templates a
+package ships after its bundle, and the HTTP client now streams multipart uploads and can read an
+answer once. Every package moves to 7.11 together; only the changes below are ones you can observe.
 
 ### xtr-jinja
 
@@ -107,6 +108,58 @@ below are ones you can observe.
   where `TemplateRenderer(template_dirs=())` took directories searched before the package's own.
   Its `render` takes a namespaced name, `@maker/...`: a name without a namespace is looked up in
   the loader's main namespace, which in an application is its templates directory.
+
+### xtr-http-client-contracts
+
+- `MultipartFile(content, filename, content_type=None)` is new: a file of any size in a `body`
+  mapping, whose content is bytes, an `os.PathLike` path or an async iterable of bytes. Several
+  files go under one field as a list or a tuple of `MultipartFile`, one part each in the list's
+  order; such a list holds files alone, and mixing one with a plain value is refused with
+  `InvalidArgumentError`.
+- A `body` mapping goes as `multipart/form-data` when the caller sets a `Content-Type` of
+  `multipart/form-data; boundary=...`, even with no file among its values: the boundary is the
+  one named, and every value is a part. A multipart content type naming no boundary asks for
+  nothing. Until now such a mapping went url-encoded.
+- `buffer` is a new request option, `True` by default: `False` has the response body read once,
+  forward, off the network, and kept nowhere.
+- `trace_masked_headers` is a new hint for `extra`: the names of headers a trace is to record as
+  masked. A client that does not trace ignores it. See
+  [Request options](packages/xtr-http-client-contracts/README.md#request-options).
+
+### xtr-http-client
+
+- A `body` mapping with a `MultipartFile`, a binary file object or a multipart `Content-Type` is
+  written out as it is sent, never held. A path is read 64 KiB at a time off the event loop. The
+  body declares a `Content-Length` when every part's size is known, as it is for bytes, paths and
+  file objects that can seek, and goes chunked once an async iterable is among them. A path
+  naming no file is refused with `InvalidArgumentError` before anything is sent.
+- A form holding an async iterable is sent once: `RetryableHttpClient` makes a single attempt for
+  it, and a 307 or 308 redirect, which repeats the body, fails with `TransportError`, through
+  `NoPrivateNetworkHttpClient` too. Bytes and paths are read again from the start.
+- `buffer=False` gives an answer whose body is read once, off the network, with no temporary file
+  and nothing in memory beyond the piece handed over. `get_content()` and `to_array()` still
+  read it whole while none of it has been read, and raise `TransportError` after; `rewind()`,
+  `seek()` and `get_contents()` on its stream raise `RuntimeError`. `RetryableHttpClient`,
+  `TraceableHttpClient` and the profiler panel never read such a body. `MockHttpClient` honours
+  the option. See
+  [Reading a large body once](packages/xtr-http-client/README.md#reading-a-large-body-once).
+- `trace_masked_headers` is honoured: `TraceableHttpClient` records every header a request names
+  in `extra={"trace_masked_headers": ("X-Signature",)}` as `"***"`, and the profiler panel as
+  `******`, whatever the case of the names.
+- A request that finds every connection of its pool held — by answers not yet read to their end
+  nor closed, `buffer=False` ones above all — still gives up after its `timeout` (60 seconds by
+  default) with `TransportTimeoutError`, but the error now names `max_host_connections` and what
+  holds the connections instead of reading `PoolTimeout for "<url>".`; code matching the old
+  message should match the type instead.
+
+### xtr-gotenberg
+
+- New package: PDFs and screenshots made by a Gotenberg 9 server, through a builder per route,
+  and its bundle, `GotenbergBundle`, named `gotenberg`, which requires the HTTP client bundle.
+  Results stream to a processor, so a large document never has to be held. Nothing changes for an
+  application that does not install it. `uv run xtr-recipes recipes:add xtr-gotenberg` lists the
+  bundle, writes `config/packages/gotenberg.py` and adds `GOTENBERG_DSN` to `.env`. See
+  [xtr-gotenberg](packages/xtr-gotenberg/README.md#use-in-an-application).
 
 ## To 7.8
 

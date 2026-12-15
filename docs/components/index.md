@@ -31,6 +31,7 @@ To use a package alone, install it with `uv add` and read its README.
 | [xtr-http-foundation](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-foundation) | Matchers for a request, tools for IP networks, the language that a request asks for, and the session of a request. | [API](https://xterr.github.io/python-xtr/api/xtr_http_foundation/) |
 | [xtr-http-message](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-message) | HTTP requests, responses, streams, URIs and uploaded files, with one factory for all of them. | [API](https://xterr.github.io/python-xtr/api/xtr_http_message/) |
 | [xtr-http-client](https://github.com/xterr/python-xtr/tree/main/packages/xtr-http-client) | An async HTTP client with typed options, scoped clients, retries, a guard for private networks and a mock client for tests. | [API](https://xterr.github.io/python-xtr/api/xtr_http_client/) |
+| [xtr-gotenberg](https://github.com/xterr/python-xtr/tree/main/packages/xtr-gotenberg) | Makes PDFs and screenshots with a Gotenberg server, from HTML, URLs, Markdown and office documents, and runs its PDF operations. Builders collect each request, and a processor streams the result, so a large file never sits in memory. | [API](https://xterr.github.io/python-xtr/api/xtr_gotenberg/) |
 
 ## Translation
 
