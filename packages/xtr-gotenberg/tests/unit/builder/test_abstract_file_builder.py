@@ -7,7 +7,7 @@ import pytest
 from xtr_http_kernel.bridge import StarletteHttpFactory
 
 from tests.support.recording_client import RecordingClient
-from tests.support.sample_builder import PaperBehavior
+from tests.support.sample_builder import PaperBehavior, to_webhook
 from tests.support.streamed_response import is_let_go_of, streamed
 from xtr_gotenberg.builder import AbstractBuilder
 from xtr_gotenberg.builder.abstract_file_builder import AbstractFileBuilder
@@ -102,7 +102,7 @@ async def test_generating_for_a_webhook_hands_back_gotenbergs_acknowledgement(
 ) -> None:
     client.response = streamed(b"", status=204)
 
-    result = await _builder(client).generate_async()
+    result = await to_webhook(_builder(client)).generate_async()
 
     _ = assert_type(result, GotenbergAsyncResult)
     assert result.get_status_code() == 204
@@ -114,7 +114,7 @@ async def test_an_acknowledgement_does_not_hold_the_connection_it_came_through(
     acknowledgement = streamed(b"", status=204)
     client.response = acknowledgement
 
-    _ = await _builder(client).generate_async()
+    _ = await to_webhook(_builder(client)).generate_async()
 
     assert is_let_go_of(acknowledgement)
 
@@ -126,6 +126,6 @@ async def test_a_file_answered_where_a_webhook_was_to_get_it_is_refused_and_let_
     client.response = file
 
     with pytest.raises(ClientError, match=r"generate\(\)"):
-        _ = await _builder(client).generate_async()
+        _ = await to_webhook(_builder(client)).generate_async()
 
     assert is_let_go_of(file)

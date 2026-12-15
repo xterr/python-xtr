@@ -9,6 +9,7 @@ from xtr_gotenberg.enumeration import Disposition
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError
 
 from ._registry import registry_of
+from ._webhook_delivery import check_delivery
 from .body_bag import BodyBag
 from .builder_interface import BuilderInterface
 from .headers_bag import HeadersBag
@@ -106,9 +107,11 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
         dropped here: ``report.pdf`` and ``report`` both give ``report.pdf``. Any other dot
         is part of the name: ``report.final`` gives ``report.final.pdf``.
 
-        The name travels in an HTTP header, which the HTTP client writes in ASCII only. A
-        name holding anything else is therefore refused here, rather than fail when the
-        request is sent, and is never rewritten into a name nobody asked for.
+        The name travels in an HTTP header, which the HTTP client writes in ASCII only, and
+        which holds no control character — a line break would end it — and neither starts
+        nor ends with a space. A name breaking any of these rules is therefore refused here,
+        rather than fail when the request is sent, and is never rewritten into a name nobody
+        asked for.
 
         Args:
             name: The name of the file, in ASCII, with or without its extension.
@@ -118,8 +121,9 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When ``name`` holds no name, or a character
-                that is not ASCII.
+            InvalidBuilderConfigurationError: When ``name`` holds no name, a character that
+                is not ASCII or a control character, or would be sent with a space at
+                either end.
         """
         if not name.isascii():
             held = ", ".join(
@@ -129,11 +133,22 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
                 "A file name is sent to Gotenberg in an HTTP header, which the HTTP client "
                 f"writes in ASCII only: '{name}' holds {held}. Give the file an ASCII name"
             )
+        controls = [character for character in dict.fromkeys(name) if not character.isprintable()]
+        if controls:
+            raise InvalidBuilderConfigurationError(
+                "A file name is sent to Gotenberg in an HTTP header, which cannot hold a control "
+                f"character: {name!r} holds {', '.join(map(repr, controls))}"
+            )
         stem, _, extension = name.rpartition(".")
         kept = stem if stem and extension.lower() in _WRITTEN_EXTENSIONS else name
         if not kept.strip():
             raise InvalidBuilderConfigurationError(
                 f"A file name has to hold a name, such as 'report'; '{name}' given"
+            )
+        if kept != kept.strip():
+            raise InvalidBuilderConfigurationError(
+                "A file name is sent to Gotenberg in an HTTP header, which cannot start or end "
+                f"with a space: {name!r} would be sent as {kept!r}"
             )
         self._headers_bag.set(_OUTPUT_FILENAME, kept)
         self._disposition = disposition
@@ -201,13 +216,15 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             What this builder makes of Gotenberg's answer.
 
         Raises:
+            InvalidBuilderConfigurationError: When the request names a webhook — Gotenberg
+                would deliver the file there, and answer here with none — or holds a value
+                that cannot be sent.
             MissingRequiredFieldError: When the request lacks what its route needs.
-            InvalidBuilderConfigurationError: When it holds a value that cannot be sent.
             JsonEncodingError: When a value sent as JSON cannot be written as JSON.
             VersionCompatibilityError: When the server is older than this library talks to.
                 Nothing is sent in any of these cases.
         """
-        return self._file_result(await self._send())
+        return self._file_result(await self._send(to_webhook=False))
 
     async def generate_async(self) -> AsyncResultT:
         """Send the request for Gotenberg to answer later, to the webhook the builder names.
@@ -219,13 +236,15 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             What this builder makes of Gotenberg's acknowledgement.
 
         Raises:
+            InvalidBuilderConfigurationError: When the request does not name a webhook, both
+                its URLs — Gotenberg would answer with the file itself — or holds a value
+                that cannot be sent.
             MissingRequiredFieldError: When the request lacks what its route needs.
-            InvalidBuilderConfigurationError: When it holds a value that cannot be sent.
             JsonEncodingError: When a value sent as JSON cannot be written as JSON.
             VersionCompatibilityError: When the server is older than this library talks to.
                 Nothing is sent in any of these cases.
         """
-        return self._async_result(await self._send())
+        return self._async_result(await self._send(to_webhook=True))
 
     @property
     @abstractmethod
@@ -256,8 +275,14 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
     def _async_result(self, response: HttpResponseInterface) -> AsyncResultT:
         """Make of ``response`` what :meth:`generate_async` hands back."""
 
-    async def _send(self) -> HttpResponseInterface:
-        """Put the request together, check the server can take it, and send it."""
+    async def _send(self, *, to_webhook: bool) -> HttpResponseInterface:
+        """Put the request together, check the server can take it, and send it.
+
+        Args:
+            to_webhook: Whether the request is to be answered later, at its webhook; checked
+                first, before anything is prepared.
+        """
+        check_delivery(self._headers_bag, to_webhook=to_webhook)
         await self._prepare()
         self._validate()
         payload = self.build_payload()

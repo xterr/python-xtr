@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, cast, final
 from xtr_http_client_contracts import MultipartFile
 
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError, JsonEncodingError
+from xtr_gotenberg.stage._file_reference import sanitized_filename
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = ["Payload"]
 
 _DOWNLOAD_FROM: Final = "downloadFrom"
+_ARCHIVES: Final = "archives"
 
 
 @final
@@ -50,6 +52,12 @@ class Payload:
         :class:`~xtr_http_client_contracts.MultipartFile` is sent as a file. ``None`` is
         left out, and so is a ``downloadFrom`` holding no download.
 
+        Gotenberg keys every file it is sent by its name — sanitized the way it sanitizes
+        it, whatever the field the file came under — and a stage or a page finds a file by
+        that name alone. Two files sent under one name are therefore refused, rather than
+        leave Gotenberg to rename the second one and the request to name the first. An
+        archive is the one exception: Gotenberg unpacks it, and keys its entries, not it.
+
         Args:
             fields: The form fields, each a name and its value, in the order to send them.
                 A name given again takes the place of what it held, but a file given under
@@ -61,14 +69,17 @@ class Payload:
 
         Raises:
             InvalidBuilderConfigurationError: When a value is of a kind no form field or
-                header can hold.
+                header can hold, or two files are sent under one name.
             JsonEncodingError: When a list or an object holds what JSON cannot write.
         """
         body: dict[str, str | tuple[MultipartFile, ...]] = {}
+        uploaded: set[str] = set()
         for field, value in fields:
             if _is_left_out(field, value):
                 continue
             if isinstance(value, MultipartFile):
+                if field != _ARCHIVES:
+                    _keep_unique(uploaded, value)
                 held = body.get(field)
                 body[field] = (*held, value) if isinstance(held, tuple) else (value,)
             else:
@@ -78,6 +89,21 @@ class Payload:
             body,
             {name: _text(name, value) for name, value in headers if value is not None},
         )
+
+
+def _keep_unique(uploaded: set[str], file: MultipartFile) -> None:
+    """Add the name Gotenberg keys ``file`` by to ``uploaded``, which must not hold it yet.
+
+    Raises:
+        InvalidBuilderConfigurationError: When another file is sent under that name.
+    """
+    name = sanitized_filename(file.filename)
+    if name in uploaded:
+        raise InvalidBuilderConfigurationError(
+            f"Two files are uploaded as {name!r}, and Gotenberg keys each upload by its name: "
+            "give each file a name of its own"
+        )
+    uploaded.add(name)
 
 
 def _is_left_out(field: str, value: object) -> bool:

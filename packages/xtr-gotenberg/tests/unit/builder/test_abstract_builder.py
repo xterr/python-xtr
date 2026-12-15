@@ -10,10 +10,13 @@ from tests.support.recording_client import RecordingClient
 from tests.support.recording_logger import RecordingLogger
 from tests.support.sample_builder import (
     EXTRA_HEADERS,
+    WEBHOOK_EVENTS_URL,
+    WEBHOOK_URL,
     SampleAccepted,
     SampleBuilder,
     SampleFile,
     sample_builder,
+    to_webhook,
 )
 from xtr_gotenberg.builder import AbstractBuilder, BodyBag, HeadersBag, Payload
 from xtr_gotenberg.builder._registry import registry_of
@@ -34,6 +37,17 @@ if TYPE_CHECKING:
 
 _OUTPUT_FILENAME = "Gotenberg-Output-Filename"
 _TRACE = "Gotenberg-Trace"
+_WEBHOOK = {
+    WEBHOOK_URL: "https://hooks.example.com/file",
+    WEBHOOK_EVENTS_URL: "https://hooks.example.com/events",
+}
+
+
+async def _made(builder: SampleBuilder, method: str) -> object:
+    """Ask ``builder`` for its document as ``method`` does, naming a webhook where it needs one."""
+    if method == "generate":
+        return await builder.generate()
+    return await to_webhook(builder).generate_async()
 
 
 @final
@@ -201,6 +215,25 @@ def test_file_name_refuses_a_name_its_header_cannot_carry(name: str) -> None:
         _ = sample_builder().file_name(name)
 
 
+@pytest.mark.parametrize("name", ["re\nport", "re\rport", "re\tport", "re\x00port", "re\x7fport"])
+def test_file_name_refuses_a_control_character_its_header_cannot_carry(name: str) -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match="control character"):
+        _ = sample_builder().file_name(name)
+
+
+def test_file_name_says_which_control_characters_it_cannot_send() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError) as refused:
+        _ = sample_builder().file_name("a\r\nb\r")
+
+    assert r"'\r', '\n'" in str(refused.value)
+
+
+@pytest.mark.parametrize("name", [" report", "report ", "report .pdf", " report.pdf"])
+def test_file_name_refuses_a_name_its_header_would_send_with_blanks_around_it(name: str) -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match="space"):
+        _ = sample_builder().file_name(name)
+
+
 def test_file_name_says_which_characters_it_cannot_send() -> None:
     with pytest.raises(InvalidBuilderConfigurationError) as refused:
         _ = sample_builder().file_name("rapport été — brouillon")
@@ -355,19 +388,65 @@ async def test_generate_hands_back_what_the_builder_makes_of_the_answer() -> Non
 async def test_generate_async_sends_the_same_request() -> None:
     client = RecordingClient()
 
-    _ = await sample_builder(client).landscape().generate_async()
+    _ = await to_webhook(sample_builder(client).landscape()).generate_async()
 
-    assert client.calls == [("forms/sample", Payload({"landscape": "true"}, {}))]
+    assert client.calls == [("forms/sample", Payload({"landscape": "true"}, _WEBHOOK))]
 
 
 @pytest.mark.anyio
 async def test_generate_async_hands_back_what_the_builder_makes_of_the_acceptance() -> None:
     client = RecordingClient()
 
-    result = await sample_builder(client).generate_async()
+    result = await to_webhook(sample_builder(client)).generate_async()
 
     _ = assert_type(result, SampleAccepted)
     assert result == SampleAccepted(client.response)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("named", [_WEBHOOK, {WEBHOOK_URL: "https://hooks.example.com/file"}])
+async def test_generate_refuses_a_builder_naming_a_webhook_before_anything_is_sent(
+    named: dict[str, str],
+) -> None:
+    client = RecordingClient()
+    fetcher = _CountingFetcher()
+    builder = sample_builder(client, fetcher)
+    for name, url in named.items():
+        builder.get_headers_bag().set(name, url)
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"generate_async\(\)"):
+        _ = await builder.generate()
+
+    assert (client.calls, fetcher.asked) == ([], 0)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "named", [{}, {WEBHOOK_URL: "https://hooks.example.com/file"}, {WEBHOOK_EVENTS_URL: "x"}]
+)
+async def test_generate_async_refuses_a_builder_naming_no_whole_webhook_before_anything_is_sent(
+    named: dict[str, str],
+) -> None:
+    client = RecordingClient()
+    fetcher = _CountingFetcher()
+    builder = sample_builder(client, fetcher)
+    for name, url in named.items():
+        builder.get_headers_bag().set(name, url)
+
+    with pytest.raises(InvalidBuilderConfigurationError, match="webhook"):
+        _ = await builder.generate_async()
+
+    assert (client.calls, fetcher.asked) == ([], 0)
+
+
+@pytest.mark.anyio
+async def test_the_way_a_document_is_asked_for_is_checked_before_it_is_prepared() -> None:
+    builder = _WidthSetLate(RecordingClient(), CheckedVersionFetcher(_CountingFetcher()))
+
+    with pytest.raises(InvalidBuilderConfigurationError):
+        _ = await builder.generate_async()
+
+    assert builder.get_body_bag().all() == {}
 
 
 @pytest.mark.anyio
@@ -392,7 +471,7 @@ async def test_a_builder_missing_what_its_route_needs_sends_and_asks_nothing(met
     builder = _NeedsWidth(client, CheckedVersionFetcher(fetcher))
 
     with pytest.raises(MissingRequiredFieldError, match="paper width"):
-        _ = await (builder.generate() if method == "generate" else builder.generate_async())
+        _ = await _made(builder, method)
 
     assert (client.calls, fetcher.asked) == ([], 0)
 
@@ -425,7 +504,7 @@ async def test_a_server_older_than_gotenberg_9_is_refused_before_anything_is_sen
     builder = sample_builder(client, _CountingFetcher("8.40.0"))
 
     with pytest.raises(VersionCompatibilityError, match=r"8\.40\.0"):
-        _ = await (builder.generate() if method == "generate" else builder.generate_async())
+        _ = await _made(builder, method)
 
     assert client.calls == []
 
@@ -438,6 +517,6 @@ async def test_a_dated_server_is_reported_once_however_many_documents_are_made()
 
     _ = await SampleBuilder(client, version_fetcher).generate()
     _ = await SampleBuilder(client, version_fetcher).generate()
-    _ = await SampleBuilder(client, version_fetcher).generate_async()
+    _ = await to_webhook(SampleBuilder(client, version_fetcher)).generate_async()
 
     assert (len(logger.records), len(client.calls)) == (1, 3)

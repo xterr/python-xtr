@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 from types import MappingProxyType
 
@@ -126,6 +127,35 @@ def test_several_archives_are_sent_under_their_own_field() -> None:
         "archives": (_FIRST, _SECOND),
         "files": (_THIRD,),
     }
+
+
+def test_two_files_uploaded_under_one_name_are_refused_naming_it() -> None:
+    again = MultipartFile(b"%PDF-3", "a.pdf")
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"uploaded as 'a\.pdf'"):
+        _ = _body(("files", _FIRST), ("files", again))
+
+
+def test_two_files_of_one_name_under_two_fields_are_refused() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"'a\.pdf'"):
+        _ = _body(("files", _FIRST), ("image", MultipartFile(b"\x89PNG", "a.pdf")))
+
+
+def test_two_names_gotenberg_composes_into_one_are_refused() -> None:
+    composed = MultipartFile(b"%PDF-1", unicodedata.normalize("NFC", "résumé.pdf"))
+    decomposed = MultipartFile(b"%PDF-2", unicodedata.normalize("NFD", "résumé.pdf"))
+
+    with pytest.raises(InvalidBuilderConfigurationError, match="uploaded"):
+        _ = _body(("files", composed), ("files", decomposed))
+
+
+def test_archives_may_share_a_name_with_each_other_and_with_a_file() -> None:
+    first, second = MultipartFile(b"PK-1", "docs.zip"), MultipartFile(b"PK-2", "docs.zip")
+    file = MultipartFile(b"PK-3", "docs.zip")
+
+    body = _body(("archives", first), ("archives", second), ("files", file))
+
+    assert body == {"archives": (first, second), "files": (file,)}
 
 
 def test_a_file_given_after_text_under_one_name_takes_its_place() -> None:

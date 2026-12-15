@@ -10,7 +10,7 @@ from xtr_gotenberg.exception import InvalidBuilderConfigurationError, MissingReq
 if TYPE_CHECKING:
     from xtr_gotenberg.enumeration import StageOperation
 
-__all__ = ["check_http_url", "check_opacity", "check_pages"]
+__all__ = ["check_http_url", "check_opacity", "check_pages", "is_http_url"]
 
 _HTTP_SCHEMES: Final = frozenset({"http", "https"})
 
@@ -33,7 +33,7 @@ def check_http_url(operation: StageOperation, option: str, url: str | None) -> N
     Raises:
         InvalidBuilderConfigurationError: When ``url`` is given and is not such a URL.
     """
-    if url is not None and not _is_http_url(url):
+    if url is not None and not is_http_url(url):
         raise InvalidBuilderConfigurationError(
             f"The {operation} stage's {option} must be an http:// or https:// URL, got {url!r}"
         )
@@ -51,7 +51,8 @@ def check_pages(operation: StageOperation, pages: str) -> None:
         )
 
 
-def _is_http_url(url: str) -> bool:
+def is_http_url(url: str) -> bool:
+    """Tell whether ``url`` is an absolute ``http`` or ``https`` URL naming a host."""
     try:
         parts = urlsplit(url)
     except ValueError:

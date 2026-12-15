@@ -30,14 +30,19 @@ if TYPE_CHECKING:
 
 __all__ = [
     "EXTRA_HEADERS",
+    "WEBHOOK_EVENTS_URL",
+    "WEBHOOK_URL",
     "PaperBehavior",
     "SampleAccepted",
     "SampleBuilder",
     "SampleFile",
     "sample_builder",
+    "to_webhook",
 ]
 
 EXTRA_HEADERS = "Gotenberg-Webhook-Extra-Http-Headers"
+WEBHOOK_URL = "Gotenberg-Webhook-Url"
+WEBHOOK_EVENTS_URL = "Gotenberg-Webhook-Events-Url"
 
 
 @final
@@ -121,6 +126,13 @@ class SampleBuilder(PaperBehavior, AbstractBuilder[SampleFile, SampleAccepted]):
     @override
     def _async_result(self, response: HttpResponseInterface) -> SampleAccepted:
         return SampleAccepted(response)
+
+
+def to_webhook[BuilderT: BuilderInterface](builder: BuilderT) -> BuilderT:
+    """Name a webhook on ``builder`` the way the webhook behaviour does: with both its URLs."""
+    builder.get_headers_bag().set(WEBHOOK_URL, "https://hooks.example.com/file")
+    builder.get_headers_bag().set(WEBHOOK_EVENTS_URL, "https://hooks.example.com/events")
+    return builder
 
 
 def sample_builder(

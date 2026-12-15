@@ -43,9 +43,11 @@ class AbstractFileBuilder(
 
         Raises:
             ClientError: When Gotenberg answered with something else than its
-                acknowledgement — the file itself, for a builder that names no webhook.
+                acknowledgement — a 400 for a webhook header it cannot read, the file
+                itself from a server that ignored the webhook.
+            InvalidBuilderConfigurationError: When the request names no webhook, both its
+                URLs, or holds a value that cannot be sent.
             MissingRequiredFieldError: When the request lacks what its route needs.
-            InvalidBuilderConfigurationError: When it holds a value that cannot be sent.
             JsonEncodingError: When a value sent as JSON cannot be written as JSON.
             VersionCompatibilityError: When the server is older than this library talks to.
                 Nothing is sent in any of these four cases.
