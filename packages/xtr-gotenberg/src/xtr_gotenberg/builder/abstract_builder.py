@@ -5,9 +5,6 @@ from __future__ import annotations
 from abc import ABCMeta, abstractmethod
 from typing import TYPE_CHECKING, Final, Self, override
 
-from xtr_gotenberg.enumeration import Disposition
-from xtr_gotenberg.exception import InvalidBuilderConfigurationError
-
 from ._registry import registry_of
 from ._webhook_delivery import check_delivery
 from .body_bag import BodyBag
@@ -22,7 +19,6 @@ if TYPE_CHECKING:
     from xtr_logging_contracts import LoggerInterface
 
     from xtr_gotenberg.client import GotenbergClientInterface
-    from xtr_gotenberg.processor import ProcessorInterface
     from xtr_gotenberg.version import CheckedVersionFetcher
 
     from ._bag import Bag
@@ -31,12 +27,7 @@ if TYPE_CHECKING:
 
 __all__ = ["AbstractBuilder"]
 
-_OUTPUT_FILENAME: Final = "Gotenberg-Output-Filename"
 _TRACE: Final = "Gotenberg-Trace"
-
-# What Gotenberg ends the name of a file it makes with, whatever the name it was given ends
-# with: "report.pdf" comes back as "report.pdf.pdf".
-_WRITTEN_EXTENSIONS: Final = frozenset({"pdf", "png", "jpeg", "jpg", "webp", "zip", "txt", "md"})
 
 
 # Abstract through its metaclass, not through an ``ABC`` base: a class with type parameters
@@ -83,8 +74,6 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
         self._logger: LoggerInterface | None = logger
         self._body_bag: BodyBag = BodyBag()
         self._headers_bag: HeadersBag = HeadersBag()
-        self._disposition: Disposition = Disposition.INLINE
-        self._processor: ProcessorInterface[object] | None = None
 
     @classmethod
     def configuration_nodes(cls) -> Mapping[str, ConfigurationNode]:
@@ -98,73 +87,6 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             LogicError: When such a setter cannot be given one configured value.
         """
         return registry_of(cls).configuration_nodes
-
-    def file_name(self, name: str, disposition: Disposition = Disposition.INLINE) -> Self:
-        """Name the file Gotenberg makes, and say how a browser is to receive it.
-
-        Gotenberg ends the name with the extension of what it made — ``.pdf``, ``.png``,
-        ``.zip`` — even when the name already has it. One such extension is therefore
-        dropped here: ``report.pdf`` and ``report`` both give ``report.pdf``. Any other dot
-        is part of the name: ``report.final`` gives ``report.final.pdf``.
-
-        The name travels in an HTTP header, which the HTTP client writes in ASCII only, and
-        which holds no control character — a line break would end it — and neither starts
-        nor ends with a space. A name breaking any of these rules is therefore refused here,
-        rather than fail when the request is sent, and is never rewritten into a name nobody
-        asked for.
-
-        Args:
-            name: The name of the file, in ASCII, with or without its extension.
-            disposition: Whether a browser the file is passed on to shows it or saves it.
-
-        Returns:
-            This builder.
-
-        Raises:
-            InvalidBuilderConfigurationError: When ``name`` holds no name, a character that
-                is not ASCII or a control character, or would be sent with a space at
-                either end.
-        """
-        if not name.isascii():
-            held = ", ".join(
-                f"'{character}'" for character in dict.fromkeys(name) if not character.isascii()
-            )
-            raise InvalidBuilderConfigurationError(
-                "A file name is sent to Gotenberg in an HTTP header, which the HTTP client "
-                f"writes in ASCII only: '{name}' holds {held}. Give the file an ASCII name"
-            )
-        controls = [character for character in dict.fromkeys(name) if not character.isprintable()]
-        if controls:
-            raise InvalidBuilderConfigurationError(
-                "A file name is sent to Gotenberg in an HTTP header, which cannot hold a control "
-                f"character: {name!r} holds {', '.join(map(repr, controls))}"
-            )
-        stem, _, extension = name.rpartition(".")
-        kept = stem if stem and extension.lower() in _WRITTEN_EXTENSIONS else name
-        if not kept.strip():
-            raise InvalidBuilderConfigurationError(
-                f"A file name has to hold a name, such as 'report'; '{name}' given"
-            )
-        if kept != kept.strip():
-            raise InvalidBuilderConfigurationError(
-                "A file name is sent to Gotenberg in an HTTP header, which cannot start or end "
-                f"with a space: {name!r} would be sent as {kept!r}"
-            )
-        self._headers_bag.set(_OUTPUT_FILENAME, kept)
-        self._disposition = disposition
-        return self
-
-    def processor(self, processor: ProcessorInterface[object]) -> Self:
-        """Say what is made of the file once Gotenberg answers with it.
-
-        Args:
-            processor: What reads the file as it arrives.
-
-        Returns:
-            This builder.
-        """
-        self._processor = processor
-        return self
 
     def trace(self, correlation_id: str) -> Self:
         """Name the request, so Gotenberg's logs and its answer carry that name.

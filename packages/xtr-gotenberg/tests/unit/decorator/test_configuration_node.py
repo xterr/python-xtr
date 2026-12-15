@@ -57,7 +57,6 @@ def test_decorated_setters_keep_their_signatures_so_calls_chain_as_the_builder()
         .landscape(landscape=False)
         .paper_width(width=8.5)
         .files()
-        .file_name("report")
         .trace("order-42")
     )
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import KW_ONLY, dataclass
-from typing import TYPE_CHECKING, ClassVar, Final, assert_never, final
+from typing import TYPE_CHECKING, ClassVar, assert_never, final
 
 from xtr_http_client_contracts import MultipartFile
 
@@ -11,40 +11,13 @@ from xtr_gotenberg.enumeration import FacturXLevel, RemediationProfile, StageOpe
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError, MissingRequiredFieldError
 
 from ._file_reference import file_reference
+from ._option_checks import is_profile_pair
 from ._stage_json import stage_json
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from xtr_gotenberg.value_object import JsonValue
 
 __all__ = ["RemediateStage"]
-
-_PAIRED_PDFUA: Final[Mapping[RemediationProfile, RemediationProfile]] = {
-    **dict.fromkeys(
-        (
-            RemediationProfile.PDF_A_1A,
-            RemediationProfile.PDF_A_1B,
-            RemediationProfile.PDF_A_2A,
-            RemediationProfile.PDF_A_2B,
-            RemediationProfile.PDF_A_2U,
-            RemediationProfile.PDF_A_3A,
-            RemediationProfile.PDF_A_3B,
-            RemediationProfile.PDF_A_3U,
-            RemediationProfile.FACTUR_X,
-        ),
-        RemediationProfile.PDF_UA_1,
-    ),
-    **dict.fromkeys(
-        (RemediationProfile.PDF_A_4, RemediationProfile.PDF_A_4E, RemediationProfile.PDF_A_4F),
-        RemediationProfile.PDF_UA_2,
-    ),
-}
-"""The PDF/UA profile each PDF/A profile pairs with: the one built on the same PDF version.
-
-PDF/UA-1 builds on PDF 1.x, as PDF/A-1 to PDF/A-3 and Factur-X do; PDF/UA-2 and PDF/A-4 on
-PDF 2.0.
-"""
 
 
 @final
@@ -97,7 +70,7 @@ class RemediateStage:
             MissingRequiredFieldError: When ``xml`` is given without its ``level``.
         """
         profiles = self._profiles()
-        if len(profiles) > 1 and not _is_pair(*profiles):
+        if len(profiles) > 1 and not is_profile_pair(*profiles):
             raise InvalidBuilderConfigurationError(
                 "The remediate stage's profile pair must join a PDF/A profile, or Factur-X, "
                 f"with the PDF/UA profile of its PDF version, got {', '.join(profiles)}"
@@ -150,7 +123,3 @@ class RemediateStage:
                 return self.profile
             case _:  # pragma: no cover -- exhaustive over one profile or a pair
                 assert_never(self.profile)
-
-
-def _is_pair(first: RemediationProfile, second: RemediationProfile) -> bool:
-    return _PAIRED_PDFUA.get(first) == second or _PAIRED_PDFUA.get(second) == first

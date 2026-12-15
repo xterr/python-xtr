@@ -12,6 +12,7 @@ def test_it_exports_what_every_builder_is_made_of_and_the_behaviours_they_share(
     assert sorted(builder.__all__) == [
         "AbstractBuilder",
         "AbstractFileBuilder",
+        "AbstractJsonBuilder",
         "ArchivesBehavior",
         "BodyBag",
         "BuilderInterface",

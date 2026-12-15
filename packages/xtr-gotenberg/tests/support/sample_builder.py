@@ -17,8 +17,7 @@ from xtr_http_client_contracts import HttpResponseInterface, MultipartFile
 from tests.support.recording_client import RecordingClient
 from xtr_gotenberg.builder import AbstractBuilder, BuilderInterface
 from xtr_gotenberg.decorator import configuration_node, normalize_headers, normalize_payload
-from xtr_gotenberg.enumeration import Disposition, Unit
-from xtr_gotenberg.processor import ProcessorInterface
+from xtr_gotenberg.enumeration import Unit
 from xtr_gotenberg.value_object import Cookie
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
 
@@ -51,8 +50,6 @@ class SampleFile:
     """What the sample makes of the answer to ``generate()``."""
 
     response: HttpResponseInterface
-    processor: ProcessorInterface[object] | None
-    disposition: Disposition
 
 
 @final
@@ -121,7 +118,7 @@ class SampleBuilder(PaperBehavior, AbstractBuilder[SampleFile, SampleAccepted]):
 
     @override
     def _file_result(self, response: HttpResponseInterface) -> SampleFile:
-        return SampleFile(response, self._processor, self._disposition)
+        return SampleFile(response)
 
     @override
     def _async_result(self, response: HttpResponseInterface) -> SampleAccepted:

@@ -8,4 +8,4 @@ def test_every_exported_name_resolves() -> None:
 
 
 def test_it_exports_one_builder_per_pdf_route() -> None:
-    assert len(pdf.__all__) == 34
+    assert len(pdf.__all__) == 41

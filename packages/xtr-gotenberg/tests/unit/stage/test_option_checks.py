@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from xtr_gotenberg.enumeration import StageOperation
+from xtr_gotenberg.enumeration import RemediationProfile, StageOperation
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError, MissingRequiredFieldError
-from xtr_gotenberg.stage._option_checks import check_http_url, check_opacity, check_pages
+from xtr_gotenberg.stage._option_checks import (
+    check_http_url,
+    check_opacity,
+    check_pages,
+    is_profile_pair,
+)
 
 
 @pytest.mark.parametrize("opacity", [None, 0, 0.5, 1])
@@ -41,3 +46,35 @@ def test_pages_holding_a_selection_pass() -> None:
 def test_blank_pages_are_missing(pages: str) -> None:
     with pytest.raises(MissingRequiredFieldError, match=r"select stage.*pages"):
         check_pages(StageOperation.SELECT, pages)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (RemediationProfile.PDF_A_1A, RemediationProfile.PDF_UA_1),
+        (RemediationProfile.PDF_A_3U, RemediationProfile.PDF_UA_1),
+        (RemediationProfile.FACTUR_X, RemediationProfile.PDF_UA_1),
+        (RemediationProfile.PDF_A_4F, RemediationProfile.PDF_UA_2),
+        (RemediationProfile.PDF_UA_2, RemediationProfile.PDF_A_4),
+    ],
+)
+def test_a_pdfa_profile_with_the_pdfua_profile_of_its_pdf_version_is_a_pair(
+    first: RemediationProfile, second: RemediationProfile
+) -> None:
+    assert is_profile_pair(first, second)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (RemediationProfile.PDF_A_4, RemediationProfile.PDF_UA_1),
+        (RemediationProfile.PDF_A_2B, RemediationProfile.PDF_UA_2),
+        (RemediationProfile.PDF_A_2B, RemediationProfile.PDF_A_3B),
+        (RemediationProfile.PDF_UA_1, RemediationProfile.PDF_UA_2),
+        (RemediationProfile.PDF_UA_1, RemediationProfile.PDF_UA_1),
+    ],
+)
+def test_any_other_two_profiles_are_no_pair(
+    first: RemediationProfile, second: RemediationProfile
+) -> None:
+    assert not is_profile_pair(first, second)

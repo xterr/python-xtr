@@ -20,7 +20,6 @@ from tests.support.sample_builder import (
 )
 from xtr_gotenberg.builder import AbstractBuilder, BodyBag, HeadersBag, Payload
 from xtr_gotenberg.builder._registry import registry_of
-from xtr_gotenberg.enumeration import Disposition
 from xtr_gotenberg.exception import (
     InvalidBuilderConfigurationError,
     MissingRequiredFieldError,
@@ -31,11 +30,10 @@ from xtr_gotenberg.value_object.version import Version
 from xtr_gotenberg.version import CheckedVersionFetcher, VersionFetcherInterface
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import Callable
 
     from xtr_http_client_contracts import HttpResponseInterface
 
-_OUTPUT_FILENAME = "Gotenberg-Output-Filename"
 _TRACE = "Gotenberg-Trace"
 _WEBHOOK = {
     WEBHOOK_URL: "https://hooks.example.com/file",
@@ -64,20 +62,10 @@ class _CountingFetcher(VersionFetcherInterface):
         return self._version
 
 
-@final
-class _InMemory:
-    """A processor, for the tests that hand one over; the builder never runs it."""
-
-    async def process(
-        self, file_name: str | None, chunks: AsyncIterator[bytes]
-    ) -> tuple[str | None, bytes]:
-        return file_name, b"".join([chunk async for chunk in chunks])
-
-
 class _NoRoute(AbstractBuilder[SampleFile, SampleAccepted], metaclass=ABCMeta):
     @override
     def _file_result(self, response: HttpResponseInterface) -> SampleFile:
-        return SampleFile(response, self._processor, self._disposition)
+        return SampleFile(response)
 
     @override
     def _async_result(self, response: HttpResponseInterface) -> SampleAccepted:
@@ -153,116 +141,10 @@ def test_making_and_setting_up_a_builder_sends_and_asks_nothing() -> None:
     client = RecordingClient()
     fetcher = _CountingFetcher()
 
-    builder = sample_builder(client, fetcher).landscape().file_name("report").trace("order-42")
+    builder = sample_builder(client, fetcher).landscape().trace("order-42")
     _ = builder.build_payload()
 
     assert (client.calls, fetcher.asked) == ([], 0)
-
-
-def test_file_name_names_the_file_gotenberg_makes() -> None:
-    builder = sample_builder().file_name("report")
-
-    assert builder.get_headers_bag().all() == {_OUTPUT_FILENAME: "report"}
-
-
-@pytest.mark.parametrize(
-    ("given", "sent"),
-    [
-        ("report.pdf", "report"),
-        ("shot.PNG", "shot"),
-        ("page.jpeg", "page"),
-        ("page.jpg", "page"),
-        ("page.webp", "page"),
-        ("bundle.zip", "bundle"),
-        ("text.txt", "text"),
-        ("text.md", "text"),
-        ("report.pdf.pdf", "report.pdf"),
-    ],
-)
-def test_file_name_drops_one_extension_gotenberg_would_write_again(given: str, sent: str) -> None:
-    builder = sample_builder().file_name(given)
-
-    assert builder.get_headers_bag().get(_OUTPUT_FILENAME) == sent
-
-
-@pytest.mark.parametrize("name", ["report.final", "invoice.2026", "v1.2", ".pdf", "report."])
-def test_file_name_keeps_a_dot_that_ends_no_such_extension(name: str) -> None:
-    builder = sample_builder().file_name(name)
-
-    assert builder.get_headers_bag().get(_OUTPUT_FILENAME) == name
-
-
-@pytest.mark.parametrize("name", ["", "   "])
-def test_file_name_refuses_a_name_holding_nothing(name: str) -> None:
-    with pytest.raises(InvalidBuilderConfigurationError, match="file name"):
-        _ = sample_builder().file_name(name)
-
-
-@pytest.mark.parametrize("name", ["a b(1)", "rapport ete", "100%_done", "C:colon", "x~y!z"])
-def test_file_name_sends_any_ascii_name_as_it_is(name: str) -> None:
-    builder = sample_builder().file_name(name)
-
-    assert builder.get_headers_bag().get(_OUTPUT_FILENAME) == name
-
-
-# Live, gotenberg/gotenberg:9.14.0 through HttpxHttpClient: a header value that is not ASCII
-# never leaves — UnicodeEncodeError when the request is put together, whether the name is
-# given as text or as its UTF-8 bytes read as latin-1. Gotenberg itself would take the raw
-# UTF-8 bytes; percent-encoded or RFC 8187 text it keeps letter for letter.
-@pytest.mark.parametrize("name", ["résumé", "rapport été.pdf", "日本語", "naïve — draft"])
-def test_file_name_refuses_a_name_its_header_cannot_carry(name: str) -> None:
-    with pytest.raises(InvalidBuilderConfigurationError, match="ASCII"):
-        _ = sample_builder().file_name(name)
-
-
-@pytest.mark.parametrize("name", ["re\nport", "re\rport", "re\tport", "re\x00port", "re\x7fport"])
-def test_file_name_refuses_a_control_character_its_header_cannot_carry(name: str) -> None:
-    with pytest.raises(InvalidBuilderConfigurationError, match="control character"):
-        _ = sample_builder().file_name(name)
-
-
-def test_file_name_says_which_control_characters_it_cannot_send() -> None:
-    with pytest.raises(InvalidBuilderConfigurationError) as refused:
-        _ = sample_builder().file_name("a\r\nb\r")
-
-    assert r"'\r', '\n'" in str(refused.value)
-
-
-@pytest.mark.parametrize("name", [" report", "report ", "report .pdf", " report.pdf"])
-def test_file_name_refuses_a_name_its_header_would_send_with_blanks_around_it(name: str) -> None:
-    with pytest.raises(InvalidBuilderConfigurationError, match="space"):
-        _ = sample_builder().file_name(name)
-
-
-def test_file_name_says_which_characters_it_cannot_send() -> None:
-    with pytest.raises(InvalidBuilderConfigurationError) as refused:
-        _ = sample_builder().file_name("rapport été — brouillon")
-
-    assert "'é', '—'" in str(refused.value)
-
-
-def test_a_name_that_is_refused_leaves_the_builder_as_it_was() -> None:
-    builder = sample_builder().file_name("report")
-
-    with pytest.raises(InvalidBuilderConfigurationError):
-        _ = builder.file_name("résumé", Disposition.ATTACHMENT)
-
-    assert builder.get_headers_bag().all() == {_OUTPUT_FILENAME: "report"}
-    assert builder._disposition is Disposition.INLINE
-
-
-@pytest.mark.anyio
-async def test_a_file_is_shown_in_the_browser_unless_told_otherwise() -> None:
-    result = await sample_builder().file_name("report").generate()
-
-    assert result.disposition is Disposition.INLINE
-
-
-@pytest.mark.anyio
-async def test_file_name_says_whether_the_file_is_shown_or_saved() -> None:
-    result = await sample_builder().file_name("report", Disposition.ATTACHMENT).generate()
-
-    assert result.disposition is Disposition.ATTACHMENT
 
 
 def test_trace_names_the_request_in_gotenberg_s_logs() -> None:
@@ -271,28 +153,16 @@ def test_trace_names_the_request_in_gotenberg_s_logs() -> None:
     assert builder.get_headers_bag().all() == {_TRACE: "order-42"}
 
 
-@pytest.mark.anyio
-async def test_no_processor_is_held_until_one_is_given() -> None:
-    result = await sample_builder().generate()
-
-    assert result.processor is None
-
-
-@pytest.mark.anyio
-async def test_the_processor_given_is_the_one_the_result_is_made_with() -> None:
-    processor = _InMemory()
-
-    result = await sample_builder().processor(processor).generate()
-
-    assert result.processor is processor
-
-
-def test_every_setter_hands_back_the_builder() -> None:
+def test_trace_hands_back_the_builder() -> None:
     builder = sample_builder()
 
-    assert builder.file_name("report") is builder
     assert builder.trace("order-42") is builder
-    assert builder.processor(_InMemory()) is builder
+
+
+def test_what_only_a_file_is_given_is_offered_by_file_builders_alone() -> None:
+    offered = [name for name in ("file_name", "processor") if hasattr(AbstractBuilder, name)]
+
+    assert offered == []
 
 
 def test_the_payload_holds_the_fields_in_the_order_they_were_set() -> None:
@@ -309,11 +179,11 @@ def test_the_payload_holds_the_fields_in_the_order_they_were_set() -> None:
 
 
 def test_the_payload_holds_the_headers_in_the_order_they_were_set() -> None:
-    builder = sample_builder().trace("order-42").file_name("report.pdf")
+    builder = sample_builder().trace("order-42").webhook_extra_headers({"X-Job": "42"})
 
     assert list(builder.build_payload().headers.items()) == [
         (_TRACE, "order-42"),
-        (_OUTPUT_FILENAME, "report"),
+        (EXTRA_HEADERS, '{"X-Job":"42"}'),
     ]
 
 
@@ -381,7 +251,7 @@ async def test_generate_hands_back_what_the_builder_makes_of_the_answer() -> Non
     result = await sample_builder(client).generate()
 
     _ = assert_type(result, SampleFile)
-    assert result == SampleFile(client.response, None, Disposition.INLINE)
+    assert result == SampleFile(client.response)
 
 
 @pytest.mark.anyio

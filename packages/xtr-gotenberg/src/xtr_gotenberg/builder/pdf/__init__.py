@@ -16,11 +16,17 @@ from .extract_text_pdf_builder import ExtractTextPdfBuilder
 from .flatten_form_pdf_builder import FlattenFormPdfBuilder
 from .flatten_transparency_pdf_builder import FlattenTransparencyPdfBuilder
 from .html_pdf_builder import HtmlPdfBuilder
+from .info_pdf_builder import InfoPdfBuilder
 from .insert_pdf_builder import InsertPdfBuilder
+from .list_attachments_pdf_builder import ListAttachmentsPdfBuilder
 from .markdown_pdf_builder import MarkdownPdfBuilder
 from .merge_pdf_builder import MergePdfBuilder
 from .office_pdf_builder import OfficePdfBuilder
 from .optimize_pdf_builder import OptimizePdfBuilder
+from .pipe_pdf_builder import PipePdfBuilder
+from .read_bookmarks_pdf_builder import ReadBookmarksPdfBuilder
+from .read_form_pdf_builder import ReadFormPdfBuilder
+from .read_metadata_pdf_builder import ReadMetadataPdfBuilder
 from .redact_pdf_builder import RedactPdfBuilder
 from .remediate_pdf_builder import RemediatePdfBuilder
 from .render_pdf_builder import RenderPdfBuilder
@@ -36,6 +42,7 @@ from .stamp_pdf_pdf_builder import StampPdfPdfBuilder
 from .stamp_text_pdf_builder import StampTextPdfBuilder
 from .timestamp_pdf_builder import TimestampPdfBuilder
 from .url_pdf_builder import UrlPdfBuilder
+from .validate_pdf_builder import ValidatePdfBuilder
 
 __all__ = [
     "AttachPdfBuilder",
@@ -52,11 +59,17 @@ __all__ = [
     "FlattenFormPdfBuilder",
     "FlattenTransparencyPdfBuilder",
     "HtmlPdfBuilder",
+    "InfoPdfBuilder",
     "InsertPdfBuilder",
+    "ListAttachmentsPdfBuilder",
     "MarkdownPdfBuilder",
     "MergePdfBuilder",
     "OfficePdfBuilder",
     "OptimizePdfBuilder",
+    "PipePdfBuilder",
+    "ReadBookmarksPdfBuilder",
+    "ReadFormPdfBuilder",
+    "ReadMetadataPdfBuilder",
     "RedactPdfBuilder",
     "RemediatePdfBuilder",
     "RenderPdfBuilder",
@@ -72,4 +85,5 @@ __all__ = [
     "StampTextPdfBuilder",
     "TimestampPdfBuilder",
     "UrlPdfBuilder",
+    "ValidatePdfBuilder",
 ]

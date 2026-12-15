@@ -5,14 +5,43 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
 
+from xtr_gotenberg.enumeration import RemediationProfile
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError, MissingRequiredFieldError
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from xtr_gotenberg.enumeration import StageOperation
 
-__all__ = ["check_http_url", "check_opacity", "check_pages", "is_http_url"]
+__all__ = ["check_http_url", "check_opacity", "check_pages", "is_http_url", "is_profile_pair"]
 
 _HTTP_SCHEMES: Final = frozenset({"http", "https"})
+
+_PAIRED_PDFUA: Final[Mapping[RemediationProfile, RemediationProfile]] = {
+    **dict.fromkeys(
+        (
+            RemediationProfile.PDF_A_1A,
+            RemediationProfile.PDF_A_1B,
+            RemediationProfile.PDF_A_2A,
+            RemediationProfile.PDF_A_2B,
+            RemediationProfile.PDF_A_2U,
+            RemediationProfile.PDF_A_3A,
+            RemediationProfile.PDF_A_3B,
+            RemediationProfile.PDF_A_3U,
+            RemediationProfile.FACTUR_X,
+        ),
+        RemediationProfile.PDF_UA_1,
+    ),
+    **dict.fromkeys(
+        (RemediationProfile.PDF_A_4, RemediationProfile.PDF_A_4E, RemediationProfile.PDF_A_4F),
+        RemediationProfile.PDF_UA_2,
+    ),
+}
+"""The PDF/UA profile each PDF/A profile pairs with: the one built on the same PDF version.
+
+PDF/UA-1 builds on PDF 1.x, as PDF/A-1 to PDF/A-3 and Factur-X do; PDF/UA-2 and PDF/A-4 on
+PDF 2.0.
+"""
 
 
 def check_opacity(operation: StageOperation, opacity: float | None) -> None:
@@ -59,3 +88,12 @@ def is_http_url(url: str) -> bool:
         return False
     # The host is what follows the credentials; a URL naming none has nowhere to go.
     return parts.scheme in _HTTP_SCHEMES and bool(parts.netloc.rpartition("@")[2])
+
+
+def is_profile_pair(first: RemediationProfile, second: RemediationProfile) -> bool:
+    """Tell whether a PDF can conform to both profiles, which Gotenberg takes as a pair.
+
+    A pair joins a PDF/A profile, or Factur-X, with the PDF/UA profile of its PDF version, in
+    either order: PDF/UA-1 with PDF/A-1 to PDF/A-3 and Factur-X, PDF/UA-2 with PDF/A-4.
+    """
+    return _PAIRED_PDFUA.get(first) == second or _PAIRED_PDFUA.get(second) == first
