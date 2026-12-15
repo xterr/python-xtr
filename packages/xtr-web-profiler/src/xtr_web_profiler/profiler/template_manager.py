@@ -48,11 +48,14 @@ class TemplateManager:
                 templates; the environment itself is left as it is.
             templates: The panel template of each collector.
         """
-        # Escaping is compiled into a template, so the overlay keeps no compiled templates on
-        # disk: they would share keys with the application's, compiled with its escaping.
+        # Escaping and whitespace are compiled into a template, so the overlay pins the options
+        # the pages are written for and keeps no compiled template on disk, where it would share
+        # keys with the application's. In memory, an overlay starts with an empty cache of its own.
         self._environment = environment.overlay(
             undefined=StrictUndefined,
             autoescape=FileExtensionEscapingStrategy.guess,
+            trim_blocks=True,
+            lstrip_blocks=True,
             bytecode_cache=None,
         )
         self._renderer = TemplateRenderer(self._environment)

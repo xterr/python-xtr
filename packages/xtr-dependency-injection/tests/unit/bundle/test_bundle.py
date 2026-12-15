@@ -92,3 +92,16 @@ def test_get_path_refuses_a_bundle_whose_package_is_in_no_directory(
 
     with pytest.raises(BundleDefinitionError, match="override get_path"):
         _ = SessionBundle().get_path()
+
+
+def test_get_path_refuses_a_bundle_whose_package_is_not_imported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delitem(sys.modules, "acme_gone", raising=False)
+
+    @as_bundle("gone")
+    class GoneBundle(Bundle):
+        __module__ = "acme_gone.bundle"
+
+    with pytest.raises(BundleDefinitionError, match="override get_path"):
+        _ = GoneBundle().get_path()

@@ -115,9 +115,13 @@ class Bundle[ConfigT = NoConfig]:
 
         Raises:
             BundleDefinitionError: If that package is in no directory, as one
-                defined in an interactive session is.
+                defined in an interactive session is, or is not imported.
         """
-        package = sys.modules[type(self).__module__.partition(".")[0]]
+        package = sys.modules.get(type(self).__module__.partition(".")[0])
+        if package is None:
+            raise BundleDefinitionError(
+                qualified_name(type(self)), "its package is not imported: override get_path"
+            )
         location = getattr(package, "__file__", None)
         if isinstance(location, str):
             return str(Path(location).parent)

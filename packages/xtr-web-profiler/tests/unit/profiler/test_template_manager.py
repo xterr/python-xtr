@@ -116,3 +116,17 @@ async def test_a_page_escapes_whatever_escaping_the_application_chose() -> None:
 
     assert "<b>" not in html
     assert "&lt;b&gt;" in html
+
+
+@pytest.mark.anyio
+async def test_a_page_the_environment_loaded_first_is_still_escaped_and_strict() -> None:
+    unescaping = environment()
+    unescaping.autoescape = False
+    _ = unescaping.get_template(_REDIRECT)
+    manager = TemplateManager(unescaping, DataCollectorTemplates(()))
+
+    html = await manager.render(_REDIRECT, {"location": "<b>", "status_code": 302, "toolbar": ""})
+
+    assert "&lt;b&gt;" in html
+    with pytest.raises(UndefinedError):
+        _ = await manager.render(_REDIRECT, {"location": "/", "status_code": 302})
