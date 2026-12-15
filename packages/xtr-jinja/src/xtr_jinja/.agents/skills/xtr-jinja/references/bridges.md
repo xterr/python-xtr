@@ -46,7 +46,8 @@ is raised as it renders.
   message is the text up to `{% endtrans %}`, trimmed, with `%%` read as `%`; it holds no variable
   or tag, or the template does not compile. A `%name%` placeholder takes the template variable
   `name` unless `with` gives it. `from` is the domain, `into` the locale. In an escaped template
-  the translation is markup and every parameter but a number or a translatable is escaped.
+  the translation is markup and every parameter but a number is escaped; a translatable one is
+  translated first, then escaped.
 - **`{% trans_default_domain "admin" %}`** names the domain of every `trans` filter and tag after
   it that names none. It ends where its block ends, or, outside any block, at the end of the
   template, the blocks of the template included. Write it at the top level of a template or of a

@@ -7,6 +7,9 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, final
 
+from jinja2 import TemplateNotFound
+from jinja2.loaders import split_template_path
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
 
@@ -51,12 +54,18 @@ class TemplateFiles:
         """Return why ``filename`` names nothing to lint; ``None`` when it names something.
 
         ``filename`` is a file, a directory, or ``@<namespace>`` followed by an optional path
-        within each of the namespace's directories.
+        within each of the namespace's directories. That path stays within them as a template
+        name does: one climbing out with ``..``, an absolute one and one holding a NUL byte are
+        refused, as the loader refuses them.
         """
         if filename.startswith("@"):
-            namespace = filename[1:].partition("/")[0]
+            namespace, _, path = filename[1:].partition("/")
             if not self._loader.get_paths(namespace):
                 return f'No template paths configured for "@{namespace}" namespace'
+            if _climbs_out(path):
+                return (
+                    f'"{filename}" reaches outside the directories of the "@{namespace}" namespace.'
+                )
             if not self._in_namespace(filename):
                 return f'File or directory "{filename}" is not readable.'
             return None
@@ -118,3 +127,15 @@ class TemplateFiles:
 
 def _unique(files: Iterable[Path]) -> list[Path]:
     return list(dict.fromkeys(files))
+
+
+def _climbs_out(path: str) -> bool:
+    """Tell whether ``path``, joined to a directory, may name something outside it."""
+    if "\0" in path or path.startswith("/"):
+        return True
+    try:
+        # The engine's own check: a ".." segment, or a separator other than "/" in one.
+        _ = split_template_path(path)
+    except TemplateNotFound:
+        return True
+    return False

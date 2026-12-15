@@ -160,6 +160,46 @@ async def test_a_directory_no_directory_of_the_namespace_has_is_refused(tmp_path
     assert 'File or directory "@fixture/missing" is not readable.' in display
 
 
+async def test_a_path_climbing_out_of_a_namespace_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "templates" / "bundles" / "fixture").mkdir(parents=True)
+    _ = _template(tmp_path, "page.html.j2")
+
+    code, display = await _run(tmp_path, ["@fixture/../.."])
+
+    assert code == ExitCode.FAILURE
+    assert '"@fixture/../.." reaches outside the directories of the "@fixture" namespace.' in (
+        " ".join(display.split())
+    )
+
+
+async def test_a_file_that_is_not_utf8_is_reported_and_the_others_linted(tmp_path: Path) -> None:
+    _ = _template(tmp_path, "page.html.j2")
+    latin = tmp_path / "templates" / "latin.html.j2"
+    _ = latin.write_bytes(b"first\ncaf\xe9 {{ value }}\n")
+
+    code, display = await _run(tmp_path, [str(tmp_path / "templates")])
+
+    assert code == ExitCode.FAILURE
+    assert f" ERROR  in {latin} (line 2)" in display
+    assert "1 template files have valid syntax and 1 contain errors." in display
+
+
+async def test_the_json_format_reports_a_file_that_is_not_utf8(tmp_path: Path) -> None:
+    page = _template(tmp_path, "page.html.j2")
+    latin = tmp_path / "templates" / "latin.html.j2"
+    _ = latin.write_bytes(b"first\ncaf\xe9 {{ value }}\n")
+
+    code, display = await _run(tmp_path, [str(tmp_path / "templates"), "--format", "json"])
+
+    checked = cast("list[dict[str, object]]", json.loads(display))
+    assert code == ExitCode.FAILURE
+    assert [(one["file"], one["valid"], one.get("line")) for one in checked] == [
+        (str(latin), False, 2),
+        (str(page), True, None),
+    ]
+    assert "0xe9" in str(checked[0]["message"])
+
+
 async def test_a_file_that_does_not_exist_is_refused(tmp_path: Path) -> None:
     missing = tmp_path / "missing.html.j2"
 

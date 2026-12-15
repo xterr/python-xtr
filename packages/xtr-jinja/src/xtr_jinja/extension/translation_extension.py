@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, final, override
 
+import jinja2.ext
 from xtr_translation import TranslatableMessage
 
 # Read at runtime: the container builds the extension from its constructor's annotations.
@@ -18,7 +20,7 @@ from .trans_tag import TRANS_ATTRIBUTE, TransTag
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    import jinja2.ext
+    from jinja2.runtime import Context
 
 __all__ = ["TranslationExtension"]
 
@@ -41,7 +43,9 @@ class TranslationExtension(AbstractExtension):
 
     @override
     def get_filters(self) -> Mapping[str, Callable[..., object]]:
-        return {"trans": self.trans}
+        # The engine reads what to pass first from an attribute, which a bound method cannot
+        # take: the marker goes on a partial of it.
+        return {"trans": jinja2.pass_context(functools.partial(self._trans_in_context))}
 
     @override
     def get_functions(self) -> Mapping[str, Callable[..., object]]:
@@ -100,6 +104,26 @@ class TranslationExtension(AbstractExtension):
         if count is not None:
             parameters["%count%"] = count
         return self._translator.trans(text, parameters, domain, locale)
+
+    def _trans_in_context(  # noqa: PLR0913, PLR0917 — the engine's context, then the filter's five, passed by position
+        self,
+        context: Context,
+        message: str | TranslatableInterface | None,
+        arguments: Mapping[str, object] | str | None = None,
+        domain: str | None = None,
+        locale: str | None = None,
+        count: int | None = None,
+    ) -> str:
+        """Return :meth:`trans`'s translation: the ``trans`` filter, the context left unread.
+
+        The filter asks for the context so the engine calls it as the template renders. A
+        filter asking for nothing is called while the template compiles when its arguments
+        are constants — ``{{ 'Hello'|trans }}`` — whatever ``optimized`` says, and the
+        translation into the locale of that moment would be kept in the compiled template, in
+        memory and in the compiled-template cache, for every render after it.
+        """
+        del context
+        return self.trans(message, arguments, domain, locale, count)
 
     def create_translatable(
         self,

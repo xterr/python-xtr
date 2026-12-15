@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Mapping
+    from collections.abc import AsyncGenerator, Mapping
 
 __all__ = ["TemplateRendererInterface"]
 
@@ -26,8 +26,12 @@ class TemplateRendererInterface(Protocol):
         """
         ...
 
-    def stream(self, name: str, context: Mapping[str, object] | None = None) -> AsyncIterator[str]:
+    def stream(self, name: str, context: Mapping[str, object] | None = None) -> AsyncGenerator[str]:
         """Return the template ``name`` rendered with ``context``, piece by piece as it renders.
+
+        A reader stopping before the end closes the generator, with
+        ``async with contextlib.aclosing(renderer.stream(...)) as pieces:``, so the rendering
+        stops there and what it holds is released at once.
 
         Raises:
             jinja2.TemplateNotFound: If no template has that name.
@@ -39,7 +43,9 @@ class TemplateRendererInterface(Protocol):
     ) -> str:
         """Return the block ``block`` of the template ``name`` rendered with ``context``.
 
-        A block the template does not define renders empty.
+        The block renders as it does inside the whole template: one the template inherits
+        renders as its layout defines it, and ``super()`` reaches the block it overrides. A
+        block no template of the chain defines renders empty.
 
         Raises:
             jinja2.TemplateNotFound: If no template has that name.

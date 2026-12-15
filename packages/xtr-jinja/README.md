@@ -80,8 +80,12 @@ asyncio.run(main())
 | Method | Returns |
 |---|---|
 | `await render(name, context=None)` | the template as one string |
-| `stream(name, context=None)` | an async iterator of the pieces, as they render; the template is loaded now and renders as they are read |
-| `await render_block(name, block, context=None)` | one block of the template, rendered alone; a block the template lacks renders as `""` |
+| `stream(name, context=None)` | an async generator of the pieces, as they render; the template is loaded now and renders as they are read. A reader stopping early closes it, `async with contextlib.aclosing(renderer.stream(...)) as pieces:` |
+| `await render_block(name, block, context=None)` | one block of the template, rendered alone as it renders in the whole template: a block inherited from the layout renders as the layout has it, and `super()` works. A block no template of the chain defines renders as `""` |
+
+`render_block` follows the layout a constant `{% extends "layout.html.j2" %}` at the top of the
+template names, up the whole chain. A template that picks its layout as it renders, from a variable
+or inside a condition, renders its own blocks only.
 
 A service takes it by type, like any other:
 
@@ -376,6 +380,31 @@ The method is called on the service the container builds, and may be `async`. Fo
 value before the pipe is the first argument after `self`, and the filter's own arguments follow.
 A filter and a test may share a name; two filters, two functions or two tests may not.
 
+**A filter or a test reading state that changes per request**, such as the locale, the user or
+anything else of the unit of work, must be `async` or ask for the context (`needs_context=True`,
+or `jinja2.pass_context` in an extension class), even if it leaves the context unread. The engine
+calls a synchronous filter or test that asks for nothing while the template compiles, when its
+arguments are constants (`{{ "Hello"|in_shop }}`), and keeps that result in the compiled template,
+in memory and in the compiled-template cache. Every later render, for any request, would get it.
+`optimized=False` does not prevent this. A function is always called as the template renders.
+
+```python
+# app/shop.py
+from contextvars import ContextVar
+
+from jinja2.runtime import Context
+from xtr_jinja import as_jinja_filter
+
+current_shop: ContextVar[str] = ContextVar("current_shop", default="Bookshop")
+
+
+class Shop:
+    @as_jinja_filter(needs_context=True)
+    def in_shop(self, context: Context, text: str) -> str:
+        # The context goes unread; asking for it keeps the call at render time.
+        return f"{text} at {current_shop.get()}"
+```
+
 ### Write an extension class
 
 A subclass of `AbstractExtension` overrides only the getters it adds on. Register it as a service
@@ -567,7 +596,8 @@ name, so the template compiles and its render raises `jinja2.UndefinedError`.
   `%%` read as `%`, and it holds no variable or tag; a `%name%` placeholder takes the template
   variable of that name unless `with` gives it.
 - **In an escaped template** the translation is markup, so it may hold HTML, and every parameter
-  but a number is escaped before it is written in.
+  but a number is escaped before it is written in. A translatable parameter is translated first,
+  then escaped, so only the message's own catalogue text is written in as markup.
 - **`{% trans_default_domain "admin" %}`** names the domain of every `trans` filter and `{% trans %}`
   after it that names none, up to the end of the block it is written in, or of the template. Write
   it at the top level of a template or of a block, not inside another tag. It does not reach a
@@ -695,7 +725,11 @@ has an error, and `0` otherwise.
 - Only files matching `file_name_pattern` count when a directory is linted. A file named on the
   command line is linted whatever its name.
 - A registered directory that does not exist is skipped, not an error, so a bundle that ships no
-  templates is fine. A path that is not readable, or a namespace with no directories, exits 1.
+  templates is fine. A path that is not readable, or a namespace with no directories, exits 1. So
+  does a path within a namespace that climbs out of its directories, `@blog/../..` or an absolute
+  one, which the loader would never read either.
+- A file that is not UTF-8 is one more invalid template, reported at the line of its first byte
+  that is not, and the other files are still linted.
 - With no argument it also lints the templates every active bundle ships. A bundle's template using
   what another package's extension adds does not compile where that package is not active; lint the
   application's own templates alone with `lint:jinja templates`.
@@ -711,8 +745,8 @@ of your own.
   An application that renders nothing never touches the disk.
 - **Keys are salted** with everything that shapes the code a template compiles to: the Jinja2
   version, whether the environment is async, the whitespace options, `optimized`, the escaping
-  strategy, the environment, template and code generator classes, the tag extensions and how every
-  filter, test and function asks to be called. Two configurations sharing a directory never load
+  strategy, the environment, template and code generator classes, the tag extensions, whether the
+  `{% stopwatch %}` tag times, and how every filter, test and function asks to be called. Two configurations sharing a directory never load
   each other's code, and changing an option takes effect without clearing anything.
 - **By hand**, `EnvironmentOptions(cache_dir="var/jinja")` does the same. What it builds is a
   `SaltedFileSystemBytecodeCache` keyed by `environment_salt(...)`, both exported.
@@ -720,16 +754,27 @@ of your own.
   request. The warmer is optional: a template is compiled the first time it renders too, so skipping
   it costs a slower first render and never a wrong one. A template that does not compile is skipped,
   because it may call something only another environment has, and the first render or `lint:jinja`
-  is where it is reported. With `cache=False` no warmer is registered. Nothing is rendered.
+  is where it is reported. So is a file that is not UTF-8. With `cache=False` no warmer is registered. Nothing is rendered.
 - **`cache:clear`** empties `kernel.cache_dir`, the compiled templates with it, then warms the cache
   up again; `--no-warmup` leaves it empty.
 - **Editing a template** is picked up as the file's modification time changes, while `auto_reload`
   is on. In production, with it off, a changed template needs `cache:clear` or a new release.
-- **`optimized`** lets the compiler fold a call it can work out ahead of rendering. A synchronous
-  filter called with constant arguments, `{{ "a"|shout }}`, is evaluated while compiling and the
-  result is stored. Changing only the body of such a filter therefore keeps the stale result in
-  the cache until `cache:clear`. Anything the template computes at render time, and an `async`
-  filter, is never folded. Set `optimized=False` to turn it off.
+- **The escaping service is salted by name.** The key names the `autoescape_service` class and
+  method, not what they answer. Changing which templates it escapes, under the same names, keeps
+  loading templates compiled with the old answer until `cache:clear`.
+- **Only the application may write to the directory.** A compiled template is Python bytecode,
+  loaded and run as code when a template is rendered. Whoever can write a file there can run code
+  in the application, so keep the directory owned by the application's user and writable by it
+  alone, never shared with other users or services, and never inside a directory a web server
+  publishes.
+- **Constant calls are folded.** A synchronous filter or test asking for nothing, called with
+  constant arguments as in `{{ "a"|shout }}`, is evaluated while compiling and the result is
+  stored. The engine always does this where the result is written out; `optimized` extends it to
+  every other expression, such as an `{% if %}` condition. Changing only the body of such a filter
+  therefore keeps the stale result in the cache until `cache:clear`. Anything the template
+  computes at render time, a filter asking for the context and an `async` filter are never
+  folded, which is why a filter reading per-request state must be one of them, see
+  [Extensions](#extensions).
 
 ## Profiler panel
 

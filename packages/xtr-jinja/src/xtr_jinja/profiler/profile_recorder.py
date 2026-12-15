@@ -113,10 +113,15 @@ class ProfileRecorder:
 
 
 def _innermost_running(root: Profile) -> Profile:
-    """Return the deepest profile under ``root`` still running, or ``root`` when none is."""
+    """Return the deepest profile under ``root`` still running, or ``root`` when none is.
+
+    Only the last rendering of a level is followed down, so the walk costs the depth of the
+    tree: a request calling a macro thousands of times does not copy every call made so far
+    at each one.
+    """
     innermost = root
-    children = root.children
-    while children and children[-1].ended is None:
-        innermost = children[-1]
-        children = innermost.children
+    last = root.last_child
+    while last is not None and last.ended is None:
+        innermost = last
+        last = innermost.last_child
     return innermost

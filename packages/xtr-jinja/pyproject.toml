@@ -19,7 +19,18 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # The template engine; the profiler hooks subclass its internals, so it is held to one minor.
+    # The template engine, held to one minor because code here leans on its internals. Before
+    # raising the pin, check each still holds:
+    # - ProfilingTemplate overrides Template._from_namespace, the one place every template is
+    #   built, a cached one included, and wraps root_render_func and the blocks it sets;
+    # - ProfilingCodeGenerator overrides CodeGenerator.visit_Macro and reads the macro's
+    #   variable through frame.symbols.ref and frame.toplevel;
+    # - a block's super() finds itself with list.index on Context.blocks, which compares by ==,
+    #   so a wrapped block equals the function it wraps;
+    # - TemplateRenderer.render_block adds each layout's blocks to Context.blocks as the code
+    #   the engine writes for {% extends %} does, and parses the template for its extends;
+    # - the cache salt reads jinja_pass_arg and jinja_async_variant, what the compiler checks
+    #   before calling a filter or test with constant arguments while it compiles.
     "jinja2>=3.1.6,<3.2",
     # The safe string an extension marks its HTML output with.
     "markupsafe>=2.1",

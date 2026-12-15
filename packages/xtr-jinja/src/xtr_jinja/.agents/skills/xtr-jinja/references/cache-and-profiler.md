@@ -10,23 +10,34 @@ directory of your own (`cache="<dir>"`), or nowhere (`cache=False`, which also d
   renders nothing leaves no trace on disk.
 - **Salted.** Each key mixes in the Jinja2 version, whether the environment is async, the
   whitespace options, `optimized`, the escaping strategy, the environment, template and code
-  generator classes, the tag extensions, and how every filter, test and function asks to be called.
+  generator classes, the tag extensions, whether the `{% stopwatch %}` tag times, and how every
+  filter, test and function asks to be called.
   A changed option or an extension swapped in never loads code compiled for another setup, and two
   environments can share a directory.
 - **`cache:warmup`** compiles every template that matches `file_name_pattern` (once per file,
   whichever names reach it), before the first request. It is optional: the first render compiles
   too. A template that does not compile is skipped, since it may use what only another environment
-  has; `lint:jinja` reports it. Nothing is rendered.
+  has; `lint:jinja` reports it. So is a file that is not UTF-8. Nothing is rendered.
 - **`cache:clear`** empties the kernel's cache directory, the compiled templates included, then
   warms it up again; `--no-warmup` leaves it empty.
 - **Reloading.** With `auto_reload` on (the default in debug mode) a template compiles again once
   its file's modification time changes or the file disappears. With it off, a changed template
   needs `cache:clear`.
-- **`optimized`.** The compiler folds a call it can answer while compiling. A synchronous filter
-  called with constants, `{{ "a"|shout }}`, is evaluated then and the result stored in the compiled
-  template. Changing only the body of such a filter leaves the stale result in the cache until
-  `cache:clear`. Nothing computed from the context, and no `async` filter, is folded. Switch it off
-  with `optimized=False` if filters change between deployments without their templates changing.
+- **The escaping service is salted by name.** The key holds the `autoescape_service` class and
+  method names, not their answers: changing which templates it escapes under the same names
+  needs `cache:clear`.
+- **Writable by the application alone.** A compiled template is bytecode, loaded and run as code.
+  Anyone able to write into the cache directory can run code in the application, so it belongs to
+  the application's user only: never shared, never world-writable, never under a published web
+  root.
+- **Constant calls are folded.** A synchronous filter or test asking for nothing, called with
+  constants, `{{ "a"|shout }}`, is evaluated while compiling and the result stored in the compiled
+  template. The engine does it wherever the result is written out, `optimized` or not; `optimized`
+  extends it to every other expression. Changing only the body of such a filter leaves the stale
+  result in the cache until `cache:clear`. Nothing computed from the context, no filter asking for
+  the context and no `async` filter is folded, so a filter or test reading per-request state (the
+  locale, the user) takes `needs_context=True` (`jinja2.pass_context` in an extension class) or is
+  `async`; the `trans` filter asks for the context for this reason.
 
 ## `debug:jinja`
 
@@ -69,9 +80,10 @@ JSON, each key present only when it has something in it:
 
 Templates are compiled, never rendered, and nothing is cached. Files under a directory count only
 when they match `file_name_pattern`; a file named on the command line is linted whatever its name.
-A registered directory that does not exist is skipped. An unreadable path, an unknown namespace and
-a path no directory of the namespace holds exit 1. The exit code is 1 when any template has an
-error.
+A registered directory that does not exist is skipped. An unreadable path, an unknown namespace, a
+path no directory of the namespace holds and one climbing out of them (`@blog/../..`, an absolute
+path) exit 1. A file that is not UTF-8 is reported as invalid, at the line of its first undecodable
+byte, and the rest are still linted. The exit code is 1 when any template has an error.
 
 - `txt` writes `ERROR in <file> (line N)` with the lines around it and the message, then a summary
   (`All N template files contain valid syntax.`, or the count of valid and invalid files).

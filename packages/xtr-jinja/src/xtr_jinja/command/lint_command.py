@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import Annotated, Literal, TypedDict, assert_never, final
+from typing import TYPE_CHECKING, Annotated, Literal, TypedDict, assert_never, final
 
 import jinja2
 from xtr_console import ConsoleStyle, ExitCode, Option, as_command, escape
@@ -16,6 +16,9 @@ from xtr_jinja.bundle.jinja_config import JinjaConfig  # noqa: TC001
 from xtr_jinja.loader import FilesystemLoader  # noqa: TC001 — read at runtime, as above
 
 from ._template_files import TemplateFiles
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = ["LintCommand"]
 
@@ -81,10 +84,24 @@ class LintCommand:
                 io.error(escape(refusal))
                 return ExitCode.FAILURE
         found = files.named(filename) if filename else files.every()
-        checked = [
-            _validate(environment, file.read_text(encoding="utf-8"), str(file)) for file in found
-        ]
-        return _display(io, chosen, checked)
+        return _display(io, chosen, [_validate_file(environment, file) for file in found])
+
+
+def _validate_file(environment: jinja2.Environment, file: Path) -> _Checked:
+    """Compile the template ``file`` holds; a file that is not UTF-8 is one more invalid file.
+
+    The decoding error is reported at the line of the first byte that is not UTF-8, so the
+    rest of the files are still linted and a tool reading the JSON still gets every one.
+    """
+    try:
+        source = file.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        # The whole file was decoded at once, so the error's offset is the file's.
+        line = error.object.count(b"\n", 0, error.start) + 1
+        undecodable = jinja2.TemplateSyntaxError(f"The file is not valid UTF-8: {error}", line)
+        shown = error.object.decode("utf-8", errors="replace")
+        return {"file": str(file), "source": shown, "error": undecodable}
+    return _validate(environment, source, str(file))
 
 
 def _validate(environment: jinja2.Environment, source: str, file: str) -> _Checked:

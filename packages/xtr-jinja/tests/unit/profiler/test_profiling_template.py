@@ -227,6 +227,28 @@ async def test_a_block_rendered_alone_is_recorded_without_its_template(
     assert outline(root) == ["block page.html.j2::body"]
 
 
+async def test_a_block_rendered_alone_reaches_its_parent_and_records_it_under_it(
+    recorder: ProfileRecorder, profiled: _Profiled, outline: _Outline
+) -> None:
+    renderer = TemplateRenderer(
+        profiled(
+            {
+                "layout.html.j2": _LAYOUT,
+                "page.html.j2": (
+                    '{% extends "layout.html.j2" %}'
+                    "{% block title %}{{ super() }} | Page{% endblock %}"
+                ),
+            }
+        )
+    )
+    root = recorder.begin()
+
+    rendered = await renderer.render_block("page.html.j2", "title")
+
+    assert rendered == "Base | Page"
+    assert outline(root) == ["block page.html.j2::title", "  block layout.html.j2::title"]
+
+
 async def test_a_template_built_from_a_string_is_recorded_without_a_name(
     recorder: ProfileRecorder, profiled: _Profiled, outline: _Outline
 ) -> None:
@@ -302,6 +324,29 @@ async def test_nothing_is_recorded_outside_a_profiled_request(
 
     assert rendered == "ab"
     assert recorder.root() is None
+
+
+async def test_every_one_of_many_macro_calls_is_recorded_under_the_block_making_it(
+    recorder: ProfileRecorder, profiled: _Profiled
+) -> None:
+    environment = profiled(
+        {
+            "page.html.j2": (
+                "{% macro mark() %}*{% endmacro %}"
+                "{% block body %}{% for _ in range(2000) %}{{ mark() }}{% endfor %}{% endblock %}"
+            )
+        }
+    )
+    root = recorder.begin()
+
+    rendered = await environment.get_template("page.html.j2").render_async()
+
+    (page,) = root.children
+    (body,) = page.children
+    assert rendered == "*" * 2000
+    assert (root.template_count, root.block_count, root.macro_count) == (1, 1, 2000)
+    assert [each.name for each in body.children] == ["mark"] * 2000
+    assert _running(root) == []
 
 
 # -- how long it took -------------------------------------------------------------------------

@@ -49,6 +49,15 @@ class Profile:
         """What ran while this rendering did, in the order it started."""
         return tuple(self._children)
 
+    @property
+    def last_child(self) -> Profile | None:
+        """What started last while this rendering ran; ``None`` until anything did.
+
+        Read without copying :attr:`children`, so finding where a rendering nests costs the
+        depth of the tree, however many renderings each level holds.
+        """
+        return self._children[-1] if self._children else None
+
     def add_child(self, profile: Profile) -> None:
         """Record ``profile`` as having run while this rendering did."""
         self._children.append(profile)

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from xtr_jinja.command._template_files import TemplateFiles
 from xtr_jinja.loader import FilesystemLoader
 
@@ -105,6 +107,29 @@ def test_an_unknown_namespace_is_refused(tmp_path: Path) -> None:
     assert (
         _files(tmp_path, _shop(tmp_path)).refusal("@mail")
         == 'No template paths configured for "@mail" namespace'
+    )
+
+
+@pytest.mark.parametrize(
+    "climbing",
+    ["../../secret.html.j2", "..", "sub/../../../secret.html.j2", "page.html.j2\0"],
+    ids=["up_twice", "up_once", "down_then_up", "nul_byte"],
+)
+def test_a_path_climbing_out_of_the_namespace_is_refused(tmp_path: Path, climbing: str) -> None:
+    _ = _write(tmp_path / "secret.html.j2")
+    _ = _write(tmp_path / "vendor" / "shop" / "sub" / "page.html.j2")
+
+    assert _files(tmp_path, _shop(tmp_path)).refusal(f"@shop/{climbing}") == (
+        f'"@shop/{climbing}" reaches outside the directories of the "@shop" namespace.'
+    )
+
+
+def test_an_absolute_path_within_a_namespace_is_refused(tmp_path: Path) -> None:
+    secret = _write(tmp_path / "secret.html.j2")
+    _ = _write(tmp_path / "vendor" / "shop" / "page.html.j2")
+
+    assert _files(tmp_path, _shop(tmp_path)).refusal(f"@shop/{secret}") == (
+        f'"@shop/{secret}" reaches outside the directories of the "@shop" namespace.'
     )
 
 

@@ -13,6 +13,7 @@ from jinja2.utils import import_string
 
 from .cache import SaltedFileSystemBytecodeCache, environment_salt
 from .exception import LogicError
+from .extension.stopwatch_tag import STOPWATCH_ATTRIBUTE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, MutableMapping, Sequence
@@ -193,6 +194,8 @@ def _salt(
             "optimized": options.optimized,
             "environment_class": _dotted_name(type(environment)),
             "template_class": _dotted_name(environment.template_class),
+            # The stopwatch tag compiles to a timed call only while there is a stopwatch.
+            "stopwatch": vars(environment).get(STOPWATCH_ATTRIBUTE) is not None,
         },
         autoescape_id=(
             repr(options.autoescape)

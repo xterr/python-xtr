@@ -9,12 +9,15 @@ import jinja2.ext
 import pytest
 from jinja2 import nodes
 from jinja2.compiler import CodeGenerator
+from xtr_stopwatch import Stopwatch
 
 from xtr_jinja.cache import SaltedFileSystemBytecodeCache
 from xtr_jinja.environment_factory import create_environment
 from xtr_jinja.environment_options import EnvironmentOptions
 from xtr_jinja.exception import LogicError
 from xtr_jinja.extension import AbstractExtension
+from xtr_jinja.extension.stopwatch_extension import StopwatchExtension
+from xtr_jinja.extension.stopwatch_tag import TEMPLATE_CATEGORY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -33,6 +36,7 @@ _TEMPLATES = {
     "lines.txt.j2": "{% if true %}\n  x\n{% endif %}\n",
     "filtered.html.j2": "{{ x|f }}",
     "constant.html.j2": "{{ 'a'|f }}",
+    "timed.html.j2": "{% stopwatch 'list' %}items{% endstopwatch %}",
 }
 
 
@@ -346,6 +350,21 @@ async def test_an_async_filter_never_runs_code_folded_from_a_synchronous_one(
     second = await asynchronous.get_template("constant.html.j2").render_async()
 
     assert (first, second) == ("plain a", "awaited a")
+
+
+async def test_an_environment_timing_templates_never_runs_code_compiled_untimed(
+    tmp_path: Path,
+) -> None:
+    options = EnvironmentOptions(cache_dir=str(tmp_path / "jinja"))
+    stopwatch = Stopwatch()
+    stopwatch.open_section()
+    untimed = _create(options, [StopwatchExtension(None)])
+    timed = _create(options, [StopwatchExtension(stopwatch)])
+    _ = await untimed.get_template("timed.html.j2").render_async()
+
+    _ = await timed.get_template("timed.html.j2").render_async()
+
+    assert stopwatch.get_event("list").category == TEMPLATE_CATEGORY
 
 
 def test_a_function_asking_for_the_context_changes_the_cache_key(tmp_path: Path) -> None:

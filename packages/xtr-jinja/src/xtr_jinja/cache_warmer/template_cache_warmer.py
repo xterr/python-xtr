@@ -46,7 +46,7 @@ class TemplateCacheWarmer(CacheWarmerInterface):
 
     @override
     async def warm_up(self, cache_dir: Path, build_dir: Path | None = None) -> None:
-        """Compile every template, each one only once, skipping one that does not compile.
+        """Compile every template, each one only once, skipping one that does not compile or read.
 
         A template that does not compile may call a function only an environment with some
         other bundle active has, so it is left to the first render — or to ``lint:jinja`` —
@@ -69,8 +69,12 @@ class TemplateCacheWarmer(CacheWarmerInterface):
 
 
 def _compile(environment: jinja2.Environment, name: str) -> None:
-    """Load ``name``, which compiles it into the cache; a template that does not compile is left."""
+    """Load ``name``, which compiles it into the cache; one that does not compile is left.
+
+    So is a file that is not UTF-8: the engine raises a decoding error reading it, and a
+    warmer stopping there would leave every template after it cold.
+    """
     try:
         _ = environment.get_template(name)
-    except jinja2.TemplateError:
+    except jinja2.TemplateError, UnicodeDecodeError:
         return

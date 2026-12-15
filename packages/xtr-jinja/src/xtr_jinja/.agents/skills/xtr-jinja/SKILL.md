@@ -13,9 +13,10 @@ asks for the renderer.
 ## Quick reference
 
 - `renderer: TemplateRendererInterface` is the service to ask for. `await renderer.render(name,
-  context=None)` gives a string, `renderer.stream(name, context=None)` an async iterator of
-  pieces, `await renderer.render_block(name, block, context=None)` one block (`""` when the
-  template lacks it).
+  context=None)` gives a string, `renderer.stream(name, context=None)` an async generator of
+  pieces (close it with `contextlib.aclosing` when you stop reading early),
+  `await renderer.render_block(name, block, context=None)` one block, inherited ones
+  and `super()` included (`""` when no template of the chain has it).
 - The environment is async. Never call `Template.render()` on it; it starts its own event loop and
   fails inside a running one. Use the renderer, or `await template.render_async()`.
 - Names: `page.html.j2` is the application's (`<project>/templates`), `@<bundle name>/page.html.j2`
@@ -87,7 +88,9 @@ class InvoicePage:
 - A template that does not exist raises `jinja2.TemplateNotFound`, so does a name with `..`, an
   absolute name or an unknown namespace.
 - `render_block` renders one block alone, with the context given: the way to answer a partial
-  request from a full page template.
+  request from a full page template. It follows a constant `{% extends %}` up the chain, so an
+  inherited block renders as its layout has it and `super()` works; a layout picked from a
+  variable or under a condition is not followed.
 - An undefined variable renders empty, unless `strict_variables` is on (it follows `debug`),
   which raises `jinja2.UndefinedError`.
 - A global named in `JinjaConfig.globals` is visible to every template. `app` is always there:
@@ -191,6 +194,11 @@ asyncio.run(main())
 - A method may be `async`; the template awaits it. A filter and a test may share a name. Two
   filters, two functions or two tests of one name are a `LogicError` naming both methods.
 - Set `name` to rename; the method's name is used otherwise.
+- A synchronous filter or test whose answer changes per request (the locale, the user, a context
+  variable) takes `needs_context=True`, or is `async`, even if it never reads the context. One
+  asking for nothing is called while the template compiles when its arguments are constants, and
+  that answer is kept in the compiled template and the cache for every request, whatever
+  `optimized` says. In an extension class, wrap such a filter with `jinja2.pass_context`.
 
 ## Write an extension class
 
@@ -343,7 +351,8 @@ A template using a bridge needs no setup beyond its bundle being active:
 - `lint:jinja` compiles, it does not render. Exit code 1 when any template has an error.
 - A `--format` that is not one of the listed is refused by the console with exit code 2.
 - `cache:clear` empties `kernel.cache_dir`. Changing only the body of a synchronous filter
-  called with constants needs it, because `optimized` folds such calls into the compiled template.
+  called with constants needs it, because the compiler folds such calls into the compiled
+  template. So does changing what an `autoescape_service` answers for a name.
 
 ## Read the profiler panel
 
@@ -486,5 +495,7 @@ The engine's own errors pass through unchanged: `jinja2.TemplateNotFound`,
 - Do not rely on HTML escaping in a stylesheet, a script or a JSON template. It does not apply, and
   they render unescaped.
 - Do not edit a template's compiled output or the cache directory by hand; `cache:clear`.
+- Do not point `cache` at a directory anyone but the application can write: compiled templates
+  are bytecode, loaded and run as code.
 - Do not import xtr-http-kernel or another bridged package from code that must work without it;
   only the bundle's own wiring does.

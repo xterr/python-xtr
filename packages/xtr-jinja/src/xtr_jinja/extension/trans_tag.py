@@ -46,7 +46,7 @@ class TransTag(jinja2.ext.Extension):
     placeholder such as ``%name%`` takes the template variable of its name, unless ``with``
     gives it; ``count`` picks the plural form and fills ``%count%``. In an escaped template
     the translation is markup — it may hold HTML — and every parameter but a number is
-    escaped before it is written in.
+    escaped before it is written in, a translatable one once it is translated.
 
     The translator is the one the translation extension holds, read from the environment.
     """
@@ -133,7 +133,7 @@ class TransTag(jinja2.ext.Extension):
         merged = {**defaults, **parameters}
         if not eval_context.autoescape:
             return trans(message, merged, domain, locale, count)
-        escaped = {name: _escaped(value) for name, value in merged.items()}
+        escaped = {name: _escaped(value, trans, locale) for name, value in merged.items()}
         return Markup(trans(message, escaped, domain, locale, count))  # noqa: S704 — the translation is the application's own text, its parameters escaped
 
 
@@ -157,11 +157,17 @@ def _text_of(body: list[nodes.Node], parser: Parser, lineno: int) -> str:
             )
 
 
-def _escaped(value: object) -> object:
-    """Return ``value`` escaped, unless it is a number or a message the translator translates.
+def _escaped(value: object, trans: Callable[..., str], locale: str | None) -> object:
+    """Return ``value`` escaped, unless it is a number.
 
-    A number stays one, so ``%count%`` still picks a plural form.
+    A number stays one, so ``%count%`` still picks a plural form. A translatable is
+    translated through ``trans`` into ``locale`` first, and its translation escaped: written
+    in as it is, its text and its own parameters would reach the markup unescaped.
     """
-    if isinstance(value, int | float | Decimal | TranslatableInterface):
-        return value
-    return escape(value)
+    match value:
+        case int() | float() | Decimal():
+            return value
+        case TranslatableInterface():
+            return escape(trans(value, None, None, locale, None))
+        case _:
+            return escape(value)

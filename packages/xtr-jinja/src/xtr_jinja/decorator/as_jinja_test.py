@@ -48,10 +48,16 @@ def as_jinja_test[F: Callable[..., object]](
     Without the container, :class:`~xtr_jinja.extension.AttributeExtension` builds the same
     tests from an instance.
 
+    A synchronous test asking for nothing is checked while the template compiles when its
+    arguments are constants, and its answer kept in the compiled template. One reading state
+    that changes per request, such as the user, is ``async`` or takes ``needs_context=True``,
+    even if it leaves the context unread.
+
     Args:
         method: The method, when the decorator is applied without parentheses.
         name: The test's name; the method's name when left out.
-        needs_context: Pass the render context before the value.
+        needs_context: Pass the render context before the value; this also keeps the test
+            from being checked while the template compiles.
         needs_environment: Pass the environment before the value.
 
     Raises:

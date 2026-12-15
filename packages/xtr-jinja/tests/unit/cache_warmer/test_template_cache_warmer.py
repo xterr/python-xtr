@@ -103,6 +103,17 @@ async def test_a_template_that_does_not_compile_is_skipped(tmp_path: Path) -> No
     assert len(_compiled(cache_dir)) == 1
 
 
+async def test_a_template_that_is_not_utf8_is_skipped(tmp_path: Path) -> None:
+    loader = _templates(tmp_path, {"fine.html.j2": "fine"})
+    _ = (tmp_path / "templates" / "latin.html.j2").write_bytes(b"caf\xe9")
+    cache_dir = tmp_path / "cache" / "jinja"
+    warmer = _warmer(_Environments(_environment(loader, cache_dir)), loader)
+
+    await warmer.warm_up(tmp_path / "cache")
+
+    assert len(_compiled(cache_dir)) == 1
+
+
 async def test_no_template_is_rendered(tmp_path: Path) -> None:
     loader = _templates(tmp_path, {"a.html.j2": "{{ record() }}"})
     environment = _environment(loader, tmp_path / "cache" / "jinja")

@@ -23,7 +23,10 @@ class ExtensionInterface(Protocol):
     def get_filters(self) -> Mapping[str, Callable[..., object]]:
         """Return the filters to add, by the name templates apply them with (``value|name``).
 
-        A filter may be ``async``: the environment awaits what it returns.
+        A filter may be ``async``: the environment awaits what it returns. A synchronous
+        filter asking for nothing is called while the template compiles when its arguments
+        are constants, its result kept in the compiled template; one reading state that
+        changes per request is ``async`` or asks for the context (``jinja2.pass_context``).
         """
         ...
 
@@ -37,7 +40,8 @@ class ExtensionInterface(Protocol):
     def get_tests(self) -> Mapping[str, Callable[..., object]]:
         """Return the tests to add, by the name templates check them with (``value is name``).
 
-        A test returns a truth value, or an awaitable of one.
+        A test returns a truth value, or an awaitable of one. Like a filter, a synchronous
+        test reading state that changes per request is ``async`` or asks for the context.
         """
         ...
 

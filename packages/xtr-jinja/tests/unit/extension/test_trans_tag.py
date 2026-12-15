@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, override
 
 import jinja2
 import pytest
-from xtr_translation import ArrayLoader, Translator
+from xtr_translation import ArrayLoader, StaticMessage, TranslatableMessage, Translator
 
 from xtr_jinja.environment_factory import create_environment
 from xtr_jinja.environment_options import EnvironmentOptions
@@ -124,6 +124,46 @@ async def test_in_an_unescaped_template_nothing_is_escaped() -> None:
     )
 
     assert rendered == "<b>Salut</b> <i>Ana</i>"
+
+
+async def _render_file(name: str, parameter: object) -> str:
+    environment = create_environment(
+        EnvironmentOptions(),
+        jinja2.DictLoader(
+            {name: "{% trans with {'%name%': p} into 'fr' %}Hello %name%{% endtrans %}"}
+        ),
+        [TranslationExtension(_translator())],
+        {},
+    )
+    return await environment.get_template(name).render_async(p=parameter)
+
+
+async def test_a_static_message_parameter_is_escaped_in_an_html_template() -> None:
+    rendered = await _render_file("page.html.j2", StaticMessage("<script>"))
+
+    assert rendered == "Bonjour &lt;script&gt;"
+
+
+async def test_a_translatable_parameter_is_translated_then_escaped_in_an_html_template() -> None:
+    parameter = TranslatableMessage("Hello %name%", {"%name%": "<b>"})
+
+    rendered = await _render_file("page.html.j2", parameter)
+
+    assert rendered == "Bonjour Bonjour &lt;b&gt;"
+
+
+async def test_a_static_message_parameter_is_written_as_is_in_a_text_template() -> None:
+    rendered = await _render_file("page.txt.j2", StaticMessage("<script>"))
+
+    assert rendered == "Bonjour <script>"
+
+
+async def test_a_translatable_parameter_is_translated_as_is_in_a_text_template() -> None:
+    parameter = TranslatableMessage("Hello %name%", {"%name%": "<b>"})
+
+    rendered = await _render_file("page.txt.j2", parameter)
+
+    assert rendered == "Bonjour Bonjour <b>"
 
 
 async def test_a_count_stays_a_number_in_an_escaped_template() -> None:

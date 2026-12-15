@@ -22,6 +22,12 @@ class AbstractExtension:
             @override
             def get_filters(self) -> Mapping[str, Callable[..., object]]:
                 return {"shout": str.upper}
+
+    A synchronous filter or test reading state that changes per request — the locale, the
+    user, anything of the unit of work — is ``async`` or asks for the context with
+    ``jinja2.pass_context``, even if it leaves the context unread: the engine calls one asking
+    for nothing while the template compiles when its arguments are constants, and keeps that
+    moment's answer in the compiled template, in memory and in the compiled-template cache.
     """
 
     __slots__: tuple[str, ...] = ()

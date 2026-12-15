@@ -61,6 +61,19 @@ def test_it_keeps_what_ran_under_it_in_the_order_it_ran() -> None:
     assert page.children == (title, body)
 
 
+def test_its_last_child_is_what_started_last_under_it() -> None:
+    page = _profile("template", _PAGE)
+    title, body = _profile("block", "title"), _profile("block", "body")
+    page.add_child(title)
+    page.add_child(body)
+
+    assert page.last_child is body
+
+
+def test_it_has_no_last_child_before_anything_ran_under_it() -> None:
+    assert _profile("template", _PAGE).last_child is None
+
+
 def test_its_duration_runs_from_its_start_to_its_end() -> None:
     assert _profile("template", _PAGE, 110.0, 150.0).duration == pytest.approx(40.0)
 
