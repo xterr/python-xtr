@@ -184,6 +184,40 @@ def test_file_name_refuses_a_name_holding_nothing(name: str) -> None:
         _ = sample_builder().file_name(name)
 
 
+@pytest.mark.parametrize("name", ["a b(1)", "rapport ete", "100%_done", "C:colon", "x~y!z"])
+def test_file_name_sends_any_ascii_name_as_it_is(name: str) -> None:
+    builder = sample_builder().file_name(name)
+
+    assert builder.get_headers_bag().get(_OUTPUT_FILENAME) == name
+
+
+# Live, gotenberg/gotenberg:9.14.0 through HttpxHttpClient: a header value that is not ASCII
+# never leaves — UnicodeEncodeError when the request is put together, whether the name is
+# given as text or as its UTF-8 bytes read as latin-1. Gotenberg itself would take the raw
+# UTF-8 bytes; percent-encoded or RFC 8187 text it keeps letter for letter.
+@pytest.mark.parametrize("name", ["résumé", "rapport été.pdf", "日本語", "naïve — draft"])
+def test_file_name_refuses_a_name_its_header_cannot_carry(name: str) -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match="ASCII"):
+        _ = sample_builder().file_name(name)
+
+
+def test_file_name_says_which_characters_it_cannot_send() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError) as refused:
+        _ = sample_builder().file_name("rapport été — brouillon")
+
+    assert "'é', '—'" in str(refused.value)
+
+
+def test_a_name_that_is_refused_leaves_the_builder_as_it_was() -> None:
+    builder = sample_builder().file_name("report")
+
+    with pytest.raises(InvalidBuilderConfigurationError):
+        _ = builder.file_name("résumé", Disposition.ATTACHMENT)
+
+    assert builder.get_headers_bag().all() == {_OUTPUT_FILENAME: "report"}
+    assert builder._disposition is Disposition.INLINE
+
+
 @pytest.mark.anyio
 async def test_a_file_is_shown_in_the_browser_unless_told_otherwise() -> None:
     result = await sample_builder().file_name("report").generate()
@@ -266,7 +300,7 @@ def test_a_normalizer_may_write_several_parts() -> None:
 
     payload = sample_builder().files(first, second).landscape().build_payload()
 
-    assert payload.body == {"files": first, "files_1": second, "landscape": "true"}
+    assert payload.body == {"files": (first, second), "landscape": "true"}
 
 
 def test_a_header_is_written_by_the_normalizer_declared_for_it() -> None:

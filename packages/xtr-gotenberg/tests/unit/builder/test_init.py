@@ -10,6 +10,7 @@ def test_every_exported_name_resolves() -> None:
 def test_it_exports_what_every_builder_is_made_of() -> None:
     assert sorted(builder.__all__) == [
         "AbstractBuilder",
+        "AbstractFileBuilder",
         "BodyBag",
         "BuilderInterface",
         "ConfigurationNode",

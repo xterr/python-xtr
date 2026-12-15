@@ -14,6 +14,7 @@ def test_it_exports_every_value_object_and_the_json_they_turn_into() -> None:
         "DownloadFrom",
         "EncryptionPermissions",
         "FileBookmarks",
+        "HealthStatus",
         "JsonValue",
         "Placement",
         "RedactionRegion",

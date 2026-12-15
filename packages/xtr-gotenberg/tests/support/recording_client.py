@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, final, override
 from xtr_http_client import MockResponse
 
 from xtr_gotenberg.client import GotenbergClientInterface
+from xtr_gotenberg.value_object.health_status import HealthStatus
 from xtr_gotenberg.value_object.version import Version
 
 if TYPE_CHECKING:
@@ -33,6 +34,10 @@ class RecordingClient(GotenbergClientInterface):
     async def call(self, endpoint: str, payload: Payload) -> HttpResponseInterface:
         self.calls.append((endpoint, payload))
         return self.response
+
+    @override
+    async def health(self) -> HealthStatus:
+        return HealthStatus(up=True, details={})
 
     @override
     async def version(self) -> Version:

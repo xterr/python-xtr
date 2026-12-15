@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 
 __all__ = ["Payload"]
 
-_FILES: Final = "files"
 _DOWNLOAD_FROM: Final = "downloadFrom"
 
 
@@ -26,18 +25,15 @@ class Payload:
     """The form and the headers of one request, written the way Gotenberg reads them.
 
     ``body`` is what an HTTP client takes as a multipart form: each field's name mapped to
-    its text, or to the file sent under it. ``headers`` are those that say how Gotenberg
-    handles the request. Both keep the order the builder set them in. How the request is
-    sent — the boundary, the answer read unbuffered — is the client's, not written here.
-
-    A form holds one part per name, while a request often carries several files. Gotenberg
-    reads a file by its file name, whatever field it arrives under, so the first file goes
-    under ``files`` and each further one under a numbered name of its own: ``files_1``,
-    ``files_2``. Any other field a file is sent under — ``archives``, which Gotenberg
-    unpacks — is read by its name, so it holds a single file.
+    its text, or to the files sent under it — a tuple, each file a part of its own under
+    that one name, in the order they were given, which is how any number of them go under
+    ``files``, or of archives under ``archives``. ``headers`` are those that say how
+    Gotenberg handles the request. Both keep the order the builder set them in. How the
+    request is sent — the boundary, the answer read unbuffered — is the client's, not
+    written here.
     """
 
-    body: Mapping[str, str | MultipartFile]
+    body: Mapping[str, str | tuple[MultipartFile, ...]]
     headers: Mapping[str, str]
 
     @classmethod
@@ -56,8 +52,8 @@ class Payload:
 
         Args:
             fields: The form fields, each a name and its value, in the order to send them.
-                A name given again takes the place of the text it held; a file given
-                again under ``files`` is one more file.
+                A name given again takes the place of what it held, but a file given under
+                a name already holding files is one more file sent under it.
             headers: The headers, each a name and its value.
 
         Returns:
@@ -65,15 +61,16 @@ class Payload:
 
         Raises:
             InvalidBuilderConfigurationError: When a value is of a kind no form field or
-                header can hold, or a second file is sent under a name other than ``files``.
+                header can hold.
             JsonEncodingError: When a list or an object holds what JSON cannot write.
         """
-        body: dict[str, str | MultipartFile] = {}
+        body: dict[str, str | tuple[MultipartFile, ...]] = {}
         for field, value in fields:
             if _is_left_out(field, value):
                 continue
             if isinstance(value, MultipartFile):
-                body[_part_name(body, field)] = value
+                held = body.get(field)
+                body[field] = (*held, value) if isinstance(held, tuple) else (value,)
             else:
                 body[field] = _text(field, value)
 
@@ -88,27 +85,6 @@ def _is_left_out(field: str, value: object) -> bool:
     # Nothing to download is said by not sending the field, which Gotenberg answers with a
     # 400 when it is empty.
     return value is None or (field == _DOWNLOAD_FROM and value in ([], ()))
-
-
-def _part_name(body: Mapping[str, object], field: str) -> str:
-    """Return the name one more file sent as ``field`` goes under: each part needs its own.
-
-    Raises:
-        InvalidBuilderConfigurationError: When ``field`` already holds a part and is not
-            ``files``: Gotenberg reads it by its name, so the file cannot go under another.
-    """
-    if field not in body:
-        return field
-    if field != _FILES:
-        raise InvalidBuilderConfigurationError(
-            f"A request carries one file under '{field}', and a second one was given: only "
-            f"files sent under '{_FILES}' can each take a name of their own"
-        )
-    number = 1
-    while f"{_FILES}_{number}" in body:
-        number += 1
-
-    return f"{_FILES}_{number}"
 
 
 def _text(name: str, value: object) -> str:

@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from xtr_http_client_contracts import HttpResponseInterface
 
     from xtr_gotenberg.builder.payload import Payload
+    from xtr_gotenberg.value_object.health_status import HealthStatus
     from xtr_gotenberg.value_object.version import Version
 
 __all__ = ["GotenbergClientInterface"]
@@ -34,6 +35,16 @@ class GotenbergClientInterface(Protocol):
 
         Returns:
             The answer, its body not read yet.
+        """
+        ...
+
+    async def health(self) -> HealthStatus:
+        """Ask the server whether it can make documents.
+
+        A server that is down says so, and that is an answer rather than a failure.
+
+        Returns:
+            The health the server reports.
         """
         ...
 

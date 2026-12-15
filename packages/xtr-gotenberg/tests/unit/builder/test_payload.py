@@ -111,23 +111,25 @@ def test_a_field_written_twice_holds_what_was_written_last() -> None:
     }
 
 
-def test_a_file_is_sent_as_the_part_it_is() -> None:
-    assert _body(("files", _FIRST)) == {"files": _FIRST}
+def test_a_file_is_sent_under_its_field_as_a_list_of_one() -> None:
+    assert _body(("files", _FIRST)) == {"files": (_FIRST,)}
 
 
-def test_each_further_file_takes_a_numbered_name_of_its_own() -> None:
+def test_every_file_given_under_one_field_is_sent_under_it_in_the_order_given() -> None:
     body = _body(("files", _FIRST), ("landscape", True), ("files", _SECOND), ("files", _THIRD))
 
-    assert body == {"files": _FIRST, "landscape": "true", "files_1": _SECOND, "files_2": _THIRD}
+    assert body == {"files": (_FIRST, _SECOND, _THIRD), "landscape": "true"}
 
 
-def test_a_second_file_under_any_other_name_is_refused_naming_it() -> None:
-    with pytest.raises(InvalidBuilderConfigurationError, match="archives"):
-        _ = _body(("archives", _FIRST), ("archives", _SECOND))
+def test_several_archives_are_sent_under_their_own_field() -> None:
+    assert _body(("archives", _FIRST), ("files", _THIRD), ("archives", _SECOND)) == {
+        "archives": (_FIRST, _SECOND),
+        "files": (_THIRD,),
+    }
 
 
-def test_one_file_under_another_name_is_sent_under_it() -> None:
-    assert _body(("archives", _FIRST), ("files", _SECOND)) == {"archives": _FIRST, "files": _SECOND}
+def test_a_file_given_after_text_under_one_name_takes_its_place() -> None:
+    assert _body(("files", "a.pdf"), ("files", _FIRST)) == {"files": (_FIRST,)}
 
 
 def test_json_holding_what_json_cannot_write_is_refused_naming_the_field() -> None:

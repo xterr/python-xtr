@@ -106,16 +106,29 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
         dropped here: ``report.pdf`` and ``report`` both give ``report.pdf``. Any other dot
         is part of the name: ``report.final`` gives ``report.final.pdf``.
 
+        The name travels in an HTTP header, which the HTTP client writes in ASCII only. A
+        name holding anything else is therefore refused here, rather than fail when the
+        request is sent, and is never rewritten into a name nobody asked for.
+
         Args:
-            name: The name of the file, with or without its extension.
+            name: The name of the file, in ASCII, with or without its extension.
             disposition: Whether a browser the file is passed on to shows it or saves it.
 
         Returns:
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When ``name`` holds no name.
+            InvalidBuilderConfigurationError: When ``name`` holds no name, or a character
+                that is not ASCII.
         """
+        if not name.isascii():
+            held = ", ".join(
+                f"'{character}'" for character in dict.fromkeys(name) if not character.isascii()
+            )
+            raise InvalidBuilderConfigurationError(
+                "A file name is sent to Gotenberg in an HTTP header, which the HTTP client "
+                f"writes in ASCII only: '{name}' holds {held}. Give the file an ASCII name"
+            )
         stem, _, extension = name.rpartition(".")
         kept = stem if stem and extension.lower() in _WRITTEN_EXTENSIONS else name
         if not kept.strip():

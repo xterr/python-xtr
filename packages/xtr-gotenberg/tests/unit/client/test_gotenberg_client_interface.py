@@ -7,6 +7,7 @@ import pytest
 from tests.support.recording_client import RecordingClient
 from xtr_gotenberg.builder import Payload
 from xtr_gotenberg.client import GotenbergClientInterface
+from xtr_gotenberg.value_object import HealthStatus
 from xtr_gotenberg.value_object.version import Version
 
 if TYPE_CHECKING:
@@ -19,6 +20,9 @@ class _Unreachable:
     async def call(self, endpoint: str, payload: Payload) -> HttpResponseInterface:
         raise ConnectionError(endpoint, payload)
 
+    async def health(self) -> HealthStatus:
+        return HealthStatus(up=False, details={})
+
     async def version(self) -> Version:
         return Version.parse("9.14.0")
 
@@ -29,10 +33,24 @@ def test_a_structural_match_satisfies_the_interface() -> None:
 
 def test_a_class_that_cannot_call_does_not_satisfy_the_interface() -> None:
     class _VersionOnly:
+        async def health(self) -> HealthStatus:
+            return HealthStatus(up=True, details={})
+
         async def version(self) -> Version:
             return Version.parse("9.14.0")
 
     assert not isinstance(_VersionOnly(), GotenbergClientInterface)
+
+
+def test_a_class_that_cannot_report_its_health_does_not_satisfy_the_interface() -> None:
+    class _NoHealth:
+        async def call(self, endpoint: str, payload: Payload) -> HttpResponseInterface:
+            raise ConnectionError(endpoint, payload)
+
+        async def version(self) -> Version:
+            return Version.parse("9.14.0")
+
+    assert not isinstance(_NoHealth(), GotenbergClientInterface)
 
 
 def test_the_recording_client_is_a_gotenberg_client() -> None:
@@ -62,3 +80,8 @@ async def test_the_recording_client_answers_with_its_response() -> None:
 @pytest.mark.anyio
 async def test_the_recording_client_runs_the_pinned_release() -> None:
     assert await RecordingClient().version() == Version.parse("9.14.0")
+
+
+@pytest.mark.anyio
+async def test_the_recording_client_is_up() -> None:
+    assert (await RecordingClient().health()).up
