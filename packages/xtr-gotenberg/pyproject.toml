@@ -60,6 +60,8 @@ dev = [
     "xtr-http-kernel>=7.10,<8",
     "xtr-web-profiler>=7.10,<8",
     "xtr-stopwatch>=7.10,<8",
+    # The live suite signs a PDF with a self-signed PKCS#12 certificate it makes for the run.
+    "cryptography>=46",
 ]
 
 [build-system]
@@ -172,10 +174,14 @@ include = ["src", "tests"]
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-config", "--strict-markers"]
+# The live suite talks to a real Gotenberg server, which CI never runs: a plain `pytest` leaves
+# it out even where GOTENBERG_URL happens to be set. It runs only when asked for by name —
+# `GOTENBERG_URL=http://127.0.0.1:3000 uv run pytest -m live tests/live` — the `-m` given on
+# the command line taking the place of this one.
+addopts = ["-ra", "--strict-config", "--strict-markers", "-m", "not live"]
 filterwarnings = ["error"]
 markers = [
-    "live: talks to a real Gotenberg server at GOTENBERG_URL (skipped when it is unset)",
+    "live: talks to a real Gotenberg server at GOTENBERG_URL; run only with -m live, and skipped when GOTENBERG_URL is unset",
 ]
 
 [tool.coverage.run]
