@@ -29,6 +29,9 @@ _FILES: Final = "files"
 # ``files``, and a download is stored as if it had been uploaded.
 _FILE_GIVING_FIELDS: Final = (_FILES, "archives", "downloadFrom")
 
+# Up to this many accepted extensions are listed when a file is refused.
+_LISTED_EXTENSIONS: Final = 10
+
 
 class FilesBehavior(BuilderInterface, ABC):
     """The files a route works on, sent under ``files`` in the order the builder chose.
@@ -140,11 +143,15 @@ class FilesBehavior(BuilderInterface, ABC):
         """
         allowed = self._allowed_file_extensions
         refused = [file.filename for file in uploads if _extension(file.filename) not in allowed]
-        if refused:
-            raise InvalidBuilderConfigurationError(
-                f"The route takes {', '.join(sorted(allowed))} files only; "
-                f"{', '.join(map(repr, refused))} given"
-            )
+        if not refused:
+            return
+        # A long allow-list (the office route takes over a hundred) would bury the file named.
+        given = ", ".join(map(repr, refused))
+        if len(allowed) > _LISTED_EXTENSIONS:
+            message = f"The route takes none of {given}: their extension is not one it reads"
+        else:
+            message = f"The route takes {', '.join(sorted(allowed))} files only; {given} given"
+        raise InvalidBuilderConfigurationError(message)
 
     @normalize_payload(_FILES)
     def _normalize_files(

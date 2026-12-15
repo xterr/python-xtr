@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import TYPE_CHECKING, Final, cast, final
 
 from xtr_http_client_contracts import MultipartFile
@@ -35,8 +36,10 @@ class Payload:
     written here.
     """
 
-    body: Mapping[str, str | tuple[MultipartFile, ...]]
-    headers: Mapping[str, str]
+    # Neither is shown by repr: the body may hold passwords and key bytes, the headers a
+    # webhook's credentials, and a repr ends up in logs and error messages.
+    body: Mapping[str, str | tuple[MultipartFile, ...]] = dataclass_field(repr=False)
+    headers: Mapping[str, str] = dataclass_field(repr=False)
 
     @classmethod
     def create(

@@ -206,3 +206,10 @@ def test_headers_are_sent_in_the_order_given() -> None:
 def test_a_file_is_no_header() -> None:
     with pytest.raises(InvalidBuilderConfigurationError, match="Gotenberg-Trace"):
         _ = _headers(("Gotenberg-Trace", _FIRST))
+
+
+def test_repr_leaves_the_body_and_headers_out() -> None:
+    payload = Payload({"userPassword": "s3cret"}, {"Gotenberg-Webhook-Extra-Http-Headers": "tok3n"})
+
+    assert "s3cret" not in repr(payload)
+    assert "tok3n" not in repr(payload)

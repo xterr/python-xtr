@@ -79,3 +79,10 @@ def test_it_cannot_be_changed() -> None:
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(file, field, "other.pdf")
+
+
+def test_repr_leaves_the_content_out() -> None:
+    file = MultipartFile(b"-----BEGIN PRIVATE KEY-----", "key.pem")
+
+    assert "PRIVATE" not in repr(file)
+    assert "key.pem" in repr(file)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, final
 
 from .exception import InvalidArgumentError
@@ -48,7 +48,9 @@ class MultipartFile:
             or holds a path separator.
     """
 
-    content: bytes | os.PathLike[str] | AsyncIterable[bytes]
+    # Left out of repr: bytes in hand may be a private key or a whole document, and a repr
+    # ends up in logs and error messages.
+    content: bytes | os.PathLike[str] | AsyncIterable[bytes] = field(repr=False)
     filename: str
     content_type: str | None = None
 
