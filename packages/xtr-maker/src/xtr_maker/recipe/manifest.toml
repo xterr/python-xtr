@@ -15,6 +15,6 @@
 
 [notes]
 check = [
-  "<script> debug:bundles — maker is listed and active in dev",
+  "<script> debug:bundles — maker is listed and active in dev, console and jinja required",
   "<script> list make — the make:* commands, one for each library whose bundle is active",
 ]

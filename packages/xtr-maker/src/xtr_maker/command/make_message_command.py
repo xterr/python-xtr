@@ -32,8 +32,8 @@ _ATTEMPTS: Final = 3
 _LINE_LENGTH: Final = 88
 """The formatter's default line length: a longer decorator is written one argument per line."""
 
-_MESSAGE_TEMPLATE: Final = "message/message.py.jinja"
-_HANDLER_TEMPLATE: Final = "message/message_handler.py.jinja"
+_MESSAGE_TEMPLATE: Final = "@maker/message/message.py.jinja"
+_HANDLER_TEMPLATE: Final = "@maker/message/message_handler.py.jinja"
 
 
 @final

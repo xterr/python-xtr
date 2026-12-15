@@ -20,6 +20,7 @@ To use a package alone, install it with `uv add` and read its README.
 | [xtr-logging](https://github.com/xterr/python-xtr/tree/main/packages/xtr-logging) | Channels, handlers, processors and formatters behind one logger interface. | [API](https://xterr.github.io/python-xtr/api/xtr_logging/) |
 | [xtr-clock](https://github.com/xterr/python-xtr/tree/main/packages/xtr-clock) | A clock that the container gives to your code, a date and time with a time zone, and a frozen clock for tests. | [API](https://xterr.github.io/python-xtr/api/xtr_clock/) |
 | [xtr-stopwatch](https://github.com/xterr/python-xtr/tree/main/packages/xtr-stopwatch) | Measures named events in sections. Each request that runs at the same time keeps its own events. | [API](https://xterr.github.io/python-xtr/api/xtr_stopwatch/) |
+| [xtr-jinja](https://github.com/xterr/python-xtr/tree/main/packages/xtr-jinja) | Renders templates through one shared async environment. Each bundle has a template folder that the application can replace file by file. It also has lint and debug commands, a cache and a profiler panel. | [API](https://xterr.github.io/python-xtr/api/xtr_jinja/) |
 
 ## HTTP
 

@@ -10,7 +10,7 @@
   passport arrive already masked.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set firewall = collector.data.get("firewall") or {} %}
 {% set token = collector.data.get("token") %}
 {% set decisions = collector.data.get("decisions") or [] %}

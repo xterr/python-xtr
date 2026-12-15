@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 __all__ = ["RelationWriter"]
 
-_ASSOCIATION_TEMPLATE: Final = "entity/association_table.py.jinja"
+_ASSOCIATION_TEMPLATE: Final = "@maker/entity/association_table.py.jinja"
 
 
 @dataclass(frozen=True, slots=True)

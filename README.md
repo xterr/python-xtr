@@ -38,6 +38,7 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-http-kernel](packages/xtr-http-kernel) | A request lifecycle for FastAPI applications: requests turned into responses through events, wired by a container. |
 | [xtr-http-message](packages/xtr-http-message) | The HTTP message interfaces implemented: requests, responses, streams, URIs, uploaded files and one factory for all six. |
 | [xtr-http-message-contracts](packages/xtr-http-message-contracts) | The HTTP message interfaces alone: requests, responses, streams, URIs, uploaded files and their factories. |
+| [xtr-jinja](packages/xtr-jinja) | Templates rendered through one shared async Jinja environment: a template folder per bundle the application can override, extensions, lint and debug commands, a compiled template cache and a profiler panel. |
 | [xtr-logging](packages/xtr-logging) | Channels, handlers, processors and formatters behind one logger interface. |
 | [xtr-logging-contracts](packages/xtr-logging-contracts) | The logging interface alone, for libraries that log but should not choose how. |
 | [xtr-mailer](packages/xtr-mailer) | Email sent through SMTP, sendmail or a provider's API — picked by DSN, in-process or queued on a message bus, with failover, round-robin, envelope and header overrides, DKIM and S/MIME signing. |
@@ -131,6 +132,9 @@ graph LR
     webprofiler[xtr-web-profiler] --> httpkernel
     webprofiler --> di
     webprofiler --> httpmsgcon
+    webprofiler --> jinja
+    jinja[xtr-jinja] --> di
+    jinja --> clock
     httpfoundation[xtr-http-foundation] --> httpmsgcon
     httpfoundation --> clock
     httpclientcon[xtr-http-client-contracts] --> httpmsgcon
@@ -290,6 +294,7 @@ graph LR
     recipes --> console
     maker[xtr-maker] --> di
     maker --> console
+    maker --> jinja
     maker -. optional .-> messenger
     maker -. optional .-> scheduler
     maker -. optional .-> webhook

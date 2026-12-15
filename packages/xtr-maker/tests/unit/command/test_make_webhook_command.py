@@ -9,7 +9,8 @@ from xtr_console import ExitCode
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_webhook_command import MakeWebhookCommand
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ async def _run(
 ) -> int:
     manager = FileManager(project, "app")
     command = MakeWebhookCommand(manager, ["github"])
-    return await command(style.io, Generator(manager, TemplateRenderer()), name, matcher=matcher)
+    return await command(style.io, Generator(manager, shipped_renderer()), name, matcher=matcher)
 
 
 def _read(project: Path, path: str) -> str:

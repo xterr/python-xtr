@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_jinja import FilesystemLoader
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 def _generator(project: Path, *, final_classes: bool = True) -> Generator:
     return Generator(
         FileManager(project, "app"),
-        TemplateRenderer((FIXTURES / "templates",)),
+        TemplateRenderer(FilesystemLoader([str(FIXTURES / "templates")])),
         final_classes=final_classes,
     )
 

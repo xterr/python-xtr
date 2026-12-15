@@ -9,7 +9,8 @@ from xtr_console import ExitCode
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_entity_command import MakeEntityCommand
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ async def _run(
     **options: Unpack[_Options],
 ) -> int:
     manager = FileManager(project, "app")
-    renderer = TemplateRenderer()
+    renderer = shipped_renderer()
     generator = Generator(manager, renderer, final_classes=final_classes)
     command = MakeEntityCommand(manager, renderer)
     return await command(style.io, generator, name, **options)

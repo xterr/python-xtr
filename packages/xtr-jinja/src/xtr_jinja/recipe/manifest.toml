@@ -1,0 +1,24 @@
+# The recipe for xtr-jinja: what *Use in an application* in the README
+# takes, as data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+"xtr_jinja.bundle:JinjaBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle's own defaults written out, as the place the application's
+# template settings are changed.
+"config/packages/jinja.py" = "files/config/jinja.py.tmpl"
+
+# No [env], and nothing to ignore: compiled templates are cached under
+# kernel.cache_dir, which is ignored already.
+
+[gitignore]
+lines = []
+
+[notes]
+steps = [
+  "Create the templates directory beside the application package — <project>/templates — and put the application's templates there; a copy under <project>/templates/bundles/<bundle name>/ overrides that bundle's template of the same name.",
+]
+check = ["<script> debug:bundles — jinja is listed and active"]

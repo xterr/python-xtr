@@ -28,7 +28,7 @@ _ATTEMPTS: Final = 3
 _COMMAND_NAME: Final = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?::[A-Za-z0-9_][A-Za-z0-9_-]*)*")
 """A console name: words of letters, digits, '_' and '-', namespaces before ':'."""
 
-_TEMPLATE: Final = "command/command.py.jinja"
+_TEMPLATE: Final = "@maker/command/command.py.jinja"
 
 _ARGUMENT_TYPES: Final = ("str", "int", "float", "list", "enum")
 _OPTION_TYPES: Final = ("bool", "str", "int", "float", "list", "enum")

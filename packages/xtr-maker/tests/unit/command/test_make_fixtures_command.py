@@ -9,7 +9,8 @@ from xtr_console import ExitCode
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_fixtures_command import MakeFixturesCommand
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ async def _run(
     project: Path, style: CapturedStyle, name: str | None = None, *, final_classes: bool = True
 ) -> int:
     manager = FileManager(project, "app")
-    generator = Generator(manager, TemplateRenderer(), final_classes=final_classes)
+    generator = Generator(manager, shipped_renderer(), final_classes=final_classes)
     return await MakeFixturesCommand(manager)(style.io, generator, name)
 
 

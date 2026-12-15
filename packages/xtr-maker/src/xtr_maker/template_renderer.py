@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import ast
-from importlib.resources import files
 from typing import TYPE_CHECKING, Final, final
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from xtr_jinja import EnvironmentOptions, create_environment
 
 from .exception import GeneratedSourceError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from pathlib import Path
+    from collections.abc import Mapping
+
+    from xtr_jinja import FilesystemLoader
 
 __all__ = ["TemplateRenderer"]
 
@@ -24,11 +24,15 @@ _PYTHON_TEMPLATE: Final = ".py.jinja"
 class TemplateRenderer:
     """Renders the makers' templates, and checks that Python source comes out.
 
-    Templates are read from the directories given, then from the
-    ``templates`` directory shipped in this package, so a directory listed
-    first can replace a shipped template of the same name. A value a template
-    names but the maker did not pass is an error, never an empty string, and
-    nothing is escaped: the output is code, not markup.
+    Templates are read through the loader given. In an application it is the jinja
+    bundle's: this package's templates are ``@maker/<path>``, looked up in the
+    application's ``templates/bundles/maker/`` before the package's own, so a copy there
+    replaces a shipped template; ``@!maker/<path>`` is always the shipped one.
+
+    The templates render through an environment of their own, not the application's:
+    synchronous, compiled in memory only, and set for code. A value a template names but
+    the maker did not pass is an error, never an empty string, and nothing is escaped: the
+    output is code, not markup.
 
     Every template ending in ``.py.jinja`` is parsed once rendered. A template
     that renders source with a syntax error — through its own fault or a value
@@ -38,24 +42,28 @@ class TemplateRenderer:
 
     __slots__ = ("_environment",)
 
-    def __init__(self, template_dirs: Sequence[Path] = ()) -> None:
-        """Read templates from ``template_dirs``, then from this package's ``templates``."""
-        shipped = str(files("xtr_maker").joinpath("templates"))
-        self._environment = Environment(
-            loader=FileSystemLoader([*map(str, template_dirs), shipped]),
-            undefined=StrictUndefined,
-            trim_blocks=True,
-            lstrip_blocks=True,
-            keep_trailing_newline=True,
-            autoescape=False,  # noqa: S701 — renders Python source, never HTML.
+    def __init__(self, loader: FilesystemLoader) -> None:
+        """Read templates through ``loader``."""
+        self._environment = create_environment(
+            EnvironmentOptions(
+                strict_variables=True,
+                autoescape=False,
+                cache_dir=None,
+                trim_blocks=True,
+                lstrip_blocks=True,
+                keep_trailing_newline=True,
+                enable_async=False,
+            ),
+            loader,
+            extensions=(),
+            globals_={},
         )
 
     def render(self, template: str, context: Mapping[str, object]) -> str:
         """Render ``template`` with ``context``.
 
         Args:
-            template: The template's path under a template directory,
-                ``/``-separated.
+            template: The template's name, such as ``@maker/message/message.py.jinja``.
             context: The values the template reads.
 
         Returns:
@@ -64,7 +72,7 @@ class TemplateRenderer:
         Raises:
             GeneratedSourceError: When ``template`` ends in ``.py.jinja`` and
                 what it rendered does not parse as Python.
-            jinja2.TemplateNotFound: When no template directory holds ``template``.
+            jinja2.TemplateNotFound: When the loader finds no template of that name.
             jinja2.UndefinedError: When the template reads a value ``context``
                 does not hold.
         """

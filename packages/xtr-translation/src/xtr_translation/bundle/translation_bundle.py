@@ -11,7 +11,6 @@ extract and exchange the translations with a provider.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast, final, override
 
@@ -292,27 +291,24 @@ def _enabled_locales(builder: ContainerBuilder) -> object:
     return "%http_kernel.enabled_locales%" if bundle_active(builder, "http_kernel") else ()
 
 
-def _bundle_directories(builder: ContainerBuilder) -> dict[str, str]:
-    """Map each active bundle to the directory of the package it ships in.
+def _bundle_paths(builder: ContainerBuilder) -> dict[str, str]:
+    """Map each active bundle to its directory, as ``kernel.bundles_metadata`` publishes it.
 
-    The packages are already imported — the bundles were — so this only reads where they
-    are; nothing on disk is looked at.
+    The kernel stores the paths escaped; they are unescaped here, back to the paths as
+    written, so they are escaped once more with the values handed on beside them.
     """
-    bundles = cast("Mapping[str, str]", builder.get_parameter("kernel.bundles"))
-    directories: dict[str, str] = {}
-    for name, qualified in bundles.items():
-        package = sys.modules.get(qualified.partition(":")[0].split(".")[0])
-        location = getattr(package, "__file__", None)
-        if isinstance(location, str):
-            directories[name] = str(Path(location).parent)
-    return directories
+    metadata = cast(
+        "Mapping[str, Mapping[str, str]]",
+        builder.get_parameter_bag().unescape_value(
+            builder.get_parameter("kernel.bundles_metadata")
+        ),
+    )
+    return {name: bundle["path"] for name, bundle in metadata.items()}
 
 
 def _resource_directories(builder: ContainerBuilder, config: TranslationConfig) -> tuple[str, ...]:
     """Return the translation directories, the first read first and the last winning."""
-    bundled = tuple(
-        str(Path(directory) / "translations") for directory in _bundle_directories(builder).values()
-    )
+    bundled = tuple(str(Path(path) / "translations") for path in _bundle_paths(builder).values())
     return (*bundled, *config.paths, config.default_path)
 
 
@@ -330,7 +326,7 @@ def _configure_commands(builder: ContainerBuilder, config: TranslationConfig) ->
 
     locale = _default_locale(builder)
     enabled = _enabled_locales(builder)
-    bundles = _bundle_directories(builder)
+    bundles = _bundle_paths(builder)
     written = _escaped(builder, (*config.paths, config.default_path))
     searched = cast(
         "Mapping[str, object]",

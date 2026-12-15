@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
-from xtr_dependency_injection import Kernel
+from xtr_dependency_injection import Bundle, Kernel, as_bundle
 from xtr_dependency_injection.testing import assert_zero_config
 from xtr_http_kernel.bundle import HttpKernelBundle
 from xtr_logging.bundle import LoggingBundle
@@ -80,6 +80,47 @@ async def test_the_translator_is_a_unit_participant_and_its_locale_detached() ->
         translator.unit_ended(token)
 
         assert translator.get_locale() == "en"
+
+
+def _shipping_kernel(shipped: Path) -> Kernel:
+    """A kernel with a bundle whose French messages are in ``shipped``, wherever its code is."""
+    (shipped / "translations").mkdir(parents=True)
+    _ = (shipped / "translations" / "messages.fr.json").write_text('{"shipped": "Expédié"}')
+
+    @as_bundle("shipping")
+    class ShippingBundle(Bundle):
+        @override
+        def get_path(self) -> str:
+            return str(shipped)
+
+    return Kernel(
+        "tests.fixtures.app_translation",
+        env="test",
+        bundles={TranslationBundle: {"all": True}, ShippingBundle: {"all": True}},
+    )
+
+
+async def test_a_bundle_translations_are_read_from_the_path_the_kernel_publishes(
+    tmp_path: Path,
+) -> None:
+    # A directory name reading as a parameter reference: escaped neither too little nor twice.
+    async with await _shipping_kernel(tmp_path / "%shipping%").boot() as booted:
+        translator = await booted.container.get(TranslatorInterface)
+        message = translator.trans("shipped", locale="fr")
+
+    assert message == "Expédié"
+
+
+async def test_the_debug_command_reads_a_bundle_from_the_path_the_kernel_publishes(
+    tmp_path: Path,
+) -> None:
+    async with await _shipping_kernel(tmp_path / "%shipping%").boot() as booted:
+        command = await booted.container.get(TranslationDebugCommand)
+
+    tester = command_tester(command, "debug:translation")
+    _ = await tester.execute(["fr", "shipping"])
+
+    assert "Expédié" in tester.display, tester.display
 
 
 async def test_the_lint_command_lints_the_application_files() -> None:

@@ -20,7 +20,9 @@ them and the panels that show them.
   `xtr_web_profiler.bundle`.
 - What is profiled is the http kernel's business: `HttpKernelConfig.profiler` — see the
   `xtr-http-kernel` skill.
-- Template names: `"@<import package>/<path under templates/>"`.
+- Template names: `"@<bundle name>/<path under templates/>"`, resolved by `xtr-jinja`; the
+  package's own are `@web_profiler/...`, and an application overrides one with a file of the same
+  name in `templates/bundles/web_profiler/`.
 
 ## Open frame links in the editor
 
@@ -47,7 +49,7 @@ Register the collector in the library's bundle with the template it is shown wit
 ```jinja
 {# src/xtr_orm/templates/collector/orm.html.j2 #}
 {% block toolbar %}
-  {% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+  {% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
   {% set icon %}<span class="xtr-toolbar-value">{{ collector.data.count }} queries</span>{% endset %}
   {% set text %}<b>Time</b> {{ collector.data.duration_ms | format_ms }}{% endset %}
   {{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name)) }}
@@ -63,10 +65,20 @@ Register the collector in the library's bundle with the template it is shown wit
   `open_file_url`, `csp_script_nonce`, `csp_style_nonce`; any other name fails.
 - `toolbar_item(name, icon, text, link=None, status="normal")`, `status` one of `normal`, `green`,
   `yellow`, `red`.
-- Filters: `profiler_dump` (a `clone_var` tree), `format_bytes`, `format_ms`, `format_time`,
-  `file_link(file, line)`.
+- Filters, added by the package's `WebProfilerExtension`: `profiler_dump` (a `clone_var` tree),
+  `format_bytes`, `format_ms`, `format_time`, `file_link(file, line)`; and the function
+  `dump(value)`.
+- A panel imports the toolbar macro from `@web_profiler/profiler/toolbar_item.html.j2`.
 - An inline `<script>` or `<style>` carries `nonce="{{ csp_script_nonce }}"` /
   `nonce="{{ csp_style_nonce }}"`.
+
+## Change a page of the profiler
+
+Copy the template under the application's templates folder, in `templates/bundles/web_profiler/`,
+keeping its path: `templates/bundles/web_profiler/profiler/layout.html.j2` replaces
+`@web_profiler/profiler/layout.html.j2`. `{% extends "@!web_profiler/profiler/layout.html.j2" %}`
+in it reaches the package's own copy. Rendering is asynchronous: `TemplateManager.render` and
+`render_block`, and the toolbar middleware's `snippet` and `redirect_page`, are coroutines.
 
 ## Read a profile in a test
 
@@ -95,9 +107,11 @@ Point `HttpKernelConfig.profiler.storage_path` at the test's folder to read its 
 2. The recipe lists `WebProfilerBundle: {"dev": True}` in `config/bundles.py` and writes
    `config/routes/dev/web_profiler.py`, serving `/_wdt` and `/_profiler`.
 3. Call `setup(app, kernel)` where the application is built, if it does not already.
-4. Install `xtr-logging` beside it for the log panel.
-5. Check: `debug:bundles` shows `web_profiler` active in `dev`; an HTML page shows the toolbar;
-   `GET /_profiler/latest` answers.
+4. Install `xtr-logging` beside it for the log panel. The http kernel's and the jinja bundles come
+   with it, required outright.
+5. Check: `debug:bundles` shows `web_profiler` active in `dev`, with `http_kernel`,
+   `event_dispatcher` and `jinja`; an HTML page shows the toolbar; `GET /_profiler/latest`
+   answers.
 6. Remove: `uv run xtr-recipes recipes:remove xtr-web-profiler`.
 
 ## Errors

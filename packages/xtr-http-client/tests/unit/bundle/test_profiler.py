@@ -39,7 +39,7 @@ def test_the_collector_is_registered_as_the_http_client_panel() -> None:
             DATA_COLLECTOR_TAG,
             {
                 "name": "http_client",
-                "template": "@xtr_http_client/collector/http_client.html.j2",
+                "template": "@http_client/collector/http_client.html.j2",
                 "priority": 250,
             },
         )

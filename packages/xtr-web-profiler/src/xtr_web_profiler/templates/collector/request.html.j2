@@ -6,7 +6,7 @@
   with it and reads nothing from around it.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set code = collector.data.get("status_code") or 0 %}
 {% set status = "green" if 200 <= code < 300 else ("yellow" if 300 <= code < 400 else ("red" if code >= 400 else "normal")) %}
 {% set icon %}

@@ -113,6 +113,7 @@ xtr-http-client-contracts = { path = "../../packages/xtr-http-client-contracts",
 xtr-http-foundation      = { path = "../../packages/xtr-http-foundation", editable = true }
 xtr-http-message         = { path = "../../packages/xtr-http-message", editable = true }
 xtr-http-message-contracts = { path = "../../packages/xtr-http-message-contracts", editable = true }
+xtr-jinja                = { path = "../../packages/xtr-jinja", editable = true }
 xtr-lock                 = { path = "../../packages/xtr-lock", editable = true }
 xtr-logging              = { path = "../../packages/xtr-logging", editable = true }
 xtr-logging-contracts    = { path = "../../packages/xtr-logging-contracts", editable = true }

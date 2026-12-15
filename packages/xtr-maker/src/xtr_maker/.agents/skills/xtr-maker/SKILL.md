@@ -144,8 +144,10 @@ it seeds. A name without `Fixtures` at its end gets it. Then fill `load` and run
    `<app>/config/bundles.py`, and `MakerBundle: {"dev": True}` in `BUNDLES`, which the recipe
    writes. Production without the development dependencies still starts: the kernel stands in for
    the bundle there, which is not active, and never needs its package.
-4. **Brings along** — the console bundle. The messenger, scheduler, webhook, orm and event
-   dispatcher bundles are read, never required: each decides which makers exist.
+4. **Brings along** — the console bundle, and the jinja bundle, whose loader finds the makers'
+   templates: `@maker/<path>`, a copy in the application's `templates/bundles/maker/<path>`
+   first. The messenger, scheduler, webhook, orm and event dispatcher bundles are read, never
+   required: each decides which makers exist.
 5. **Configure** — nothing to configure: the code goes into `kernel.package`, found where the
    import system loads it, and classes are `@final`. To change either, write the settings into
    the `dev` environment folder — production does not install this package, and only a `dev`
@@ -167,7 +169,8 @@ it seeds. A name without `Fixtures` at its end gets it. Then fill `load` and run
 8. **Remove** — `uv run xtr-recipes recipes:remove xtr-maker`: `uv remove --dev xtr-maker`, then a
    sync that drops the `BUNDLES` entry. Delete `<app>/config/packages/dev/maker.py` if you wrote
    one. The generated code stays yours.
-9. **Check** — `debug:bundles` lists `maker` as active in `dev`; `list make` shows the makers.
+9. **Check** — `debug:bundles` lists `maker` as active in `dev`, and `console` and `jinja` as
+   `required`; `list make` shows the makers.
 
 ## Errors
 

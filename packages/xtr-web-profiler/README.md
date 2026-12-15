@@ -140,12 +140,13 @@ blocks:
 - `head` — anything the panel needs in the page's head.
 
 The template is a file of the collector's own package, under `templates/`, named
-`"@<import package>/<path>"`; the package needs no template engine of its own:
+`"@<bundle name>/<path>"`, resolved by [xtr-jinja](../xtr-jinja); the package needs no template
+engine of its own:
 
 ```jinja
 {# src/xtr_orm/templates/collector/orm.html.j2 #}
 {% block toolbar %}
-  {% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+  {% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
   {% set icon %}<span class="xtr-toolbar-value">{{ collector.data.count }} queries</span>{% endset %}
   {% set text %}<b>Time</b> {{ collector.data.duration_ms | format_ms }}{% endset %}
   {{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name)) }}
@@ -162,6 +163,23 @@ Every block sees `collector` — `collector.name`, and `collector.data`, what th
 inline script or style. Filters: `profiler_dump` shows a value kept through `clone_var` as a
 browsable tree; `format_bytes`, `format_ms`, `format_time` and `file_link(file, line)`. A block
 naming anything else fails, rather than rendering empty.
+
+## Templates
+
+The profiler's pages and panels are drawn by the application's own template environment, the one
+[xtr-jinja](../xtr-jinja) builds, so they see its globals and extensions. The bundle adds to it a
+`WebProfilerExtension`: the filters above and the function `dump(value)`, which draws a kept value
+as `profiler_dump` does.
+
+- Every template of the package is a name in the `@web_profiler` namespace, as in
+  `@web_profiler/profiler/layout.html.j2`; any other bundle's panel is in its own, `@orm/...`.
+- To change one, put a file of the same name under the application's templates folder, in
+  `templates/bundles/web_profiler/` — `templates/bundles/web_profiler/profiler/layout.html.j2`
+  replaces the layout. `@!web_profiler/...` names the package's own copy, to extend it from the
+  override.
+- Rendering is asynchronous: `TemplateManager.render_block` and `render`, and the middleware's
+  `snippet` and `redirect_page`, are coroutines. A panel's blocks render with an undefined name
+  as an error, whatever the application's own `strict_variables`.
 
 ## Use in an application
 
@@ -180,9 +198,9 @@ removing it undoes.
 - **Activate** — `WebProfilerBundle: {"dev": True}` in `BUNDLES` in `<app>/config/bundles.py`,
   imported from `xtr_web_profiler.bundle`, and `setup(app, kernel)` where the application is
   built, as the http kernel requires.
-- **Brings along** — the [http kernel](../xtr-http-kernel)'s bundle, required outright, and with it
-  the event dispatcher's. Listing this bundle turns the http kernel's profiler on in the same
-  environment.
+- **Brings along** — the [http kernel](../xtr-http-kernel)'s bundle and the
+  [jinja](../xtr-jinja) bundle, both required outright, and with the first the event dispatcher's.
+  Listing this bundle turns the http kernel's profiler on in the same environment.
 - **Configure** — `<app>/config/routes/dev/web_profiler.py`, which the recipe writes, serves the
   toolbar under `/_wdt` and the pages under `/_profiler`; it sits in the `dev` folder, so nothing
   of the profiler is routed elsewhere, and deleting it takes the pages down. The bundle's own
@@ -193,7 +211,8 @@ removing it undoes.
 - **Remove** — `uv run xtr-recipes recipes:remove xtr-web-profiler` drops the `BUNDLES` entry and
   deletes `<app>/config/routes/dev/web_profiler.py`, unless you edited it, in which case it is moved
   aside.
-- **Check** — `debug:bundles` shows `web_profiler` as `listed` and `active` in `dev`; any HTML page
+- **Check** — `debug:bundles` shows `web_profiler` as `listed` and `active` in `dev`, with
+  `http_kernel`, `event_dispatcher` and `jinja` active; any HTML page
   shows the toolbar; `GET /_profiler/latest` shows the last request's profile.
 
 ## Configure
@@ -239,8 +258,8 @@ def web_profiler() -> WebProfilerConfig:
 ```
 
 The bundle requires the http kernel's bundle and turns its profiler on. It registers the
-controller answering the pages, the template environment, the content security policy handler
-and — when the toolbar or redirect interception is on — the toolbar middleware, tagged
+controller answering the pages, its template extension (handed to the jinja bundle's environment),
+the content security policy handler and — when the toolbar or redirect interception is on — the toolbar middleware, tagged
 `http_kernel.middleware` at priority `1024` (`WEB_DEBUG_TOOLBAR_PRIORITY`): outside the request
 lifecycle, whose default is `0`, so it sees the profile's token on the response. An application
 raising `HttpKernelConfig.middleware_priority` above it keeps the toolbar off its pages. It
@@ -275,7 +294,7 @@ xtr_web_profiler/
 ├── controller/                      the pages: toolbar, profile, search, source view
 ├── routing/                         the route resources web_profiler_wdt and web_profiler
 ├── profiler/                        which panels a profile has, and rendering their blocks
-├── templating/                      the template environment, its loader and its filters
+├── templating/                      the template extension: its filters and `dump`
 ├── csp/                             the toolbar's nonces under a page's policy
 ├── templates/                       the pages, the toolbar and the core panels
 ├── recipe/                          what recipes:add applies

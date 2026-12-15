@@ -47,6 +47,7 @@ after `uv tool install xtr-cli`. Run the `xtr-recipes` commands with
 | `debug:container` | `xtr-console` | Lists the services of the container. The `--tag` option selects the services with a tag. |
 | `debug:dotenv` | `xtr-dotenv` | Lists each environment file, and the value of each variable in each file. |
 | `debug:event-dispatcher` | `xtr-event-dispatcher` | Lists the listeners of each event in the sequence that they run. |
+| `debug:jinja` | `xtr-jinja` | Lists the functions, filters, tests and globals of the template environment, and the folders of each template namespace. With a template name, it shows the file that the environment loads and the files that this file replaces. The `--filter` option keeps the entries that have a text in their name. The `--format` option selects `txt` or `json`. |
 | `debug:router` | `xtr-http-kernel` | Lists the routes of the web application in the sequence that the router tries them. |
 | `debug:firewall` | `xtr-security` | Lists the firewalls, or shows the parts of one firewall. |
 | `debug:scheduler` | `xtr-scheduler` | Lists the schedules and their recurring messages, with the time of the next run. |
@@ -58,6 +59,7 @@ after `uv tool install xtr-cli`. Run the `xtr-recipes` commands with
 | `dotenv:dump` | `xtr-dotenv` | Compiles the environment files of one environment into one JSON file. |
 | `router:match` | `xtr-http-kernel` | Shows the route that a path and a method find. It does not serve a request. |
 | `api:openapi:export` | `xtr-http-kernel` | Writes the OpenAPI description of the web application, as JSON or, with the `yaml` extra, as YAML. |
+| `lint:jinja` | `xtr-jinja` | Compiles templates and shows the first syntax error of each template. It checks the files, the folders or the namespaces that you name, `-` for the standard input, or each template folder of each namespace. It exits with `1` when a template has an error. The `--format` option selects `txt`, `json` or `github`, and the `--excludes` option skips folders. |
 | `messenger:consume` | `xtr-messenger` | Receives messages from the transports that you name, until you stop it. |
 | `workflow:dump` | `xtr-workflow` | Writes a workflow as the source of a diagram. |
 

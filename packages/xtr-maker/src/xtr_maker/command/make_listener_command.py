@@ -40,10 +40,10 @@ class _Kind:
 
 
 _LISTENER: Final = _Kind(
-    "listener", "event_listener", "Listener", "listener/event_listener.py.jinja"
+    "listener", "event_listener", "Listener", "@maker/listener/event_listener.py.jinja"
 )
 _SUBSCRIBER: Final = _Kind(
-    "subscriber", "event_subscriber", "Subscriber", "listener/event_subscriber.py.jinja"
+    "subscriber", "event_subscriber", "Subscriber", "@maker/listener/event_subscriber.py.jinja"
 )
 
 _ATTEMPTS: Final = 3

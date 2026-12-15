@@ -1,5 +1,113 @@
 # Upgrading
 
+## To 7.11
+
+7.11 adds xtr-jinja, the template environment and loader the packages render through, and names
+the templates a package ships after its bundle. Every package moves to 7.11 together; only the changes
+below are ones you can observe.
+
+### xtr-jinja
+
+- New package: templates rendered through one shared async `jinja2.Environment`, and its bundle,
+  `JinjaBundle`, named `jinja`. Every active bundle has a namespace of its name —
+  `@blog/post.html.j2` is `templates/post.html.j2` of the package whose bundle is `blog` — which a
+  copy in the application's `templates/bundles/blog/` overrides; `@!blog/...` always reads the
+  shipped file. It brings extensions and the `as_jinja_filter`, `as_jinja_function` and
+  `as_jinja_test` decorators, template extensions for translation, serialization, workflows,
+  security, CSRF tokens and the stopwatch, the `debug:jinja` and `lint:jinja` commands, compiled
+  templates cached under `var/cache/<environment>/jinja`, and a `jinja` profiler panel. See
+  [xtr-jinja](packages/xtr-jinja/README.md#use-in-an-application).
+
+### xtr-dependency-injection
+
+- `Bundle.get_path()` is new: the directory of the package a bundle ships in, where the files it
+  ships beside its code are found. By default it is the directory of the top-level package the
+  bundle class is defined in — the first directory of a namespace package — read from the
+  imported package, never from disk; override it for a bundle whose files live elsewhere.
+- The kernel publishes every active bundle's path as the parameter `kernel.bundles_metadata`,
+  `{name: {"path": ...}}`, beside `kernel.bundles`. The paths are stored escaped, so a `%` in one
+  is never read as a parameter reference. See
+  [Helpers for bundles](packages/xtr-dependency-injection/README.md#helpers-for-bundles).
+- A bundle whose package is in no directory — one defined in an interactive session — now fails
+  the kernel build with a `BundleDefinitionError` saying so, where it built. Override `get_path`
+  on such a bundle.
+- `alias_by_priority(builder, tag, interface)` is exported from `xtr_dependency_injection` and
+  `xtr_dependency_injection.compiler`: it aliases every service tagged `tag` under `interface`,
+  by the tag's `priority`, and returns the qualifiers in that order, for a bundle's `process` to
+  hand to the service collecting them. New only; its behaviour is unchanged.
+
+### xtr-translation
+
+- The translations a bundle ships are read from `translations/` under its `get_path()`, the
+  directory `kernel.bundles_metadata` publishes. A bundle overriding `get_path` has them read from
+  there, and a bundle in a namespace package — skipped before — now has them read from its first
+  directory. Every other bundle reads the same directory as before.
+
+### xtr-web-profiler
+
+- The profiler's pages and panels render through the application's jinja environment. The bundle
+  requires `JinjaBundle`, which is therefore active wherever the web profiler is, with its own
+  defaults: templates under `<project>/templates`, compiled templates cached under
+  `var/cache/<environment>/jinja`, the `debug:jinja` and `lint:jinja` commands where the console
+  is active, and a `jinja` panel in the profiler. The pages see the environment's globals and
+  extensions; a panel's blocks still fail on an undefined name, whatever the application's
+  `strict_variables`.
+- The package's templates are named `@web_profiler/<path>`, where they were
+  `@xtr_web_profiler/<path>`: `@web_profiler/profiler/layout.html.j2`. An application changes one
+  with a copy of the same path under `templates/bundles/web_profiler/`, and `@!web_profiler/...`
+  names the shipped one, to extend it from the copy. See
+  [Templates](packages/xtr-web-profiler/README.md#templates).
+- `xtr_web_profiler.templating.TemplateLoader` and `create_environment` are removed, with their
+  modules `template_loader` and `environment_factory`. The filters — `profiler_dump`,
+  `format_bytes`, `format_ms`, `format_time` and `file_link` — come from `WebProfilerExtension`,
+  new in `xtr_web_profiler.templating`, which also adds the function `dump(value)`.
+  `format_bytes`, `format_ms`, `format_time` and `dump` are still exported there.
+- `TemplateManager(environment, templates)` takes an async environment, built with
+  `enable_async=True` — a synchronous one is refused with xtr-jinja's `LogicError` — and its
+  `render` and `render_block` are coroutines. The toolbar middleware's `snippet` and
+  `redirect_page` are coroutines too. Await them where you call them yourself.
+
+### xtr-http-kernel
+
+- The `template` attribute of the `http_kernel.data_collector` tag (`DATA_COLLECTOR_TAG`) is
+  `"@<bundle name>/<path under the package's templates folder>"`, resolved by xtr-jinja, where it
+  was `"@<import package>/<path>"`: `@shop/collector/cart.html.j2` is
+  `templates/collector/cart.html.j2` of the package whose bundle is named `shop`, unless the
+  application keeps a copy in `templates/bundles/shop/`. Only an active bundle has a namespace.
+  A collector whose template is still named the old way makes the profiler's pages fail with
+  `TemplateNotFoundError`: no alias for the old names is kept.
+- The core panels — request, time, memory and the others the http kernel registers — are
+  `@web_profiler/collector/<name>.html.j2`, where they were `@xtr_web_profiler/collector/...`.
+
+### Every package shipping a panel
+
+- The panels of xtr-cache, xtr-http-client, xtr-mailer, xtr-messenger, xtr-notifier, xtr-orm,
+  xtr-security, xtr-serializer, xtr-translation and xtr-workflow are named after their bundle,
+  where each was `@xtr_<package>/...`: `@cache/collector/cache.html.j2`,
+  `@http_client/collector/http_client.html.j2`, `@mailer/...`, `@messenger/...`,
+  `@notifier/...`, `@orm/...`, `@security/...`, `@serializer/...`, `@translation/...` and
+  `@workflow/...`. Each imports the toolbar macro from `@web_profiler/...`. An application
+  overrides any of them with a copy under `templates/bundles/<bundle name>/collector/`.
+- A panel of your own renames its imports of `@xtr_web_profiler/...` to `@web_profiler/...` —
+  `{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}` — and the
+  template its collector's tag names to `@<its bundle's name>/...`. A panel template the
+  application keeps itself goes in its templates directory and is named without a namespace,
+  `collector/cart.html.j2`. `debug:jinja <name>` shows which file a name reads, or the closest
+  names when it reads none.
+
+### xtr-maker
+
+- The makers render through xtr-jinja: the bundle requires `JinjaBundle`, active wherever the
+  maker is, and the package depends on xtr-jinja instead of Jinja2 directly. The code the makers
+  write is unchanged.
+- The shipped templates are `@maker/<path>` — `@maker/message/message.py.jinja` — and an
+  application replaces one with a copy in `templates/bundles/maker/<path>`; `@!maker/<path>`
+  always names the shipped one.
+- `TemplateRenderer(loader)` takes the xtr-jinja `FilesystemLoader` it reads templates through,
+  where `TemplateRenderer(template_dirs=())` took directories searched before the package's own.
+  Its `render` takes a namespaced name, `@maker/...`: a name without a namespace is looked up in
+  the loader's main namespace, which in an application is its templates directory.
+
 ## To 7.8
 
 7.8 tells a remembered login from a proven one, and a sign-in still in progress from a finished

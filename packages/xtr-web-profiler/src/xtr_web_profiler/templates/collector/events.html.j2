@@ -6,7 +6,7 @@
   nothing to show.
 #}
 {% block toolbar %}
-{% from "@xtr_web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
 {% set traced = collector.data.get("traced") %}
 {% set called = collector.data.get("called") or [] %}
 {% set orphaned = collector.data.get("orphaned") or [] %}

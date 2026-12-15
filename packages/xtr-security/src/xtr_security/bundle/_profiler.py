@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 __all__ = ["register_profiler"]
 
 _NAME: Final = "security"
-_TEMPLATE: Final = "@xtr_security/collector/security.html.j2"
+_TEMPLATE: Final = "@security/collector/security.html.j2"
 _PRIORITY: Final = 270
 
 

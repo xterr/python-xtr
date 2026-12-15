@@ -25,6 +25,7 @@ dependencies = [
     "xtr-dependency-injection>=7.10,<8",
     "xtr-http-kernel>=7.10,<8",
     "xtr-http-message-contracts>=7.10,<8",
+    "xtr-jinja>=7.10,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -47,6 +48,17 @@ dev = [
     "ty>=0.0.83",
     # The log panel's tests log through it.
     "xtr-logging>=7.10,<8",
+    # Every library shipping a panel, each rendered by the tests.
+    "xtr-cache>=7.10,<8",
+    "xtr-http-client>=7.10,<8",
+    "xtr-mailer>=7.10,<8",
+    "xtr-messenger>=7.10,<8",
+    "xtr-notifier>=7.10,<8",
+    "xtr-orm>=7.10,<8",
+    "xtr-security>=7.10,<8",
+    "xtr-serializer>=7.10,<8",
+    "xtr-translation>=7.10,<8",
+    "xtr-workflow>=7.10,<8",
 ]
 
 [build-system]
@@ -137,7 +149,12 @@ include = ["src", "tests"]
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # The orm panel's database layer still decorates its mixins with a marker SQLAlchemy
+    # 2.1 deprecated; it warns once, on import, and changes nothing.
+    "ignore:The declarative_mixin decorator:sqlalchemy.exc.SADeprecationWarning",
+]
 
 [tool.coverage.run]
 source = ["src"]

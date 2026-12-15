@@ -36,9 +36,9 @@ _TYPE: Final = re.compile(r"[A-Za-z_.\-][A-Za-z0-9_.\-]*")
 _ATTEMPTS: Final = 3
 """How many times the type is asked: an input that has ended answers empty every time."""
 
-_PARSER_TEMPLATE: Final = "webhook/request_parser.py.jinja"
-_CONSUMER_TEMPLATE: Final = "webhook/webhook_consumer.py.jinja"
-_TRANSFORM_TEMPLATE: Final = "webhook/webhook_config.py.jinja"
+_PARSER_TEMPLATE: Final = "@maker/webhook/request_parser.py.jinja"
+_CONSUMER_TEMPLATE: Final = "@maker/webhook/webhook_consumer.py.jinja"
+_TRANSFORM_TEMPLATE: Final = "@maker/webhook/webhook_config.py.jinja"
 
 
 @final

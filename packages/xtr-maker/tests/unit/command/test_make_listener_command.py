@@ -10,7 +10,8 @@ from xtr_event_dispatcher import EventDispatcher
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_listener_command import MakeListenerCommand
 from xtr_maker.event import EventRegistry
 
@@ -38,7 +39,7 @@ async def _run(
     final_classes: bool = True,
 ) -> int:
     manager = FileManager(project, "app")
-    generator = Generator(manager, TemplateRenderer(), final_classes=final_classes)
+    generator = Generator(manager, shipped_renderer(), final_classes=final_classes)
     command = MakeListenerCommand(manager, _registry())
     return await command(style.io, generator, *arguments)
 

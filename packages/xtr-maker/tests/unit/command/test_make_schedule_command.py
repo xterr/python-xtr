@@ -15,7 +15,8 @@ from xtr_scheduler.schedule_provider_locator import ScheduleProviderLocator
 
 from tests.conftest import FIXTURES
 from tests.support.captured_style import CapturedStyle
-from xtr_maker import FileManager, Generator, TemplateRenderer
+from tests.support.shipped_renderer import shipped_renderer
+from xtr_maker import FileManager, Generator
 from xtr_maker.command.make_schedule_command import MakeScheduleCommand
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ async def _run(  # noqa: PLR0913 — the command's own parameters, plus what it 
     lock: bool = False,
 ) -> int:
     manager = FileManager(project, "app")
-    generator = Generator(manager, TemplateRenderer())
+    generator = Generator(manager, shipped_renderer())
     command = MakeScheduleCommand(manager, _SCHEDULES, _Kernel(tuple(bundles)))
     return await command(
         style.io,
@@ -271,7 +272,7 @@ async def test_a_message_is_refused_when_the_application_declares_none(tmp_path:
     command = MakeScheduleCommand(manager, _SCHEDULES, _Kernel(()))
     style = _batch()
 
-    code = await command(style.io, Generator(manager, TemplateRenderer()), "x", message="Ping")
+    code = await command(style.io, Generator(manager, shipped_renderer()), "x", message="Ping")
 
     assert code == ExitCode.INVALID
     assert "No message is declared in bare" in style.output

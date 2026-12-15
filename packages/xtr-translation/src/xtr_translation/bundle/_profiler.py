@@ -18,7 +18,7 @@ from xtr_translation.translator import Translator
 __all__ = ["data_collector_translator", "register_profiler", "translation_data_collector"]
 
 _NAME: Final = "translation"
-_TEMPLATE: Final = "@xtr_translation/collector/translation.html.j2"
+_TEMPLATE: Final = "@translation/collector/translation.html.j2"
 _PRIORITY: Final = 275
 
 

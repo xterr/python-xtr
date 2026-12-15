@@ -4,7 +4,8 @@ Listed for the development environment, it turns the http kernel's profiler
 on there, puts the toolbar middleware just outside the request lifecycle,
 and contributes two route resources — ``web_profiler_wdt`` and
 ``web_profiler`` — that a routes file of the development environment
-includes.
+includes. Its pages render through the jinja bundle's environment, which
+the bundle adds the profiler's filters to.
 """
 
 from __future__ import annotations
@@ -20,12 +21,13 @@ from xtr_http_kernel import MIDDLEWARE_TAG
 from xtr_http_kernel.bundle import HttpKernelBundle, HttpKernelConfig
 from xtr_http_kernel.data_collector import DataCollectorTemplates
 from xtr_http_kernel.profiler import Profiler  # noqa: TC002 — read at runtime by the container
+from xtr_jinja.bundle import JinjaBundle
 
 from xtr_web_profiler.controller.profiler_controller import ProfilerController
 from xtr_web_profiler.csp.content_security_policy_handler import ContentSecurityPolicyHandler
 from xtr_web_profiler.csp.nonce_generator import NonceGenerator
 from xtr_web_profiler.profiler.template_manager import TemplateManager
-from xtr_web_profiler.templating.environment_factory import create_environment
+from xtr_web_profiler.templating.web_profiler_extension import WebProfilerExtension
 
 from .web_debug_toolbar_middleware_factory import WebDebugToolbarMiddlewareFactory
 from .web_profiler_config import WebProfilerConfig
@@ -49,6 +51,7 @@ _PRODUCTION: Final = "prod"
 
 @final
 @required_bundle(HttpKernelBundle)
+@required_bundle(JinjaBundle)
 @as_bundle("web_profiler", config=WebProfilerConfig)
 class WebProfilerBundle(Bundle[WebProfilerConfig]):
     """Registers the toolbar middleware, the profiler's pages and their route resources."""
@@ -69,7 +72,7 @@ class WebProfilerBundle(Bundle[WebProfilerConfig]):
         services: ServiceConfigurator,
         builder: ContainerBuilder,
     ) -> None:
-        """Register the pages, the template environment and the toolbar middleware.
+        """Register the pages, the templates' filters and the toolbar middleware.
 
         Warns when the kernel runs in production: every profile holds every
         request's headers, cookies and state, readable by whoever reaches the
@@ -84,7 +87,8 @@ class WebProfilerBundle(Bundle[WebProfilerConfig]):
             )
         profiling = builder.get_extension_config(HttpKernelConfig).profiler.enabled
         project_dir = Path(str(builder.get_parameter("kernel.project_dir")))
-        _ = services.set(_environment(config.file_link_format))
+        # An extension the jinja bundle finds by its class, and hands to its environment.
+        _ = services.set(_extension(config.file_link_format))
         _ = services.set(NonceGenerator)
         _ = services.set(_csp_handler)
         if profiling:
@@ -103,11 +107,11 @@ def _with_profiler(config: HttpKernelConfig) -> HttpKernelConfig:
     return replace(config, profiler=replace(config.profiler, enabled=True))
 
 
-def _environment(file_link_format: str | None) -> Callable[[], Environment]:
-    def environment() -> Environment:
-        return create_environment(file_link_format)
+def _extension(file_link_format: str | None) -> Callable[[], WebProfilerExtension]:
+    def extension() -> WebProfilerExtension:
+        return WebProfilerExtension(file_link_format)
 
-    return environment
+    return extension
 
 
 def _csp_handler(generator: NonceGenerator) -> ContentSecurityPolicyHandler:

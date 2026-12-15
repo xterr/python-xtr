@@ -47,7 +47,7 @@ _QUESTIONS: Final = {
     "lock": "Send from the worker holding a lock only?",
 }
 
-_TEMPLATE: Final = "scheduler/schedule.py.jinja"
+_TEMPLATE: Final = "@maker/scheduler/schedule.py.jinja"
 
 
 @final

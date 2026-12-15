@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from jinja2 import TemplateNotFound
+from jinja2 import StrictUndefined, TemplateNotFound
 from markupsafe import Markup
+from xtr_jinja import FileExtensionEscapingStrategy, TemplateRenderer
 
 from xtr_web_profiler.exception.template_not_found_error import TemplateNotFoundError
 
@@ -28,13 +29,36 @@ class TemplateManager:
     itself) and ``head`` (anything the panel needs in the page head) — and
     each is rendered on its own, so the toolbar and the profile page draw
     from one template per collector.
+
+    A name a page or a block reads and nobody passed fails the rendering,
+    however lenient the application keeps its own templates: a panel reading
+    what its collector never kept shows the error, not an empty table.
     """
 
-    __slots__ = ("_environment", "_templates")
+    __slots__ = ("_environment", "_renderer", "_templates")
 
     def __init__(self, environment: Environment, templates: DataCollectorTemplates) -> None:
-        """Render with ``environment`` the panels ``templates`` names."""
-        self._environment = environment
+        """Render through ``environment`` the panels ``templates`` names.
+
+        Args:
+            environment: The application's async template environment. The pages render
+                through an overlay of it — its loader and extensions, with templates loaded
+                on their own — where an undefined name is an error and every page escapes
+                by its file name, whatever escaping the application chose for its own
+                templates; the environment itself is left as it is.
+            templates: The panel template of each collector.
+        """
+        # Escaping and whitespace are compiled into a template, so the overlay pins the options
+        # the pages are written for and keeps no compiled template on disk, where it would share
+        # keys with the application's. In memory, an overlay starts with an empty cache of its own.
+        self._environment = environment.overlay(
+            undefined=StrictUndefined,
+            autoescape=FileExtensionEscapingStrategy.guess,
+            trim_blocks=True,
+            lstrip_blocks=True,
+            bytecode_cache=None,
+        )
+        self._renderer = TemplateRenderer(self._environment)
         self._templates = templates
 
     def get_names(self, profile: Profile, profiler: Profiler) -> list[tuple[str, str]]:
@@ -58,15 +82,14 @@ class TemplateManager:
             names.append((name, template))
         return names
 
-    def render_block(self, template: str, block: str, context: Mapping[str, object]) -> Markup:
+    async def render_block(
+        self, template: str, block: str, context: Mapping[str, object]
+    ) -> Markup:
         """Return ``block`` of ``template`` rendered with ``context``; empty when it has none."""
-        loaded = self._environment.get_template(template)
-        render = loaded.blocks.get(block)
-        if render is None:
-            return Markup("")
+        html = await self._renderer.render_block(template, block, context)
         # Rendered by an autoescaping environment: every value in it was escaped already.
-        return Markup("".join(render(loaded.new_context(dict(context)))))  # noqa: S704 — escaped by the environment
+        return Markup(html)  # noqa: S704 — escaped by the environment
 
-    def render(self, template: str, context: Mapping[str, object]) -> str:
+    async def render(self, template: str, context: Mapping[str, object]) -> str:
         """Return the whole of ``template`` rendered with ``context``."""
-        return self._environment.get_template(template).render(dict(context))
+        return await self._renderer.render(template, context)
