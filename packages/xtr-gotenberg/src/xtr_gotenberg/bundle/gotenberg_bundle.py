@@ -43,6 +43,8 @@ from ._factories import (
     missing_gotenberg_client_factory,
     webhook_configuration_registry,
 )
+from ._jinja import register_template_helpers
+from ._profiler import register_profiler
 from .gotenberg_config import GotenbergConfig
 
 if TYPE_CHECKING:
@@ -96,8 +98,10 @@ class GotenbergBundle(Bundle[GotenbergConfig]):
             else missing_gotenberg_client_factory(config.http_client)
         )
         services.alias(GotenbergClientInterface, GotenbergClient)
+        register_profiler(services, builder)
 
         templated = bundle_active(builder, "jinja")
+        register_template_helpers(services, builder)
         without_logger: dict[str, object] = (
             {} if bundle_active(builder, "logging") else {"logger": None}
         )

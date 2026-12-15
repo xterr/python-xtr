@@ -8,6 +8,11 @@ from typing import TYPE_CHECKING, Final, Unpack, final, override
 
 from xtr_http_client_contracts import InvalidArgumentError
 
+from xtr_gotenberg.builder._webhook_delivery import (
+    WEBHOOK_EVENTS_URL,
+    WEBHOOK_EXTRA_HTTP_HEADERS,
+    WEBHOOK_URL,
+)
 from xtr_gotenberg.exception import ClientError, GotenbergRuntimeError
 from xtr_gotenberg.value_object.health_status import HealthStatus
 from xtr_gotenberg.value_object.version import Version
@@ -24,6 +29,7 @@ __all__ = ["GotenbergClient"]
 _HEALTH: Final = "health"
 _VERSION: Final = "version"
 _SUCCESS: Final = range(200, 300)
+_MASKED_HEADERS: Final = (WEBHOOK_URL, WEBHOOK_EVENTS_URL, WEBHOOK_EXTRA_HTTP_HEADERS)
 # Gotenberg explains a refusal in a line or two; a longer answer is not Gotenberg's to read.
 _MESSAGE_LIMIT: Final = 4096
 
@@ -39,7 +45,8 @@ class GotenbergClient(GotenbergClientInterface):
 
     A form is sent as ``multipart/form-data`` even when it holds no file, under a boundary
     picked for each request. Its answer is read once, straight off the network, and neither
-    body is kept by a client that traces: a document is passed on, never held. An answer
+    body is kept by a client that traces: a document is passed on, never held. Such a client
+    keeps the webhook's extra headers — the credential it is reached with — masked. An answer
     outside 2xx is a :class:`ClientError` carrying what Gotenberg said, read off the answer
     before it is let go of.
     """
@@ -78,7 +85,10 @@ class GotenbergClient(GotenbergClientInterface):
             body=payload.body,
             headers={**payload.headers, "Content-Type": content_type},
             buffer=False,
-            extra={"trace_content": False},
+            # A webhook's extra headers, and its URLs, may carry the credential it is reached
+            # with, under names only Gotenberg knows: a tracing HTTP client is told to keep them
+            # masked. The gotenberg panel shows the URLs with only their password masked.
+            extra={"trace_content": False, "trace_masked_headers": _MASKED_HEADERS},
         )
         if response.get_status_code() not in _SUCCESS:
             raise await _refusal(endpoint, response)

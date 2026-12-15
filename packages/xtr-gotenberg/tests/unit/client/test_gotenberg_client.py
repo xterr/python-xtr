@@ -4,7 +4,7 @@ import re
 from typing import TYPE_CHECKING, Final, cast
 
 import pytest
-from xtr_http_client import MockHttpClient, MockResponse
+from xtr_http_client import MockHttpClient, MockResponse, TraceableHttpClient
 from xtr_http_client_contracts import InvalidArgumentError, MultipartFile
 
 from xtr_gotenberg.builder import Payload
@@ -115,6 +115,23 @@ async def test_a_call_keeps_both_bodies_out_of_traces() -> None:
     extra = cast("Mapping[str, object]", (await _called(MockResponse(b"%PDF")))["extra"])
 
     assert extra["trace_content"] is False
+
+
+async def test_a_call_keeps_the_urls_and_extra_headers_of_a_webhook_masked_in_traces() -> None:
+    traced = TraceableHttpClient(MockHttpClient(MockResponse(b"", {"http_code": 204})))
+    payload = Payload(
+        {"files": (MultipartFile(b"%PDF-1.7", "a.pdf"),)},
+        {
+            "Gotenberg-Webhook-Url": "https://user:planted@hooks.test/done",
+            "Gotenberg-Webhook-Events-Url": "https://user:planted@hooks.test/events",
+            "Gotenberg-Webhook-Extra-Http-Headers": '{"Authorization":"planted"}',
+        },
+    )
+
+    _ = await GotenbergClient(traced.with_options(base_uri=_BASE_URI)).call(_MERGE, payload)
+
+    headers = traced.get_traced_requests()[0]["options"].get("headers", {})
+    assert [headers.get(name) for name in payload.headers] == ["***", "***", "***"]
 
 
 @pytest.mark.parametrize("status", [200, 204])

@@ -1,0 +1,165 @@
+{#
+  Every call the application made to Gotenberg while this request was handled.
+
+  A call is written down the moment a builder sends it and completed once Gotenberg answers,
+  so one still being worked on when the profile was read shows what it sent and no answer
+  yet. A call counts as failed when it raised: Gotenberg refused it, or never answered.
+  Credentials — a password, a cookie, the headers a page, a download or a webhook is reached
+  with, a signing key, the password of a URL — were kept as `******`, and a file by its name
+  alone.
+#}
+{% block toolbar %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% set count = collector.data.get("count") or 0 %}
+{% set broken = collector.data.get("failed") or 0 %}
+{% set icon %}
+<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9.5 1.8H4.3a1.2 1.2 0 0 0-1.2 1.2v10a1.2 1.2 0 0 0 1.2 1.2h7.4a1.2 1.2 0 0 0 1.2-1.2V5.2z"></path>
+  <path d="M9.5 1.8v3.4h3.4"></path>
+  <path d="M5.6 8.6h4.8M5.6 11.1h3.2"></path>
+</svg>
+<span class="xtr-toolbar-value">{{ count }}</span>
+<span class="xtr-toolbar-sep">·</span>
+<span class="xtr-toolbar-value">{{ collector.data.get("duration_ms")|format_ms }}</span>
+{% endset %}
+{% set text %}
+<dl class="xtr-toolbar-rows">
+  <dt>Calls</dt><dd>{{ count }}</dd>
+  <dt>Failed</dt><dd>{{ broken }}</dd>
+  <dt>Time</dt><dd>{{ collector.data.get("duration_ms")|format_ms }}</dd>
+  <dt>Size</dt><dd>{{ collector.data.get("size")|format_bytes }}</dd>
+</dl>
+{% endset %}
+{{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name), status="red" if broken else "normal") }}
+{% endblock %}
+
+{% block menu %}
+<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9.5 1.8H4.3a1.2 1.2 0 0 0-1.2 1.2v10a1.2 1.2 0 0 0 1.2 1.2h7.4a1.2 1.2 0 0 0 1.2-1.2V5.2z"></path>
+  <path d="M9.5 1.8v3.4h3.4"></path>
+  <path d="M5.6 8.6h4.8M5.6 11.1h3.2"></path>
+</svg>
+<span class="xtr-menu-label">Gotenberg</span>
+{% if collector.data.get("failed") %}
+<span class="xtr-menu-count xtr-menu-count-red" title="calls that failed">{{ collector.data.get("failed") }}</span>
+{% else %}
+<span class="xtr-menu-count">{{ collector.data.get("count") or 0 }}</span>
+{% endif %}
+{% endblock %}
+
+{% block panel %}
+{% set calls = collector.data.get("calls") or [] %}
+{% set releases = [] %}
+{% for entry in calls %}
+{% if entry.get("gotenberg_version") is not none and entry.get("gotenberg_version") not in releases %}
+{% set _ = releases.append(entry.get("gotenberg_version")) %}
+{% endif %}
+{% endfor %}
+<h1 class="xtr-panel-title">Gotenberg</h1>
+<section class="xtr-card">
+  <div class="xtr-card-body">
+    <table class="xtr-table xtr-table-key">
+      <tbody>
+        <tr><td>Calls</td><td class="xtr-cell-mono">{{ collector.data.get("count") or 0 }}</td></tr>
+        <tr><td>Failed</td><td class="xtr-cell-mono">{{ collector.data.get("failed") or 0 }}</td></tr>
+        <tr><td>Time</td><td class="xtr-cell-mono">{{ collector.data.get("duration_ms")|format_ms }}</td></tr>
+        <tr><td>Size</td><td class="xtr-cell-mono">{{ collector.data.get("size")|format_bytes }}</td></tr>
+        <tr><td>Gotenberg</td><td class="xtr-cell-mono">{{ releases|join(", ") or "—" }}</td></tr>
+      </tbody>
+    </table>
+    <p class="xtr-card-note">
+      The time is how long Gotenberg took to answer each call, added up: it makes the whole
+      file before it answers, so that is the time the file took. The size is what Gotenberg
+      announced; a route streaming what it found announces none.
+    </p>
+  </div>
+</section>
+<section class="xtr-card xtr-card-flush">
+  <header class="xtr-card-head">
+    <h2 class="xtr-card-title">Calls</h2>
+    <span class="xtr-card-note">every call a builder sent, in the order sent</span>
+  </header>
+  {% if calls %}
+  <div class="xtr-scroll">
+    <table class="xtr-table">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Builder</th>
+          <th scope="col">Route</th>
+          <th scope="col">File</th>
+          <th scope="col">Status</th>
+          <th scope="col">Took</th>
+          <th scope="col">Size</th>
+          <th scope="col">Gotenberg</th>
+          <th scope="col">Sent</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in calls %}
+        {% set code = entry.get("status") %}
+        {% set failure = entry.get("error") %}
+        {% set headers = entry.get("headers") or [] %}
+        <tr>
+          <td class="xtr-cell-num">{{ loop.index }}</td>
+          <td class="xtr-cell-mono">{{ entry.get("builder") or "—" }}</td>
+          <td class="xtr-cell-mono xtr-break">
+            {{ entry.get("endpoint") }}
+            {% if failure is not none %}
+            <div class="xtr-card-note xtr-break">{{ failure.get("class") }}: {{ failure.get("message") }}</div>
+            {% endif %}
+          </td>
+          <td class="xtr-cell-mono xtr-break">
+            {{ entry.get("file_name") or "—" }}
+            {% if entry.get("content_type") %}
+            <div class="xtr-card-note">{{ entry.get("content_type") }}</div>
+            {% endif %}
+          </td>
+          <td class="xtr-cell-tight">
+            {% if code is not none %}
+            <span class="xtr-badge {{ 'xtr-badge-green' if 200 <= code < 300 else 'xtr-badge-red' }}">{{ code }}</span>
+            {% elif failure is not none %}
+            <span class="xtr-badge xtr-badge-red">failed</span>
+            {% else %}
+            <span class="xtr-badge">unanswered</span>
+            {% endif %}
+          </td>
+          <td class="xtr-cell-num">{{ entry.get("duration_ms")|format_ms }}</td>
+          <td class="xtr-cell-num">{{ entry.get("size")|format_bytes }}</td>
+          <td class="xtr-cell-mono">{{ entry.get("gotenberg_version") or "—" }}</td>
+          <td>
+            <details class="xtr-dump">
+              <summary><span class="xtr-dump-type">form fields</span></summary>
+              <ul>
+                <li>{{ entry.get("fields")|profiler_dump }}</li>
+              </ul>
+            </details>
+            {% if headers %}
+            <details class="xtr-dump">
+              <summary><span class="xtr-dump-type">headers</span> <span class="xtr-dump-count">({{ headers|length }})</span></summary>
+              <ul>
+                {% for line in headers %}
+                <li><span class="xtr-dump-scalar">{{ line }}</span></li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="xtr-empty">This request made no call to Gotenberg.</p>
+  {% endif %}
+  <p class="xtr-card-foot">
+    <span class="xtr-badge">unanswered</span> Gotenberg was still working on the call when
+    this profile was read.
+    <span class="xtr-badge xtr-badge-red">failed</span> the call raised, and why is under
+    its route. A password, the one in a URL included, a cookie, a signing key and the headers
+    sent on to a page, a download or a webhook are shown as <code>******</code>; a file by its
+    name alone.
+  </p>
+</section>
+{% endblock %}
