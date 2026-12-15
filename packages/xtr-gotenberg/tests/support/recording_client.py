@@ -22,12 +22,14 @@ __all__ = ["RecordingClient"]
 class RecordingClient(GotenbergClientInterface):
     """Keeps every call it was asked to make, and answers each with the same response.
 
-    The response is only ever handed back, never read, so a test tells by identity that a
-    builder passed on the answer it was given.
+    The response, the health and the version are only ever handed back, so a test tells by
+    identity that what it called passed on the answer it was given.
     """
 
     def __init__(self) -> None:
         self.response: HttpResponseInterface = MockResponse(b"%PDF-1.7")
+        self.health_status: HealthStatus = HealthStatus(up=True, details={})
+        self.server_version: Version = Version.parse("9.14.0")
         self.calls: list[tuple[str, Payload]] = []
 
     @override
@@ -37,8 +39,8 @@ class RecordingClient(GotenbergClientInterface):
 
     @override
     async def health(self) -> HealthStatus:
-        return HealthStatus(up=True, details={})
+        return self.health_status
 
     @override
     async def version(self) -> Version:
-        return Version.parse("9.14.0")
+        return self.server_version

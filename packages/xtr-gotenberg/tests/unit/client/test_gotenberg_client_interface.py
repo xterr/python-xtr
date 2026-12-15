@@ -85,3 +85,19 @@ async def test_the_recording_client_runs_the_pinned_release() -> None:
 @pytest.mark.anyio
 async def test_the_recording_client_is_up() -> None:
     assert (await RecordingClient().health()).up
+
+
+@pytest.mark.anyio
+async def test_the_recording_client_reports_the_health_it_is_given() -> None:
+    client = RecordingClient()
+    client.health_status = HealthStatus(up=False, details={"chromium": {"status": "down"}})
+
+    assert await client.health() is client.health_status
+
+
+@pytest.mark.anyio
+async def test_the_recording_client_reports_the_version_it_is_given() -> None:
+    client = RecordingClient()
+    client.server_version = Version.parse("9.15.1")
+
+    assert await client.version() is client.server_version
