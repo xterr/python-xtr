@@ -1,0 +1,27 @@
+# The recipe for xtr-gotenberg: what *Use in an application* in the README
+# takes, as data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+"xtr_gotenberg.bundle:GotenbergBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle's own defaults written out, and the scoped HTTP client Gotenberg
+# is reached through, added beside the application's own clients.
+"config/packages/gotenberg.py" = "files/config/gotenberg.py.tmpl"
+
+[env]
+# The URL of the Gotenberg server, the scoped client's base URI: where a
+# server started with its image's defaults on this machine listens.
+GOTENBERG_DSN = "http://localhost:3000"
+
+[gitignore]
+# Nothing: a document goes where its processor writes it.
+lines = []
+
+[notes]
+steps = [
+  "Run a Gotenberg 9 server where GOTENBERG_DSN points — docker run --rm -p 3000:3000 gotenberg/gotenberg:9.14.0 on a development machine — and set GOTENBERG_DSN to the deployment's own server in production.",
+]
+check = ["<script> debug:bundles — gotenberg and http_client are active"]

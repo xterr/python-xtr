@@ -1,5 +1,6 @@
-"""The xtr-dependency-injection bundle for xtr-gotenberg: its configuration.
+"""The xtr-dependency-injection bundle for xtr-gotenberg, and its configuration.
 
+:class:`GotenbergBundle` registers the facades an application makes documents through.
 :class:`GotenbergConfig` says where Gotenberg is reached, the webhooks it delivers to, and
 the defaults every builder starts from — one configuration per builder class, under
 :class:`DefaultOptionsConfig`, holding a default for each option that builder lets be
@@ -8,6 +9,7 @@ configured.
 
 from __future__ import annotations
 
+from ._factories import GOTENBERG_CHANNEL
 from .attach_pdf_options_config import AttachPdfOptionsConfig
 from .autotag_pdf_options_config import AutotagPdfOptionsConfig
 from .clear_metadata_pdf_options_config import ClearMetadataPdfOptionsConfig
@@ -22,6 +24,7 @@ from .extract_attachments_pdf_options_config import ExtractAttachmentsPdfOptions
 from .extract_text_pdf_options_config import ExtractTextPdfOptionsConfig
 from .flatten_form_pdf_options_config import FlattenFormPdfOptionsConfig
 from .flatten_transparency_pdf_options_config import FlattenTransparencyPdfOptionsConfig
+from .gotenberg_bundle import GotenbergBundle
 from .gotenberg_config import GotenbergConfig
 from .html_pdf_options_config import HtmlPdfOptionsConfig
 from .html_screenshot_options_config import HtmlScreenshotOptionsConfig
@@ -59,6 +62,7 @@ from .validate_pdf_options_config import ValidatePdfOptionsConfig
 from .webhook_config import WebhookConfig
 
 __all__ = [
+    "GOTENBERG_CHANNEL",
     "AttachPdfOptionsConfig",
     "AutotagPdfOptionsConfig",
     "ClearMetadataPdfOptionsConfig",
@@ -73,6 +77,7 @@ __all__ = [
     "ExtractTextPdfOptionsConfig",
     "FlattenFormPdfOptionsConfig",
     "FlattenTransparencyPdfOptionsConfig",
+    "GotenbergBundle",
     "GotenbergConfig",
     "HtmlPdfOptionsConfig",
     "HtmlScreenshotOptionsConfig",

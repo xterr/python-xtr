@@ -4785,6 +4785,8 @@ name = "xtr-gotenberg"
 version = "7.10.0"
 source = { editable = "packages/xtr-gotenberg" }
 dependencies = [
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-http-client" },
     { name = "xtr-http-client-contracts" },
     { name = "xtr-logging-contracts" },
 ]
@@ -4800,10 +4802,9 @@ dev = [
     { name = "ruff" },
     { name = "ty" },
     { name = "types-pyyaml" },
-    { name = "xtr-dependency-injection" },
-    { name = "xtr-http-client" },
     { name = "xtr-http-kernel" },
     { name = "xtr-jinja" },
+    { name = "xtr-logging" },
     { name = "xtr-stopwatch" },
     { name = "xtr-storage" },
     { name = "xtr-web-profiler" },
@@ -4811,6 +4812,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-http-client", editable = "packages/xtr-http-client" },
     { name = "xtr-http-client-contracts", editable = "packages/xtr-http-client-contracts" },
     { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
 ]
@@ -4826,10 +4829,9 @@ dev = [
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
     { name = "types-pyyaml", specifier = ">=6.0.12" },
-    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
-    { name = "xtr-http-client", editable = "packages/xtr-http-client" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
     { name = "xtr-jinja", editable = "packages/xtr-jinja" },
+    { name = "xtr-logging", editable = "packages/xtr-logging" },
     { name = "xtr-stopwatch", editable = "packages/xtr-stopwatch" },
     { name = "xtr-storage", editable = "packages/xtr-storage" },
     { name = "xtr-web-profiler", editable = "packages/xtr-web-profiler" },

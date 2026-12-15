@@ -11,7 +11,7 @@ def test_every_exported_name_resolves() -> None:
     assert [name for name in bundle.__all__ if not hasattr(bundle, name)] == []
 
 
-def test_it_exports_the_configuration_and_the_defaults_of_every_builder() -> None:
+def test_it_exports_the_bundle_its_configuration_and_the_defaults_of_every_builder() -> None:
     defaults = [
         type(cast("object", getattr(group, field.name))).__name__
         for group in (PdfDefaultOptionsConfig(), ScreenshotDefaultOptionsConfig())
@@ -20,6 +20,8 @@ def test_it_exports_the_configuration_and_the_defaults_of_every_builder() -> Non
 
     assert sorted(bundle.__all__) == sorted(
         [
+            "GOTENBERG_CHANNEL",
+            "GotenbergBundle",
             "DefaultOptionsConfig",
             "GotenbergConfig",
             "PdfDefaultOptionsConfig",

@@ -20,12 +20,23 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # The client interface Gotenberg is reached through; the client itself is installed by
-    # the application.
+    # The client interface Gotenberg is reached through.
     "xtr-http-client-contracts>=7.10,<8",
+    # The bundle sends through the HTTP client bundle's scoped client, and requires that bundle.
+    "xtr-http-client>=7.10,<8",
+    "xtr-dependency-injection>=7.10,<8",
     # Where a server older than the pinned Gotenberg release is reported.
     "xtr-logging-contracts>=7.10,<8",
 ]
+
+# Advertises the bundle so debug:bundles can name it when installed but not listed.
+# Advertising activates nothing: an application lists the bundles it wants.
+[project.entry-points."xtr_dependency_injection.bundles"]
+gotenberg = "xtr_gotenberg.bundle:GotenbergBundle"
+
+# Advertises the recipe — what *Use in an application* takes — for recipes:sync.
+[project.entry-points."xtr_recipes"]
+gotenberg = "xtr_gotenberg.recipe"
 
 [dependency-groups]
 dev = [
@@ -38,12 +49,11 @@ dev = [
     # Reads the pinned OpenAPI snapshot the field table under tests/fixtures is derived from.
     "pyyaml>=6.0.3",
     "types-pyyaml>=6.0.12",
-    # The requests go through the HTTP client and its bundle, inside the container.
-    "xtr-http-client>=7.10,<8",
-    "xtr-dependency-injection>=7.10,<8",
-    # Templates, storage, controller responses, the profiler panel and its timings are wired
-    # only when the application installs these too; the tests install them to cover each one.
+    # Templates, the logging channel, storage, controller responses, the profiler panel and
+    # its timings are wired only when the application installs these too; the tests install
+    # them to cover each one.
     "xtr-jinja>=7.10,<8",
+    "xtr-logging>=7.10,<8",
     # The tests reach the template engine directly, for in-memory templates and its errors.
     "jinja2>=3.1.6,<3.2",
     "xtr-storage>=7.10,<8",
@@ -120,6 +130,9 @@ fixable = ["ALL"]
 unfixable = []
 
 [tool.ruff.lint.per-file-ignores]
+# The container reads the bundle's factories' annotations at runtime, so the classes they name
+# are imported for it, not only while type checking.
+"src/xtr_gotenberg/bundle/_factories.py" = ["TC001"]
 "tests/**/*.py" = [
     "S101",    # assert is the point of pytest
     "ARG",     # fixtures look unused

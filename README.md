@@ -290,8 +290,10 @@ graph LR
     webauthn -. optional .-> orm
     storage[xtr-storage] -. optional .-> di
     gotenberg[xtr-gotenberg] --> httpclientcon
+    gotenberg --> httpclient
+    gotenberg --> di
     gotenberg --> logcon
-    gotenberg -. optional .-> di
+    gotenberg -. optional .-> logging
     gotenberg -. optional .-> jinja
     gotenberg -. optional .-> storage
     gotenberg -. optional .-> httpkernel

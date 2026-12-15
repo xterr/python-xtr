@@ -5,12 +5,11 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, final, override
 
-from xtr_gotenberg.value_object.version import Version
-
 from .version_fetcher_interface import VersionFetcherInterface
 
 if TYPE_CHECKING:
-    from xtr_http_client_contracts import HttpClientInterface
+    from xtr_gotenberg.client import GotenbergClientInterface
+    from xtr_gotenberg.value_object.version import Version
 
 __all__ = ["HttpVersionFetcher"]
 
@@ -19,24 +18,23 @@ __all__ = ["HttpVersionFetcher"]
 class HttpVersionFetcher(VersionFetcherInterface):
     """Asks the Gotenberg server for its version the first time it is needed, then keeps it.
 
-    The request goes to ``version`` relative to the client's ``base_uri``, so a server
-    published under a path prefix is reached under it too. Gotenberg answers with the release
-    as plain text.
+    The question goes through the Gotenberg client, the one place that knows how the server
+    is reached and how its answers are read.
 
     Nothing is requested when the fetcher is made. Callers asking at once wait for the one
     request under way rather than each making their own; a request that fails keeps nothing,
     so the next caller asks again.
     """
 
-    __slots__ = ("_http_client", "_lock", "_version")
+    __slots__ = ("_gotenberg_client", "_lock", "_version")
 
-    def __init__(self, http_client: HttpClientInterface) -> None:
-        """Ask the server ``http_client`` reaches, once a version is needed.
+    def __init__(self, gotenberg_client: GotenbergClientInterface) -> None:
+        """Ask the server ``gotenberg_client`` reaches, once a version is needed.
 
         Args:
-            http_client: The client whose ``base_uri`` is the Gotenberg server.
+            gotenberg_client: The client that reaches the Gotenberg server.
         """
-        self._http_client = http_client
+        self._gotenberg_client = gotenberg_client
         self._lock = asyncio.Lock()
         self._version: Version | None = None
 
@@ -45,18 +43,12 @@ class HttpVersionFetcher(VersionFetcherInterface):
         """Return the version the server reported, asking it the first time.
 
         Raises:
-            xtr_http_client_contracts.exception.TransportError: When the server could not
-                be reached.
-            xtr_http_client_contracts.exception.HttpError: When the server answered
-                ``version`` with an error status instead of a version.
+            ClientError: When the server answered ``version`` with an error status.
+            GotenbergRuntimeError: When the client has no server to send to.
             VersionCompatibilityError: When what the server answered is not a version.
         """
         async with self._lock:
             if self._version is None:
-                async with await self._http_client.request("GET", "version") as response:
-                    # A server that is not Gotenberg may answer with anything; what cannot
-                    # be decoded is left for the version parser to refuse by name.
-                    text = (await response.get_content()).decode("utf-8", "replace")
-                self._version = Version.parse(text.strip())
+                self._version = await self._gotenberg_client.version()
 
             return self._version

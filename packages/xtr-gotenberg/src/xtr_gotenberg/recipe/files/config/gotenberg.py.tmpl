@@ -1,0 +1,49 @@
+"""Gotenberg: the server documents are made by, and what every builder starts from.
+
+Gotenberg is reached through the ``gotenberg`` scoped HTTP client, whose base URI is read from
+``GOTENBERG_DSN`` the first time the application asks for Gotenberg. Webhooks, asset
+directories and the defaults of each builder are set like this:
+
+```python
+GotenbergConfig(
+    version="9.14.0",
+    assets_directory=("%kernel.project_dir%/assets", "%kernel.project_dir%/theme"),
+    webhooks={
+        "billing": WebhookConfig(env("BILLING_WEBHOOK_URL"), env("BILLING_EVENTS_URL")),
+    },
+    default_options=DefaultOptionsConfig(
+        pdf=PdfDefaultOptionsConfig(html=HtmlPdfOptionsConfig(print_background=True)),
+    ),
+)
+```
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from xtr_dependency_injection import configure, env
+from xtr_gotenberg.bundle import GotenbergConfig
+from xtr_http_client.bundle import HttpClientConfig, ScopedClientConfig
+
+__all__ = ["gotenberg", "gotenberg_http_client"]
+
+
+@configure
+def gotenberg() -> GotenbergConfig:
+    """The bundle's own defaults: the version asked of the server, assets in ``assets``."""
+    return GotenbergConfig()
+
+
+@configure
+def gotenberg_http_client(config: HttpClientConfig) -> HttpClientConfig:
+    """Add the client Gotenberg is reached through to the application's own clients."""
+    # A transform, not a base: config/packages/http_client.py keeps the base, and this adds
+    # one client to it. Timeouts, retries and credentials for Gotenberg go on this client.
+    return replace(
+        config,
+        scoped_clients={
+            **config.scoped_clients,
+            "gotenberg": ScopedClientConfig(base_uri=env("GOTENBERG_DSN")),
+        },
+    )
