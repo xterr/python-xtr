@@ -32,6 +32,7 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-dotenv](packages/xtr-dotenv) | Layered `.env` files loaded into the environment, and the same layers behind a typed settings model. |
 | [xtr-event-dispatcher](packages/xtr-event-dispatcher) | Events dispatched to listeners and subscribers by priority, any of them able to stop the rest. |
 | [xtr-event-dispatcher-contracts](packages/xtr-event-dispatcher-contracts) | The event dispatching interfaces alone, for libraries that emit events without choosing who hears them. |
+| [xtr-gotenberg](packages/xtr-gotenberg) | PDFs and screenshots made by a Gotenberg 9 server from HTML, URLs, Markdown and office documents, and every PDF operation it runs, through fluent builders with configured defaults, streamed results and processors. |
 | [xtr-http-client](packages/xtr-http-client) | An async HTTP client behind one interface: typed options in, a response read on demand out, with scoped clients, retries, a pace, a trace, a private-network guard and a mock for tests. |
 | [xtr-http-client-contracts](packages/xtr-http-client-contracts) | The async HTTP client interfaces alone: a request call, a response read on demand, typed options, errors, and a conformance suite. |
 | [xtr-http-foundation](packages/xtr-http-foundation) | One question each about a request that arrived, composed into one matcher — the helpers that place an IP in a network, the language a request asks for, and the session a stateful request carries: attributes under an ID cookie, in whatever storage the application points at. |
@@ -288,6 +289,14 @@ graph LR
     webauthn --> logcon
     webauthn -. optional .-> orm
     storage[xtr-storage] -. optional .-> di
+    gotenberg[xtr-gotenberg] --> httpclientcon
+    gotenberg --> logcon
+    gotenberg -. optional .-> di
+    gotenberg -. optional .-> jinja
+    gotenberg -. optional .-> storage
+    gotenberg -. optional .-> httpkernel
+    gotenberg -. optional .-> stopwatch
+    gotenberg -. optional .-> webprofiler
     dotenv[xtr-dotenv] -. optional .-> di
     dotenv -. optional .-> console
     recipes[xtr-recipes] --> di
