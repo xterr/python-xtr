@@ -4793,6 +4793,7 @@ dependencies = [
 dev = [
     { name = "anyio" },
     { name = "basedpyright" },
+    { name = "jinja2" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pyyaml" },
@@ -4818,6 +4819,7 @@ requires-dist = [
 dev = [
     { name = "anyio", specifier = ">=4.10" },
     { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "jinja2", specifier = ">=3.1.6,<3.2" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },

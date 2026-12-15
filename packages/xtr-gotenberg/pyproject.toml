@@ -44,6 +44,8 @@ dev = [
     # Templates, storage, controller responses, the profiler panel and its timings are wired
     # only when the application installs these too; the tests install them to cover each one.
     "xtr-jinja>=7.10,<8",
+    # The tests reach the template engine directly, for in-memory templates and its errors.
+    "jinja2>=3.1.6,<3.2",
     "xtr-storage>=7.10,<8",
     "xtr-http-kernel>=7.10,<8",
     "xtr-web-profiler>=7.10,<8",
