@@ -352,9 +352,11 @@ and `content` is `False` rather than bytes. A request made with `buffer=False` k
 sent but never the body it got back, which is the caller's to read once: the response comes
 back untouched and `content` stays `None`. Pass `disabled=lambda: ...` to record nothing while
 it says so. `auth_basic`, `auth_bearer` and an `Authorization`, `Cookie` or
-`Proxy-Authorization` header are always recorded as `"***"`. There is one record per client and
-its copies, keeping the last `TraceableHttpClient.MAX_TRACES` (1000) requests; `reset()` clears
-it.
+`Proxy-Authorization` header are always recorded as `"***"`, and so is every header the request
+names in `extra={"trace_masked_headers": ("X-Signature",)}` — one name or a collection, whatever
+their case — for a credential only the service it goes to calls one. There is one record per
+client and its copies, keeping the last `TraceableHttpClient.MAX_TRACES` (1000) requests;
+`reset()` clears it.
 
 ### `NoPrivateNetworkHttpClient` — refuse what leads inwards
 
@@ -464,8 +466,9 @@ the client service it went through (`http_client`, or `http_client_<name>` for a
 the method, the URL, the status, how long the answer took to arrive, the error when none did, the
 request's headers and body, the response's headers and the size of the body read — with the
 request count, the failures (an error, or a 4xx or 5xx) and the total time on top. Credentials —
-`Authorization`, `Proxy-Authorization`, cookies, `X-Api-Key`, and any header or body field named
-like a password, a secret, a token or an API key — are kept as `******`, a request made with
+`Authorization`, `Proxy-Authorization`, cookies, `X-Api-Key`, any header or body field named
+like a password, a secret, a token or an API key, and any header the request names in
+`extra={"trace_masked_headers": ...}` — are kept as `******`, a request made with
 `extra={"trace_content": False}` keeps no bodies, and the response body of one made with
 `buffer=False` shows as not kept.
 

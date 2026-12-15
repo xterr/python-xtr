@@ -86,6 +86,24 @@ async def test_a_bearer_token_and_an_authorization_header_are_masked() -> None:
     }
 
 
+async def test_the_headers_a_request_names_are_masked() -> None:
+    client = TraceableHttpClient(MockHttpClient(MockResponse(b"")))
+    extra = {"trace_masked_headers": ("x-hook-headers",)}
+
+    async with await client.request(
+        "POST",
+        _URL,
+        headers={"X-Hook-Headers": '{"Authorization": "s3cret"}', "X-Kind": "thing"},
+        extra=extra,
+    ):
+        pass
+
+    assert client.get_traced_requests()[0]["options"] == {
+        "headers": {"X-Hook-Headers": "***", "X-Kind": "thing"},
+        "extra": extra,
+    }
+
+
 async def test_a_sent_request_is_written_down_by_its_method_and_uri() -> None:
     client = TraceableHttpClient(MockHttpClient(MockResponse(b"sent")))
 

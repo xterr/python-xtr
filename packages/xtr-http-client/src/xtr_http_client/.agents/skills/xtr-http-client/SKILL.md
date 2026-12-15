@@ -30,7 +30,8 @@ client, so the calling code sees one type however deep the stack is.
   ignored.
 - With xtr-http-kernel's profiler on (the web profiler turns it on in dev), `HttpClientBundle`
   registers the `http_client` panel (`HttpClientDataCollector`) and traces every client into it:
-  each request a profiled request made, credentials masked. With the profiler off it costs nothing.
+  each request a profiled request made, credentials masked (with any header the request names in
+  `extra={"trace_masked_headers": ...}`). With the profiler off it costs nothing.
 - In an application, with xtr-dependency-injection installed beside the package (it is not a
   dependency): activate `HttpClientBundle` and inject `HttpClientInterface`. Without the
   container, build the clients yourself; only `xtr_http_client.bundle` needs it.
@@ -183,7 +184,8 @@ guarded = NoPrivateNetworkHttpClient(inner, allow_list=("10.1.2.3",))
   bodies (`content` is then `False`); a `buffer=False` response comes back untouched and its
   `content` stays `None`; `disabled=lambda: ...` records nothing while it says so.
   Credentials (`auth_basic`, `auth_bearer`, `Authorization` / `Cookie` / `Proxy-Authorization`
-  headers) are recorded as `"***"`, and only the last `MAX_TRACES` (1000) requests are kept.
+  headers, and every header named in `extra={"trace_masked_headers": ("X-Signature",)}`) are
+  recorded as `"***"`, and only the last `MAX_TRACES` (1000) requests are kept.
 - **The guard** is the SSRF answer for a URL that came from outside. It checks what the host
   *resolves to*, refuses the whole request if any address is refused, pins the request to the
   checked address through `resolve`, and follows redirects itself so no hop goes unchecked.

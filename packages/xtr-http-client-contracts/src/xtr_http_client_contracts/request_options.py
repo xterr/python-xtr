@@ -139,7 +139,9 @@ class RequestOptions(TypedDict, total=False):
             support them, unlike the regular options it must refuse:
             ``use_persistent_connections`` says whether to use persistent
             connections where supported, ``trace_content`` whether a tracing
-            client keeps the bodies.
+            client keeps the bodies, ``trace_masked_headers`` the headers —
+            one name or a collection of them — whose values a tracing client
+            keeps masked, as it keeps ``Authorization``.
     """
 
     auth_basic: str | tuple[str] | tuple[str, str] | None

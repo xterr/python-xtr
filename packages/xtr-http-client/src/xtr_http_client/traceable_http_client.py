@@ -11,6 +11,7 @@ from xtr_service_contracts import ResetInterface
 
 from .exception import TransportError
 from .internal.keeps_body import response_keeps_body
+from .internal.masked_header_names import masked_header_names
 from .internal.option_merge import as_options
 
 if TYPE_CHECKING:
@@ -43,7 +44,8 @@ class TracedRequest(TypedDict):
             ``body`` and ``json`` when ``extra.trace_content`` turned the
             bodies off, and with every credential (``auth_basic``,
             ``auth_bearer``, an ``Authorization``, ``Cookie`` or
-            ``Proxy-Authorization`` header) written as ``"***"``.
+            ``Proxy-Authorization`` header, and every header
+            ``extra.trace_masked_headers`` names) written as ``"***"``.
         info: What the transfer knew about itself when the response arrived.
             Empty until it arrives, and carrying ``error`` alone when nothing
             does.
@@ -105,7 +107,10 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
     The record keeps the last :attr:`MAX_TRACES` requests, so a client that
     is never reset does not grow without bound, and it never keeps a
-    credential as it was sent.
+    credential as it was sent. A header only the service it goes to knows
+    to be a credential is named by the request that sends it, in
+    ``extra={"trace_masked_headers": ("X-Signature",)}`` — one name or a
+    collection, whatever their case — and is kept masked as well.
 
     A ``recorder`` is handed each record the moment it is written — the live
     record, filled in afterwards like the one in the list — so whoever keeps
@@ -316,7 +321,11 @@ def _without_bodies(options: RequestOptions) -> RequestOptions:
 
 
 def _masked(options: RequestOptions) -> RequestOptions:
-    """``options`` with every credential they carry written as ``"***"``."""
+    """``options`` with every credential they carry written as ``"***"``.
+
+    That is the credentials by name, and the headers the request itself names
+    as carrying one in ``extra.trace_masked_headers``.
+    """
     if not _SECRET_OPTIONS.intersection(options) and "headers" not in options:
         return options
     masked: dict[str, object] = {
@@ -325,9 +334,9 @@ def _masked(options: RequestOptions) -> RequestOptions:
     }
     headers = options.get("headers")
     if headers is not None:
+        secret = _SECRET_HEADERS | masked_header_names(options)
         masked["headers"] = {
-            name: _MASK if name.lower() in _SECRET_HEADERS else value
-            for name, value in headers.items()
+            name: _MASK if name.lower() in secret else value for name, value in headers.items()
         }
     return as_options(masked)
 

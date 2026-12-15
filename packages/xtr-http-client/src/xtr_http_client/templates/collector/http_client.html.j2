@@ -5,8 +5,9 @@
   on, so one still being answered when the profile was read shows what it
   asked for and no answer yet. A request counts as failed when it came back
   with a status of 400 or more, or when nothing came back at all.
-  Credentials — an authorization or cookie header, a body field named like a
-  password, a secret or a token — were kept as `******`.
+  Credentials — an authorization or cookie header, a header the request named
+  in `extra.trace_masked_headers`, a body field named like a password, a secret
+  or a token — were kept as `******`.
 #}
 {% block toolbar %}
 {% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}

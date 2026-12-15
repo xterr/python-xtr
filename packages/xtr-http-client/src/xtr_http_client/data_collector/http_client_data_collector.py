@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final, TypedDict, final
 from xtr_http_kernel.data_collector import RequestTrace, clone_var
 
 from xtr_http_client.internal.keeps_body import keeps_body
+from xtr_http_client.internal.masked_header_names import masked_header_names
 
 from ._masking import MASK, masked, masked_header_line, sensitive_header
 
@@ -49,8 +50,9 @@ class HttpClientDataCollector:
     it is read once the response has left, when they have. The records belong
     to the request being profiled — two served at once each see their own —
     and nothing is kept outside one. Credentials — an ``Authorization`` or a
-    cookie header, a body field named like a password, a secret or a token —
-    are kept as ``******``. The body of a response to a request made with
+    cookie header, a header the request names in
+    ``extra.trace_masked_headers``, a body field named like a password, a
+    secret or a token — are kept as ``******``. The body of a response to a request made with
     ``buffer=False`` is the caller's alone, and is shown as not kept.
     """
 
@@ -133,10 +135,12 @@ def _failed(entry: _RequestData) -> bool:
 
 
 def _request_headers(options: RequestOptions) -> list[str]:
+    named = masked_header_names(options)
     lines: list[str] = []
     for name, value in options.get("headers", {}).items():
+        masked = sensitive_header(name) or name.lower() in named
         values = [value] if isinstance(value, str) else list(value)
-        lines += [f"{name}: {MASK if sensitive_header(name) else item}" for item in values]
+        lines += [f"{name}: {MASK if masked else item}" for item in values]
     return lines
 
 

@@ -152,6 +152,20 @@ def test_credentials_are_masked() -> None:
     assert [value["value"] for _, value in body["items"]] == ["ann", MASK]
 
 
+def test_the_headers_a_request_names_are_masked() -> None:
+    collector = HttpClientDataCollector()
+    collector.begin_request()
+    options: RequestOptions = {
+        "headers": {"X-Hook-Headers": '{"Authorization": "s3cret"}', "Accept": "a/b"},
+        "extra": {"trace_masked_headers": ("x-hook-headers",)},
+    }
+
+    collector.record("http_client", _traced(options))
+
+    [entry] = _requests(_late(collector))
+    assert entry["request_headers"] == [f"X-Hook-Headers: {MASK}", "Accept: a/b"]
+
+
 def test_a_request_whose_bodies_are_not_kept_shows_none() -> None:
     collector = HttpClientDataCollector()
     collector.begin_request()

@@ -139,7 +139,7 @@ defaults: RequestOptions = {**OPTIONS_DEFAULTS, "timeout": 5, "max_redirects": 0
 | `proxy` | the proxy to go through, as a URL |
 | `verify_peer`, `verify_host`, `cafile`, `capath`, `local_cert`, `local_pk`, `passphrase` | how the peer is checked, and what is presented to it |
 | `max_retries` | how many further attempts a client that retries may make |
-| `extra` | options a client may ignore where it has no use for them — `use_persistent_connections`, `trace_content` |
+| `extra` | options a client may ignore where it has no use for them — `use_persistent_connections`, `trace_content`, `trace_masked_headers` |
 
 A `body` mapping holding a binary file among its values is sent as `multipart/form-data`
 rather than url-encoded:
