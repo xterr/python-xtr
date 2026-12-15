@@ -109,12 +109,16 @@ response = await client.request(
 ```
 
 - Every value is a part, in the mapping's order; `content_type=None` guesses from `filename`.
+- Several files under one name: a list or tuple of `MultipartFile`
+  (`body={"files": [MultipartFile(b"%PDF", "a.pdf"), MultipartFile(Path("b.pdf"), "b.pdf")]}`),
+  one part per file in list order. Files alone — a plain value or file object in the list
+  raises `InvalidArgumentError` naming the field.
 - A path naming no file raises `InvalidArgumentError` before anything is sent; files are read
   64 KiB at a time in a worker thread.
 - `Content-Length` when every size is known (bytes, paths); chunked once an async iterable is
-  among the parts.
-- A form holding an async iterable is sent once: no retry, and a 307/308 raises
-  `TransportError`. Bytes and paths are re-read for a retry or a 307.
+  among the parts, a list's included.
+- A form holding an async iterable (alone or in a list) is sent once: no retry, and a 307/308
+  raises `TransportError`. Bytes and paths are re-read for a retry or a 307.
 - A plain mapping under a caller-set `Content-Type: multipart/form-data; boundary=...` goes as
   multipart too — for a server that reads no other kind of form.
 

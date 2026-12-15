@@ -186,6 +186,22 @@ it is for bytes and paths, and goes chunked when an async iterable is among them
 anything is sent. A body coming from an async iterable is sent once: following a 307 or 308
 with it fails with `TransportError`, and a client that retries does not retry it.
 
+Several files go under one name as a list (or a tuple) of `MultipartFile`: each file is a part
+of its own under that name, in the list's order.
+
+```python
+response = await client.request(
+    "POST",
+    "https://api.example.com/upload",
+    body={"files": [MultipartFile(Path("a.pdf"), "a.pdf"), MultipartFile(b"%PDF", "b.pdf")]},
+)
+```
+
+Such a list holds files alone: one mixing a `MultipartFile` with a plain value or a file object
+is refused with `InvalidArgumentError` naming the field. The length and replay rules above hold
+file by file — one file of the list coming from an async iterable makes the body chunked and
+sent once.
+
 `buffer=False` is the same for the way back: the response body is read once, forward, and kept
 nowhere. `get_content()` and `to_array()` read it whole while none of it has been read; after
 that, reading it whole again raises `TransportError`, and the stream from `get_body()` refuses

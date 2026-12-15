@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterable, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
-from xtr_http_client_contracts import MultipartFile
-
 from xtr_http_client.exception import TransportError
+
+from .multipart_part import multipart_files
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import RequestInterface
@@ -98,14 +98,15 @@ def replays_body(options: Mapping[str, object]) -> bool:
     produced it has been drained, and there is nothing left to send again. A
     request carrying one is made once, because a retry would send a request
     with no body at all rather than the request that failed. A form holding a
-    ``MultipartFile`` produced as it goes is such a body; one whose files are
-    bytes or paths is read again from the start.
+    ``MultipartFile`` produced as it goes — alone or in a list of them — is such
+    a body; one whose files are all bytes or paths is read again from the start.
     """
     body = options.get("body")
     if isinstance(body, Mapping):
         return not any(
-            isinstance(value, MultipartFile) and isinstance(value.content, AsyncIterable)
+            isinstance(file.content, AsyncIterable)
             for value in cast("Mapping[str, object]", body).values()
+            for file in multipart_files(value)
         )
 
     return not isinstance(body, AsyncIterable)

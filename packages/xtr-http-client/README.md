@@ -178,11 +178,16 @@ response = await client.request(
   one naming no file is refused with `InvalidArgumentError` — and read 64 KiB at a time in a
   worker thread, so the event loop never waits on the disk. A binary file object beside a
   `MultipartFile` is read the same way, from its start.
+- Several files go under one name as a list or a tuple of `MultipartFile` —
+  `body={"files": [MultipartFile(...), MultipartFile(...)]}` — one part per file, the name
+  repeated, in the list's order. Such a list holds files alone: a plain value or a file object
+  in it is refused with `InvalidArgumentError` naming the field.
 - The body declares a `Content-Length` when every size is known — bytes, paths, file objects
   that can seek — and goes chunked once an async iterable is among the parts.
-- A form holding an async iterable is sent once: `RetryableHttpClient` makes a single attempt,
-  and a 307 or 308, which repeats the body, fails with `TransportError` — here and through
-  `NoPrivateNetworkHttpClient` alike. Bytes and paths are read again from the start.
+- A form holding an async iterable — one file of a list is enough — is sent once:
+  `RetryableHttpClient` makes a single attempt, and a 307 or 308, which repeats the body, fails
+  with `TransportError` — here and through `NoPrivateNetworkHttpClient` alike. Bytes and paths
+  are read again from the start.
 - `TraceableHttpClient` and the profiler keep the mapping as it was given and never read a file.
 
 A server that reads nothing but multipart forms is sent one without a file too: set

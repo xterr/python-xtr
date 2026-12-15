@@ -21,7 +21,7 @@ _SEPARATORS: Final = ("/", "\\")
 @final
 @dataclass(frozen=True, slots=True)
 class MultipartFile:
-    """A file sent as a part of its own when it is a value of a ``body`` mapping.
+    """A file sent as a part of its own: a value of a ``body`` mapping, or an item of a list there.
 
     Nothing is read when one is made: the part is produced as the body is sent, so a file
     too large to hold is uploaded without being held. A mapping holding one is sent as

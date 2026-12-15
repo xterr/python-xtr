@@ -36,6 +36,7 @@ __all__ = [
     "Scalar",
     "file_label",
     "guessed_type",
+    "multipart_files",
     "named_boundary",
     "part_values",
     "parts",
@@ -114,18 +115,26 @@ class Part:
 async def parts(delimiter: bytes, name: str, value: object) -> list[Part]:
     """The parts ``value`` of the field ``name`` is sent as.
 
-    A path is looked at here, in a worker thread, so a file that is not there is refused
-    before any part is produced; a file object is measured the same way.
+    A ``MultipartFile`` is a part, and so is each file of a list of them: every one under
+    ``name``, in the list's order, which is how several files go under one field. A path is
+    looked at here, in a worker thread, so a file that is not there is refused before any
+    part is produced; a file object is measured the same way.
 
     Raises:
-        InvalidArgumentError: Naming the field, for a value no part can hold or a path naming
-            no file to read.
+        InvalidArgumentError: Naming the field, for a value no part can hold, a list holding
+            a file beside anything else, or a path naming no file to read.
     """
-    if isinstance(value, MultipartFile):
-        label = (value.filename, value.content_type or guessed_type(value.filename))
-        content = await _content(name, value.content)
+    files = multipart_files(value)
+    if files:
+        items = _items(value)
+        if len(files) != len(items):
+            stray = next(item for item in items if not isinstance(item, MultipartFile))
+            raise InvalidArgumentError(
+                f'Option "body" field "{name}" holds a MultipartFile beside '
+                f'"{debug_type(stray)}": a list sends files alone or plain values alone.'
+            )
 
-        return [Part(name, _head(delimiter, name, label), content)]
+        return [await _file_part(delimiter, name, file) for file in files]
     if isinstance(value, (io.RawIOBase, io.BufferedIOBase)):
         # The standard library's binary file classes are what `BinaryIO` describes, though
         # the two are not declared related.
@@ -163,7 +172,7 @@ def part_values(name: str, value: object) -> tuple[Scalar, ...]:
         InvalidArgumentError: Naming the field and the type it was given.
     """
     given = debug_type(value)
-    items = tuple(cast("Sequence[object]", value)) if isinstance(value, (list, tuple)) else (value,)
+    items = _items(value)
     scalars = tuple(item for item in items if item is None or isinstance(item, _SCALARS))
     if len(scalars) == len(items):
         return scalars
@@ -172,6 +181,15 @@ def part_values(name: str, value: object) -> tuple[Scalar, ...]:
         f'Option "body" field "{name}" must be a string, a number, a boolean, None or a list '
         f'of them when the body is multipart, "{given}" given.'
     )
+
+
+def multipart_files(value: object) -> tuple[MultipartFile, ...]:
+    """The ``MultipartFile`` values ``value`` holds: itself, or those among a list's items.
+
+    A form holding any is one this client writes out itself, and whether its body can be sent
+    again turns on what each of them holds.
+    """
+    return tuple(item for item in _items(value) if isinstance(item, MultipartFile))
 
 
 def file_label(file: BinaryIO) -> tuple[str, str]:
@@ -196,6 +214,21 @@ def named_boundary(content_type: str) -> str | None:
         return None
 
     return cast("str", found[1] or found[2])
+
+
+def _items(value: object) -> tuple[object, ...]:
+    """What the parts of ``value`` hold: one per item of a list or a tuple, else ``value``."""
+    if isinstance(value, (list, tuple)):
+        return tuple(cast("Sequence[object]", value))
+
+    return (value,)
+
+
+async def _file_part(delimiter: bytes, name: str, file: MultipartFile) -> Part:
+    """The part sending ``file`` as a value of the field ``name``."""
+    label = (file.filename, file.content_type or guessed_type(file.filename))
+
+    return Part(name, _head(delimiter, name, label), await _content(name, file.content))
 
 
 async def _content(

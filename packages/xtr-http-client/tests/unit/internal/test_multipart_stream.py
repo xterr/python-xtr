@@ -110,6 +110,27 @@ async def test_a_file_part_carries_its_file_name_and_its_type() -> None:
     )
 
 
+async def test_a_list_of_files_repeats_the_name_once_per_file_in_the_lists_order() -> None:
+    body = await _body(
+        {
+            "files": [
+                MultipartFile(b"second", "b.txt"),
+                MultipartFile(_pieces(b"fir", b"st"), "a.bin", "application/pdf"),
+            ],
+            "landscape": True,
+        }
+    )
+
+    assert body == (
+        b'--b0\r\nContent-Disposition: form-data; name="files"; filename="b.txt"\r\n'
+        b"Content-Type: text/plain\r\n\r\nsecond\r\n"
+        b'--b0\r\nContent-Disposition: form-data; name="files"; filename="a.bin"\r\n'
+        b"Content-Type: application/pdf\r\n\r\nfirst\r\n"
+        b'--b0\r\nContent-Disposition: form-data; name="landscape"\r\n\r\ntrue\r\n'
+        b"--b0--\r\n"
+    )
+
+
 async def test_a_file_of_no_guessable_type_is_bytes_and_a_typed_one_keeps_its_type() -> None:
     body = await _body(
         {
@@ -254,6 +275,26 @@ async def test_the_length_is_the_whole_body_when_every_size_is_known(tmp_path: P
     assert stream.content_length() == len(body)
 
 
+async def test_the_length_counts_every_file_of_a_list(tmp_path: Path) -> None:
+    scan = tmp_path / "scan.bin"
+    _ = scan.write_bytes(b"scanned")
+    stream = await MultipartStream.build(
+        {"files": (MultipartFile(scan, "scan.bin"), MultipartFile(b"notes", "notes.txt"))}, None
+    )
+
+    body = b"".join([chunk async for chunk in stream])
+
+    assert stream.content_length() == len(body)
+
+
+async def test_the_length_is_unknown_once_a_list_holds_an_async_iterable() -> None:
+    stream = await MultipartStream.build(
+        {"files": [MultipartFile(b"x", "a.txt"), MultipartFile(_pieces(b"x"), "log.txt")]}, None
+    )
+
+    assert stream.content_length() is None
+
+
 async def test_the_length_is_unknown_once_an_async_iterable_is_among_the_parts() -> None:
     stream = await MultipartStream.build(
         {"caption": "hello", "log": MultipartFile(_pieces(b"x"), "log.txt")}, None
@@ -289,6 +330,23 @@ async def test_a_missing_path_is_refused_by_name_before_any_part_is_produced(
     assert str(refusal.value) == (
         f'Option "body" field "report" names no file to read: "{missing}".'
     )
+    assert started == []
+
+
+async def test_a_list_mixing_a_file_and_a_plain_value_is_refused_before_any_part_is_produced() -> (
+    None
+):
+    started: list[bool] = []
+
+    with pytest.raises(InvalidArgumentError, match='field "files" holds a MultipartFile beside'):
+        _ = await MultipartStream.build(
+            {
+                "log": MultipartFile(_watched(started, b"x"), "log.txt"),
+                "files": [MultipartFile(b"a", "a.txt"), 1],
+            },
+            None,
+        )
+
     assert started == []
 
 

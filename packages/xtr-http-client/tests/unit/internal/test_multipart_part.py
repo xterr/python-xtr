@@ -12,6 +12,7 @@ from xtr_http_client.internal.multipart_part import (
     OnDisk,
     file_label,
     guessed_type,
+    multipart_files,
     named_boundary,
     part_values,
     parts,
@@ -89,6 +90,71 @@ async def test_a_directory_is_refused_as_no_file_to_read(tmp_path: Path) -> None
     assert (
         str(refusal.value) == f'Option "body" field "report" names no file to read: "{tmp_path}".'
     )
+
+
+async def test_a_list_of_files_is_one_part_per_file_under_the_one_name_in_order(
+    tmp_path: Path,
+) -> None:
+    scan = tmp_path / "scan.bin"
+    _ = scan.write_bytes(b"scanned")
+
+    made = await parts(b"--b0", "files", [MultipartFile(b"b", "b.txt"), MultipartFile(scan, "a")])
+
+    assert [(part.name, part.content) for part in made] == [
+        ("files", b"b"),
+        ("files", OnDisk(scan, 7)),
+    ]
+    assert [b'filename="b.txt"' in part.head for part in made] == [True, False]
+
+
+async def test_a_tuple_of_files_is_a_list_of_them() -> None:
+    made = await parts(b"--b0", "files", (MultipartFile(b"a", "a.txt"), MultipartFile(b"b", "b")))
+
+    assert [part.content for part in made] == [b"a", b"b"]
+
+
+@pytest.mark.parametrize(
+    ("value", "given"),
+    [
+        ([MultipartFile(b"a", "a.txt"), "plain"], "str"),
+        ((None, MultipartFile(b"a", "a.txt")), "null"),
+        ([MultipartFile(b"a", "a.txt"), io.BytesIO(b"x")], "BytesIO"),
+    ],
+)
+async def test_a_list_holding_a_file_beside_anything_else_is_refused_naming_the_field(
+    value: object,
+    given: str,
+) -> None:
+    with pytest.raises(InvalidArgumentError) as refusal:
+        _ = await parts(b"--b0", "files", value)
+
+    assert str(refusal.value) == (
+        f'Option "body" field "files" holds a MultipartFile beside "{given}": a list sends '
+        "files alone or plain values alone."
+    )
+
+
+async def test_a_missing_path_in_a_list_of_files_is_refused_naming_the_field(
+    tmp_path: Path,
+) -> None:
+    missing = tmp_path / "absent.pdf"
+
+    with pytest.raises(InvalidArgumentError) as refusal:
+        _ = await parts(
+            b"--b0", "files", [MultipartFile(b"a", "a.txt"), MultipartFile(missing, "b.pdf")]
+        )
+
+    assert str(refusal.value) == f'Option "body" field "files" names no file to read: "{missing}".'
+
+
+def test_the_files_a_value_holds_are_itself_or_those_a_list_holds() -> None:
+    first, second = MultipartFile(b"a", "a.txt"), MultipartFile(b"b", "b.txt")
+
+    assert multipart_files(first) == (first,)
+    assert multipart_files([first, second]) == (first, second)
+    assert multipart_files((first, "plain")) == (first,)
+    assert multipart_files(["plain", 1]) == ()
+    assert multipart_files("plain") == ()
 
 
 async def test_the_size_of_what_a_part_holds_is_known_but_for_an_async_iterable() -> None:

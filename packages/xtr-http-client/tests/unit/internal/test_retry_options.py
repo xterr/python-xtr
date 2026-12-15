@@ -120,6 +120,23 @@ async def test_a_form_holding_a_file_produced_as_it_goes_cannot_be_sent_again() 
         await producing.aclose()
 
 
+@pytest.mark.anyio
+async def test_a_list_of_files_one_of_them_produced_as_it_goes_cannot_be_sent_again() -> None:
+    producing = _produced()
+    try:
+        body = {"files": [MultipartFile(b"notes", "a.txt"), MultipartFile(producing, "log.txt")]}
+
+        assert replays_body({"body": body}) is False
+    finally:
+        await producing.aclose()
+
+
+def test_a_list_of_files_read_from_bytes_or_disk_can_be_sent_again(tmp_path: Path) -> None:
+    body = {"files": (MultipartFile(b"notes", "notes.txt"), MultipartFile(tmp_path, "x"))}
+
+    assert replays_body({"body": body}) is True
+
+
 def test_a_form_holding_files_read_from_bytes_or_disk_can_be_sent_again(tmp_path: Path) -> None:
     body = {"notes": MultipartFile(b"notes", "notes.txt"), "scan": MultipartFile(tmp_path, "x")}
 

@@ -69,7 +69,12 @@ class RequestOptions(TypedDict, total=False):
             values exactly as above, a binary file object as a file part as
             above, and each ``MultipartFile`` as its content — the bytes, the
             file its path names, or what its async iterable produces —
-            labelled with its ``filename`` and ``content_type``.
+            labelled with its ``filename`` and ``content_type``. A value may
+            also be a list or a tuple of ``MultipartFile``, which is how several
+            files go under one name: each file is a part of its own under that
+            name, in the list's order. Such a list holds files alone — one
+            mixing a ``MultipartFile`` with a plain value or a file object is
+            refused with an ``InvalidArgumentError`` naming the field.
             The body declares a ``Content-Length`` when the size of every part
             is known in advance, as it is for bytes and for paths, and is sent
             chunked when an async iterable is among them. Every path is checked
@@ -78,11 +83,11 @@ class RequestOptions(TypedDict, total=False):
             is kept, as above.
 
             A body that comes from an async iterable — the whole body, or a
-            ``MultipartFile`` within it — is sent once and cannot be sent
-            again: following a 307 or 308, which repeats the body, fails with
-            a ``TransportError`` saying so, and a client that retries makes a
-            single attempt. A ``MultipartFile`` of bytes or of a path is sent
-            again whenever it has to be.
+            ``MultipartFile`` within it, a list's included — is sent once and
+            cannot be sent again: following a 307 or 308, which repeats the
+            body, fails with a ``TransportError`` saying so, and a client that
+            retries makes a single attempt. A ``MultipartFile`` of bytes or of
+            a path is sent again whenever it has to be.
         json: A value to send as a JSON body. The client encodes it and sets
             a JSON content type unless ``headers`` already names one. Setting
             both this and ``body`` is refused.

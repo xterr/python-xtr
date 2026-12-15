@@ -13,12 +13,11 @@ from collections.abc import AsyncIterable, Mapping, Sequence
 from typing import TYPE_CHECKING, BinaryIO, Final, NamedTuple, cast
 
 import httpx
-from xtr_http_client_contracts import MultipartFile
 
 from xtr_http_client.exception import InvalidArgumentError, TransportError
 
 from .debug_type import debug_type
-from .multipart_part import file_label, named_boundary, part_values
+from .multipart_part import file_label, multipart_files, named_boundary, part_values
 from .multipart_stream import MultipartStream
 
 if TYPE_CHECKING:
@@ -57,7 +56,8 @@ class Payload(NamedTuple):
     ``files`` sits beside ``form`` rather than replacing it: a form holding a file is sent
     as multipart, its plain values in ``form`` and each file, with the name and content type
     its part is labelled with, in ``files``. A form this client writes out itself — one
-    holding a ``MultipartFile`` — is ``content``, a stream like any body produced as it goes.
+    holding a ``MultipartFile``, or a list of them — is ``content``, a stream like any body
+    produced as it goes.
     """
 
     content: bytes | str | AsyncIterable[bytes] | None
@@ -202,8 +202,8 @@ async def _form(body: Mapping[str, object], headers: list[tuple[str, str]]) -> P
     boundary it picks unless the caller already named one: then that boundary
     is the one the body is written with. A content type naming none would
     describe a body it cannot be read by, so it is dropped. A form holding a
-    ``MultipartFile`` — or no file at all, under a boundary the caller named —
-    is written out here instead, as it is sent.
+    ``MultipartFile`` — alone or in a list of them — or no file at all, under a
+    boundary the caller named, is written out here instead, as it is sent.
     """
     boundary = named_boundary(
         next((value for name, value in headers if name.lower() == "content-type"), "")
@@ -215,7 +215,7 @@ async def _form(body: Mapping[str, object], headers: list[tuple[str, str]]) -> P
         for name, value in body.items()
         if isinstance(value, (io.RawIOBase, io.BufferedIOBase))
     }
-    if any(isinstance(value, MultipartFile) for value in body.values()) or (
+    if any(multipart_files(value) for value in body.values()) or (
         boundary is not None and not files
     ):
         return await _streamed(body, boundary, headers)

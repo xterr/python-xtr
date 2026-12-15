@@ -310,6 +310,37 @@ async def test_a_mapping_holding_a_multipart_file_is_streamed_with_its_length(
     assert (payload.form, payload.document, payload.files) == (None, None, None)
 
 
+async def test_a_mapping_holding_a_list_of_multipart_files_is_streamed_with_its_length() -> None:
+    headers: list[tuple[str, str]] = []
+
+    payload = await assemble_payload(
+        Request("POST", "/"),
+        {"body": {"files": [MultipartFile(b"a", "a.txt"), MultipartFile(b"b", "b.txt")]}},
+        headers,
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    body = b"".join([chunk async for chunk in payload.content])
+    assert body.count(b'name="files"; filename=') == 2
+    assert headers == [
+        ("Content-Type", payload.content.content_type),
+        ("Content-Length", str(len(body))),
+    ]
+
+
+async def test_a_list_mixing_a_multipart_file_and_a_plain_value_is_refused() -> None:
+    headers: list[tuple[str, str]] = []
+
+    with pytest.raises(InvalidArgumentError, match='field "files" holds a MultipartFile beside'):
+        _ = await assemble_payload(
+            Request("POST", "/"),
+            {"body": {"files": [MultipartFile(b"a", "a.txt"), "plain"]}},
+            headers,
+        )
+
+    assert headers == []
+
+
 async def test_a_multipart_file_produced_as_it_goes_leaves_the_length_unsaid() -> None:
     headers: list[tuple[str, str]] = []
 

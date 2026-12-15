@@ -86,7 +86,7 @@ dropped, which took the test with it.
 
 63 reference methods: 44 here, 18 removed with the features they test, 1 with no counterpart.
 
-Twenty-six tests are the contract's own additions, with nothing behind them in the reference
+Twenty-eight tests are the contract's own additions, with nothing behind them in the reference
 suite:
 
 ``test_body_stream``
@@ -129,6 +129,10 @@ suite:
     An untyped file is typed after its name, else as bytes; a typed one keeps its type.
 ``test_post_multipart_file_among_plain_fields``
     Plain values beside a file are parts as they are in any multipart form, in order.
+``test_post_multipart_files_repeated_under_one_name``
+    A list of ``MultipartFile`` is one part per file under the one name, in the list's order.
+``test_post_multipart_files_refuse_plain_values_beside_them``
+    A list holding a file beside a plain value is refused before any of the body is produced.
 ``test_post_multipart_file_keeps_the_callers_boundary``
     A caller-set multipart content type keeps its boundary.
 ``test_post_multipart_file_refuses_a_missing_path_before_sending``
@@ -1374,6 +1378,59 @@ class HttpClientTestCase:
             _text_part("tags", "sale"),
         ]
 
+    async def test_post_multipart_files_repeated_under_one_name(self, tmp_path: Path) -> None:
+        """A list of files is one part per file, under the name they share, in the list's order.
+
+        Every size is known — bytes and a path — so the body still declares its length.
+        """
+        client = self.create_client()
+        scan = tmp_path / "scan-0001.png"
+        _ = scan.write_bytes(_PHOTO)
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={
+                "caption": "hello",
+                "files": [
+                    MultipartFile(b"second", "b.txt"),
+                    MultipartFile(scan, "photo.png"),
+                    MultipartFile(b"first", "a.txt"),
+                ],
+                "archives": (MultipartFile(b"PK", "pages.zip", "application/zip"),),
+            },
+        )
+
+        echo = await response.to_array()
+        assert _expect(echo["content-length"], str).isdigit()
+        assert echo["transfer-encoding"] is None
+        assert echo["parts"] == [
+            _text_part("caption", "hello"),
+            _file_part("files", "b.txt", "text/plain", b"second"),
+            _file_part("files", "photo.png", "image/png", _PHOTO),
+            _file_part("files", "a.txt", "text/plain", b"first"),
+            _file_part("archives", "pages.zip", "application/zip", b"PK"),
+        ]
+
+    async def test_post_multipart_files_refuse_plain_values_beside_them(self) -> None:
+        """A list holding a file beside a plain value is refused, by name, before anything is sent.
+
+        The file ahead of the plain value comes from an async iterable, which is asked for its
+        first piece only once the body is on its way out: left untouched, it shows nothing was
+        sent.
+        """
+        client = self.create_client()
+        started: list[bool] = []
+
+        with pytest.raises(InvalidArgumentError, match='"files"'):
+            _ = await client.request(
+                "POST",
+                f"{self.base_uri}/multipart",
+                body={"files": [MultipartFile(_watched(started, b"first"), "a.txt"), "plain"]},
+            )
+
+        assert started == []
+
     async def test_post_multipart_file_keeps_the_callers_boundary(self) -> None:
         """A multipart content type the caller set, boundary and all, is the one the body uses."""
         client = self.create_client()
@@ -1487,7 +1544,10 @@ class HttpClientTestCase:
         assert echo["parts"] == [_file_part("photo", "photo.png", "image/png", _PHOTO)]
 
     async def test_redirect_307_refuses_to_resend_a_stream(self) -> None:
-        """A 307 repeats the body, and one produced as it went is gone: following it fails."""
+        """A 307 repeats the body, and one produced as it went is gone: following it fails.
+
+        One file of a list produced as it goes is enough, whatever the others are.
+        """
         client = self.create_client()
 
         with pytest.raises(TransportError):
@@ -1495,6 +1555,18 @@ class HttpClientTestCase:
                 "POST",
                 f"{self.base_uri}/307/multipart",
                 body={"log": MultipartFile(_parts(b"first"), "events.txt")},
+            )
+
+        with pytest.raises(TransportError):
+            _ = await client.request(
+                "POST",
+                f"{self.base_uri}/307/multipart",
+                body={
+                    "files": [
+                        MultipartFile(b"kept", "a.txt"),
+                        MultipartFile(_parts(b"first"), "events.txt"),
+                    ]
+                },
             )
 
         with pytest.raises(TransportError):
