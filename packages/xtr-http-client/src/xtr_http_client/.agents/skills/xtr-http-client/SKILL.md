@@ -51,6 +51,11 @@ async with await client.request("GET", "orders", query={"paid": "1"}) as respons
 
 - The body is read on demand and **kept** — in a temporary file past 2 MiB — so two reads give
   the same bytes, and `response.get_body()` is the message stream over that kept body.
+- `buffer=False` keeps nothing, for a body too large to hold: read it forward once with
+  `while piece := await response.get_body().read(65536)`. `get_content()` / `to_array()` work
+  only while none of it has been read, then raise `TransportError`; the stream's
+  `get_contents()` / `rewind()` raise `RuntimeError` and the reader keeps its place. The
+  connection goes back once the body is read to its end or the response is closed.
 - `get_info()` never waits and never raises, so it is readable mid-transfer: `"http_code"`,
   `"url"`, `"redirect_count"`, `"redirect_url"`, `"total_time"`, `"response_headers"` (the raw
   lines of every hop), `"canceled"`, `"error"`, `"user_data"`.
@@ -87,6 +92,31 @@ with open("photo.png", "rb") as photo:
 - The file is read synchronously while the body is sent: keep the file open until `request()`
   returns, and keep uploads modest in size.
 - `MockHttpClient` hands the mapping, file included, to the script as given.
+
+A file of any size goes as a `MultipartFile` — bytes, an `os.PathLike` path (never a `str`), or
+an async iterable of bytes — written out while the body is sent and never held:
+
+```python
+from pathlib import Path
+
+from xtr_http_client_contracts import MultipartFile
+
+response = await client.request(
+    "POST",
+    "upload",
+    body={"caption": "hi", "report": MultipartFile(Path("q3.pdf"), "q3.pdf", "application/pdf")},
+)
+```
+
+- Every value is a part, in the mapping's order; `content_type=None` guesses from `filename`.
+- A path naming no file raises `InvalidArgumentError` before anything is sent; files are read
+  64 KiB at a time in a worker thread.
+- `Content-Length` when every size is known (bytes, paths); chunked once an async iterable is
+  among the parts.
+- A form holding an async iterable is sent once: no retry, and a 307/308 raises
+  `TransportError`. Bytes and paths are re-read for a retry or a 307.
+- A plain mapping under a caller-set `Content-Type: multipart/form-data; boundary=...` goes as
+  multipart too — for a server that reads no other kind of form.
 
 ## Give each service its own defaults
 
@@ -127,7 +157,8 @@ client = RetryableHttpClient(inner, GenericRetryStrategy([500, 502, 503]), max_r
   `IDEMPOTENT_METHODS` only.
 - A strategy of your own implements `RetryStrategyInterface`: `await should_retry(context,
   content, error)` answers `True`, `False`, or `None` for "not without the body" — asked once
-  more with it — and `get_delay(...)` returns milliseconds. `RetryContext` carries `method`,
+  more with it, except for a `buffer=False` body, which is never read and `None` means no — and
+  `get_delay(...)` returns milliseconds. `RetryContext` carries `method`,
   `url`, `options`, `retry_count`, `response`, `get_status_code()` (`0` when nothing answered).
 
 ## Pace, trace, guard
@@ -145,7 +176,8 @@ guarded = NoPrivateNetworkHttpClient(inner, allow_list=("10.1.2.3",))
   `reset()` does not forget it.
 - **Tracing** fills `client.get_traced_requests()` as requests go on — a `TracedRequest` has
   `method`, `url`, `options`, `info`, `content`. `extra={"trace_content": False}` drops the
-  bodies (`content` is then `False`); `disabled=lambda: ...` records nothing while it says so.
+  bodies (`content` is then `False`); a `buffer=False` response comes back untouched and its
+  `content` stays `None`; `disabled=lambda: ...` records nothing while it says so.
   Credentials (`auth_basic`, `auth_bearer`, `Authorization` / `Cookie` / `Proxy-Authorization`
   headers) are recorded as `"***"`, and only the last `MAX_TRACES` (1000) requests are kept.
 - **The guard** is the SSRF answer for a URL that came from outside. It checks what the host
@@ -206,6 +238,7 @@ async def test_it_reads_the_created_order() -> None:
   by piece; `info` takes `http_code` (200 by default), `response_headers`, and `error` for a
   transfer that fails instead of answering. `JsonMockResponse(value, info)` encodes a value and
   labels it `application/json`; `JsonMockResponse.from_file(path)` reads a recorded document.
+  A request made with `buffer=False` gets a body read once, as from a real transfer.
 - Nothing is followed and nothing is resolved — a 3xx is the answer — and `base_uri` starts at
   `https://example.com`, so `"/orders"` means something.
 - Assert the request on the issued response: `get_request_method()`, `get_request_url()`,
@@ -291,7 +324,7 @@ Everything derives from `HttpClientError`; import from `xtr_http_client.exceptio
 
 | Error | Raised when |
 | --- | --- |
-| `TransportError` | no answer came — refused connection, broken transfer, cancelled response, guarded address |
+| `TransportError` | no answer came — refused connection, broken transfer, cancelled response, guarded address — or a `buffer=False` body read whole after being read from |
 | `TransportTimeoutError` | no answer came in time; a `TransportError` |
 | `HttpError` | there is an answer and it is not a success |
 | `RedirectionError` | a 3xx read with `throw`, once `max_redirects` was reached |
@@ -314,6 +347,8 @@ An `HttpError` names itself: `HTTP/1.1 404 Not Found returned for "<url>".`, or 
   understands and another ignores in `extra`.
 - Do not set `auth_basic` and `auth_bearer` together, or `json` and `body` together: both are
   refused.
+- Do not read a `buffer=False` body twice or rewind it: read it forward once, or leave `buffer`
+  on.
 - Do not set `timeout=None` meaning "wait forever" — it is 60 seconds. Use `max_duration=0` for
   no whole-request limit.
 - Do not fetch a URL that came from a user without `NoPrivateNetworkHttpClient`, and do not

@@ -5,17 +5,22 @@ import sys
 from typing import TYPE_CHECKING, Final, NoReturn
 
 import pytest
+from xtr_http_client_contracts import MultipartFile
 from xtr_http_message import Request
 
 from xtr_http_client import MockHttpClient, MockResponse, NoPrivateNetworkHttpClient
 from xtr_http_client.exception import InvalidArgumentError, LogicError, TransportError
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 
     from xtr_http_client_contracts import HttpResponseInterface, RequestOptions
 
 pytestmark = pytest.mark.anyio
+
+
+async def _produced() -> AsyncGenerator[bytes]:
+    yield b"piece"
 
 
 def test_the_guard_is_refused_without_the_package_holding_the_networks(
@@ -376,6 +381,22 @@ async def test_a_temporary_redirect_keeps_the_method_and_the_body() -> None:
     async with _scripted(answer) as response:
         assert response.get_request_method() == "POST"
         assert response.get_request_options()["body"] == b"sent"
+
+
+async def test_a_temporary_redirect_cannot_repeat_a_body_produced_as_it_went() -> None:
+    inner = MockHttpClient([_redirect("http://104.26.14.7/next", 307), MockResponse(b"foo")])
+    client = NoPrivateNetworkHttpClient(inner, resolver=_never_resolves)
+    producing = _produced()
+
+    try:
+        with pytest.raises(TransportError, match=re.escape('"http://104.26.14.7/next"')):
+            _ = await client.request(
+                "POST", "http://104.26.14.6/", body={"log": MultipartFile(producing, "log.txt")}
+            )
+    finally:
+        await producing.aclose()
+
+    assert inner.get_requests_count() == 1
 
 
 async def test_a_chain_longer_than_asked_for_ends_on_the_redirect() -> None:

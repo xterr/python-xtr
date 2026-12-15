@@ -18,6 +18,7 @@ from xtr_service_contracts import ResetInterface
 from .exception import InvalidArgumentError, LogicError, TransportError
 from .internal.option_merge import as_options
 from .internal.reachable_url import reachable_url
+from .internal.retry_options import refused_hop, replays_body
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -149,7 +150,8 @@ class NoPrivateNetworkHttpClient(HttpClientInterface, ResetInterface):
             InvalidArgumentError: For an invalid method, URL or option, and
                 for a URL that is relative with no ``base_uri`` to resolve it.
             TransportError: When a host is, or resolves to, a refused
-                address, and when no answer came.
+                address, when no answer came, and when a hop would send
+                again a body produced as it went.
         """
         allowed = _hops(options.get("max_redirects"))
         given: dict[str, object] = dict(options)
@@ -166,6 +168,8 @@ class NoPrivateNetworkHttpClient(HttpClientInterface, ResetInterface):
             await response.cancel()
             if following.get_method() != outgoing.get_method():
                 given = {name: value for name, value in given.items() if name not in _BODY}
+            elif not replays_body(given):
+                raise refused_hop(str(following.get_uri()))
             if _origin(following) != _origin(outgoing):
                 given, following = _without_credentials(given, following)
             outgoing = following

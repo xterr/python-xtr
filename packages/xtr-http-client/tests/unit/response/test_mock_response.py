@@ -8,6 +8,7 @@ from xtr_http_message import Stream
 
 from xtr_http_client import MockResponse
 from xtr_http_client.exception import InvalidArgumentError, JsonError, TransportError
+from xtr_http_client.internal import response_body
 
 pytestmark = pytest.mark.anyio
 
@@ -124,6 +125,28 @@ async def test_a_body_written_in_pieces_arrives_in_pieces_and_claims_no_length()
     async with MockResponse([b"hel", b"lo"]).issue("GET", URL, {}) as response:
         assert not response.has_header("content-length")
         assert await response.get_content() == b"hello"
+
+
+async def test_a_body_not_kept_is_handed_over_once_as_the_script_wrote_it() -> None:
+    async with MockResponse([b"hel", b"lo"]).issue("GET", URL, {"buffer": False}) as response:
+        body = response.get_body()
+
+        assert body.is_seekable() is False
+        assert await body.read(3) == b"hel"
+        with pytest.raises(TransportError, match="read once"):
+            _ = await response.get_content()
+        assert await body.read(64) == b"lo"
+
+
+async def test_a_body_not_kept_is_never_spooled(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*args: object, **kwargs: object) -> object:
+        del args, kwargs
+        raise AssertionError("a body not kept was spooled")
+
+    monkeypatch.setattr(response_body, "SpooledTemporaryFile", refuse)
+
+    async with MockResponse(b"x" * 4096).issue("GET", URL, {"buffer": False}) as response:
+        assert len(await response.get_content()) == 4096
 
 
 async def test_the_status_line_and_the_headers_are_the_ones_the_script_wrote() -> None:

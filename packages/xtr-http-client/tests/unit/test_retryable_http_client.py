@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, final, override
 
 import pytest
+from xtr_http_client_contracts import MultipartFile
 from xtr_http_message import Request
 from xtr_logging_contracts import AbstractLogger
 
@@ -227,6 +228,39 @@ async def test_a_body_read_to_decide_is_still_there_to_be_read() -> None:
     async with await client.request("GET", _URL) as response:
         assert response.get_status_code() == 400
         assert await response.get_content(throw=False) == b"my bad"
+
+
+async def test_a_body_not_kept_is_not_read_to_decide_and_reaches_the_caller_whole() -> None:
+    inner = _scripted(_answer(500, b"abc"), _answer(200, b"def"))
+    client = RetryableHttpClient(inner, _NeedsBody(), 2, sleep=_instantly)
+
+    async with await client.request("GET", _URL, buffer=False) as response:
+        assert response.get_status_code() == 500
+        assert await response.get_content(throw=False) == b"abc"
+
+    assert inner.get_requests_count() == 1
+
+
+async def test_a_body_the_wrapped_client_does_not_keep_is_not_read_to_decide() -> None:
+    inner = _scripted(_answer(500, b"abc"), _answer(200, b"def"))
+    client = RetryableHttpClient(inner, _NeedsBody(), 2, sleep=_instantly).with_options(
+        buffer=False
+    )
+
+    async with await client.request("GET", _URL) as response:
+        assert response.get_status_code() == 500
+        assert await response.get_content(throw=False) == b"abc"
+
+
+async def test_a_body_not_kept_is_still_retried_on_its_status() -> None:
+    inner = _scripted(_answer(500, b"abc"), _answer(200, b"def"))
+    client = RetryableHttpClient(inner, GenericRetryStrategy([500], 0), 1, sleep=_instantly)
+
+    async with await client.request("GET", _URL, buffer=False) as response:
+        assert response.get_status_code() == 200
+        assert await response.get_content() == b"def"
+
+    assert inner.get_requests_count() == 2
 
 
 async def test_a_strategy_that_will_not_decide_with_the_body_is_reported() -> None:
@@ -473,6 +507,21 @@ async def test_a_body_produced_as_it_goes_is_sent_once() -> None:
 
     try:
         async with await client.request("POST", _URL, body=producing) as response:
+            assert response.get_status_code() == 500
+    finally:
+        await producing.aclose()
+
+    assert inner.get_requests_count() == 1
+
+
+async def test_a_form_holding_a_file_produced_as_it_goes_is_sent_once() -> None:
+    inner = _scripted(_answer(500), _answer(200))
+    client = RetryableHttpClient(inner, GenericRetryStrategy([500], 0), 1, sleep=_instantly)
+    producing = _produced()
+
+    try:
+        body = {"log": MultipartFile(producing, "log.txt")}
+        async with await client.request("POST", _URL, body=body) as response:
             assert response.get_status_code() == 500
     finally:
         await producing.aclose()

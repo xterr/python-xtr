@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from xtr_http_client_contracts import MultipartFile
 
 from xtr_http_client.internal.retry_options import (
     base_uri_rotation,
@@ -14,6 +15,7 @@ from xtr_http_client.internal.retry_options import (
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+    from pathlib import Path
 
     from xtr_http_message_contracts import RequestInterface
 
@@ -105,6 +107,23 @@ async def test_a_body_produced_as_it_goes_cannot_be_sent_again() -> None:
         assert replays_body({"body": producing}) is False
     finally:
         await producing.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_form_holding_a_file_produced_as_it_goes_cannot_be_sent_again() -> None:
+    producing = _produced()
+    try:
+        body = {"caption": "hi", "log": MultipartFile(producing, "log.txt")}
+
+        assert replays_body({"body": body}) is False
+    finally:
+        await producing.aclose()
+
+
+def test_a_form_holding_files_read_from_bytes_or_disk_can_be_sent_again(tmp_path: Path) -> None:
+    body = {"notes": MultipartFile(b"notes", "notes.txt"), "scan": MultipartFile(tmp_path, "x")}
+
+    assert replays_body({"body": body}) is True
 
 
 def test_a_request_whose_body_rewinds_can_be_sent_again() -> None:

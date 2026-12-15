@@ -132,6 +132,7 @@ defaults: RequestOptions = {**OPTIONS_DEFAULTS, "timeout": 5, "max_redirects": 0
 | `max_redirects` | how many hops to follow; zero or less answers with the 3xx |
 | `http_version` | `"1.0"`, `"1.1"`, `"2"` or `"2.0"`; `None` leaves it to the connection |
 | `base_uri` | what a relative URL resolves against. A sequence of them is for a client that retries, which moves along it |
+| `buffer` | whether the response body is kept to be read again (`True`, the default) or read once, forward, straight off the network |
 | `timeout` | how long the transfer may go quiet for. `None` is 60 seconds, not "no limit" |
 | `max_duration`, `max_connect_duration` | limits on the whole request and on connecting. Zero *is* "no limit" |
 | `resolve` | host to address, instead of asking a resolver — what pins a request to an address already checked |
@@ -156,7 +157,39 @@ its `name` (`unknown` when it has none), typed by `mimetypes.guess_type` or else
 keeps its boundary. The file is read synchronously as the body goes out, so keep it to uploads
 of a modest size. Every other value is a string, bytes, a number, a boolean (`true`/`false`),
 `None` or a list of them; a nested mapping or list is refused with `InvalidArgumentError` naming
-the field. A mapping without a file stays url-encoded.
+the field. A mapping without a file stays url-encoded — unless the caller set
+`Content-Type: multipart/form-data; boundary=...`, which is how a server that reads no other
+kind of form is asked: the mapping then goes as `multipart/form-data` with that boundary, every
+value a part as above, in the mapping's order, with a `Content-Length`. A multipart content type
+naming no boundary asks for nothing; leave the content type to the client then.
+
+A file of any size goes as a `MultipartFile`, whose content is bytes, an `os.PathLike` path, or
+an async iterable of bytes — never a string, which is refused rather than guessed at:
+
+```python
+from pathlib import Path
+
+from xtr_http_client_contracts import MultipartFile
+
+response = await client.request(
+    "POST",
+    "https://api.example.com/upload",
+    body={"caption": "hello", "report": MultipartFile(Path("q3.pdf"), "q3.pdf")},
+)
+```
+
+The body is written out as it is sent, never held: every value a part in the mapping's order,
+plain values and binary file objects as above, each `MultipartFile` labelled with its `filename`
+and its `content_type` — guessed from the name when left `None`, else
+`application/octet-stream`. It declares a `Content-Length` when every part's size is known, as
+it is for bytes and paths, and goes chunked when an async iterable is among them. A path naming no file is refused with `InvalidArgumentError` before
+anything is sent. A body coming from an async iterable is sent once: following a 307 or 308
+with it fails with `TransportError`, and a client that retries does not retry it.
+
+`buffer=False` is the same for the way back: the response body is read once, forward, and kept
+nowhere. `get_content()` and `to_array()` read it whole while none of it has been read; after
+that, reading it whole again raises `TransportError`, and the stream from `get_body()` refuses
+to rewind.
 
 A name the contract does not list is refused rather than quietly obeyed, with
 `InvalidArgumentError`:
@@ -216,7 +249,8 @@ class TestMyHttpClient(HttpClientTestCase):
 That is the whole of it: the suite starts `TestHttpServer` once for the session on a free port,
 points every test at it through `self.base_uri` and `self.port`, and runs the contract as
 behaviour — the status that is an answer, the body that is
-kept and can be read twice, the redirect chain that drops credentials when it leaves the host
+kept and can be read twice — or, with `buffer=False`, read once — the multipart files sent from
+bytes, paths and async iterables, the redirect chain that drops credentials when it leaves the host
 and gets them back when it returns, the timeouts, the proxy settings read from the
 environment, the `resolve` pin, the options `send_request` fills in, and the refusals quoted
 above. A client that passes is one a caller can hold through the interface alone.

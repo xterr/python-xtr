@@ -22,7 +22,9 @@ from .internal.httpx_request import (
     pin_host,
     target_url,
 )
+from .internal.keeps_body import keeps_body
 from .internal.reachable_url import reachable_url
+from .internal.retry_options import replays_body
 from .response.httpx_response import to_http_response
 
 if TYPE_CHECKING:
@@ -227,6 +229,7 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
                     outgoing,
                     _basic_credentials(options, headers),
                     _hops(options.get("max_redirects")),
+                    replays=replays_body(options),
                 )
         except TimeoutError as error:
             raise timed_out(url) from error
@@ -241,6 +244,7 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
             options.get("user_data"),
             deadline=deadline,
             decode=not carries(headers, "accept-encoding"),
+            buffer=keeps_body(options),
         )
 
 

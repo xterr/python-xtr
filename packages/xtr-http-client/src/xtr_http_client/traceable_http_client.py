@@ -10,6 +10,7 @@ from xtr_http_client_contracts import HttpClientInterface, HttpResponseInterface
 from xtr_service_contracts import ResetInterface
 
 from .exception import TransportError
+from .internal.keeps_body import response_keeps_body
 from .internal.option_merge import as_options
 
 if TYPE_CHECKING:
@@ -47,8 +48,9 @@ class TracedRequest(TypedDict):
             Empty until it arrives, and carrying ``error`` alone when nothing
             does.
         content: Every byte of the body, once the caller has read it;
-            ``None`` while nobody has, and ``False`` when
-            ``extra.trace_content`` turned the bodies off.
+            ``None`` while nobody has — and for good when ``buffer=False``
+            said not to keep the body, which the caller alone reads — and
+            ``False`` when ``extra.trace_content`` turned the bodies off.
     """
 
     method: str
@@ -88,9 +90,14 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
     The bodies are the costly half of a record and the half most likely to
     carry a credential, so ``extra={"trace_content": False}`` leaves them out:
     the ``body`` and ``json`` that were sent are dropped from ``options``, and
-    ``content`` is ``False`` rather than the bytes. Nothing is recorded at all
-    for a request made while ``disabled`` says so, which is how a profiler
-    that collects per request stops collecting between them.
+    ``content`` is ``False`` rather than the bytes. A request made with
+    ``buffer=False`` — given with the request, or as the wrapped client's own
+    default — keeps the body it sent in the record but not the one it got
+    back: that body is read once, by the caller, so the response is handed
+    back as the wrapped client answered it, and ``content`` stays ``None``.
+    Nothing is recorded at all for a request made while ``disabled`` says so,
+    which is how a profiler that collects per request stops collecting between
+    them.
 
     The record is the point, so a copy made by :meth:`with_options` shares it:
     narrowing a client for one job hands out another way of making requests,
@@ -266,7 +273,8 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
         Returns:
             The response wrapped so that reading its body writes the bytes
-            down, or the response as it came when the bodies are not kept.
+            down, or the response as it came when the bodies are not kept or
+            the body it came with is not.
 
         Raises:
             TransportError: When no answer came, with what went wrong written
@@ -282,7 +290,9 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
         trace["info"] = _recorded_info(response)
 
-        if trace["content"] is False:
+        # A body that is not kept is read once, and by the caller: reading it
+        # into the record would take it from them.
+        if trace["content"] is False or not response_keeps_body(response, trace["options"]):
             return response
 
         return _TracedResponse(response, trace)

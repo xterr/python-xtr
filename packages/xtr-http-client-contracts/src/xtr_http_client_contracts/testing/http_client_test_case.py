@@ -16,13 +16,13 @@ dropped, which took the test with it.
 
 ==================================  ==========================================================
 ``testGetRequest``                  translated: eager request
-``testHeadRequest``                 translated: eager request, and the body is always kept
-``testNonBufferedGetRequest``       removed: the body is always kept
+``testHeadRequest``                 translated: eager request, and the body kept
+``testNonBufferedGetRequest``       ported
 ``testBufferSink``                  no counterpart: the sink is a writable stream resource,
                                     which an async client has no equivalent of
-``testConditionalBuffering``        removed: the body is always kept
-``testReentrantBufferCallback``     removed: the body is always kept
-``testThrowingBufferCallback``      removed: the body is always kept
+``testConditionalBuffering``        removed: ``buffer`` takes no callback
+``testReentrantBufferCallback``     removed: ``buffer`` takes no callback
+``testThrowingBufferCallback``      removed: ``buffer`` takes no callback
 ``testUnsupportedOption``           translated: an unsupported option is a ``TransportError``
 ``testHttpVersion``                 translated: ``http_version`` is the version as text
 ``testChunkedEncoding``             translated: the fixture's chunked body
@@ -31,7 +31,7 @@ dropped, which took the test with it.
 ``testDnsError``                    translated: eager request
 ``testInlineAuth``                  translated: the fixture's ``AUTH_USER`` / ``AUTH_PW``
 ``testBadRequestBody``              translated: eager request
-``test304``                         translated: the body is always kept
+``test304``                         translated: the body kept
 ``testRedirects``                   translated: parametrized, and the header filter names
                                     ``Content-Type`` because the fixture declares a length
 ``testInvalidRedirect``             translated: the status is raised by reading the content
@@ -84,12 +84,19 @@ dropped, which took the test with it.
 ``testBindToPortV6``                removed: no ``bindto`` option
 ==================================  ==========================================================
 
-63 reference methods: 43 here, 19 removed with the features they test, 1 with no counterpart.
+63 reference methods: 44 here, 18 removed with the features they test, 1 with no counterpart.
 
-Eleven tests are the contract's own additions, with nothing behind them in the reference suite:
+Twenty-six tests are the contract's own additions, with nothing behind them in the reference
+suite:
 
 ``test_body_stream``
     Reads the body through the message's stream rather than in one go.
+``test_buffered_body_reads_again``
+    A body kept, as asked for outright, reads as often as it is asked to.
+``test_non_buffered_body_reads_forward_once``
+    A body not kept reads on from where it got to, never from the start again.
+``test_non_buffered_body_streams_a_large_body``
+    A body not kept, larger than a kept one holds in memory, arrives whole piece by piece.
 ``test_send_request_prefers_the_request_headers``
     A header the request carries wins; the options fill the names it lacks.
 ``test_send_request_resolves_a_relative_request_uri``
@@ -110,12 +117,37 @@ Eleven tests are the contract's own additions, with nothing behind them in the r
     A caller-set multipart content type keeps its boundary.
 ``test_post_form_without_a_file_stays_url_encoded``
     A form holding no file is still url-encoded.
+``test_post_multipart_form_without_files_when_the_caller_names_a_boundary``
+    A form holding no file goes as multipart once the caller names a boundary.
+``test_post_multipart_file_from_a_path``
+    A ``MultipartFile`` naming a path sends the file, under the name it was given.
+``test_post_multipart_file_from_bytes``
+    A ``MultipartFile`` of bytes sends them as a file.
+``test_post_multipart_file_from_an_async_iterable``
+    A ``MultipartFile`` produced in pieces arrives as one part.
+``test_post_multipart_file_types_itself_after_its_name``
+    An untyped file is typed after its name, else as bytes; a typed one keeps its type.
+``test_post_multipart_file_among_plain_fields``
+    Plain values beside a file are parts as they are in any multipart form, in order.
+``test_post_multipart_file_keeps_the_callers_boundary``
+    A caller-set multipart content type keeps its boundary.
+``test_post_multipart_file_refuses_a_missing_path_before_sending``
+    A path naming no file is refused before any of the body is produced.
+``test_post_multipart_file_of_known_size_declares_its_length``
+    Parts of known sizes make a body sent with a ``Content-Length``.
+``test_post_multipart_file_from_an_async_iterable_is_sent_chunked``
+    A part of unknown size makes a body sent chunked.
+``test_redirect_307_resends_a_multipart_file_it_can_read_again``
+    A 307 sends a file named by its path again.
+``test_redirect_307_refuses_to_resend_a_stream``
+    A 307 cannot have a body produced as it went sent again, and says so.
 """
 
 from __future__ import annotations
 
 import asyncio
 import gzip
+import hashlib
 import io
 import json
 import re
@@ -133,6 +165,7 @@ from xtr_http_client_contracts.exception import (
     TransportError,
     TransportTimeoutError,
 )
+from xtr_http_client_contracts.multipart_file import MultipartFile
 
 from .test_http_server import TestHttpServer
 
@@ -171,6 +204,11 @@ _BOTH_BODIES = (
 # The first bytes of a PNG: a line ending and a byte past ASCII, which a multipart body must
 # carry through untouched.
 _PHOTO = b"\x89PNG\r\n\x1a\n"
+
+# Past the 2 MiB a kept body holds in memory, and a whole number of turns of the fixture's
+# repeating pattern of the 256 byte values.
+_LARGE_BODY = 5 * 1024 * 1024
+_READ_SIZE = 65536
 
 
 class _NamedNode(Protocol):
@@ -255,6 +293,28 @@ async def _parts(*parts: bytes) -> AsyncIterator[bytes]:
 async def _not_bytes() -> AsyncIterator[bytes]:
     """A body yielding something that is not bytes, which no client can send."""
     yield cast("bytes", cast("object", []))
+
+
+async def _watched(started: list[bool], *parts: bytes) -> AsyncIterator[bytes]:
+    """``parts`` as a body produced piece by piece, noting in ``started`` once it is asked for."""
+    started.append(True)
+    for part in parts:
+        yield part
+
+
+def _text_part(name: str, content: str) -> dict[str, object]:
+    """A plain value's part, as the multipart echo answers it."""
+    return {"name": name, "filename": None, "content-type": None, "content": content}
+
+
+def _file_part(name: str, filename: str, content_type: str, content: bytes) -> dict[str, object]:
+    """A file's part, as the multipart echo answers it: the content decoded byte for byte."""
+    return {
+        "name": name,
+        "filename": filename,
+        "content-type": content_type,
+        "content": content.decode("latin-1"),
+    }
 
 
 class HttpClientTestCase:
@@ -388,6 +448,81 @@ class HttpClientTestCase:
         assert int(_header(response, "content-length")[0]) > 0
 
         assert await response.get_content() == b""
+
+    async def test_non_buffered_get_request(self) -> None:
+        """A body not kept is read whole once, and is gone once it has been."""
+        client = self.create_client()
+        response = await client.request(
+            "GET",
+            self.base_uri,
+            buffer=False,
+            headers={"Foo": "baR"},
+        )
+
+        body = await response.to_array()
+        assert body["HTTP_FOO"] == "baR"
+
+        with pytest.raises(TransportError):
+            _ = await response.get_content()
+
+    async def test_buffered_body_reads_again(self) -> None:
+        """A body kept, as asked for outright, reads as often as it is asked to."""
+        client = self.create_client()
+        response = await client.request("GET", f"{self.base_uri}/chunked", buffer=True)
+
+        assert await response.get_content() == b"chunked data works!"
+        assert await response.get_content() == b"chunked data works!"
+
+        body = response.get_body()
+        await body.rewind()
+        assert await body.get_contents() == b"chunked data works!"
+
+    async def test_non_buffered_body_reads_forward_once(self) -> None:
+        """A body not kept reads on from where it got to, and never from the start again.
+
+        Reading it whole once some of it has been read is refused — by the response with a
+        transport error, by the stream as any stream refuses what it cannot do — and so is
+        rewinding it; neither costs the reader its place.
+        """
+        client = self.create_client()
+        response = await client.request("GET", f"{self.base_uri}/chunked", buffer=False)
+        body = response.get_body()
+
+        assert body.is_seekable() is False
+        first = await body.read(8)
+        assert first
+
+        with pytest.raises(TransportError):
+            _ = await response.get_content()
+        with pytest.raises(RuntimeError):
+            _ = await body.get_contents()
+        with pytest.raises(RuntimeError):
+            await body.rewind()
+
+        rest = b""
+        while piece := await body.read(8):
+            rest += piece
+        assert first + rest == b"chunked data works!"
+
+    async def test_non_buffered_body_streams_a_large_body(self) -> None:
+        """A body not kept, larger than a kept one holds in memory, arrives whole in pieces."""
+        client = self.create_client()
+        response = await client.request(
+            "GET",
+            f"{self.base_uri}/bytes?size={_LARGE_BODY}",
+            buffer=False,
+        )
+        body = response.get_body()
+
+        digest = hashlib.sha256()
+        received = 0
+        while piece := await body.read(_READ_SIZE):
+            digest.update(piece)
+            received += len(piece)
+
+        assert received == _LARGE_BODY
+        expected = hashlib.sha256(bytes(range(256)) * (_LARGE_BODY // 256))
+        assert digest.hexdigest() == expected.hexdigest()
 
     async def test_unsupported_option(self) -> None:
         """An option the client has never heard of is refused, never quietly obeyed."""
@@ -1110,6 +1245,260 @@ class HttpClientTestCase:
         echo = await response.to_array()
         assert _expect(echo["content-type"], str).startswith("application/x-www-form-urlencoded")
         assert echo["parts"] == []
+
+    async def test_post_multipart_form_without_files_when_the_caller_names_a_boundary(
+        self,
+    ) -> None:
+        """A form holding no file goes as multipart, of a known length, once a boundary is named.
+
+        A server that reads nothing but multipart forms is asked with one: the caller's
+        content type, boundary and all, is the one the body uses.
+        """
+        client = self.create_client()
+        content_type = "multipart/form-data; boundary=xtr-boundary"
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            headers={"Content-Type": content_type},
+            body={"url": "https://example.com", "landscape": True, "tags": ["a", "b"]},
+        )
+
+        echo = await response.to_array()
+        assert echo["content-type"] == content_type
+        assert _expect(echo["content-length"], str).isdigit()
+        assert echo["parts"] == [
+            _text_part("url", "https://example.com"),
+            _text_part("landscape", "true"),
+            _text_part("tags", "a"),
+            _text_part("tags", "b"),
+        ]
+
+    async def test_post_multipart_file_from_a_path(self, tmp_path: Path) -> None:
+        """A file named by its path is sent as a part, under the name it was given."""
+        client = self.create_client()
+        scan = tmp_path / "scan-0001.png"
+        _ = scan.write_bytes(_PHOTO)
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={"caption": "hello", "photo": MultipartFile(scan, "photo.png")},
+        )
+
+        echo = await response.to_array()
+        assert _expect(echo["content-type"], str).startswith("multipart/form-data; boundary=")
+        assert echo["parts"] == [
+            _text_part("caption", "hello"),
+            _file_part("photo", "photo.png", "image/png", _PHOTO),
+        ]
+
+    async def test_post_multipart_file_from_bytes(self) -> None:
+        """Bytes already in hand are sent as a file of their own."""
+        client = self.create_client()
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={"notes": MultipartFile(b"line one\r\nline two", "notes.txt")},
+        )
+
+        assert (await response.to_array())["parts"] == [
+            _file_part("notes", "notes.txt", "text/plain", b"line one\r\nline two"),
+        ]
+
+    async def test_post_multipart_file_from_an_async_iterable(self) -> None:
+        """A file produced in pieces, empty ones included, arrives as one part."""
+        client = self.create_client()
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={"log": MultipartFile(_parts(b"first ", b"", b"second"), "events.txt")},
+        )
+
+        assert (await response.to_array())["parts"] == [
+            _file_part("log", "events.txt", "text/plain", b"first second"),
+        ]
+
+    async def test_post_multipart_file_types_itself_after_its_name(self) -> None:
+        """An untyped file is typed after its name, else as bytes; a typed one keeps its type."""
+        client = self.create_client()
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={
+                "photo": MultipartFile(_PHOTO, "photo.png"),
+                "blob": MultipartFile(b"\x00\x01", "blob"),
+                "notes": MultipartFile(b"# notes", "notes.txt", "text/markdown"),
+            },
+        )
+
+        assert (await response.to_array())["parts"] == [
+            _file_part("photo", "photo.png", "image/png", _PHOTO),
+            _file_part("blob", "blob", "application/octet-stream", b"\x00\x01"),
+            _file_part("notes", "notes.txt", "text/markdown", b"# notes"),
+        ]
+
+    async def test_post_multipart_file_among_plain_fields(self) -> None:
+        """Plain values beside a file are parts as in any multipart form, in the mapping's order."""
+        client = self.create_client()
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={
+                "photo": MultipartFile(_PHOTO, "photo.png"),
+                "caption": "hello",
+                "raw": b"bytes",
+                "count": 3,
+                "ratio": 1.5,
+                "public": True,
+                "draft": False,
+                "note": None,
+                "tags": ["new", "sale"],
+            },
+        )
+
+        assert (await response.to_array())["parts"] == [
+            _file_part("photo", "photo.png", "image/png", _PHOTO),
+            _text_part("caption", "hello"),
+            _text_part("raw", "bytes"),
+            _text_part("count", "3"),
+            _text_part("ratio", "1.5"),
+            _text_part("public", "true"),
+            _text_part("draft", "false"),
+            _text_part("note", ""),
+            _text_part("tags", "new"),
+            _text_part("tags", "sale"),
+        ]
+
+    async def test_post_multipart_file_keeps_the_callers_boundary(self) -> None:
+        """A multipart content type the caller set, boundary and all, is the one the body uses."""
+        client = self.create_client()
+        content_type = "multipart/form-data; boundary=xtr-boundary"
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            headers={"Content-Type": content_type},
+            body={"caption": "hello", "notes": MultipartFile(b"plain bytes", "notes.txt")},
+        )
+
+        echo = await response.to_array()
+        assert echo["content-type"] == content_type
+        assert echo["parts"] == [
+            _text_part("caption", "hello"),
+            _file_part("notes", "notes.txt", "text/plain", b"plain bytes"),
+        ]
+
+    async def test_post_multipart_file_refuses_a_missing_path_before_sending(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A path naming no file is refused, by name, before any of the body is produced.
+
+        The part ahead of it comes from an async iterable, which is asked for its first piece
+        only once the body is on its way out: left untouched, it shows nothing was sent.
+        """
+        client = self.create_client()
+        started: list[bool] = []
+        missing = tmp_path / "absent-on-disk.pdf"
+
+        with pytest.raises(InvalidArgumentError, match=re.escape(missing.name)):
+            _ = await client.request(
+                "POST",
+                f"{self.base_uri}/multipart",
+                body={
+                    "log": MultipartFile(_watched(started, b"first"), "events.txt"),
+                    "report": MultipartFile(missing, "report.pdf"),
+                },
+            )
+
+        assert started == []
+
+    async def test_post_multipart_file_of_known_size_declares_its_length(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A body whose every part has a known size declares its length rather than chunking."""
+        client = self.create_client()
+        scan = tmp_path / "scan-0001.png"
+        _ = scan.write_bytes(_PHOTO)
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={
+                "caption": "hello",
+                "photo": MultipartFile(scan, "photo.png"),
+                "notes": MultipartFile(b"plain bytes", "notes.txt"),
+            },
+        )
+
+        echo = await response.to_array()
+        assert _expect(echo["content-length"], str).isdigit()
+        assert echo["transfer-encoding"] is None
+        assert echo["parts"] == [
+            _text_part("caption", "hello"),
+            _file_part("photo", "photo.png", "image/png", _PHOTO),
+            _file_part("notes", "notes.txt", "text/plain", b"plain bytes"),
+        ]
+
+    async def test_post_multipart_file_from_an_async_iterable_is_sent_chunked(self) -> None:
+        """A part whose size nobody knows has the body sent chunked, with no length declared."""
+        client = self.create_client()
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/multipart",
+            body={
+                "caption": "hello",
+                "log": MultipartFile(_parts(b"first ", b"second"), "events.txt"),
+            },
+        )
+
+        echo = await response.to_array()
+        assert echo["transfer-encoding"] == "chunked"
+        assert echo["content-length"] is None
+        assert echo["parts"] == [
+            _text_part("caption", "hello"),
+            _file_part("log", "events.txt", "text/plain", b"first second"),
+        ]
+
+    async def test_redirect_307_resends_a_multipart_file_it_can_read_again(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A 307 repeats the body, and a file named by its path is read again from the start."""
+        client = self.create_client()
+        scan = tmp_path / "scan-0001.png"
+        _ = scan.write_bytes(_PHOTO)
+
+        response = await client.request(
+            "POST",
+            f"{self.base_uri}/307/multipart",
+            body={"photo": MultipartFile(scan, "photo.png")},
+        )
+
+        echo = await response.to_array()
+        assert _info(response, "redirect_count", int) == 1
+        assert echo["parts"] == [_file_part("photo", "photo.png", "image/png", _PHOTO)]
+
+    async def test_redirect_307_refuses_to_resend_a_stream(self) -> None:
+        """A 307 repeats the body, and one produced as it went is gone: following it fails."""
+        client = self.create_client()
+
+        with pytest.raises(TransportError):
+            _ = await client.request(
+                "POST",
+                f"{self.base_uri}/307/multipart",
+                body={"log": MultipartFile(_parts(b"first"), "events.txt")},
+            )
+
+        with pytest.raises(TransportError):
+            _ = await client.request("POST", f"{self.base_uri}/307", body=_parts(b"foo=bar"))
 
     def _is_proxied(self, request_uri: object) -> bool:
         """Whether the server was asked for its own root in absolute form, as a proxy is."""

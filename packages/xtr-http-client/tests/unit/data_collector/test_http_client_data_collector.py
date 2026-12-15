@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, cast
 import anyio
 import pytest
 from anyio.lowlevel import checkpoint
+from xtr_http_client_contracts import MultipartFile
 from xtr_http_kernel.data_collector import (
     LateDataCollectorInterface,
     ProfiledRequest,
@@ -18,7 +19,8 @@ from xtr_http_client.data_collector import HttpClientDataCollector
 from xtr_http_client.data_collector._masking import MASK
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import AsyncIterator, Mapping
+    from pathlib import Path
 
     from xtr_http_client_contracts import RequestOptions
 
@@ -28,6 +30,11 @@ pytestmark = pytest.mark.anyio
 
 _URL = "https://api.test/orders"
 _PROFILED = ProfiledRequest(ServerRequest("GET", "/"), 200, {}, {})
+
+
+async def _watched(started: list[bool]) -> AsyncIterator[bytes]:
+    started.append(True)
+    yield b"piece"
 
 
 def _traced(
@@ -155,6 +162,35 @@ def test_a_request_whose_bodies_are_not_kept_shows_none() -> None:
     assert entry["request_body"] is None
     assert entry["response_size"] is None
     assert entry["content_traced"] is False
+
+
+def test_a_response_body_not_kept_shows_as_not_kept_beside_the_request_body() -> None:
+    collector = HttpClientDataCollector()
+    collector.begin_request()
+
+    collector.record("http_client", _traced({"json": {"id": 7}, "buffer": False}))
+
+    [entry] = _requests(_late(collector))
+    assert entry["request_body"] is not None
+    assert entry["response_size"] is None
+    assert entry["content_traced"] is False
+
+
+def test_a_form_of_multipart_files_is_described_without_reading_a_file(tmp_path: Path) -> None:
+    started: list[bool] = []
+    missing = tmp_path / "never-opened.pdf"
+    collector = HttpClientDataCollector()
+    collector.begin_request()
+    body = {
+        "log": MultipartFile(_watched(started), "log.txt"),
+        "scan": MultipartFile(missing, "scan.pdf"),
+    }
+
+    collector.record("http_client", _traced({"body": body}))
+
+    [entry] = _requests(_late(collector))
+    assert str(missing) in str(entry["request_body"])
+    assert started == []
 
 
 def test_response_headers_that_are_not_lines_are_left_out() -> None:

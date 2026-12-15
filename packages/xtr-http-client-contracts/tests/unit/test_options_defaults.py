@@ -19,6 +19,7 @@ def test_the_default_of_every_option() -> None:
         "max_redirects": 20,
         "http_version": None,
         "base_uri": None,
+        "buffer": True,
         "timeout": None,
         "max_duration": 0.0,
         "max_connect_duration": 0.0,

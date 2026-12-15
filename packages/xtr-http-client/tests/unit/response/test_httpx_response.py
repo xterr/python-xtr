@@ -8,6 +8,7 @@ import anyio.lowlevel
 import httpx
 import pytest
 
+from xtr_http_client.exception import TransportError
 from xtr_http_client.response import to_http_response
 
 if TYPE_CHECKING:
@@ -162,6 +163,43 @@ async def test_a_body_whose_encoding_was_asked_for_is_handed_over_as_it_arrived(
 
     async with await to_http_response(answer, [], "GET", 0.0, None, decode=False) as response:
         assert await response.get_content() == compressed
+
+
+async def test_a_body_is_kept_to_be_read_again_unless_asked_otherwise() -> None:
+    answer = httpx.Response(200, content=_pieces(b"ord", b"ers"), request=_REQUEST)
+
+    async with await to_http_response(answer, [], "GET", 0.0, None) as response:
+        assert await response.get_content() == b"orders"
+        assert await response.get_content() == b"orders"
+
+
+async def test_a_body_not_kept_is_read_once_straight_off_the_transfer() -> None:
+    answer = httpx.Response(200, content=_pieces(b"ord", b"ers"), request=_REQUEST)
+
+    async with await to_http_response(answer, [], "GET", 0.0, None, buffer=False) as response:
+        assert response.get_body().is_seekable() is False
+        assert await response.get_content() == b"orders"
+        with pytest.raises(TransportError, match="read once"):
+            _ = await response.get_content()
+
+
+async def test_a_body_not_kept_lets_go_of_the_transfer_once_read_to_its_end() -> None:
+    answer = httpx.Response(200, content=_pieces(b"ord", b"ers"), request=_REQUEST)
+    response = await to_http_response(answer, [], "GET", 0.0, None, buffer=False)
+
+    while await response.get_body().read(2):
+        pass
+
+    assert answer.is_closed
+
+
+async def test_a_body_not_kept_lets_go_of_the_transfer_when_closed_half_read() -> None:
+    answer = httpx.Response(200, content=_pieces(b"ord", b"ers"), request=_REQUEST)
+
+    async with await to_http_response(answer, [], "GET", 0.0, None, buffer=False) as response:
+        _ = await response.get_body().read(2)
+
+    assert answer.is_closed
 
 
 async def test_the_address_the_answer_came_from_is_recorded_when_it_is_known() -> None:

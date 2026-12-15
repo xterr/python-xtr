@@ -52,7 +52,37 @@ class RequestOptions(TypedDict, total=False):
             a number, a boolean (sent as ``true`` or ``false``), ``None`` or a
             list of them, one part per item; a nested mapping or list is
             refused with an ``InvalidArgumentError`` naming the field — encode
-            it, as JSON say, first. A mapping without a file stays url-encoded.
+            it, as JSON say, first. A mapping without a file stays url-encoded,
+            unless the caller set a ``Content-Type: multipart/form-data;
+            boundary=...`` header: that asks for multipart, as a server reading
+            no other kind of form needs, so the mapping is sent as
+            ``multipart/form-data`` with that boundary, every value a part as
+            above, in the mapping's order, with a ``Content-Length``. A
+            multipart content type naming no boundary asks for nothing: it is
+            no way to label a form, so leave it to the client.
+
+            A mapping holding a :class:`MultipartFile
+            <xtr_http_client_contracts.multipart_file.MultipartFile>` among its
+            values is the way to upload files of any size: the whole body is
+            sent as ``multipart/form-data``, written out while it is sent and
+            never held. Every value is a part, in the mapping's order: plain
+            values exactly as above, a binary file object as a file part as
+            above, and each ``MultipartFile`` as its content — the bytes, the
+            file its path names, or what its async iterable produces —
+            labelled with its ``filename`` and ``content_type``.
+            The body declares a ``Content-Length`` when the size of every part
+            is known in advance, as it is for bytes and for paths, and is sent
+            chunked when an async iterable is among them. Every path is checked
+            before anything is sent: one naming no file to read is refused
+            with an ``InvalidArgumentError`` naming it. A caller-set boundary
+            is kept, as above.
+
+            A body that comes from an async iterable — the whole body, or a
+            ``MultipartFile`` within it — is sent once and cannot be sent
+            again: following a 307 or 308, which repeats the body, fails with
+            a ``TransportError`` saying so, and a client that retries makes a
+            single attempt. A ``MultipartFile`` of bytes or of a path is sent
+            again whenever it has to be.
         json: A value to send as a JSON body. The client encodes it and sets
             a JSON content type unless ``headers`` already names one. Setting
             both this and ``body`` is refused.
@@ -67,6 +97,18 @@ class RequestOptions(TypedDict, total=False):
         base_uri: The URI a relative URL is resolved against. A sequence of
             them is only for a client that retries, which moves along it from
             one attempt to the next.
+        buffer: Whether the response body is kept, so it can be read again —
+            the default — or read once, straight off the network, and kept
+            nowhere, which is how a body too large to hold is passed on.
+            A body not kept reads forward only: ``get_body()`` is a stream
+            that cannot be rewound, whose ``read`` hands over what arrives
+            next. ``get_content()``, ``to_array()`` and the stream's
+            ``get_contents()`` read it whole while none of it has been read
+            yet. Once any of it has been, reading it whole again raises, and
+            so does rewinding — a ``TransportError`` from the response, a
+            ``RuntimeError`` from the stream. Only the caller reads it: a
+            client that traces, profiles or retries neither reads nor keeps
+            such a body.
         timeout: How long the transfer may go quiet for, in seconds. ``None``
             is 60 seconds.
         max_duration: How long the whole request and response may take, in
@@ -105,6 +147,7 @@ class RequestOptions(TypedDict, total=False):
     max_redirects: int
     http_version: str | None
     base_uri: str | Sequence[str] | None
+    buffer: bool
     timeout: float | None
     max_duration: float
     max_connect_duration: float

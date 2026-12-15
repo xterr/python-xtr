@@ -195,6 +195,13 @@ def test_the_temporary_redirect_points_at_the_echo() -> None:
     assert raw.header("location") == f"http://localhost:{serving_port()}/post"
 
 
+def test_the_temporary_multipart_redirect_points_at_the_multipart_echo() -> None:
+    raw = exchange(b"GET /307/multipart HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
+
+    assert raw.status_line == "HTTP/1.1 307 Temporary Redirect"
+    assert raw.header("location") == f"http://localhost:{serving_port()}/multipart"
+
+
 def test_the_broken_length_declares_more_than_it_sends() -> None:
     raw = exchange(b"GET /length-broken HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
 
@@ -268,51 +275,73 @@ def _multipart(content_type: bytes, body: bytes) -> bytes:
     )
 
 
+MULTIPART_PARTS = [
+    {"name": "caption", "filename": None, "content-type": None, "content": "hello"},
+    {
+        "name": "photo",
+        "filename": "photo.png",
+        "content-type": "image/png",
+        "content": "\x89PNG\r\n\x1a\n",
+    },
+]
+
+
 def test_the_multipart_echo_answers_every_part_it_received() -> None:
     raw = exchange(_multipart(b"multipart/form-data; boundary=b1", MULTIPART_BODY))
 
     assert raw.header("content-type") == "application/json"
     assert raw.json_body() == {
         "content-type": "multipart/form-data; boundary=b1",
-        "parts": [
-            {"name": "caption", "filename": None, "content-type": None, "content": "hello"},
-            {
-                "name": "photo",
-                "filename": "photo.png",
-                "content-type": "image/png",
-                "content": "\x89PNG\r\n\x1a\n",
-            },
-        ],
+        "content-length": str(len(MULTIPART_BODY)),
+        "transfer-encoding": None,
+        "parts": MULTIPART_PARTS,
     }
 
 
 def test_the_multipart_echo_reads_a_quoted_boundary() -> None:
     raw = exchange(_multipart(b'multipart/form-data; boundary="b1"', MULTIPART_BODY))
 
+    assert raw.json_body()["parts"] == MULTIPART_PARTS
+
+
+def test_the_multipart_echo_reads_a_chunked_body_and_says_it_was() -> None:
+    raw = exchange(
+        b"POST /multipart HTTP/1.1\r\n" + HOST_HEAD + b"Content-Type: multipart/form-data; "
+        b"boundary=b1\r\nTransfer-Encoding: chunked\r\n\r\n"
+        + f"{len(MULTIPART_BODY):x}".encode()
+        + b"\r\n"
+        + MULTIPART_BODY
+        + b"\r\n0\r\n\r\n"
+    )
+
     assert raw.json_body() == {
-        "content-type": 'multipart/form-data; boundary="b1"',
-        "parts": [
-            {"name": "caption", "filename": None, "content-type": None, "content": "hello"},
-            {
-                "name": "photo",
-                "filename": "photo.png",
-                "content-type": "image/png",
-                "content": "\x89PNG\r\n\x1a\n",
-            },
-        ],
+        "content-type": "multipart/form-data; boundary=b1",
+        "content-length": None,
+        "transfer-encoding": "chunked",
+        "parts": MULTIPART_PARTS,
     }
 
 
 def test_the_multipart_echo_answers_no_parts_for_a_form() -> None:
     raw = exchange(_multipart(b"application/x-www-form-urlencoded", b"caption=hello"))
 
-    assert raw.json_body() == {"content-type": "application/x-www-form-urlencoded", "parts": []}
+    assert raw.json_body() == {
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": "13",
+        "transfer-encoding": None,
+        "parts": [],
+    }
 
 
 def test_the_multipart_echo_answers_an_unknown_content_type_for_an_empty_body() -> None:
     raw = exchange(b"GET /multipart HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
 
-    assert raw.json_body() == {"content-type": "?", "parts": []}
+    assert raw.json_body() == {
+        "content-type": "?",
+        "content-length": None,
+        "transfer-encoding": None,
+        "parts": [],
+    }
 
 
 def test_the_header_timeout_waits_before_answering_at_all() -> None:
@@ -391,6 +420,35 @@ def test_a_json_document_answers_its_own_target_as_a_title(number: int) -> None:
     raw = exchange(b"GET " + target + b" HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
 
     assert raw.json_body() == {"title": target.decode()}
+
+
+def _pattern(size: int) -> bytes:
+    return (bytes(range(256)) * (size // 256 + 1))[:size]
+
+
+def test_the_bytes_route_answers_as_many_bytes_as_it_is_asked_for() -> None:
+    raw = exchange(b"GET /bytes?size=600 HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
+
+    assert raw.header("content-type") == "application/octet-stream"
+    assert raw.header("content-length") == "600"
+    assert raw.body == _pattern(600)
+
+
+def test_the_bytes_route_writes_a_body_longer_than_one_piece_whole() -> None:
+    size = 3 * 65536 + 100
+
+    raw = exchange(
+        b"GET /bytes?size=" + str(size).encode() + b" HTTP/1.1\r\n" + HOST_HEAD + b"\r\n"
+    )
+
+    assert raw.body == _pattern(size)
+
+
+def test_the_bytes_route_answers_nothing_to_a_size_that_is_not_a_number() -> None:
+    raw = exchange(b"GET /bytes?size=lots HTTP/1.1\r\n" + HOST_HEAD + b"\r\n")
+
+    assert raw.header("content-length") == "0"
+    assert raw.body == b""
 
 
 def test_the_custom_route_answers_the_status_it_is_given() -> None:

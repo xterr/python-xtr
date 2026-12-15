@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from .retry_options import refused_hop
+
 if TYPE_CHECKING:
     import httpx
 
@@ -15,6 +17,8 @@ async def exchange(
     outgoing: httpx.Request,
     auth: tuple[str, str] | None,
     max_redirects: int,
+    *,
+    replays: bool,
 ) -> tuple[httpx.Response, list[httpx.Response]]:
     """Send, then follow where each answer points until one points nowhere.
 
@@ -23,14 +27,23 @@ async def exchange(
     ``Authorization`` the backend dropped on the way out of that host is put
     back the moment the chain returns to it, and nowhere else.
 
+    A hop keeping the request's method — a 307 or a 308 — sends its body
+    again, which a body produced as it went cannot be: the chain stops there,
+    before the hop is sent, rather than the hop going out without it. A hop
+    turned into a GET has left the body behind, and so has every hop after it.
+
     Args:
         client: The pool the request and every hop after it are sent through.
         outgoing: The request to send.
         auth: The user and password the first request authenticates with.
         max_redirects: How many hops may be followed.
+        replays: Whether the body can be sent again.
 
     Returns:
         The last answer, and every answer before it, oldest first.
+
+    Raises:
+        TransportError: When the next hop would send again a body that cannot be.
     """
     response = await client.send(outgoing, auth=auth, stream=True, follow_redirects=False)
     history: list[httpx.Response] = []
@@ -41,6 +54,9 @@ async def exchange(
         following = next_hop(response)
         if following is None:
             break
+        if not replays and following.method == outgoing.method:
+            await response.aclose()
+            raise refused_hop(str(following.url))
 
         if (
             authorization is not None

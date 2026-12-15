@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from xtr_http_message_contracts import StreamInterface
 
     from xtr_http_client.internal.response_body import ResponseBody
+    from xtr_http_client.internal.unbuffered_body import UnbufferedBody
 
 __all__ = ["HttpResponse"]
 
@@ -53,7 +54,7 @@ class HttpResponse(HttpResponseInterface):
     def __init__(
         self,
         message: Response,
-        body: ResponseBody,
+        body: ResponseBody | UnbufferedBody,
         info: dict[str, object],
         on_cancel: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
@@ -61,7 +62,8 @@ class HttpResponse(HttpResponseInterface):
 
         Args:
             message: The status line and the headers, as they came in.
-            body: The body, taken off the transfer as it is asked for.
+            body: The body, taken off the transfer as it is asked for — kept
+                to be read again, or read once and kept nowhere.
             info: What the transfer knows about itself. Kept rather than
                 copied, because the transfer is still writing to it.
             on_cancel: What abandoning the transfer takes, when there is
@@ -280,7 +282,8 @@ class HttpResponse(HttpResponseInterface):
 
         Raises:
             TransportError: When the body cannot be read — the transfer broke,
-                or it was cancelled.
+                it was cancelled, or it is a body not kept that has already
+                been read from.
             RedirectionError: On a 3xx, when ``throw``.
             ClientError: On a 4xx, when ``throw``.
             ServerError: On a 5xx, when ``throw``.
@@ -309,7 +312,8 @@ class HttpResponse(HttpResponseInterface):
         Raises:
             JsonError: When the body is empty, is not JSON, or is JSON that is
                 not an object.
-            TransportError: When the body cannot be read.
+            TransportError: When the body cannot be read, as for
+                :meth:`get_content`.
             RedirectionError: On a 3xx, when ``throw``.
             ClientError: On a 4xx, when ``throw``.
             ServerError: On a 5xx, when ``throw``.

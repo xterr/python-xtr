@@ -19,10 +19,13 @@ if TYPE_CHECKING:
 
     from xtr_http_client_contracts.http_client_interface import HttpClientInterface
 
-PORTED_FROM_THE_REFERENCE_SUITE = 43
+PORTED_FROM_THE_REFERENCE_SUITE = 44
 ADDED_BY_THIS_CONTRACT = frozenset(
     {
         "test_body_stream",
+        "test_buffered_body_reads_again",
+        "test_non_buffered_body_reads_forward_once",
+        "test_non_buffered_body_streams_a_large_body",
         "test_send_request_prefers_the_request_headers",
         "test_send_request_resolves_a_relative_request_uri",
         "test_send_request_merges_the_query_option",
@@ -33,6 +36,18 @@ ADDED_BY_THIS_CONTRACT = frozenset(
         "test_post_multipart_with_an_unnamed_file",
         "test_post_multipart_keeps_the_callers_boundary",
         "test_post_form_without_a_file_stays_url_encoded",
+        "test_post_multipart_form_without_files_when_the_caller_names_a_boundary",
+        "test_post_multipart_file_from_a_path",
+        "test_post_multipart_file_from_bytes",
+        "test_post_multipart_file_from_an_async_iterable",
+        "test_post_multipart_file_types_itself_after_its_name",
+        "test_post_multipart_file_among_plain_fields",
+        "test_post_multipart_file_keeps_the_callers_boundary",
+        "test_post_multipart_file_refuses_a_missing_path_before_sending",
+        "test_post_multipart_file_of_known_size_declares_its_length",
+        "test_post_multipart_file_from_an_async_iterable_is_sent_chunked",
+        "test_redirect_307_resends_a_multipart_file_it_can_read_again",
+        "test_redirect_307_refuses_to_resend_a_stream",
     }
 )
 
@@ -40,6 +55,10 @@ EXPECTED_TESTS = frozenset(
     {
         "test_get_request",
         "test_body_stream",
+        "test_non_buffered_get_request",
+        "test_buffered_body_reads_again",
+        "test_non_buffered_body_reads_forward_once",
+        "test_non_buffered_body_streams_a_large_body",
         "test_head_request",
         "test_unsupported_option",
         "test_http_version",
@@ -92,6 +111,18 @@ EXPECTED_TESTS = frozenset(
         "test_post_multipart_with_an_unnamed_file",
         "test_post_multipart_keeps_the_callers_boundary",
         "test_post_form_without_a_file_stays_url_encoded",
+        "test_post_multipart_form_without_files_when_the_caller_names_a_boundary",
+        "test_post_multipart_file_from_a_path",
+        "test_post_multipart_file_from_bytes",
+        "test_post_multipart_file_from_an_async_iterable",
+        "test_post_multipart_file_types_itself_after_its_name",
+        "test_post_multipart_file_among_plain_fields",
+        "test_post_multipart_file_keeps_the_callers_boundary",
+        "test_post_multipart_file_refuses_a_missing_path_before_sending",
+        "test_post_multipart_file_of_known_size_declares_its_length",
+        "test_post_multipart_file_from_an_async_iterable_is_sent_chunked",
+        "test_redirect_307_resends_a_multipart_file_it_can_read_again",
+        "test_redirect_307_refuses_to_resend_a_stream",
     }
 )
 

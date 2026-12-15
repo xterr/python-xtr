@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from xtr_http_client_contracts import MultipartFile
 from xtr_http_message import Request
 
 from tests.support.fake_client import FakeClient
@@ -11,11 +12,19 @@ from xtr_http_client import MockHttpClient, MockResponse, TraceableHttpClient
 from xtr_http_client.exception import ClientError, TransportError
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+    from pathlib import Path
+
     from xtr_http_client import TracedRequest
 
 pytestmark = pytest.mark.anyio
 
 _URL = "https://example.com/foo/bar"
+
+
+async def _watched(started: list[bool]) -> AsyncIterator[bytes]:
+    started.append(True)
+    yield b"piece"
 
 
 async def test_a_request_is_written_down_as_it_was_made() -> None:
@@ -153,6 +162,23 @@ async def test_the_bodies_are_left_out_when_a_request_asks_for_that() -> None:
     assert traced[1]["content"] is False
 
 
+async def test_a_form_of_multipart_files_is_written_down_as_given_and_never_read(
+    tmp_path: Path,
+) -> None:
+    started: list[bool] = []
+    body = {
+        "log": MultipartFile(_watched(started), "log.txt"),
+        "scan": MultipartFile(tmp_path / "never-opened.pdf", "scan.pdf"),
+    }
+    client = TraceableHttpClient(MockHttpClient(MockResponse(b"")))
+
+    async with await client.request("POST", _URL, body=body, auth_bearer="t0ken"):
+        pass
+
+    assert client.get_traced_requests()[0]["options"].get("body") is body
+    assert started == []
+
+
 async def test_an_extra_that_says_nothing_about_the_bodies_keeps_them() -> None:
     client = TraceableHttpClient(MockHttpClient(MockResponse(b"hello")))
 
@@ -160,6 +186,36 @@ async def test_an_extra_that_says_nothing_about_the_bodies_keeps_them() -> None:
         assert await response.get_content() == b"hello"
 
     assert client.get_traced_requests()[0]["content"] == b"hello"
+
+
+async def test_a_body_not_kept_is_read_by_the_caller_alone() -> None:
+    client = TraceableHttpClient(MockHttpClient(MockResponse(b'{"id": 7}')))
+
+    async with await client.request("GET", _URL, buffer=False) as response:
+        assert await response.to_array() == {"id": 7}
+
+
+async def test_a_body_not_kept_is_left_out_of_the_record_and_what_was_sent_is_not() -> None:
+    client = TraceableHttpClient(MockHttpClient(MockResponse(b"hello")))
+
+    async with await client.request("POST", _URL, body=b"sent", buffer=False) as response:
+        assert await response.get_content() == b"hello"
+
+    [traced] = client.get_traced_requests()
+    assert traced["options"] == {"body": b"sent", "buffer": False}
+    assert traced["info"]["http_code"] == 200
+    assert traced["content"] is None
+
+
+async def test_a_body_the_wrapped_client_does_not_keep_is_read_by_the_caller_alone() -> None:
+    client = TraceableHttpClient(MockHttpClient(MockResponse(b'{"id": 7}'))).with_options(
+        buffer=False
+    )
+
+    async with await client.request("GET", _URL) as response:
+        assert await response.to_array() == {"id": 7}
+
+    assert client.get_traced_requests()[0]["content"] is None
 
 
 async def test_a_request_that_brought_back_nothing_is_written_down_with_why() -> None:
