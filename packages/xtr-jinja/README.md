@@ -81,11 +81,13 @@ asyncio.run(main())
 |---|---|
 | `await render(name, context=None)` | the template as one string |
 | `stream(name, context=None)` | an async generator of the pieces, as they render; the template is loaded now and renders as they are read. A reader stopping early closes it, `async with contextlib.aclosing(renderer.stream(...)) as pieces:` |
-| `await render_block(name, block, context=None)` | one block of the template, rendered alone as it renders in the whole template: a block inherited from the layout renders as the layout has it, and `super()` works. A block no template of the chain defines renders as `""` |
+| `await render_block(name, block, context=None)` | one block of the template, rendered alone: a block inherited from the layout renders as the layout has it, and `super()` works. A block no template of the chain defines renders as `""` |
 
 `render_block` follows the layout a constant `{% extends "layout.html.j2" %}` at the top of the
 template names, up the whole chain. A template that picks its layout as it renders, from a variable
-or inside a condition, renders its own blocks only.
+or inside a condition, renders its own blocks only. What a template does outside its blocks (an
+`{% import %}`, a top-level `{% set %}`) does not run, in it or in its layouts: pass what a block
+needs in its context.
 
 A service takes it by type, like any other:
 
