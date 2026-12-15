@@ -1,0 +1,27 @@
+"""What every builder is made of.
+
+A builder collects what one request to Gotenberg sends in a :class:`BodyBag` and a
+:class:`HeadersBag`, and writes them out as a :class:`Payload` when a document is asked for.
+:class:`AbstractBuilder` holds that, the options any request takes, and the sending; a
+builder of its own route adds its options on top, declared with the
+:mod:`xtr_gotenberg.decorator` decorators. A behaviour several builders share is a mixin
+over :class:`BuilderInterface`.
+"""
+
+from __future__ import annotations
+
+from .abstract_builder import AbstractBuilder
+from .body_bag import BodyBag
+from .builder_interface import BuilderInterface
+from .configuration_node import ConfigurationNode
+from .headers_bag import HeadersBag
+from .payload import Payload
+
+__all__ = [
+    "AbstractBuilder",
+    "BodyBag",
+    "BuilderInterface",
+    "ConfigurationNode",
+    "HeadersBag",
+    "Payload",
+]

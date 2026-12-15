@@ -130,9 +130,14 @@ unfixable = []
 convention = "google"
 
 # Configuration dataclasses are read field by field at runtime, so the imports their
-# annotations name must stay out of TYPE_CHECKING blocks.
+# annotations name must stay out of TYPE_CHECKING blocks. So must those of a builder's
+# configuration-node setters, whose first parameter gives the option its type.
 [tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-decorators = ["dataclasses.dataclass"]
+runtime-evaluated-decorators = [
+    "dataclasses.dataclass",
+    "xtr_gotenberg.decorator.configuration_node",
+    "xtr_gotenberg.decorator.configuration_node.configuration_node",
+]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+from pathlib import Path
+from types import MappingProxyType
+
+import pytest
+from xtr_http_client_contracts import MultipartFile
+
+from xtr_gotenberg.builder import Payload
+from xtr_gotenberg.enumeration import HttpMethod, ImageResolutionDpi, PaperSize
+from xtr_gotenberg.exception import InvalidBuilderConfigurationError, JsonEncodingError
+
+_FIRST = MultipartFile(b"%PDF-1", "a.pdf")
+_SECOND = MultipartFile(b"%PDF-2", "b.pdf")
+_THIRD = MultipartFile(Path("c.pdf"), "c.pdf")
+
+
+def _body(*fields: tuple[str, object]) -> dict[str, object]:
+    return dict(Payload.create(fields, ()).body)
+
+
+def _headers(*headers: tuple[str, object]) -> dict[str, str]:
+    return dict(Payload.create((), headers).headers)
+
+
+def test_nothing_given_is_nothing_sent() -> None:
+    assert Payload.create((), ()) == Payload({}, {})
+
+
+def test_text_is_sent_as_it_is() -> None:
+    assert _body(("nativePages", "1-3")) == {"nativePages": "1-3"}
+
+
+@pytest.mark.parametrize(("given", "sent"), [(True, "true"), (False, "false")])
+def test_a_boolean_is_sent_as_the_word_gotenberg_reads(given: bool, sent: str) -> None:
+    assert _body(("landscape", given)) == {"landscape": sent}
+
+
+@pytest.mark.parametrize(("given", "sent"), [(3, "3"), (0, "0"), (0.5, "0.5"), (-90, "-90")])
+def test_a_number_is_sent_as_its_digits(given: float, sent: str) -> None:
+    assert _body(("scale", given)) == {"scale": sent}
+
+
+def test_an_enumeration_member_is_sent_as_its_value() -> None:
+    assert _body(("paperSize", PaperSize.LETTER), ("dpi", ImageResolutionDpi.DPI_300)) == {
+        "paperSize": "Letter",
+        "dpi": "300",
+    }
+
+
+def test_a_list_is_sent_as_json_text() -> None:
+    assert _body(("failOnHttpStatusCodes", [499, 599])) == {"failOnHttpStatusCodes": "[499,599]"}
+
+
+def test_a_tuple_is_sent_as_a_json_array() -> None:
+    assert _body(("ranges", ("1", "2-3"))) == {"ranges": '["1","2-3"]'}
+
+
+def test_an_object_is_sent_as_json_text() -> None:
+    assert _body(("permissions", {"print": False})) == {"permissions": '{"print":false}'}
+
+
+def test_an_empty_list_or_object_is_still_sent() -> None:
+    assert _body(("failOnHttpStatusCodes", []), ("fileBookmarks", {})) == {
+        "failOnHttpStatusCodes": "[]",
+        "fileBookmarks": "{}",
+    }
+
+
+def test_values_inside_json_keep_their_json_types() -> None:
+    stages = [{"op": "rotate", "angle": 90, "dropSignatures": True, "pages": None}]
+
+    assert _body(("stages", stages)) == {
+        "stages": '[{"op":"rotate","angle":90,"dropSignatures":true,"pages":null}]'
+    }
+
+
+def test_an_enumeration_member_inside_json_is_written_as_its_value() -> None:
+    assert _body(("profile", [PaperSize.A4])) == {"profile": '["A4"]'}
+
+
+def test_text_outside_ascii_is_written_as_it_is_inside_json() -> None:
+    assert _body(("stages", [{"source": "résumé.pdf"}])) == {"stages": '[{"source":"résumé.pdf"}]'}
+
+
+def test_a_field_holding_nothing_is_left_out() -> None:
+    assert _body(("nativePages", None), ("landscape", True)) == {"landscape": "true"}
+
+
+@pytest.mark.parametrize("empty", [[], ()])
+def test_an_empty_download_list_is_left_out(empty: object) -> None:
+    assert _body(("downloadFrom", empty), ("landscape", True)) == {"landscape": "true"}
+
+
+def test_a_download_list_holding_a_download_is_sent() -> None:
+    assert _body(("downloadFrom", [{"url": "https://example.com/a.pdf"}])) == {
+        "downloadFrom": '[{"url":"https://example.com/a.pdf"}]'
+    }
+
+
+def test_fields_are_sent_in_the_order_given() -> None:
+    body = _body(("scale", 0.5), ("files", _FIRST), ("landscape", True), ("cookies", []))
+
+    assert list(body) == ["scale", "files", "landscape", "cookies"]
+
+
+def test_a_field_written_twice_holds_what_was_written_last() -> None:
+    assert _body(("scale", 0.5), ("landscape", True), ("scale", 2)) == {
+        "scale": "2",
+        "landscape": "true",
+    }
+
+
+def test_a_file_is_sent_as_the_part_it_is() -> None:
+    assert _body(("files", _FIRST)) == {"files": _FIRST}
+
+
+def test_each_further_file_takes_a_numbered_name_of_its_own() -> None:
+    body = _body(("files", _FIRST), ("landscape", True), ("files", _SECOND), ("files", _THIRD))
+
+    assert body == {"files": _FIRST, "landscape": "true", "files_1": _SECOND, "files_2": _THIRD}
+
+
+def test_a_second_file_under_any_other_name_is_refused_naming_it() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match="archives"):
+        _ = _body(("archives", _FIRST), ("archives", _SECOND))
+
+
+def test_one_file_under_another_name_is_sent_under_it() -> None:
+    assert _body(("archives", _FIRST), ("files", _SECOND)) == {"archives": _FIRST, "files": _SECOND}
+
+
+def test_json_holding_what_json_cannot_write_is_refused_naming_the_field() -> None:
+    with pytest.raises(JsonEncodingError, match="cookies"):
+        _ = _body(("cookies", [{"name": {"a", "set"}}]))
+
+
+def test_json_holding_a_number_json_has_no_form_for_is_refused() -> None:
+    with pytest.raises(JsonEncodingError, match="opacity"):
+        _ = _body(("opacity", [float("nan")]))
+
+
+def test_a_value_no_form_field_can_hold_is_refused_naming_field_and_type() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"margins.*mappingproxy"):
+        _ = _body(("margins", MappingProxyType({"top": 1})))
+
+
+def test_a_header_is_sent_as_text() -> None:
+    assert _headers(("Gotenberg-Trace", "order-42")) == {"Gotenberg-Trace": "order-42"}
+
+
+def test_a_header_holding_an_enumeration_member_is_sent_as_its_value() -> None:
+    assert _headers(("Gotenberg-Webhook-Method", HttpMethod.PUT)) == {
+        "Gotenberg-Webhook-Method": "PUT"
+    }
+
+
+def test_a_header_holding_an_object_is_sent_as_json_text() -> None:
+    assert _headers(("Gotenberg-Webhook-Extra-Http-Headers", {"X-Job": "42"})) == {
+        "Gotenberg-Webhook-Extra-Http-Headers": '{"X-Job":"42"}'
+    }
+
+
+def test_a_header_holding_nothing_is_left_out() -> None:
+    assert _headers(("Gotenberg-Trace", None)) == {}
+
+
+def test_headers_are_sent_in_the_order_given() -> None:
+    headers = _headers(("Gotenberg-Trace", "t"), ("Gotenberg-Output-Filename", "report"))
+
+    assert list(headers) == ["Gotenberg-Trace", "Gotenberg-Output-Filename"]
+
+
+def test_a_file_is_no_header() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match="Gotenberg-Trace"):
+        _ = _headers(("Gotenberg-Trace", _FIRST))

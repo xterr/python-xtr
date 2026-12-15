@@ -13,6 +13,6 @@ __all__ = ["InvalidNormalizerError"]
 class InvalidNormalizerError(LogicError):
     """A builder declares a form field or header writer that cannot write it.
 
-    The mistake is in the builder class itself, so it shows up the first time the class
-    builds a request, whatever values it was given.
+    The mistake is in the builder class itself, so it shows up as soon as the class is
+    defined, whatever values a builder is given.
     """
