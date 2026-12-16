@@ -164,7 +164,9 @@ value a part as above, in the mapping's order, with a `Content-Length`. A multip
 naming no boundary asks for nothing; leave the content type to the client then.
 
 A file of any size goes as a `MultipartFile`, whose content is bytes, an `os.PathLike` path, or
-an async iterable of bytes — never a string, which is refused rather than guessed at:
+an async iterable of bytes. Anything else is refused with `InvalidArgumentError` naming the file
+and the type given: a string, rather than guessed at; a `bytearray` or a `memoryview`, which
+could change after the body declared its length — pass `bytes()` of it; a file object:
 
 ```python
 from pathlib import Path
@@ -183,8 +185,11 @@ plain values and binary file objects as above, each `MultipartFile` labelled wit
 and its `content_type` — guessed from the name when left `None`, else
 `application/octet-stream`. It declares a `Content-Length` when every part's size is known, as
 it is for bytes and paths, and goes chunked when an async iterable is among them. A path naming no file is refused with `InvalidArgumentError` before
-anything is sent. A body coming from an async iterable is sent once: following a 307 or 308
-with it fails with `TransportError`, and a client that retries does not retry it.
+anything is sent. A body coming from an async iterable, or holding a binary file object that
+cannot seek, is sent once: following a 307 or 308 with it fails with `TransportError`, and a
+client that retries does not retry it. A `content_type` holding a control character — a line
+break would write a header of its own — is refused with `InvalidArgumentError` when the
+`MultipartFile` is made.
 
 Several files go under one name as a list (or a tuple) of `MultipartFile`: each file is a part
 of its own under that name, in the list's order.

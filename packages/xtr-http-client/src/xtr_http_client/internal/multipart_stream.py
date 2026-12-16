@@ -24,6 +24,7 @@ from .multipart_part import CRLF, OnDisk, Opened, Part, parts, size
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping, Sequence
     from io import BufferedReader
+    from typing import BinaryIO
 
 __all__ = ["CHUNK_SIZE", "MultipartStream"]
 
@@ -134,12 +135,12 @@ async def _content(part: Part) -> AsyncGenerator[bytes]:
     match part.content:
         case bytes() as content:
             yield content
-        case OnDisk(path=path):
-            async with aclosing(_read(path)) as chunks:
+        case OnDisk() as on_disk:
+            async with aclosing(_read(on_disk)) as chunks:
                 async for chunk in chunks:
                     yield chunk
         case Opened() as opened:
-            async for chunk in _from_file(opened):
+            async for chunk in _from_file(part.name, opened):
                 yield chunk
         case AsyncIterable() as produced:
             async for piece in produced:
@@ -148,21 +149,23 @@ async def _content(part: Part) -> AsyncGenerator[bytes]:
             assert_never(part.content)
 
 
-async def _read(path: os.PathLike[str]) -> AsyncGenerator[bytes]:
-    """The file at ``path``, a chunk at a time, closed however the reading ends.
+async def _read(on_disk: OnDisk) -> AsyncGenerator[bytes]:
+    """The file ``on_disk`` names, a chunk at a time, closed however the reading ends.
 
     Raises:
-        TransportError: When the file cannot be read any more, the body is cut short.
+        TransportError: When the file cannot be read any more, or is no longer the size the
+            body declared for it, the body is cut short.
     """
+    path = os.fspath(on_disk.path)
     try:
-        file = await asyncio.to_thread(_opened, path)
+        file = await asyncio.to_thread(_opened, on_disk.path)
         with file:
-            while chunk := await asyncio.to_thread(file.read, CHUNK_SIZE):
-                yield chunk
+            async with aclosing(_declared(file, on_disk.size, f'file "{path}"')) as chunks:
+                async for chunk in chunks:
+                    yield chunk
     except OSError as error:
         raise TransportError(
-            f'The file "{os.fspath(path)}" could not be read while the body was sent: '
-            f"{error.strerror}."
+            f'The file "{path}" could not be read while the body was sent: {error.strerror}.'
         ) from error
 
 
@@ -171,12 +174,44 @@ def _opened(path: os.PathLike[str]) -> BufferedReader:
     return Path(path).open("rb")
 
 
-async def _from_file(opened: Opened) -> AsyncGenerator[bytes]:
-    """A file object, from its start when it can seek, else from where it stands."""
-    if opened.size is not None:
+async def _from_file(name: str, opened: Opened) -> AsyncGenerator[bytes]:
+    """A file object: from its start when it can seek, else from where it stands to its end.
+
+    Raises:
+        TransportError: When one that can seek is no longer the size the body declared for it.
+    """
+    if opened.size is None:
+        while chunk := await asyncio.to_thread(opened.file.read, CHUNK_SIZE):
+            yield chunk
+    else:
         _ = await asyncio.to_thread(opened.file.seek, 0)
-    while chunk := await asyncio.to_thread(opened.file.read, CHUNK_SIZE):
+        what = f'file object of field "{name}"'
+        async with aclosing(_declared(opened.file, opened.size, what)) as chunks:
+            async for chunk in chunks:
+                yield chunk
+
+
+async def _declared(file: BinaryIO, size: int, what: str) -> AsyncGenerator[bytes]:
+    """``size`` bytes of ``file`` from where it stands: what the body's length counted for it.
+
+    That length was worked out when the body was put together. A file that has changed size
+    since would send more or fewer bytes than the length says, and the transfer would break
+    with the backend's error, naming neither the file nor the reason: so no more than ``size``
+    is read, and a file holding any other amount fails here, naming itself.
+
+    Raises:
+        TransportError: When the file holds fewer than ``size`` bytes, or more.
+    """
+    left = size
+    while left and (chunk := await asyncio.to_thread(file.read, min(left, CHUNK_SIZE))):
+        left -= len(chunk)
         yield chunk
+    now = size - left if left else await asyncio.to_thread(file.seek, 0, os.SEEK_END)
+    if now != size:
+        raise TransportError(
+            f"The {what} changed size after the body was put together: it was {size} bytes, "
+            f"and is {now} now."
+        )
 
 
 def _checked(name: str, piece: object) -> bytes:

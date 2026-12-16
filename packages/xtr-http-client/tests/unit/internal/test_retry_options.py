@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast, final
+import io
+from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -40,6 +41,14 @@ class _Carrying:
 
     def get_body(self) -> _Body:
         return self._body
+
+
+class _Unseekable(io.BytesIO):
+    """A file object read once, from where it stands, as a pipe is."""
+
+    @override
+    def seekable(self) -> bool:
+        return False
 
 
 def _request(size: int | None, seekable: bool) -> RequestInterface:
@@ -139,6 +148,18 @@ def test_a_list_of_files_read_from_bytes_or_disk_can_be_sent_again(tmp_path: Pat
 
 def test_a_form_holding_files_read_from_bytes_or_disk_can_be_sent_again(tmp_path: Path) -> None:
     body = {"notes": MultipartFile(b"notes", "notes.txt"), "scan": MultipartFile(tmp_path, "x")}
+
+    assert replays_body({"body": body}) is True
+
+
+def test_a_form_holding_a_file_object_that_cannot_seek_cannot_be_sent_again() -> None:
+    body = {"data": _Unseekable(b"read once"), "notes": MultipartFile(b"notes", "notes.txt")}
+
+    assert replays_body({"body": body}) is False
+
+
+def test_a_form_holding_a_file_object_that_seeks_can_be_sent_again() -> None:
+    body = {"data": io.BytesIO(b"read again"), "notes": MultipartFile(b"notes", "notes.txt")}
 
     assert replays_body({"body": body}) is True
 

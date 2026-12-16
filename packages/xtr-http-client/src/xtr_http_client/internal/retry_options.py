@@ -6,6 +6,7 @@ answer, and the refusal of a hop it rules out, are here for both.
 
 from __future__ import annotations
 
+import io
 from collections.abc import AsyncIterable, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
@@ -99,17 +100,24 @@ def replays_body(options: Mapping[str, object]) -> bool:
     request carrying one is made once, because a retry would send a request
     with no body at all rather than the request that failed. A form holding a
     ``MultipartFile`` produced as it goes — alone or in a list of them — is such
-    a body; one whose files are all bytes or paths is read again from the start.
+    a body, and so is one holding a binary file object that cannot seek: it is
+    read from where it stands, so a second reading finds it already at its end.
+    One whose files are all bytes, paths or file objects that seek is read
+    again from the start.
     """
     body = options.get("body")
     if isinstance(body, Mapping):
-        return not any(
-            isinstance(file.content, AsyncIterable)
-            for value in cast("Mapping[str, object]", body).values()
-            for file in multipart_files(value)
-        )
+        return not any(_read_once(value) for value in cast("Mapping[str, object]", body).values())
 
     return not isinstance(body, AsyncIterable)
+
+
+def _read_once(value: object) -> bool:
+    """Whether the form value ``value`` holds a file that can be read only once."""
+    if isinstance(value, (io.RawIOBase, io.BufferedIOBase)):
+        return not value.seekable()
+
+    return any(isinstance(file.content, AsyncIterable) for file in multipart_files(value))
 
 
 def refused_hop(url: str) -> TransportError:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, final, override
 
@@ -172,6 +173,14 @@ def _answer(status_code: int, body: bytes = b"") -> MockResponse:
 
 async def _produced() -> AsyncGenerator[bytes]:
     yield b"piece"
+
+
+class _Unseekable(io.BytesIO):
+    """A file object read once, from where it stands, as a pipe is."""
+
+    @override
+    def seekable(self) -> bool:
+        return False
 
 
 async def _instantly(delay: float) -> None:
@@ -525,6 +534,17 @@ async def test_a_form_holding_a_file_produced_as_it_goes_is_sent_once() -> None:
             assert response.get_status_code() == 500
     finally:
         await producing.aclose()
+
+    assert inner.get_requests_count() == 1
+
+
+async def test_a_form_holding_a_file_object_that_cannot_seek_is_sent_once() -> None:
+    inner = _scripted(_answer(500), _answer(200))
+    client = RetryableHttpClient(inner, GenericRetryStrategy([500], 0), 1, sleep=_instantly)
+    body = {"data": _Unseekable(b"read once"), "notes": MultipartFile(b"notes", "notes.txt")}
+
+    async with await client.request("POST", _URL, body=body) as response:
+        assert response.get_status_code() == 500
 
     assert inner.get_requests_count() == 1
 

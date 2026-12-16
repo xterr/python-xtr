@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import re
 import time
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Final, Self, cast, final, override
@@ -12,7 +14,7 @@ from xtr_http_client_contracts import MultipartFile
 from xtr_http_message import Request
 
 from xtr_http_client import HttpxHttpClient
-from xtr_http_client.exception import InvalidArgumentError, TransportTimeoutError
+from xtr_http_client.exception import InvalidArgumentError, TransportError, TransportTimeoutError
 from xtr_http_client.httpx_http_client import (
     _basic_credentials,
     _hops,
@@ -73,11 +75,22 @@ class _SlowDisk:
         time.sleep(_TICK)
         return self._file.read(size)
 
+    def seek(self, offset: int, whence: int = 0) -> int:
+        return self._file.seek(offset, whence)
+
     def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *raised: object) -> None:
         self._file.close()
+
+
+class _Unseekable(io.BytesIO):
+    """A file object read once, from where it stands, as a pipe is."""
+
+    @override
+    def seekable(self) -> bool:
+        return False
 
 
 async def _measure_lag(done: asyncio.Event, gaps: list[float]) -> None:
@@ -230,6 +243,28 @@ async def test_one_requests_resolve_does_not_pin_the_next() -> None:
         pass
 
     assert [request.url.host for request in seen] == ["127.0.0.1", "example.test"]
+
+    await client.aclose()
+
+
+async def test_a_307_is_not_followed_with_a_file_object_that_cannot_seek() -> None:
+    asked: list[str] = []
+
+    async def redirect_once(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if len(asked) == 1:
+            return httpx.Response(307, headers={"Location": "/again"})
+
+        return httpx.Response(204)
+
+    client = HttpxHttpClient()
+    _answering(client, redirect_once)
+    body = {"data": _Unseekable(b"read once"), "notes": MultipartFile(b"notes", "notes.txt")}
+
+    with pytest.raises(TransportError, match=re.escape('"http://example.test/again"')):
+        _ = await client.request("POST", "http://example.test/", body=body)
+
+    assert asked == ["/"]
 
     await client.aclose()
 

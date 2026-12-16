@@ -120,8 +120,12 @@ response = await client.request(
   64 KiB at a time in a worker thread.
 - `Content-Length` when every size is known (bytes, paths); chunked once an async iterable is
   among the parts, a list's included.
-- A form holding an async iterable (alone or in a list) is sent once: no retry, and a 307/308
-  raises `TransportError`. Bytes and paths are re-read for a retry or a 307.
+- A form holding an async iterable (alone or in a list) or a file object that cannot seek is
+  sent once: no retry, and a 307/308 raises `TransportError`. Bytes, paths and file objects that
+  seek are re-read for a retry or a 307.
+- Content other than `bytes`, an `os.PathLike` or an async iterable (a `str`, `bytearray`,
+  `memoryview`, file object) or a `content_type` holding a control character raises
+  `InvalidArgumentError` when the `MultipartFile` is made — pass `bytes(buffer)`.
 - A plain mapping under a caller-set `Content-Type: multipart/form-data; boundary=...` goes as
   multipart too — for a server that reads no other kind of form.
 

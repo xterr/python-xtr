@@ -164,7 +164,8 @@ them, one part each; a nested value is refused with `InvalidArgumentError` namin
 encode it (as JSON, say) first.
 
 A file of any size goes as a [`MultipartFile`](../xtr-http-client-contracts#request-options) —
-bytes, an `os.PathLike` path or an async iterable of bytes — and the body is written out while
+bytes, an `os.PathLike` path or an async iterable of bytes, anything else (a `bytearray` or a
+file object included) refused with `InvalidArgumentError` — and the body is written out while
 it is sent, never held:
 
 ```python
@@ -189,10 +190,11 @@ response = await client.request(
   in it is refused with `InvalidArgumentError` naming the field.
 - The body declares a `Content-Length` when every size is known — bytes, paths, file objects
   that can seek — and goes chunked once an async iterable is among the parts.
-- A form holding an async iterable — one file of a list is enough — is sent once:
-  `RetryableHttpClient` makes a single attempt, and a 307 or 308, which repeats the body, fails
-  with `TransportError` — here and through `NoPrivateNetworkHttpClient` alike. Bytes and paths
-  are read again from the start.
+- A form holding an async iterable — one file of a list is enough — or a binary file object
+  that cannot seek is sent once: `RetryableHttpClient` makes a single attempt, and a 307 or 308,
+  which repeats the body, fails with `TransportError` — here and through
+  `NoPrivateNetworkHttpClient` alike. Bytes, paths and file objects that seek are read again
+  from the start.
 - `TraceableHttpClient` and the profiler keep the mapping as it was given and never read a file.
 
 A server that reads nothing but multipart forms is sent one without a file too: set

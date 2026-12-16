@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
+import io
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
@@ -15,6 +16,14 @@ if TYPE_CHECKING:
 
 async def _pieces() -> AsyncIterator[bytes]:
     yield b"%PDF-1.7"
+
+
+@final
+class _BytesPath:
+    """A path-like naming its file in bytes, which no file part is read from."""
+
+    def __fspath__(self) -> bytes:
+        return b"reports/q3.pdf"
 
 
 def test_it_takes_the_path_of_the_file_to_send() -> None:
@@ -62,6 +71,22 @@ def test_a_string_content_is_refused_as_neither_bytes_nor_a_path() -> None:
         _ = MultipartFile(text, "q3.pdf")
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(bytearray(b"%PDF"), id="bytearray"),
+        pytest.param(memoryview(b"%PDF"), id="memoryview"),
+        pytest.param(io.BytesIO(b"%PDF"), id="file object"),
+        pytest.param([b"%PDF"], id="list"),
+        pytest.param(None, id="None"),
+        pytest.param(_BytesPath(), id="path of bytes"),
+    ],
+)
+def test_content_no_part_can_hold_is_refused_naming_the_file_and_the_type(content: object) -> None:
+    with pytest.raises(InvalidArgumentError, match=rf'"q3\.pdf".*"{type(content).__name__}"'):
+        _ = MultipartFile(cast("bytes", content), "q3.pdf")
+
+
 def test_an_empty_file_name_is_refused() -> None:
     with pytest.raises(InvalidArgumentError, match="file name"):
         _ = MultipartFile(b"", "")
@@ -71,6 +96,17 @@ def test_an_empty_file_name_is_refused() -> None:
 def test_a_file_name_holding_a_path_separator_is_refused(filename: str) -> None:
     with pytest.raises(InvalidArgumentError, match=re.escape(filename)):
         _ = MultipartFile(b"", filename)
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    ["application/pdf\r\nX-Injected: 1", "application/pdf\n", "application/pdf\x00", "text\x7f/x"],
+)
+def test_a_content_type_holding_a_control_character_is_refused_naming_the_file(
+    content_type: str,
+) -> None:
+    with pytest.raises(InvalidArgumentError, match=r'"q3\.pdf"'):
+        _ = MultipartFile(b"", "q3.pdf", content_type)
 
 
 def test_it_cannot_be_changed() -> None:

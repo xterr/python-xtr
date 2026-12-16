@@ -86,8 +86,10 @@ class RequestOptions(TypedDict, total=False):
             ``MultipartFile`` within it, a list's included — is sent once and
             cannot be sent again: following a 307 or 308, which repeats the
             body, fails with a ``TransportError`` saying so, and a client that
-            retries makes a single attempt. A ``MultipartFile`` of bytes or of
-            a path is sent again whenever it has to be.
+            retries makes a single attempt. So is a mapping holding a binary
+            file object that cannot seek, which is read once, from where it
+            stands. A ``MultipartFile`` of bytes or of a path, and a file
+            object that can seek, is sent again whenever it has to be.
         json: A value to send as a JSON body. The client encodes it and sets
             a JSON content type unless ``headers`` already names one. Setting
             both this and ``body`` is refused.

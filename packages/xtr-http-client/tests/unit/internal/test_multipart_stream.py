@@ -52,6 +52,12 @@ async def _body(fields: Mapping[str, object], boundary: str = "b0") -> bytes:
     return b"".join([chunk async for chunk in stream])
 
 
+async def _drain(stream: MultipartStream, sent: bytearray) -> None:
+    """Read ``stream`` into ``sent``, which keeps what came out before the stream failed."""
+    async for chunk in stream:
+        sent.extend(chunk)
+
+
 def _plain(name: str, content: bytes) -> bytes:
     return (
         b'--b0\r\nContent-Disposition: form-data; name="' + name.encode() + b'"\r\n\r\n' + content
@@ -359,6 +365,48 @@ async def test_a_file_gone_by_the_time_the_body_is_sent_fails_the_transfer(
     scan.unlink()
 
     with pytest.raises(TransportError, match=re.escape(f'"{scan}" could not be read')):
+        _ = [chunk async for chunk in stream]
+
+
+@pytest.mark.parametrize("now", [b"scan", b"scanned and more"])
+async def test_a_file_resized_after_the_body_was_put_together_fails_naming_both_sizes(
+    tmp_path: Path,
+    now: bytes,
+) -> None:
+    scan = tmp_path / "scan.bin"
+    _ = scan.write_bytes(b"scanned")
+    stream = await MultipartStream.build({"scan": MultipartFile(scan, "scan.bin")}, None)
+    _ = scan.write_bytes(now)
+
+    with pytest.raises(TransportError, match=rf'"{re.escape(str(scan))}".*\b7\b.*\b{len(now)}\b'):
+        _ = [chunk async for chunk in stream]
+
+
+async def test_a_file_grown_after_the_body_was_put_together_sends_no_more_than_it_declared(
+    tmp_path: Path,
+) -> None:
+    scan = tmp_path / "scan.bin"
+    _ = scan.write_bytes(bytes(CHUNK_SIZE))
+    stream = await MultipartStream.build({"scan": MultipartFile(scan, "scan.bin")}, None)
+    with scan.open("ab") as file:
+        _ = file.write(b"\xff" * CHUNK_SIZE)
+    sent = bytearray()
+
+    with pytest.raises(TransportError):
+        await _drain(stream, sent)
+
+    assert b"\xff" not in sent
+
+
+async def test_a_file_object_resized_after_the_body_was_put_together_fails_naming_both_sizes() -> (
+    None
+):
+    data = io.BytesIO(b"in memory")
+    stream = await MultipartStream.build({"data": data}, None)
+    _ = data.seek(0, io.SEEK_END)
+    _ = data.write(b" and more")
+
+    with pytest.raises(TransportError, match=r'field "data".*\b9\b.*\b18\b'):
         _ = [chunk async for chunk in stream]
 
 
