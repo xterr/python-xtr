@@ -178,6 +178,33 @@ async def test_the_chunks_are_handed_out_once() -> None:
         _ = result.chunks()
 
 
+async def test_a_file_closed_unread_cannot_be_processed() -> None:
+    result = GotenbergFileResult(streamed(), InMemoryProcessor())
+    await result.close()
+
+    with pytest.raises(ProcessorError, match="closed"):
+        _ = await result.process()
+
+
+async def test_closing_leaves_chunks_handed_out_to_their_reader() -> None:
+    response = streamed([b"%PDF", b"-1.7"])
+    result = GotenbergFileResult(response)
+    chunks = result.chunks()
+
+    await result.close()
+
+    assert [chunk async for chunk in chunks] == [b"%PDF", b"-1.7"]
+
+
+async def test_a_file_processed_in_its_block_is_let_go_of_once() -> None:
+    response = streamed([b"%PDF", b"-1.7"])
+
+    async with GotenbergFileResult(response, InMemoryProcessor()) as result:
+        made = await result.process()
+
+    assert (made, response.get_info("canceled")) == (b"%PDF-1.7", False)
+
+
 async def test_an_answer_that_is_not_a_file_is_refused_when_it_is_processed() -> None:
     response = streamed(b"", status=204)
     processor = _Recording()

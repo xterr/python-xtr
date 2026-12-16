@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -18,6 +17,9 @@ from xtr_gotenberg.stage import RemediateStage
 from xtr_gotenberg.value_object import DownloadFrom
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
 from xtr_gotenberg.webhook import WebhookConfigurationRegistry
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _DOC = MultipartFile(b"%PDF-doc", "doc.pdf")
 _XML = MultipartFile(b"<rsm:CrossIndustryInvoice/>", "factur-x.xml")
@@ -159,8 +161,9 @@ def test_a_remediation_without_a_profile_is_refused_naming_the_setter() -> None:
         builder._validate()
 
 
-def test_an_xml_path_is_named_and_uploaded_by_its_last_segment() -> None:
-    path = Path("invoices/2026/factur-x.xml")
+def test_an_xml_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "factur-x.xml"
+    _ = path.write_bytes(b"<invoice/>")
 
     builder = _builder().xml(path)
 

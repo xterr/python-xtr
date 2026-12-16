@@ -36,7 +36,7 @@ class WebhookConfigurationRegistry(WebhookConfigurationRegistryInterface):
         self._configurations: dict[str, WebhookConfiguration] = dict(configurations)
 
     @override
-    def get(self, name: str) -> WebhookConfiguration:
+    async def get(self, name: str) -> WebhookConfiguration:
         """Return the webhook configured under ``name``.
 
         Raises:

@@ -30,9 +30,11 @@ chunk by chunk, so no file is ever held. Application code asks the container for
   refused.
 - A file result is read once, by `await result.process()`, `result.chunks()` or `await
   result.to_response(factory)`. Read, process or close every result: an unread unbuffered answer
-  keeps its pooled connection until then.
-- Files in: `files(*sources)` takes a path, a `MultipartFile` or a `(name, bytes)` pair, and two
-  with one name are refused. Order: `sort_files_by_name()` (Gotenberg's) or `sort_files_by_call()`.
+  keeps its pooled connection until then. `await result.close()` lets go of one nobody reads, and
+  `async with await builder.generate() as result:` closes it however the block ends.
+- Files in: `files(*sources)` takes a path, a `MultipartFile` or a `(name, bytes)` pair; two with
+  one name, or a path naming no file, are refused as they are given. Order:
+  `sort_files_by_name()` (Gotenberg's) or `sort_files_by_call()`.
 - `file_name("report")` names the output, ASCII only. Gotenberg adds the extension, so `report`
   and `report.pdf` both give `report.pdf`.
 - Defaults are typed configuration: `GotenbergConfig(default_options=DefaultOptionsConfig(...))`,
@@ -64,6 +66,10 @@ The page is `content(template, context)` (xtr-jinja), `content_raw(html)` or `co
 `url().url(address)` prints a URL, `markdown()` needs the page and `files(*md_paths)` with
 `{{ toHTML "notes.md" }}` in the page. Header, footer, assets, cookies, waits and failure rules
 are in [builders](references/builders.md). A missing page raises `MissingRequiredFieldError`.
+
+A URL Chromium cannot reach still prints, as Chromium's error page. To fail instead, add
+`fail_on_resource_loading_failed()` (a refused connection, a host that does not resolve) or
+`fail_on_http_status_codes(...)`: Gotenberg then answers `409`, a `ClientError`.
 
 ## Convert office documents and take screenshots
 
@@ -135,12 +141,20 @@ say: a list it cannot run is a `ClientError` naming the stage.
 ```python
 from pathlib import Path
 
+from xtr_gotenberg.enumeration import RemediationProfile
+
 found = await gotenberg.pdf().info().files(Path("a.pdf")).generate()
 print(await found.json())
+
+checked = await (
+    gotenberg.pdf().validate().files(Path("a.pdf")).profile(RemediationProfile.PDF_A_2B).generate()
+)
+print(await checked.json())
 ```
 
 `json()` is one object keyed by the name of each PDF, as Gotenberg wrote it. Read builders take
-`password(...)` and have no webhook.
+`password(...)` and have no webhook. `validate()` needs `profile(...)`: without it, it is a
+`MissingRequiredFieldError`.
 
 ## Save, stream or return the result
 
@@ -165,9 +179,34 @@ Processors: `NullProcessor` (reads, keeps nothing; the default), `InMemoryProces
 `StorageProcessor(writer, location)` (xtr-storage; `location` is a path or a function of the
 name), `ChainProcessor(*processors)` (a tuple). None leaves half a file behind.
 
-In a controller: `return await result.to_response(factory)` with xtr-http-kernel's
-`StarletteHttpFactoryInterface`; the file streams while it arrives. Stop early with
-`async with contextlib.aclosing(result.chunks())`.
+Not wanted after all: `await result.close()`, or make it in a block that closes it.
+
+```python
+async with await gotenberg.pdf().html().content_raw("<p>x</p>").generate() as unread:
+    print(unread.get_content_type())
+```
+
+In a route of the FastAPI application `app`, reach both services with `Injected[...]` and return
+the result as the response; the file streams while it arrives:
+
+```python
+from starlette.responses import Response
+from xtr_dependency_injection import Injected
+from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
+
+from xtr_gotenberg import GotenbergInterface
+
+
+@app.get("/receipt.pdf")
+async def receipt(
+    gotenberg: Injected[GotenbergInterface],
+    factory: Injected[StarletteHttpFactoryInterface],
+) -> Response:
+    made = await gotenberg.pdf().html().content_raw("<h1>Receipt</h1>").generate()
+    return await made.to_response(factory)
+```
+
+Stop reading early with `async with contextlib.aclosing(result.chunks())`.
 
 A large file goes up as `MultipartFile(Path(...), "name.pdf")` or `MultipartFile(async_iterable,
 "name.pdf")`, or Gotenberg fetches it with `download_from(DownloadFrom(url))`. The details of
@@ -189,8 +228,9 @@ accepted = await (
 print(accepted.get_status_code())
 ```
 
-A webhook has both URLs, or is the name of a configured one: `webhook_configuration("billing")`.
-The answer is `204`; the file and the events come to your endpoint, with `trace` as
+A webhook has both URLs, or is the name of a configured one: `webhook_configuration("billing")`,
+read only as the request goes out, so an unknown name is refused by `generate_async()`. The
+answer is `204`; the file and the events come to your endpoint, with `trace` (ASCII) as
 `correlationId`. Failures of the form or the page reach the events URL, never the caller.
 
 ## Render a template
@@ -245,7 +285,8 @@ def gotenberg() -> GotenbergConfig:
 ```
 
 The server's URL is the `base_uri` of the scoped HTTP client `gotenberg`, which `GOTENBERG_DSN`
-sets. Timeouts, retries and credentials go on that client.
+sets. Timeouts, retries and credentials go on that client. A webhook's settings read with `env()`
+are read when a builder first sends to that webhook: one left unset fails that request alone.
 
 ## Testing
 
@@ -309,10 +350,10 @@ HTTP client unchanged.
 | Error | Raised when |
 |---|---|
 | `ClientError` | Gotenberg answered outside 2xx; the message is Gotenberg's own |
-| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, a webhook mismatch, a file name that is not ASCII |
+| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, a webhook mismatch, a file name or a header that is not ASCII, a path naming no file |
 | `MissingRequiredFieldError` | no file, page, URL or stage |
 | `PartRenderingError` | the page, header or footer template failed |
-| `ProcessorError` | a processor could not take the file, or it was read already |
+| `ProcessorError` | a processor could not take the file, or it was read, or its result closed, already |
 | `VersionCompatibilityError` | the server is older than 9.0.0 |
 | `WebhookConfigurationError` | an unconfigured webhook name, or a bad URL |
 | `JsonEncodingError` | a JSON field cannot be written |
@@ -321,8 +362,8 @@ HTTP client unchanged.
 ## Do not
 
 - Do not keep a builder to make a second document: ask the facade again.
-- Do not leave a result unread. Process it, read its chunks, pass it on as a response or close the
-  chunks, or its connection stays held.
+- Do not leave a result unread. Process it, read its chunks, pass it on as a response or close
+  it (`await result.close()`, `async with`), or its connection stays held.
 - Do not read a file result twice, or call `generate()` after naming a webhook, or
   `generate_async()` without one.
 - Do not hold a large file in memory: use `FileProcessor`, `StorageProcessor` or `to_response()`,

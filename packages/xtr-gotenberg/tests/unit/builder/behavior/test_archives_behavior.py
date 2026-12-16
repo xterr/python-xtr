@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from xtr_http_client_contracts import MultipartFile
 
 from tests.support.behavior_builder import BehaviorBuilder, behavior_builder
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _DOCS = MultipartFile(b"PK-docs", "docs.zip")
 _SCANS = MultipartFile(b"PK-scans", "scans.zip")
@@ -16,8 +19,9 @@ def test_archives_are_sent_under_archives_in_the_order_given() -> None:
     assert payload.body == {"archives": (_SCANS, _DOCS)}
 
 
-def test_archives_of_every_kind_are_sent_under_their_last_segment() -> None:
-    path = Path("exports/2026/docs.zip")
+def test_archives_of_every_kind_are_sent_under_their_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "docs.zip"
+    _ = path.write_bytes(b"PK")
 
     builder = behavior_builder().archives(path, ("tmp/scans.zip", b"PK"))
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import TYPE_CHECKING, final, override
+from weakref import WeakKeyDictionary
 
 from .version_fetcher_interface import VersionFetcherInterface
 
@@ -24,9 +25,14 @@ class HttpVersionFetcher(VersionFetcherInterface):
     Nothing is requested when the fetcher is made. Callers asking at once wait for the one
     request under way rather than each making their own; a request that fails keeps nothing,
     so the next caller asks again.
+
+    A lock can be waited on from the event loop it was first waited on from only, and one
+    fetcher may serve several — two ``asyncio.run`` calls, threads each running a loop — so
+    each loop's callers wait on a lock of their own, forgotten with the loop. The version, once
+    known, is every loop's.
     """
 
-    __slots__ = ("_gotenberg_client", "_lock", "_version")
+    __slots__ = ("_gotenberg_client", "_locks", "_version")
 
     def __init__(self, gotenberg_client: GotenbergClientInterface) -> None:
         """Ask the server ``gotenberg_client`` reaches, once a version is needed.
@@ -35,7 +41,9 @@ class HttpVersionFetcher(VersionFetcherInterface):
             gotenberg_client: The client that reaches the Gotenberg server.
         """
         self._gotenberg_client = gotenberg_client
-        self._lock = asyncio.Lock()
+        self._locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+            WeakKeyDictionary()
+        )
         self._version: Version | None = None
 
     @override
@@ -47,7 +55,11 @@ class HttpVersionFetcher(VersionFetcherInterface):
             GotenbergRuntimeError: When the client has no server to send to.
             VersionCompatibilityError: When what the server answered is not a version.
         """
-        async with self._lock:
+        loop = asyncio.get_running_loop()
+        lock = self._locks.get(loop)
+        if lock is None:
+            lock = self._locks[loop] = asyncio.Lock()
+        async with lock:
             if self._version is None:
                 self._version = await self._gotenberg_client.version()
 

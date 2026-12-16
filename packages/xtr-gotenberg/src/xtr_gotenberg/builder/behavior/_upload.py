@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
 from xtr_http_client_contracts import MultipartFile
@@ -16,8 +17,8 @@ if TYPE_CHECKING:
 __all__ = ["FileSource", "upload"]
 
 type FileSource = os.PathLike[str] | MultipartFile | tuple[str, bytes]
-"""A file a builder is given: the path of one, read only as the request goes out; a file
-described already; or a name and the bytes it holds."""
+"""A file a builder is given: the path of one, found as it is given and read only as the
+request goes out; a file described already; or a name and the bytes it holds."""
 
 
 def upload(source: FileSource) -> MultipartFile:
@@ -27,8 +28,14 @@ def upload(source: FileSource) -> MultipartFile:
     to NFC: the file is sent under that name already, so the name a request is checked
     against and refers to it by is the one Gotenberg stores.
 
+    A file read from a path is looked for now, so a path naming none is refused as the
+    builder is given it rather than as the request goes out. That looks at the file system on
+    the calling thread: from a coroutine, give a builder many paths through
+    :func:`asyncio.to_thread`.
+
     Raises:
-        InvalidBuilderConfigurationError: When nothing of the name is left once sanitized.
+        InvalidBuilderConfigurationError: When nothing of the name is left once sanitized,
+            or a path names no file.
     """
     match source:
         case MultipartFile():
@@ -47,8 +54,13 @@ def _named(
     """Return ``content`` as a file named as Gotenberg keys ``name``.
 
     Raises:
-        InvalidBuilderConfigurationError: When nothing of ``name`` is left once sanitized.
+        InvalidBuilderConfigurationError: When nothing of ``name`` is left once sanitized, or
+            ``content`` is a path naming no file.
     """
+    if isinstance(content, os.PathLike) and not Path(content).is_file():
+        raise InvalidBuilderConfigurationError(
+            f"No file is at {os.fspath(content)!r} to upload: give the path of an existing file"
+        )
     sanitized = sanitized_filename(name)
     if not sanitized:
         raise InvalidBuilderConfigurationError(

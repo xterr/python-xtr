@@ -54,7 +54,9 @@ class FilesBehavior(BuilderInterface, ABC):
         """Give the files to work on, in place of any given before.
 
         Each is sent under the name Gotenberg keys it by: its last segment, its control
-        characters dropped, composed to NFC. A path is read only when the request is sent.
+        characters dropped, composed to NFC. A path is found now and read only when the
+        request is sent; finding it looks at the file system on the calling thread: from a
+        coroutine, call this through :func:`asyncio.to_thread`.
 
         Args:
             *sources: The files: a path, a :class:`~xtr_http_client_contracts.MultipartFile`,
@@ -64,9 +66,10 @@ class FilesBehavior(BuilderInterface, ABC):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When a file has no name left once sanitized,
-                has an extension the route does not take, or shares its name with another —
-                Gotenberg could not tell them apart. The files given before are then kept.
+            InvalidBuilderConfigurationError: When a path names no file, or a file has no name
+                left once sanitized, has an extension the route does not take, or shares its
+                name with another — Gotenberg could not tell them apart. The files given
+                before are then kept.
         """
         uploads = tuple(upload(source) for source in sources)
         self._check_extensions(uploads)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -33,6 +32,7 @@ from xtr_gotenberg.webhook import WebhookConfiguration, WebhookConfigurationRegi
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from pathlib import Path
 
 pytestmark = pytest.mark.anyio
 
@@ -191,8 +191,9 @@ def test_a_refused_file_is_not_buried_under_every_extension_libreoffice_reads() 
     assert ".docx" not in str(refusal.value)
 
 
-def test_a_document_given_by_its_path_is_uploaded_from_that_path() -> None:
-    path = Path("contracts/missing/lease.odt")
+def test_a_document_given_by_its_path_is_uploaded_from_that_path(tmp_path: Path) -> None:
+    path = tmp_path / "lease.odt"
+    _ = path.write_bytes(b"PK-lease")
 
     body = _builder().files(path).build_payload().body
 

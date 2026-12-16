@@ -155,7 +155,7 @@ only.
 |---|---|
 | `file_name(name, disposition=Disposition.INLINE)` | names the file; `disposition` says whether a browser the result is passed on to shows it or saves it. ASCII only, no control characters, no space at either end; anything else is refused with an `InvalidBuilderConfigurationError`, never rewritten |
 | `processor(processor)` | what reads the file, see [Results and processors](#results-and-processors) |
-| `trace(correlation_id)` | names the request in Gotenberg's logs and its answer |
+| `trace(correlation_id)` | names the request in Gotenberg's logs and its answer; ASCII only, as it travels in a header |
 | `generate()` | sends the request, and returns the result |
 | `generate_async()` | sends it for Gotenberg to answer at a webhook, see [Webhooks](#webhooks) |
 | `stages(*stages)` | operations run on what the route made, see [Stages](#stages) |
@@ -164,7 +164,7 @@ The routes working on files share these too:
 
 | Method | What it does |
 |---|---|
-| `files(*sources)` | the files to work on. A source is a path, a `MultipartFile`, or a `(name, bytes)` pair. Each is sent under its last name segment; two with one name, or one with an extension the route does not take, are refused |
+| `files(*sources)` | the files to work on. A source is a path, a `MultipartFile`, or a `(name, bytes)` pair. Each is sent under its last name segment; two with one name, one with an extension the route does not take, or a path naming no file, are refused. A path is found as it is given, on the calling thread, and read as the request goes out |
 | `archives(*sources)` | ZIP archives Gotenberg unpacks, each entry counting as an uploaded file |
 | `download_from(*downloads)` | files Gotenberg fetches itself, each a `DownloadFrom(url, extra_http_headers=..., filename=...)` |
 | `file_order(order)`, `sort_files_by_name()`, `sort_files_by_call()` | the order the files are worked on in. By name is Gotenberg's own, numbers in a name compared as numbers. By call keeps the order you gave them by sending each upload as `000001-name.pdf`, `000002-name.pdf`, and only the upload is renamed |
@@ -187,6 +187,12 @@ page in one of three ways, and each replaces the page given before:
 
 `url()` takes `url(url)` instead, and `markdown()` also `files(*paths)`: the `.md` files, named
 in the page by `{{ toHTML "notes.md" }}`.
+
+A URL Chromium cannot reach is still printed: what comes back is Chromium's own error page, as a
+PDF. A failure rule makes the request fail instead: with `fail_on_resource_loading_failed()`, a
+load that fails on the network (a refused connection, a host that does not resolve) has Gotenberg
+answer `409`, which is a `ClientError`; `fail_on_http_status_codes(...)` does the same for a page
+answering with one of the statuses given.
 
 ```python
 from pathlib import Path
@@ -383,16 +389,25 @@ Gotenberg's, handed over as it was written.
 | `read_bookmarks()` | `forms/pdf/bookmarks` | the bookmarks | `password` |
 | `list_attachments()` | `forms/pdf/attachments` | the embedded files | `password` |
 | `read_form()` | `forms/pdf/form` | the form fields | `password`, `pages` |
-| `validate()` | `forms/pdf/validate` | conformance to profiles | `password`, `profile` |
+| `validate()` | `forms/pdf/validate` | conformance to profiles | `profile` (required), `password` |
 
 They take `files()`, `archives()` and `download_from()` as the operations do. They take no webhook:
 a read route answers at once, so `generate_async()` on one is refused before anything is sent.
+`validate()` needs the profile to check against: without `profile(...)` it is a
+`MissingRequiredFieldError`, before anything is sent.
 
 ```python
 from pathlib import Path
 
+from xtr_gotenberg.enumeration import RemediationProfile
+
 found = await gotenberg.pdf().info().files(Path("a.pdf")).generate()
 print((await found.json())["a.pdf"])
+
+checked = await (
+    gotenberg.pdf().validate().files(Path("a.pdf")).profile(RemediationProfile.PDF_A_2B).generate()
+)
+print(await checked.json())
 ```
 
 ## Stages
@@ -497,7 +512,8 @@ await piped.process()
 | `GotenbergAsyncResult` | `generate_async()` | nothing: it says the request was accepted |
 | `GotenbergJsonResult` | `generate()` of a read route | `await json()` |
 
-All three have `get_status_code()` and `get_gotenberg_version()`. A file result also has
+All three have `get_status_code()`, `get_gotenberg_version()` and `close()`, and each is an async
+context manager closing it on the way out. A file result also has
 `get_file_name()` (the name in Gotenberg's `Content-Disposition`), `get_content_type()` and
 `get_content_length()`, readable before the file is.
 
@@ -515,9 +531,11 @@ is the one that is meant to:
 | `ChainProcessor(*processors)` | a tuple, one item per processor | all of them at once, each reading every chunk |
 
 No processor leaves half a file behind. `FileProcessor` writes beside the target and moves it into
-place when the last chunk is in, so an earlier file of that name is replaced whole and a broken
-transfer leaves the directory as it was. The name comes from an HTTP header, so one that would
-lead out of the directory is a `ProcessorError`, not a path.
+place when the last chunk is in, so an earlier file of that name is replaced whole, and a broken
+transfer, or a task cancelled while the file is written, leaves the directory as it was. A task
+cancelled as the file is moved into place finds it there, whole: a rename cannot be stopped half
+way. The name comes from an HTTP header, so one that would lead out of the directory is a
+`ProcessorError`, not a path.
 
 ```python
 from pathlib import Path
@@ -538,8 +556,20 @@ print(path, len(content))
 
 The file is read **once**. After `process()`, `chunks()` or `to_response()`, asking again is a
 `ProcessorError`; none of it is kept. Read, process or close every result: an unread unbuffered
-answer keeps its pooled connection until then. A file nobody wants is still processed, which
-reads it and keeps nothing, and a reader that stops early closes what it was handed:
+answer keeps its pooled connection until then. `await result.close()` lets go of an answer
+nobody reads, abandoning what is left of it, and a result is an async context manager that
+closes it on the way out, however the block ends. An answer a reader took (processed, read as
+chunks, passed on as a response) is that reader's to let go of, so closing its result does
+nothing more, even before the response is sent. Reading a result that was closed is a
+`ProcessorError`:
+
+```python
+async with await gotenberg.pdf().html().content_raw("<p>x</p>").generate() as result:
+    if result.get_content_type() == "application/pdf":
+        await result.process()
+```
+
+A reader that stops early closes what it was handed:
 
 ```python
 from contextlib import aclosing
@@ -553,21 +583,30 @@ print(len(first))
 ### Passing a result on as a response
 
 With [xtr-http-kernel](../xtr-http-kernel), a controller returns the file while it arrives.
-`to_response(factory)` streams it as the response, with Gotenberg's headers less those that only
-held for its own connection, a `Content-Disposition` saying whether a browser shows or saves the
-file (as `file_name()` asked), and `X-Accel-Buffering: no`. The answer is let go of once the
-response is sent and as soon as the client stops reading it.
+`to_response(factory)` streams it as the response. Of Gotenberg's headers it passes on the file's
+`Content-Type`, its `Content-Length` when Gotenberg announced one and did not encode the body,
+which the HTTP client decodes, and `Gotenberg-Trace` and `Gotenberg-Version`; nothing else, so
+neither what held for the connection to Gotenberg nor what offers what this response cannot do,
+such as `Accept-Ranges` or `Last-Modified`. It adds a `Content-Disposition` saying whether a
+browser shows or saves the file (as `file_name()` asked), and `X-Accel-Buffering: no`. The answer
+is let go of once the response is sent and as soon as the client stops reading it.
+
+A route of `app`, the application's FastAPI instance, reaches both services through the container
+as any route reaches one (see [FastAPI](../xtr-dependency-injection#fastapi)):
 
 ```python
 from starlette.responses import Response
+from xtr_dependency_injection import Injected
 from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
 
 from xtr_gotenberg import GotenbergInterface
 from xtr_gotenberg.enumeration import Disposition
 
 
+@app.get("/invoice.pdf")
 async def download_invoice(
-    gotenberg: GotenbergInterface, factory: StarletteHttpFactoryInterface
+    gotenberg: Injected[GotenbergInterface],
+    factory: Injected[StarletteHttpFactoryInterface],
 ) -> Response:
     result = await (
         gotenberg.pdf()
@@ -647,9 +686,11 @@ traced client or the profiler either. `FileProcessor`, `StorageProcessor` and `t
 the chunks on as they come, so what is held at once is one chunk, however large the file is.
 
 An unread unbuffered answer keeps its pooled connection until it is read, processed or closed, so
-always do one of the three. `process()` with no processor is the cheapest way to say "not wanted".
+always do one of the three. `await result.close()`, or `async with` around the result, is the
+cheapest way to say "not wanted": it abandons the transfer rather than read the file to its end.
 A failed answer needs none of it: a status outside 2xx is a `ClientError` that has already read
-Gotenberg's message and let the connection go.
+Gotenberg's message and let the connection go. A URL Gotenberg quotes in that message is quoted
+with its credential masked.
 
 ## Webhooks
 
@@ -677,10 +718,13 @@ accepted = await (
 print(accepted.get_status_code())
 ```
 
-`trace("invoice-7")` is the `correlationId` Gotenberg's events carry. A webhook is also named by
-what the application configured, `webhook_configuration("billing")`, whose URLs, method and headers
-replace those given before, so a credential meant for another webhook never reaches this one; see
-[Configure defaults, webhooks and assets](#configure-defaults-webhooks-and-assets).
+`trace("invoice-7")` is the `correlationId` Gotenberg's events carry; it travels in a header, so
+it is ASCII, and anything else is refused when the document is asked for. A webhook is also named
+by what the application configured, `webhook_configuration("billing")`, whose URLs, method and
+headers replace those given before, so a credential meant for another webhook never reaches this
+one; see [Configure defaults, webhooks and assets](#configure-defaults-webhooks-and-assets). The
+configured webhook is read only as the request goes out, so a URL or extra headers given after
+`webhook_configuration()` take the place of its own.
 
 The rules are checked before anything is sent:
 
@@ -690,7 +734,8 @@ The rules are checked before anything is sent:
   webhook only with both.
 - `generate_async()` on a read builder is refused, as these routes take no webhook.
 - A URL that is not an absolute `http` or `https` URL written in ASCII is a
-  `WebhookConfigurationError`; so is a name no webhook is configured under.
+  `WebhookConfigurationError`, which names it with its credential masked; so is a name no
+  webhook is configured under, found out by `generate_async()`.
 
 Gotenberg checks the webhook headers only. A form it cannot read, a page that fails to load or a
 stage that fails is reported to the events URL as a `webhook.error` event, never to the caller of
@@ -770,15 +815,16 @@ profiler off, nothing is registered.
 
 Credentials are kept out of it. Any field, header or JSON key named like a password, a secret, a
 token or an API key shows as `******`, whole values of `cookies`, `extraHttpHeaders` and the sign
-`key`, the webhook's extra headers, and a password written in a URL. A file is shown by its name,
-never by its content. That holds inside the JSON of `stages` and `downloadFrom` too.
+`key`, the webhook's extra headers, and the credential written in a URL: its password, or the
+whole user part when it has no password, as that may be a token. A file is shown by its name,
+never by its content. That holds inside the JSON of `stages` and `downloadFrom` too, and in the
+error a failed call shows.
 
 Two limits are worth knowing:
 
 - The `http_client` panel traces the same requests. The Gotenberg client leaves the bodies out of
-  it (`trace_content=False`) and names the webhook's extra headers in `trace_masked_headers` so
-  that panel masks them; it does not mask the webhook URLs, so a password written in one is
-  visible there. Keep a credential in the extra headers, not in a URL.
+  it (`trace_content=False`) and names the webhook's URL, its events URL and its extra headers in
+  `trace_masked_headers`, so that panel masks all three whole.
 - The panel records what the builder sent, as form fields and headers. It does not replay the
   setter calls that made them.
 
@@ -856,15 +902,18 @@ What this package leaves out, and what works differently from what a typical Got
 - **Read routes return JSON as Gotenberg wrote it**, with no typed models, and there are no OCR or
   ZIP helpers.
 - **No streaming of template rendering.** A template is rendered whole, then uploaded.
-- **File names are ASCII.** `file_name()` refuses anything else, because the name travels in an
-  HTTP header the client writes in ASCII.
+- **Headers are ASCII.** `file_name()` refuses anything else, because the name travels in an
+  HTTP header the client writes in ASCII, and so is any other header holding text outside ASCII,
+  a `trace()` id say, when the document is asked for. The JSON of a header, the webhook's extra
+  headers, is written escaped.
 - **The version floor warns.** Below the pinned release the request goes ahead with a warning;
   options are not gated by the release that introduced them.
 - **Transport is the HTTP client's.** There is no timeout, retry or authentication
   setting of Gotenberg's own: configure the scoped client.
-- **Masking limits.** The `gotenberg` panel masks credentials, including a password in a URL. The
-  `http_client` panel shows the webhook URLs as sent, and keeps no request or response body of
-  a Gotenberg call, as the client sets `trace_content=False` on each.
+- **Masking.** The `gotenberg` panel masks credentials, including the one a URL carries, and
+  shows the webhook URLs with only that part masked. The `http_client` panel masks the webhook's
+  URL, events URL and extra headers whole, and keeps no request or response body of a Gotenberg
+  call, as the client sets `trace_content=False` on each.
 
 ## Use in an application
 
@@ -926,7 +975,7 @@ It registers, all as singletons built the first time they are asked for:
 | `GotenbergPdfInterface`, `GotenbergScreenshotInterface` | the two facades, aliased to `GotenbergPdf` and `GotenbergScreenshot` |
 | `GotenbergClientInterface` | the client every builder sends with, aliased to `GotenbergClient` over the scoped HTTP client |
 | `CheckedVersionFetcher` | the server's release, asked once and checked against the floor |
-| `WebhookConfigurationRegistry` | the configured webhooks, by name |
+| `WebhookConfigurationRegistryInterface` | the configured webhooks, by name, each read the first time a builder sends to it; each is a `WebhookConfiguration` service of its own, qualified by its name |
 | `AssetBaseDirFormatter` | finds an asset in the configured directories |
 | `BuilderConfigurator` | sets the configured defaults on each new builder |
 | `GotenbergJinjaExtension` | the template functions, while the jinja bundle is active |
@@ -1003,9 +1052,12 @@ its own defaults name another. That makes every such builder asynchronous: `gene
 refused, and `generate_async()` is the way.
 
 A `WebhookConfig` takes `success_url`, `events_url`, an optional `method` and `extra_http_headers`.
-The URLs are checked as the configuration is made, when both are written in it, and once read
-when they come from the environment. The headers are kept out of the `repr`: they carry the
-credential the webhook asks for.
+The URLs are checked as the configuration is made, when both are written in it. A setting read
+from the environment is read when it is used: the first time a builder sends to that webhook,
+which is when its URLs are checked. A webhook whose variables are unset keeps no other document
+from being made, and a request naming it fails before anything is sent, as the container reports
+a missing variable. The headers are kept out of the `repr`: they carry the credential the webhook
+asks for.
 
 The second function, which the recipe writes, adds the scoped client the server is reached
 through:
@@ -1044,11 +1096,11 @@ a `TransportError`, come from the HTTP client unchanged.
 | `InvalidNormalizerError` | a builder class declares a form field writer that cannot write it. A `LogicError` |
 | `GotenbergRuntimeError` | something only known at run time went wrong: no scoped client, no template renderer, no `base_uri` |
 | `ClientError` | Gotenberg answered with a status outside 2xx, or with a file where an acknowledgement was due and the other way round. The message carries Gotenberg's own words |
-| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, or a delivery that cannot work: a bad length, a duplicate file name, `generate()` with a webhook named |
+| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, or a delivery that cannot work: a bad length, a duplicate file name, a path naming no file, a header holding text outside ASCII, `generate()` with a webhook named |
 | `MissingRequiredFieldError` | the route needs what was not given: no file, no page, no URL, no stage for a pipe |
 | `JsonEncodingError` | a value sent as JSON cannot be written as JSON |
 | `PartRenderingError` | the page, the header or the footer failed to render from its template |
-| `ProcessorError` | a processor could not take the file, or the file was read already |
+| `ProcessorError` | a processor could not take the file, or the file was read, or its result closed, already |
 | `VersionCompatibilityError` | the server is older than 9.0.0, or reports no version |
 | `WebhookConfigurationError` | a webhook is not configured, or is missing a URL, or has one that is not valid |
 

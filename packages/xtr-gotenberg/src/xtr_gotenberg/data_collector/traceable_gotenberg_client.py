@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, final, override
 from xtr_clock import MonotonicClock
 from xtr_http_kernel.data_collector import clone_var
 
+from xtr_gotenberg._url_masking import masked_urls
 from xtr_gotenberg.client import GotenbergClientInterface
 from xtr_gotenberg.result._content_disposition import file_name_in
 
@@ -98,7 +99,9 @@ class TraceableGotenbergClient(GotenbergClientInterface):
         try:
             response = await self._client.call(endpoint, payload)
         except BaseException as error:
-            traced.error = {"class": _qualified_name(error), "message": str(error)}
+            # The error itself goes on as it is; what the profile keeps of it is masked, as a
+            # transfer error quotes the URL it failed on.
+            traced.error = {"class": _qualified_name(error), "message": masked_urls(str(error))}
             raise
         finally:
             traced.duration_ms = self._elapsed_ms(event, started)

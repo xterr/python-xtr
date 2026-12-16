@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -14,6 +13,9 @@ from xtr_gotenberg.exception import InvalidBuilderConfigurationError, MissingReq
 from xtr_gotenberg.value_object import DownloadFrom
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
 from xtr_gotenberg.webhook import WebhookConfigurationRegistry
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _DOC = MultipartFile(b"%PDF-doc", "doc.pdf")
 _COVER = MultipartFile(b"%PDF-cover", "cover.pdf")
@@ -52,8 +54,9 @@ def test_the_source_is_named_by_its_upload_and_uploaded_under_files() -> None:
     assert builder.build_payload().body == {"source": "cover.pdf", "files": (_COVER,)}
 
 
-def test_a_source_path_is_named_and_uploaded_by_its_last_segment() -> None:
-    path = Path("covers/2026/cover.pdf")
+def test_a_source_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "cover.pdf"
+    _ = path.write_bytes(b"%PDF-cover")
 
     builder = _builder().source(path)
 

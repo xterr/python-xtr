@@ -16,9 +16,19 @@ the file. An answer that is not the one a result stands for is a `ClientError` w
 
 A file result allows one read. After `process()`, `chunks()` or `to_response()`, another is a
 `ProcessorError`. Read, process or close every result: the answer is unbuffered, so an unread
-one keeps its pooled connection until it is read, processed or closed. With no processor,
-`process()` reads the file to its end and keeps nothing, which is the cheapest way to say "not
-wanted".
+one keeps its pooled connection until it is read, processed or closed. Every result has
+`await result.close()`, which abandons what is left of an unread answer and frees the connection
+at once. An answer a reader took (processed, read as chunks, passed on as a response) is that
+reader's to let go of, so closing does nothing more then, even before the response is sent; a
+closed file result cannot be read (`ProcessorError`). A result is an async context manager
+closing it on the way out, which is the cheapest way to say "not wanted":
+
+```python
+async with await gotenberg.pdf().html().content_raw("<p>x</p>").generate() as result:
+    print(result.get_file_name())
+```
+
+A reader stopping early closes the chunks it was handed:
 
 ```python
 from contextlib import aclosing
@@ -39,17 +49,19 @@ what it made. Write your own by implementing `ProcessorInterface[T]`.
 | `NullProcessor` | `None` | what a builder without a processor runs |
 | `InMemoryProcessor` | `bytes` | only for a file small enough to hold |
 | `TempfileProcessor` | `IO[bytes]` | no name, removed when you close it |
-| `FileProcessor(directory)` | `Path` | written in a thread beside the target and moved in whole; a name that leads out of the directory is a `ProcessorError` |
+| `FileProcessor(directory)` | `Path` | written in a thread beside the target and moved in whole; cancelled while writing, it leaves the directory as it was; a name that leads out of the directory is a `ProcessorError` |
 | `StorageProcessor(writer, location)` | `str` | `writer` is an xtr-storage `StorageWriterInterface`; `location` is a path or `Callable[[str | None], str]` |
 | `ChainProcessor(*processors)` | `tuple` | each reads every chunk, side by side, bounded memory; one failing cancels the rest |
 
 ## As a response
 
 `await result.to_response(factory)` with xtr-http-kernel's `StarletteHttpFactoryInterface` returns
-a streamed response: Gotenberg's headers less hop-by-hop ones, `Content-Length`,
-`Content-Encoding`, `Date` and `Server`; a `Content-Disposition` from `file_name(name,
-disposition)`; `X-Accel-Buffering: no`. The answer is let go of when the response ends or the
-client disconnects. A response made and never sent holds the answer.
+a streamed response. Of Gotenberg's headers it passes on `Content-Type`, `Content-Length` (when
+announced, and the body was not encoded: the HTTP client decodes it), `Gotenberg-Trace` and
+`Gotenberg-Version`, and nothing else; it adds a `Content-Disposition` from `file_name(name,
+disposition)` and `X-Accel-Buffering: no`. The answer is let go of when the response ends or the
+client disconnects. A response made and never sent holds the answer. A route reaches the facade
+and the factory as `Injected[GotenbergInterface]` and `Injected[StarletteHttpFactoryInterface]`.
 
 ## Streaming up and down
 
@@ -61,4 +73,7 @@ client disconnects. A response made and never sent holds the answer.
   filename=...))`. It counts as an uploaded file.
 - Down: the client sends `buffer=False`, so the answer is read forward and kept nowhere, not by
   retries, traces or the profiler either. A status outside 2xx is a `ClientError` that already
-  read Gotenberg's message and let go of the connection.
+  read Gotenberg's message, a URL it quotes with its credential masked, and let go of the
+  connection.
+- A path given to `files()`, `archives()` or a stage's file setter is looked for as it is given:
+  one naming no file is an `InvalidBuilderConfigurationError` then, not a transfer error later.

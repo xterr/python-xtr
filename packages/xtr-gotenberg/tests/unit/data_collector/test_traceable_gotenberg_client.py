@@ -236,6 +236,20 @@ async def test_a_failed_call_is_kept_with_its_error_and_raised_on() -> None:
     assert (call.status, call.duration_ms) == (None, _SECONDS * 1000)
 
 
+async def test_a_failed_call_keeps_a_url_its_error_quotes_without_its_credential() -> None:
+    trace = _recording()
+    broken = OSError("All connection attempts failed for 'http://dl:planted@files.test/x.pdf'")
+
+    with pytest.raises(OSError, match="planted"):
+        _ = await _traced(broken, trace).call(_HTML, _payload())
+
+    (call,) = trace.entries()
+    assert call.error is not None
+    assert call.error["message"] == (
+        f"All connection attempts failed for 'http://dl:{MASK}@files.test/x.pdf'"
+    )
+
+
 async def test_health_and_version_are_asked_of_the_client_and_never_kept() -> None:
     trace = _recording()
     inner = RecordingClient()

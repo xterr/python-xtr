@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 from typing import TYPE_CHECKING, final
 
 from xtr_gotenberg.enumeration import CookieSameSite
@@ -24,7 +24,8 @@ class Cookie:
     """
 
     name: str
-    value: str
+    # A session's value, often a credential, so kept out of the repr.
+    value: str = field(repr=False)
     domain: str
     _: KW_ONLY
     path: str | None = None

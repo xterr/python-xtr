@@ -66,10 +66,12 @@ class AssetBaseDirFormatter:
         if is_http_url(named):
             return named
         asset = Path(named)
+        # What is looked for is a file — a page, a header, an image, a font — so the errors
+        # say file, whichever it is.
         if asset.is_absolute():
             if asset.is_file():
                 return str(asset)
-            raise InvalidBuilderConfigurationError(f"The asset {named!r} is not a file")
+            raise InvalidBuilderConfigurationError(f"No file is at {named!r}")
         for base_dir in self._base_dirs:
             candidate = base_dir / asset
             if candidate.is_file():
@@ -79,5 +81,5 @@ class AssetBaseDirFormatter:
             or "none: no asset directory is configured"
         )
         raise InvalidBuilderConfigurationError(
-            f"The asset {named!r} is in no asset directory; searched: {searched}"
+            f"The file {named!r} is in no asset directory; searched: {searched}"
         )

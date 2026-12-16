@@ -193,6 +193,17 @@ def test_a_header_holding_an_object_is_sent_as_json_text() -> None:
     }
 
 
+def test_a_header_holding_json_is_written_in_ascii() -> None:
+    sent = _headers(("Gotenberg-Webhook-Extra-Http-Headers", {"X-Name": "Zoë"}))
+
+    assert sent == {"Gotenberg-Webhook-Extra-Http-Headers": '{"X-Name":"Zo\\u00eb"}'}
+
+
+def test_a_header_holding_text_outside_ascii_is_refused_naming_it() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"'Gotenberg-Trace'.*'ă'"):
+        _ = _headers(("Gotenberg-Trace", "factură-7"))
+
+
 def test_a_header_holding_nothing_is_left_out() -> None:
     assert _headers(("Gotenberg-Trace", None)) == {}
 

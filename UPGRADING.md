@@ -112,7 +112,9 @@ answer once. Every package moves to 7.11 together; only the changes below are on
 ### xtr-http-client-contracts
 
 - `MultipartFile(content, filename, content_type=None)` is new: a file of any size in a `body`
-  mapping, whose content is bytes, an `os.PathLike` path or an async iterable of bytes. Several
+  mapping, whose content is bytes, an `os.PathLike` path or an async iterable of bytes; any other
+  content, a `bytearray` or a file object included, and a `content_type` holding a control
+  character are refused with `InvalidArgumentError` when it is made. Several
   files go under one field as a list or a tuple of `MultipartFile`, one part each in the list's
   order; such a list holds files alone, and mixing one with a plain value is refused with
   `InvalidArgumentError`.
@@ -133,9 +135,13 @@ answer once. Every package moves to 7.11 together; only the changes below are on
   body declares a `Content-Length` when every part's size is known, as it is for bytes, paths and
   file objects that can seek, and goes chunked once an async iterable is among them. A path
   naming no file is refused with `InvalidArgumentError` before anything is sent.
-- A form holding an async iterable is sent once: `RetryableHttpClient` makes a single attempt for
-  it, and a 307 or 308 redirect, which repeats the body, fails with `TransportError`, through
-  `NoPrivateNetworkHttpClient` too. Bytes and paths are read again from the start.
+- A form holding an async iterable, or a binary file object that cannot seek, is sent once:
+  `RetryableHttpClient` makes a single attempt for it, and a 307 or 308 redirect, which repeats
+  the body, fails with `TransportError`, through `NoPrivateNetworkHttpClient` too. Bytes, paths
+  and file objects that can seek are read again from the start.
+- A file whose size changed after the body was put together fails the transfer with
+  `TransportError`, naming it and both sizes, instead of sending more or less than the declared
+  `Content-Length`.
 - `buffer=False` gives an answer whose body is read once, off the network, with no temporary file
   and nothing in memory beyond the piece handed over. `get_content()` and `to_array()` still
   read it whole while none of it has been read, and raise `TransportError` after; `rewind()`,

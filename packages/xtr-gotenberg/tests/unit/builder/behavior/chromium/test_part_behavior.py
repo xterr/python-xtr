@@ -148,6 +148,16 @@ async def test_a_missing_template_is_reported_as_a_part_that_cannot_be_rendered(
     assert isinstance(caught.value.__cause__, jinja2.TemplateNotFound)
 
 
+@pytest.mark.anyio
+async def test_a_missing_template_is_named_without_the_template_engine_s_own_terms() -> None:
+    builder = chromium_builder().content("missing.html.j2")
+
+    with pytest.raises(PartRenderingError, match=r"no template 'missing\.html\.j2'") as caught:
+        await builder._prepare()
+
+    assert "namespace" not in str(caught.value)
+
+
 def test_a_template_with_no_renderer_is_refused_naming_what_renders_it() -> None:
     builder = chromium_builder(template_renderer=None)
 

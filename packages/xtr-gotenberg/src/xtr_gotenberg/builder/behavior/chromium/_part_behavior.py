@@ -208,7 +208,8 @@ class PartBehavior(BuilderInterface, ABC):
         # division by zero — and each is reported as this part failing, the error kept.
         except Exception as error:
             raise PartRenderingError(
-                f"The template {template.name!r} could not be rendered into {part!r}: {error}"
+                f"The template {template.name!r} could not be rendered into {part!r}: "
+                f"{_reason(error)}"
             ) from error
         return MultipartFile(html.encode(), part)
 
@@ -231,6 +232,22 @@ class PartBehavior(BuilderInterface, ABC):
                         pass
                     case _:  # pragma: no cover -- exhaustive over what a part is
                         assert_never(part)
+
+
+def _reason(error: Exception) -> str:
+    """Say why a template failed, in this package's words where the engine's are its own.
+
+    A missing template is named alone: how the engine's loader looked for it — its
+    namespaces, its directories — is the engine's business, and kept on the error's cause.
+    """
+    # Only reached through a renderer, which xtr-jinja provides, and with it the engine.
+    import jinja2  # noqa: PLC0415
+
+    match error:
+        case jinja2.TemplateNotFound(name=name):
+            return f"no template {name!r} was found"
+        case _:
+            return str(error)
 
 
 def _slots_of(held: object) -> Mapping[str, Mapping[str, _Part]]:

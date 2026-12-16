@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Final, final
 from tests.support.route_table import table_route
 from xtr_gotenberg.builder import AbstractBuilder
 from xtr_gotenberg.builder._registry import registry_of
+from xtr_gotenberg.builder._webhook_delivery import read_named_webhook
 from xtr_gotenberg.exception import GotenbergError, MissingRequiredFieldError
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ class BuilderContract[BuilderT: AbstractBuilder[object, object]]:
         """Check the route, the normalizers, the configuration nodes and the required fields."""
         self.assert_endpoint()
         self.assert_normalizers()
-        self.assert_configuration_nodes()
+        await self.assert_configuration_nodes()
         await self.assert_required_fields()
 
     def assert_endpoint(self) -> None:
@@ -95,11 +96,12 @@ class BuilderContract[BuilderT: AbstractBuilder[object, object]]:
             ]
         )
 
-    def assert_configuration_nodes(self) -> None:
+    async def assert_configuration_nodes(self) -> None:
         """Check each configuration node sends only fields and headers its route reads, as read.
 
         Each node's setter is called on a builder of its own, with its arguments or its
-        sample, and the payload built from it is checked by :meth:`assert_payload`.
+        sample, and the payload built from it — a webhook it names read first, as when the
+        request goes out — is checked by :meth:`assert_payload`.
         """
         builder_class = type(self.builder_factory())
         nodes = builder_class.configuration_nodes()
@@ -109,7 +111,7 @@ class BuilderContract[BuilderT: AbstractBuilder[object, object]]:
             if name not in nodes
         ]
         for node in nodes.values():
-            problems += self._node_problems(node)
+            problems += await self._node_problems(node)
         self._fail(problems)
 
     async def assert_required_fields(self) -> None:
@@ -146,7 +148,7 @@ class BuilderContract[BuilderT: AbstractBuilder[object, object]]:
         """Check ``payload`` sends only fields and headers the route reads, as it reads them."""
         self._fail(self._payload_problems(payload))
 
-    def _node_problems(self, node: ConfigurationNode) -> list[str]:
+    async def _node_problems(self, node: ConfigurationNode) -> list[str]:
         arguments = self.node_arguments.get(node.name, _sample(node.value_type))
         if arguments is None:
             return [
@@ -159,6 +161,7 @@ class BuilderContract[BuilderT: AbstractBuilder[object, object]]:
         builder = self.builder_factory()
         try:
             _ = node.setter(builder, *arguments)
+            await read_named_webhook(builder.get_headers_bag())
             payload = builder.build_payload()
         except GotenbergError as error:
             return [f"{called} refused: {error}"]

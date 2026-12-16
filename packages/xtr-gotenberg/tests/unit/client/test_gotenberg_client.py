@@ -162,6 +162,17 @@ async def test_a_client_error_carries_what_gotenberg_said() -> None:
         _ = await _client(answer).call(_MERGE, _PAYLOAD)
 
 
+async def test_a_client_error_quotes_a_url_gotenberg_said_without_its_credential() -> None:
+    said = "Unable to download file from 'http://dl:planted@files.test/x.pdf': no such host"
+    answer = MockResponse(said, {"http_code": 400})
+
+    with pytest.raises(ClientError) as raised:
+        _ = await _client(answer).call(_MERGE, _PAYLOAD)
+
+    assert "planted" not in str(raised.value)
+    assert "'http://dl:******@files.test/x.pdf'" in str(raised.value)
+
+
 async def test_a_client_error_reads_a_message_arriving_in_pieces() -> None:
     answer = MockResponse(
         [b"The request body ", b"exceeds the ", b"configured size limit."], {"http_code": 413}

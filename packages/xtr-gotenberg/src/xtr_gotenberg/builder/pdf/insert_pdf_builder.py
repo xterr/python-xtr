@@ -38,7 +38,8 @@ class InsertPdfBuilder(StageOptionsBuilder, stage=InsertStage):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When the PDF has no name left once sanitized.
+            InvalidBuilderConfigurationError: When a path names no file, or the PDF has no
+                name left once sanitized.
         """
         return self._set_stage_option("source", upload(source))
 

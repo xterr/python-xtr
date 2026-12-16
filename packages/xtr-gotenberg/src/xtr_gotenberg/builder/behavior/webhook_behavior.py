@@ -11,6 +11,7 @@ from xtr_gotenberg.builder._webhook_delivery import (
     WEBHOOK_EXTRA_HTTP_HEADERS,
     WEBHOOK_METHOD,
     WEBHOOK_URL,
+    NamedWebhook,
 )
 from xtr_gotenberg.builder.builder_interface import BuilderInterface
 from xtr_gotenberg.decorator import configuration_node, normalize_headers
@@ -87,20 +88,24 @@ class WebhookBehavior(BuilderInterface, ABC):
         """Name a webhook the application configured, in place of the whole webhook before.
 
         Its URLs, its method and its extra headers replace those given before, so nothing
-        meant for another webhook — its credential above all — reaches this one.
+        meant for another webhook — its credential above all — reaches this one. The webhook
+        is read from the registry only as the request goes out — what its configuration
+        reads from the environment is read then — and a URL or extra headers given after
+        this take the place of its own.
 
         Args:
-            name: The name the webhook is configured under.
+            name: The name the webhook is configured under. A name no webhook is configured
+                under is refused by ``generate_async()``, before anything is sent, with a
+                :class:`~xtr_gotenberg.exception.WebhookConfigurationError`.
 
         Returns:
             This builder.
-
-        Raises:
-            WebhookConfigurationError: When no webhook is configured under ``name``.
         """
-        webhook = self._webhook_configuration_registry.get(name)
-        _ = self.webhook_url(webhook.success_url, webhook.events_url, webhook.method)
-        return self.webhook_extra_headers(webhook.extra_http_headers)
+        named = NamedWebhook(name, self._webhook_configuration_registry)
+        headers = self.get_headers_bag()
+        for header in (WEBHOOK_URL, WEBHOOK_EVENTS_URL, WEBHOOK_METHOD, WEBHOOK_EXTRA_HTTP_HEADERS):
+            headers.set(header, named)
+        return self
 
     @property
     @abstractmethod

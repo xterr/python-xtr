@@ -6,7 +6,7 @@ from abc import ABCMeta, abstractmethod
 from typing import TYPE_CHECKING, Final, Self, override
 
 from ._registry import registry_of
-from ._webhook_delivery import check_delivery
+from ._webhook_delivery import check_delivery, read_named_webhook, refuse_unread_webhook
 from .body_bag import BodyBag
 from .builder_interface import BuilderInterface
 from .headers_bag import HeadersBag
@@ -93,7 +93,8 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
 
         Args:
             correlation_id: What to find the request by, such as the id of the request the
-                application itself is answering.
+                application itself is answering. It travels in an HTTP header, so in ASCII:
+                anything else is refused when the document is asked for.
 
         Returns:
             This builder.
@@ -121,9 +122,12 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             The payload to send. Nothing is sent, and the builder is left as it was.
 
         Raises:
-            InvalidBuilderConfigurationError: When a value is of a kind that cannot be sent.
+            InvalidBuilderConfigurationError: When a value is of a kind that cannot be sent,
+                or the builder names a configured webhook, which is read only as the request
+                goes out.
             JsonEncodingError: When a value sent as JSON cannot be written as JSON.
         """
+        refuse_unread_webhook(self._headers_bag)
         registry = registry_of(type(self))
 
         return Payload.create(
@@ -152,7 +156,8 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
         """Send the request for Gotenberg to answer later, to the webhook the builder names.
 
         Gotenberg acknowledges the request at once and delivers the file itself, so what
-        comes back says the request was accepted, not that the file was made.
+        comes back says the request was accepted, not that the file was made. A webhook named
+        by configuration is read first, from the registry the builder was given.
 
         Returns:
             What this builder makes of Gotenberg's acknowledgement.
@@ -161,6 +166,7 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
             InvalidBuilderConfigurationError: When the request does not name a webhook, both
                 its URLs — Gotenberg would answer with the file itself — or holds a value
                 that cannot be sent.
+            WebhookConfigurationError: When no webhook is configured under the name given.
             MissingRequiredFieldError: When the request lacks what its route needs.
             JsonEncodingError: When a value sent as JSON cannot be written as JSON.
             VersionCompatibilityError: When the server is older than this library talks to.
@@ -205,6 +211,7 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
                 first, before anything is prepared.
         """
         check_delivery(self._headers_bag, to_webhook=to_webhook)
+        await read_named_webhook(self._headers_bag)
         await self._prepare()
         self._validate()
         payload = self.build_payload()

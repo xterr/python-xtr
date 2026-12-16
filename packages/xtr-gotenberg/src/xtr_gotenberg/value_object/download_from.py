@@ -25,8 +25,9 @@ class DownloadFrom:
 
     url: str
     _: KW_ONLY
-    extra_http_headers: Mapping[str, str] = field(default_factory=dict[str, str])
-    """Headers Gotenberg sends with the download — the credential the URL needs, say."""
+    extra_http_headers: Mapping[str, str] = field(default_factory=dict[str, str], repr=False)
+    """Headers Gotenberg sends with the download — the credential the URL needs, say, so kept
+    out of the ``repr``."""
 
     filename: str | None = None
     """The name the file takes, over the one the download answers with."""

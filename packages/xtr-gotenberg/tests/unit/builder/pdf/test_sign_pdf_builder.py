@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, final, override
 
 import pytest
@@ -22,6 +21,8 @@ from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, v
 from xtr_gotenberg.webhook import WebhookConfigurationRegistry
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from xtr_logging_contracts import Context, LevelLike
 
 _DOC = MultipartFile(b"%PDF-doc", "doc.pdf")
@@ -132,8 +133,9 @@ def test_it_runs_the_stage_its_options_describe() -> None:
     )
 
 
-def test_a_certificate_path_is_named_and_uploaded_by_its_last_segment() -> None:
-    path = Path("secrets/2026/signer.p12")
+def test_a_certificate_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "signer.p12"
+    _ = path.write_bytes(b"p12")
 
     builder = _builder().certificate(path)
 

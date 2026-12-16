@@ -65,8 +65,14 @@ print(sorted(config.webhooks))
 
 `WebhookConfig(success_url, events_url, method=None, extra_http_headers={})`. `method` is
 `HttpMethod.POST`, `PUT` or `PATCH`. Both URLs must be absolute `http` or `https` URLs written in
-ASCII, checked when written in the configuration or once read from the environment. The headers are
-kept out of the `repr` and masked in the profiler.
+ASCII, checked when written in the configuration, or when read from the environment. A setting
+read with `env()` is read when it is used: the first time a builder sends to that webhook. A
+webhook whose variables are unset keeps no other document from being made; a request naming it
+fails before anything is sent, a `ServiceResolutionError` caused by the missing variable. The
+headers are kept out of the `repr` and masked in the profiler.
+
+The bundle registers each webhook as a `WebhookConfiguration` service qualified by its name, and
+`WebhookConfigurationRegistryInterface`, whose `await registry.get(name)` builds the one named.
 
 ## The scoped client
 

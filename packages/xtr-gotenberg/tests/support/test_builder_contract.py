@@ -224,45 +224,45 @@ class _RefusesTheSample(_StampText):
         return super().text(text)
 
 
-def test_a_setter_writing_a_field_the_route_does_not_read_is_caught() -> None:
+async def test_a_setter_writing_a_field_the_route_does_not_read_is_caught() -> None:
     contract = BuilderContract("/forms/pdf/split", _made(_MisnamesAField), {"ranges": ("1",)})
 
     with pytest.raises(AssertionError, match=r"drop_signatures.*'dropSignature'"):
-        contract.assert_configuration_nodes()
+        await contract.assert_configuration_nodes()
 
 
-def test_a_setter_writing_a_field_the_wrong_way_is_caught() -> None:
+async def test_a_setter_writing_a_field_the_wrong_way_is_caught() -> None:
     contract = BuilderContract("/forms/pdf/split", _made(_SendsRangesAsText), {"ranges": ("1",)})
 
     with pytest.raises(AssertionError, match=r"ranges.*JSON"):
-        contract.assert_configuration_nodes()
+        await contract.assert_configuration_nodes()
 
 
-def test_a_setter_whose_value_has_no_sample_of_its_own_needs_its_arguments() -> None:
+async def test_a_setter_whose_value_has_no_sample_of_its_own_needs_its_arguments() -> None:
     contract = BuilderContract("/forms/pdf/split", _made(_NeedsAnArgument), {"ranges": ("1",)})
 
     with pytest.raises(AssertionError, match=r"cover.*node_arguments"):
-        contract.assert_configuration_nodes()
+        await contract.assert_configuration_nodes()
 
 
-def test_a_setter_refusing_its_sample_is_caught_naming_what_it_said() -> None:
+async def test_a_setter_refusing_its_sample_is_caught_naming_what_it_said() -> None:
     contract = BuilderContract("/forms/pdf/stamp-text", _made(_RefusesTheSample))
 
     with pytest.raises(AssertionError, match=r"text.*only DRAFT"):
-        contract.assert_configuration_nodes()
+        await contract.assert_configuration_nodes()
 
 
-def test_a_setter_refusing_its_sample_passes_with_arguments_it_takes() -> None:
-    BuilderContract(
+async def test_a_setter_refusing_its_sample_passes_with_arguments_it_takes() -> None:
+    await BuilderContract(
         "/forms/pdf/stamp-text", _made(_RefusesTheSample), {"text": ("DRAFT",)}
     ).assert_configuration_nodes()
 
 
-def test_arguments_for_a_node_the_builder_does_not_declare_are_caught() -> None:
+async def test_arguments_for_a_node_the_builder_does_not_declare_are_caught() -> None:
     contract = BuilderContract("/forms/pdf/split", _made(_Split), {"ranges": ("1",), "rnages": ()})
 
     with pytest.raises(AssertionError, match="rnages"):
-        contract.assert_configuration_nodes()
+        await contract.assert_configuration_nodes()
 
 
 # ---- required fields --------------------------------------------------------------------

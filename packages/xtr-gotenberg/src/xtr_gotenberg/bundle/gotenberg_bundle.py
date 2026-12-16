@@ -27,10 +27,7 @@ from xtr_gotenberg.gotenberg_pdf import GotenbergPdf
 from xtr_gotenberg.gotenberg_pdf_interface import GotenbergPdfInterface
 from xtr_gotenberg.gotenberg_screenshot import GotenbergScreenshot
 from xtr_gotenberg.gotenberg_screenshot_interface import GotenbergScreenshotInterface
-from xtr_gotenberg.webhook import (
-    WebhookConfigurationRegistry,
-    WebhookConfigurationRegistryInterface,
-)
+from xtr_gotenberg.webhook import WebhookConfigurationRegistryInterface
 
 from ._factories import (
     GOTENBERG_CHANNEL,
@@ -42,8 +39,10 @@ from ._factories import (
     gotenberg_client_factory,
     missing_gotenberg_client_factory,
     webhook_configuration_registry,
+    webhook_factory,
 )
 from ._jinja import register_template_helpers
+from ._lazy_webhook_configuration_registry import LazyWebhookConfigurationRegistry
 from ._profiler import register_profiler
 from .gotenberg_config import GotenbergConfig
 
@@ -86,6 +85,10 @@ class GotenbergBundle(Bundle[GotenbergConfig]):
         same, so the container builds and boots, but asking for it fails naming what to
         configure. No other HTTP client is sent through in its place.
 
+        Each service is handed the part of ``config`` it reads, and each webhook is a service
+        of its own, built the first time a builder sends to it: a variable a webhook reads from
+        the environment is read then, and an unset one fails that request alone.
+
         A service of a peer that is not active — the logging channel, the template renderer —
         is handed as ``None`` rather than asked for.
         """
@@ -107,13 +110,21 @@ class GotenbergBundle(Bundle[GotenbergConfig]):
         )
         without_peers = {**without_logger, **({} if templated else {"template_renderer": None})}
 
-        _ = services.set(checked_version_fetcher).set_arguments(without_logger)
-        _ = services.set(webhook_configuration_registry)
-        services.alias(WebhookConfigurationRegistryInterface, WebhookConfigurationRegistry)
-        _ = services.set(asset_base_dir_formatter).set_argument(
-            "project_dir", "%kernel.project_dir%"
+        _ = services.set(checked_version_fetcher).set_arguments(
+            {**without_logger, "version": config.version}
         )
-        _ = services.set(builder_configurator)
+        for name, webhook in config.webhooks.items():
+            _ = services.set(webhook_factory(name), qualifier=name).set_argument(
+                "webhook_config", webhook
+            )
+        _ = services.set(webhook_configuration_registry)
+        services.alias(WebhookConfigurationRegistryInterface, LazyWebhookConfigurationRegistry)
+        _ = services.set(asset_base_dir_formatter).set_arguments(
+            {"assets_directory": config.assets_directory, "project_dir": "%kernel.project_dir%"}
+        )
+        _ = services.set(builder_configurator).set_argument(
+            "default_options", config.default_options
+        )
         pdf = facade_factory(GotenbergPdf, templated=templated)
         _ = services.set(pdf).set_arguments(without_peers)
         screenshot = facade_factory(GotenbergScreenshot, templated=templated)

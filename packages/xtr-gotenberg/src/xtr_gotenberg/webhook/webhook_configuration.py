@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from typing import final
 
+from xtr_gotenberg._url_masking import masked_urls
 from xtr_gotenberg.enumeration import HttpMethod
 from xtr_gotenberg.exception import WebhookConfigurationError
 from xtr_gotenberg.stage._option_checks import is_http_url
@@ -35,11 +36,14 @@ class WebhookConfiguration:
     method: HttpMethod | None = None
     """The method the file is uploaded with; Gotenberg's ``POST`` when left out."""
 
-    extra_http_headers: Mapping[str, str] = field(default_factory=dict[str, str])
-    """Headers Gotenberg adds to both its requests — the credential the webhook asks for."""
+    extra_http_headers: Mapping[str, str] = field(default_factory=dict[str, str], repr=False)
+    """Headers Gotenberg adds to both its requests — the credential the webhook asks for, so
+    kept out of the ``repr``."""
 
     def __post_init__(self) -> None:
         """Refuse a URL Gotenberg refuses, or that no header can carry.
+
+        The URL refused is named without the credential it may carry.
 
         Raises:
             WebhookConfigurationError: When either URL is not an absolute ``http`` or
@@ -49,5 +53,6 @@ class WebhookConfiguration:
             if not (url.isascii() and url.isprintable() and " " not in url and is_http_url(url)):
                 raise WebhookConfigurationError(
                     f"A webhook's {role} URL must be an absolute http:// or https:// URL, in "
-                    f"ASCII without spaces, as an HTTP header carries it; {url!r} given"
+                    f"ASCII without spaces, as an HTTP header carries it; "
+                    f"{masked_urls(url)!r} given"
                 )

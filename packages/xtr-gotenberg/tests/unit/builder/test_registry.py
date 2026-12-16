@@ -122,6 +122,17 @@ class _UnknownType(_Recorder):
 _UnknownType.cookies.__annotations__["cookies"] = "NeverImported"
 
 
+class _Unannotated(_Recorder):
+    @configuration_node
+    def scale(self, scale: float) -> Self:
+        self.given["scale"] = scale
+        return self
+
+
+# What a setter whose value is written without an annotation leaves at run time.
+del _Unannotated.scale.__annotations__["scale"]
+
+
 class _AnswersToAnyName:
     """What a class may hold that has every attribute it is asked for, the markers too."""
 
@@ -219,6 +230,11 @@ def test_a_setter_taking_its_value_by_keyword_only_is_refused_naming_it() -> Non
 def test_a_setter_whose_type_cannot_be_read_at_run_time_is_refused_naming_both() -> None:
     with pytest.raises(LogicError, match=r"_UnknownType\.cookies.*NeverImported"):
         _ = registry_of(_UnknownType)
+
+
+def test_a_setter_whose_value_has_no_type_is_refused_naming_it() -> None:
+    with pytest.raises(LogicError, match=r"_Unannotated\.scale.*annotate"):
+        _ = registry_of(_Unannotated)
 
 
 def test_a_normalizer_is_found_under_every_field_it_names() -> None:

@@ -74,3 +74,29 @@ async def test_a_failed_request_is_made_again_next_time() -> None:
         _ = await fetcher.get()
 
     assert await fetcher.get() == Version.parse("9.14.0")
+
+
+def test_callers_on_another_event_loop_wait_on_a_lock_of_their_own() -> None:
+    answers = [
+        MockResponse(b"", {"http_code": 503}),
+        MockResponse(b"", {"http_code": 503}),
+        MockResponse(b"9.14.0"),
+    ]
+
+    async def answer(_method: str, _url: str, _options: RequestOptions) -> MockResponse:
+        # Hands the loop to the other caller while this request is under way.
+        await asyncio.sleep(0)
+        return answers.pop(0)
+
+    client = MockHttpClient(answer)
+    fetcher = _fetcher(client)
+
+    async def two_at_once() -> tuple[Version | BaseException, Version | BaseException]:
+        return await asyncio.gather(fetcher.get(), fetcher.get(), return_exceptions=True)
+
+    # On the first loop one caller waits for the other on a lock, and both are refused.
+    refused = asyncio.run(two_at_once())
+
+    assert [type(outcome) for outcome in refused] == [ClientError, ClientError]
+    assert list(asyncio.run(two_at_once())) == [Version.parse("9.14.0")] * 2
+    assert client.get_requests_count() == 3

@@ -28,20 +28,19 @@ _OK: Final = 200
 _CHUNK_SIZE: Final = 64 * 1024
 
 _CONTENT_DISPOSITION: Final = "Content-Disposition"
-_CONNECTION: Final = "Connection"
+_CONTENT_ENCODING: Final = "Content-Encoding"
+_CONTENT_LENGTH: Final = "content-length"
 
-# What says something of the connection to Gotenberg, not of the file: it holds for that one
-# hop and is not passed on. A header beginning with "proxy-" is of that kind too.
-_HOP_BY_HOP: Final = frozenset(
-    {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade"}
+# The only headers of Gotenberg's a controller passes on: what the file is, how long it is,
+# and which of Gotenberg's calls made it. Anything else stays behind, whatever Gotenberg — or
+# what stands in front of it — adds: what held for the connection to Gotenberg alone, what the
+# server answering stamps itself, what offers what this response cannot do (a range, a date to
+# revalidate against), and Gotenberg's own tracing.
+_PASSED_ON: Final = frozenset(
+    {"content-type", _CONTENT_LENGTH, "gotenberg-trace", "gotenberg-version"}
 )
-_PROXY: Final = "proxy-"
-# What describes the body as Gotenberg sent it. The file goes out as it was read, a chunk at
-# a time: decoded if it was encoded, and of no length anyone states beforehand.
-_OF_THE_BODY_AS_SENT: Final = frozenset({"content-encoding", "content-length"})
-# What the server sending a response says of itself. The one serving the application stamps
-# its own, so Gotenberg's would go out beside it, twice under one name.
-_OF_THE_SENDER: Final = frozenset({"date", "server"})
+# What says a body was not encoded at all, which is the one whose length holds once decoded.
+_NOT_ENCODED: Final = frozenset({"", "identity"})
 
 
 @final
@@ -56,8 +55,9 @@ class GotenbergFileResult(AbstractResult):
     - :meth:`to_response` passes it on as the response of a controller.
 
     The answer holds a connection to Gotenberg until the file has been read, so a result is
-    always read: a file nobody wants is processed all the same, which reads it and keeps
-    nothing. Each reader lets go of the answer when it is done, however it ends.
+    always read or closed: a file nobody wants is closed — or used as an async context, which
+    closes it on leaving — and what is left of it abandoned. Each reader lets go of the answer
+    when it is done, however it ends; closing a result a reader took does nothing more.
 
     What Gotenberg says of the file — its name, its type, its size — is in the headers, and
     can be read at any time.
@@ -82,7 +82,6 @@ class GotenbergFileResult(AbstractResult):
             NullProcessor() if processor is None else processor
         )
         self._disposition: Disposition = disposition
-        self._claimed: bool = False
 
     async def process(self) -> object:
         """Hand the file to the processor and return what it made of it.
@@ -162,13 +161,14 @@ class GotenbergFileResult(AbstractResult):
     async def to_response(self, factory: StarletteHttpFactoryInterface) -> Response:
         """Pass the file on as the response of a controller, while it arrives.
 
-        The response goes out a chunk at a time and is never held whole. It carries what
-        Gotenberg said of the file, less what only held for the connection to Gotenberg, what
-        described the body as it was sent, and the ``Date`` and ``Server`` the server sending
-        the response stamps itself; a ``Content-Disposition`` saying whether a browser shows
-        the file or saves it, as the builder asked, under the name Gotenberg gave it; and
-        ``X-Accel-Buffering: no``, so a proxy in front of the application passes the chunks on
-        as they come rather than hold them back.
+        The response goes out a chunk at a time and is never held whole. Of Gotenberg's
+        headers it carries the file's ``Content-Type``; its ``Content-Length``, when Gotenberg
+        announced one and the body was not encoded on the way — the HTTP client decodes it;
+        and ``Gotenberg-Trace`` and ``Gotenberg-Version``, which say which call made it. No
+        other header of Gotenberg's is passed on. It adds a ``Content-Disposition`` saying
+        whether a browser shows the file or saves it, as the builder asked, under the name
+        Gotenberg gave it; and ``X-Accel-Buffering: no``, so a proxy in front of the
+        application passes the chunks on as they come rather than hold them back.
 
         The answer is let go of once the response was sent, and as soon as the client stops
         reading it. A response that is made and never sent holds the answer: send it.
@@ -204,12 +204,13 @@ class GotenbergFileResult(AbstractResult):
         """Take the one read the file allows.
 
         Raises:
-            ProcessorError: When it was taken already.
+            ProcessorError: When it was taken already, or the result was closed.
         """
         if self._claimed:
             raise ProcessorError(
-                "The file can be read once, and it was: processed, read as chunks or passed "
-                "on as a response. None of it is kept to be read again."
+                "The file can be read once, and it was — processed, read as chunks or passed "
+                "on as a response — or the result was closed. None of it is kept to be read "
+                "again."
             )
         self._claimed = True
 
@@ -230,19 +231,12 @@ class GotenbergFileResult(AbstractResult):
     def _passed_on(self) -> HttpResponseInterface:
         """The answer as a controller passes it on: Gotenberg's headers, set right for a browser."""
         message = self._response
-        # Gotenberg, or what stands in front of it, may name further headers of that kind.
-        named_per_hop = {
-            name.strip().lower() for name in message.get_header_line(_CONNECTION).split(",")
-        }
+        # The HTTP client hands the body over decoded, so the length Gotenberg announced holds
+        # for what goes out only when the body was not encoded on the way.
+        encoded = message.get_header_line(_CONTENT_ENCODING).strip().lower() not in _NOT_ENCODED
         for name in list(message.get_headers()):
             lowered = name.lower()
-            if (
-                lowered in _HOP_BY_HOP
-                or lowered in _OF_THE_BODY_AS_SENT
-                or lowered in _OF_THE_SENDER
-                or lowered in named_per_hop
-                or lowered.startswith(_PROXY)
-            ):
+            if lowered not in _PASSED_ON or (encoded and lowered == _CONTENT_LENGTH):
                 message = message.without_header(name)
 
         return message.with_header(

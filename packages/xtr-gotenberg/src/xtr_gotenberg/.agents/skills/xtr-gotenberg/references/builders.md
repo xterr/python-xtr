@@ -566,7 +566,7 @@ ReadFormPdfBuilder sends to `forms/pdf/form`.
 ValidatePdfBuilder sends to `forms/pdf/validate`.
 
 - `password(password: str)`: Give the password the encrypted PDFs open with.
-- `profile(*profiles: RemediationProfile)`: Say which profile each PDF is checked against.
+- `profile(*profiles: RemediationProfile)`: Say which profile each PDF is checked against; the route needs one.
 - Mixes in: FilesBehavior, ArchivesBehavior, DownloadFromBehavior
 
 ### `screenshot().html()`

@@ -43,7 +43,8 @@ class StampImagePdfBuilder(StageOptionsBuilder, stage=StampImageStage):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When the image has no name left once sanitized.
+            InvalidBuilderConfigurationError: When a path names no file, or the image has no
+                name left once sanitized.
         """
         return self._set_stage_option("image", upload(image))
 

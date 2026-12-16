@@ -92,8 +92,9 @@ def test_every_field_at_once_is_what_the_route_reads() -> None:
     CONTRACT.assert_payload(builder.build_payload())
 
 
-def test_each_option_alone_is_what_the_route_reads() -> None:
-    CONTRACT.assert_configuration_nodes()
+@pytest.mark.anyio
+async def test_each_option_alone_is_what_the_route_reads() -> None:
+    await CONTRACT.assert_configuration_nodes()
 
 
 def test_an_empty_selector_is_no_longer_sent() -> None:

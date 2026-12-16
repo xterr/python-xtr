@@ -4,15 +4,16 @@ A builder sends a password, a cookie, a header a page or a webhook is reached wi
 field or a header — some of them inside a JSON value, as a stage's password is inside
 ``stages`` and a download's headers inside ``downloadFrom``. Each is kept as :data:`MASK`,
 however deep, and a file only ever by its name. A URL — of a page, a download, a webhook —
-may carry a password too, written in it as ``user:password@``: that password is masked
-wherever the URL is, and the rest of the URL kept.
+may carry a credential too, before its host: it is masked wherever the URL is, and the rest
+of the URL kept.
 """
 
 from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING, Final, assert_never, cast
-from urllib.parse import urlsplit
+
+from xtr_gotenberg._url_masking import MASK, masked_urls
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -20,9 +21,6 @@ if TYPE_CHECKING:
     from xtr_http_client_contracts import MultipartFile
 
 __all__ = ["MASK", "masked_fields", "masked_headers"]
-
-MASK: Final = "******"
-"""What a credential is kept as."""
 
 # A name holding one of these words names a credential, whatever else it says.
 _WORDS: Final = ("password", "passwd", "secret", "token", "api_key", "apikey")
@@ -47,7 +45,7 @@ def masked_fields(body: Mapping[str, str | tuple[MultipartFile, ...]]) -> dict[s
 
     A file is shown by its name; a list or an object sent as JSON, parsed, with every
     credential in it masked; any other text as it was sent, or masked when its field names a
-    credential. The password of a URL is masked wherever the URL is.
+    credential. The credential of a URL is masked wherever the URL is.
     """
     return {name: _shown(name, value) for name, value in body.items()}
 
@@ -55,10 +53,10 @@ def masked_fields(body: Mapping[str, str | tuple[MultipartFile, ...]]) -> dict[s
 def masked_headers(headers: Mapping[str, str]) -> list[str]:
     """Return each header as a ``Name: value`` line, its value masked when it is a credential.
 
-    The password of a URL a header holds — a webhook's — is masked, the rest of it kept.
+    The credential of a URL a header holds — a webhook's — is masked, the rest of it kept.
     """
     return [
-        f"{name}: {MASK if _sensitive(name) else _without_password(value)}"
+        f"{name}: {MASK if _sensitive(name) else masked_urls(value)}"
         for name, value in headers.items()
     ]
 
@@ -80,10 +78,10 @@ def _parsed(text: str) -> object:
     try:
         parsed = cast("object", json.loads(text))
     except ValueError:
-        return _without_password(text)
+        return masked_urls(text)
     # JSON text, a number, a boolean or null is shown as it was sent.
     if parsed is None or isinstance(parsed, str | int | float):
-        return _without_password(text)
+        return masked_urls(text)
     return _masked(parsed)
 
 
@@ -98,25 +96,10 @@ def _masked(value: object) -> object:
         case list():
             return [_masked(item) for item in cast("list[object]", value)]
         case str():
-            return _without_password(value)
+            return masked_urls(value)
         case _:
             # A JSON number, boolean or null names nothing, so holds nothing to mask.
             return value
-
-
-def _without_password(text: str) -> str:
-    """Return ``text`` with the password of the URL it is masked; any other text as it is."""
-    try:
-        parts = urlsplit(text)
-    except ValueError:
-        # Not a URL anything could be reached at, such as an unclosed IPv6 address.
-        return text
-    if parts.password is None:
-        return text
-    # The last "@" ends the user's part, whatever the password holds.
-    netloc = parts.netloc
-    user, _, host = netloc.rpartition("@")
-    return text.replace(netloc, f"{user.partition(':')[0]}:{MASK}@{host}", 1)
 
 
 def _sensitive(name: str) -> bool:

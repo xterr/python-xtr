@@ -14,12 +14,13 @@ __all__ = ["WebhookConfigurationRegistryInterface"]
 class WebhookConfigurationRegistryInterface(Protocol):
     """Holds the webhooks an application configured, each under a name.
 
-    A builder told to use a named webhook asks for it here, so the URLs and the credentials
-    of a webhook are written once, in the configuration, and never in the code making the
-    documents.
+    A builder told to use a named webhook asks for it here, as its request goes out, so the
+    URLs and the credentials of a webhook are written once, in the configuration, and never in
+    the code making the documents. Asked for as it is needed, a registry may read each webhook
+    then — from the environment, say — and a webhook nobody names is never read.
     """
 
-    def get(self, name: str) -> WebhookConfiguration:
+    async def get(self, name: str) -> WebhookConfiguration:
         """Return the webhook configured under ``name``.
 
         Raises:

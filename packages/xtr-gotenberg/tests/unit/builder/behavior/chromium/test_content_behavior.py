@@ -60,6 +60,11 @@ def test_content_file_refuses_a_file_it_cannot_find(tmp_path: Path) -> None:
         _ = chromium_builder(assets_directory=tmp_path).content_file("page.html")
 
 
+def test_content_file_refuses_a_missing_page_calling_it_a_file(tmp_path: Path) -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"No file is at .*page\.html"):
+        _ = chromium_builder().content_file(tmp_path / "page.html")
+
+
 def test_content_file_refuses_a_url_pointing_at_what_loads_one() -> None:
     with pytest.raises(InvalidBuilderConfigurationError, match=r"URL.*download_from\(\)"):
         _ = chromium_builder().content_file("https://example.com/page.html")

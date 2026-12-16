@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
+from xtr_http_client import MockResponse
 
-from tests.support.streamed_response import streamed
+from tests.support.streamed_response import is_let_go_of, streamed
 from xtr_gotenberg.exception import ClientError, VersionCompatibilityError
 from xtr_gotenberg.result import AbstractResult
 from xtr_gotenberg.value_object.version import Version
@@ -92,3 +93,80 @@ def test_the_release_is_not_read_off_an_answer_with_another_status() -> None:
 
     with pytest.raises(ClientError):
         _ = result.get_gotenberg_version()
+
+
+@final
+class _CountingCancels(MockResponse):
+    """An answer of Gotenberg's that counts how often it was abandoned."""
+
+    cancels = 0
+
+    @override
+    async def cancel(self) -> None:
+        self.cancels += 1
+        await super().cancel()
+
+
+def _counting(status: int = 200) -> _CountingCancels:
+    script = {"http_code": status}
+    return _CountingCancels(b"%PDF-1.7", script).issue("POST", "http://g.test/x", {"buffer": False})
+
+
+@pytest.mark.anyio
+async def test_closing_a_result_nobody_read_lets_go_of_its_answer() -> None:
+    response = _counting()
+
+    await _Document(response).close()
+
+    assert (response.cancels, is_let_go_of(response)) == (1, True)
+
+
+@pytest.mark.anyio
+async def test_closing_a_result_again_does_nothing_more() -> None:
+    response = _counting()
+    result = _Document(response)
+    await result.close()
+
+    await result.close()
+
+    assert response.cancels == 1
+
+
+@pytest.mark.anyio
+async def test_closing_a_result_whose_answer_was_let_go_of_abandons_nothing() -> None:
+    response = _counting()
+    async with response:
+        pass
+
+    await _Document(response).close()
+
+    assert response.cancels == 0
+
+
+@pytest.mark.anyio
+async def test_a_result_used_as_a_context_hands_itself_back() -> None:
+    result = _Document(_counting())
+
+    async with result as entered:
+        assert entered is result
+
+
+@pytest.mark.anyio
+async def test_leaving_a_result_s_block_lets_go_of_its_answer() -> None:
+    response = _counting()
+
+    async with _Document(response):
+        pass
+
+    assert (response.cancels, is_let_go_of(response)) == (1, True)
+
+
+@pytest.mark.anyio
+async def test_leaving_a_result_s_block_on_an_error_lets_go_of_its_answer() -> None:
+    response = _counting()
+
+    with pytest.raises(LookupError):
+        async with _Document(response):
+            raise LookupError
+
+    assert is_let_go_of(response)

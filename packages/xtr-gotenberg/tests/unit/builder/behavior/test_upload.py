@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 import unicodedata
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -9,11 +10,39 @@ from xtr_http_client_contracts import MultipartFile
 from xtr_gotenberg.builder.behavior._upload import upload
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-def test_a_path_is_uploaded_under_its_last_segment_and_read_only_when_sent() -> None:
-    path = Path("invoices/2026/report.pdf")
+
+def _file(directory: Path, name: str) -> Path:
+    path = directory / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_bytes(b"%PDF-1.7")
+    return path
+
+
+def test_a_path_is_uploaded_under_its_last_segment_and_read_only_when_sent(
+    tmp_path: Path,
+) -> None:
+    path = _file(tmp_path, "invoices/2026/report.pdf")
 
     assert upload(path) == MultipartFile(path, "report.pdf")
+
+
+@pytest.mark.parametrize("name", ["missing.pdf", "invoices"])
+def test_a_path_naming_no_file_is_refused_naming_it(tmp_path: Path, name: str) -> None:
+    (tmp_path / "invoices").mkdir()
+    path = tmp_path / name
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=re.escape(repr(str(path)))):
+        _ = upload(path)
+
+
+def test_a_multipart_file_read_from_a_path_naming_no_file_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "missing.pdf"
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"missing\.pdf"):
+        _ = upload(MultipartFile(path, "report.pdf"))
 
 
 def test_bytes_are_uploaded_under_the_name_given_with_them() -> None:

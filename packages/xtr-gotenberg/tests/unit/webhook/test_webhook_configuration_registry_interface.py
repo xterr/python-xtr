@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import pytest
+
 from xtr_gotenberg.webhook import WebhookConfiguration, WebhookConfigurationRegistryInterface
 
 
 class _OneWebhook:
     """A registry written without the interface, which still satisfies it by shape."""
 
-    def get(self, name: str) -> WebhookConfiguration:
+    async def get(self, name: str) -> WebhookConfiguration:
         return WebhookConfiguration(f"https://{name}.example.com", "https://events.example.com")
 
 
@@ -21,7 +23,8 @@ def test_a_class_without_get_does_not_satisfy_the_interface() -> None:
     assert not isinstance(_WithoutGet(), WebhookConfigurationRegistryInterface)
 
 
-def test_a_registry_hands_back_the_webhook_named() -> None:
+@pytest.mark.anyio
+async def test_a_registry_hands_back_the_webhook_named() -> None:
     registry: WebhookConfigurationRegistryInterface = _OneWebhook()
 
-    assert registry.get("ci").success_url == "https://ci.example.com"
+    assert (await registry.get("ci")).success_url == "https://ci.example.com"

@@ -66,8 +66,8 @@ def registry_of(builder_class: type) -> BuilderRegistry:
 
     Raises:
         LogicError: When a setter declared a configuration node does not take its value as
-            its first parameter and nothing else, or names a type that cannot be read at
-            run time.
+            its first parameter and nothing else, or names no type for it, or one that cannot
+            be read at run time.
     """
     declared = _declared_on(builder_class)
 
@@ -114,7 +114,7 @@ def _node(builder_class: type, name: str, setter: object) -> ConfigurationNode:
 
     Raises:
         LogicError: When the setter cannot be given one configured value, or the type of
-            that value cannot be evaluated.
+            that value is not annotated or cannot be evaluated.
     """
     # The decorator takes nothing but a callable.
     function = cast("Callable[..., object]", setter)
@@ -132,13 +132,19 @@ def _node(builder_class: type, name: str, setter: object) -> ConfigurationNode:
         )
     value = parameters[0]
     try:
-        value_type = cast("object", get_type_hints(function)[value.name])
+        hints = get_type_hints(function)
     except NameError as error:
         raise LogicError(
             f"{described} is declared a configuration node, so the type of its value is read "
             f"at run time, and {error}: import what its annotations name outside "
             "TYPE_CHECKING."
         ) from error
+    if value.name not in hints:
+        raise LogicError(
+            f"{described} is declared a configuration node, so the type of its value is read "
+            f"at run time, and its first parameter has none: annotate {value.name!r}."
+        )
+    value_type = cast("object", hints[value.name])
 
     return ConfigurationNode(
         name, function, value_type, variadic=value.kind is _Parameter.VAR_POSITIONAL

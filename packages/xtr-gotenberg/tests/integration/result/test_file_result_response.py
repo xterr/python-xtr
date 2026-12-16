@@ -84,14 +84,20 @@ async def test_the_file_goes_out_whole(factory: StarletteHttpFactory) -> None:
     assert _body_of(messages) == b"%PDF-1.7\n"
 
 
-async def test_the_file_goes_out_a_chunk_at_a_time_without_its_length(
-    factory: StarletteHttpFactory,
-) -> None:
+async def test_the_file_goes_out_a_chunk_at_a_time(factory: StarletteHttpFactory) -> None:
     result = GotenbergFileResult(streamed(b"%PDF-1.7", _NAMED))
 
     sendable = await result.to_response(factory)
 
     assert isinstance(sendable, StreamingResponse)
+
+
+async def test_a_file_gotenberg_announced_no_length_of_goes_out_without_one(
+    factory: StarletteHttpFactory,
+) -> None:
+    # A body given as pieces announces no length, as a route streaming what it found does.
+    sendable = await GotenbergFileResult(streamed(_FILE, _NAMED)).to_response(factory)
+
     assert "content-length" not in sendable.headers
 
 
@@ -114,6 +120,50 @@ async def test_what_gotenberg_says_of_the_file_is_passed_on(factory: StarletteHt
         sendable.headers["gotenberg-trace"],
         sendable.headers["gotenberg-version"],
     ) == ("application/pdf", "order-42", "9.14.0")
+
+
+async def test_what_tells_a_browser_nothing_of_the_file_is_left_behind(
+    factory: StarletteHttpFactory,
+) -> None:
+    result = GotenbergFileResult(
+        streamed(
+            _FILE,
+            headers={
+                **_NAMED,
+                "Accept-Ranges": "bytes",
+                "Last-Modified": "Tue, 15 Dec 2026 23:44:34 GMT",
+                "Traceparent": "00-9ea68ddb158c2f49f3f048c45d3bde98-401a5c587e2ba0c2-01",
+                "X-Something-New": "1",
+            },
+        )
+    )
+
+    sendable = await result.to_response(factory)
+
+    # No range is served and nothing is revalidated here, and Gotenberg's trace is its own.
+    assert sorted(sendable.headers) == ["content-disposition", "x-accel-buffering"]
+
+
+async def test_the_length_gotenberg_announced_is_passed_on(
+    factory: StarletteHttpFactory,
+) -> None:
+    result = GotenbergFileResult(streamed(_FILE, {**_NAMED, "Content-Length": "9"}))
+
+    messages = await _sent(await result.to_response(factory))
+
+    assert (b"content-length", b"9") in cast("list[tuple[bytes, bytes]]", messages[0]["headers"])
+    assert _body_of(messages) == b"%PDF-1.7\n"
+
+
+async def test_the_length_of_a_body_sent_encoded_is_left_behind(
+    factory: StarletteHttpFactory,
+) -> None:
+    # The HTTP client hands the body over decoded: its length is not what Gotenberg announced.
+    headers = {**_NAMED, "Content-Encoding": "gzip", "Content-Length": "4"}
+
+    sendable = await GotenbergFileResult(streamed(_FILE, headers)).to_response(factory)
+
+    assert "content-length" not in sendable.headers
 
 
 async def test_what_only_held_between_gotenberg_and_here_is_left_behind(
@@ -148,11 +198,12 @@ async def test_what_the_server_answering_says_of_itself_is_left_for_it_to_say(
 ) -> None:
     result = GotenbergFileResult(
         streamed(
+            _FILE,
             headers={
                 **_NAMED,
                 "Date": "Tue, 15 Dec 2026 12:30:13 GMT",
                 "Server": "a proxy in front of Gotenberg",
-            }
+            },
         )
     )
 
@@ -214,6 +265,15 @@ async def test_a_file_gotenberg_gave_no_name_is_passed_on_without_one(
     sendable = await GotenbergFileResult(streamed()).to_response(factory)
 
     assert sendable.headers["content-disposition"] == "inline"
+
+
+async def test_a_result_closed_once_passed_on_leaves_the_answer_to_the_response(
+    factory: StarletteHttpFactory,
+) -> None:
+    async with GotenbergFileResult(streamed(_FILE, _NAMED)) as result:
+        sendable = await result.to_response(factory)
+
+    assert _body_of(await _sent(sendable)) == b"%PDF-1.7\n"
 
 
 async def test_the_answer_is_let_go_of_once_the_file_went_out(

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -18,6 +17,9 @@ from xtr_gotenberg.stage import AttachStage
 from xtr_gotenberg.value_object import DownloadFrom
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
 from xtr_gotenberg.webhook import WebhookConfigurationRegistry
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _DOC = MultipartFile(b"%PDF-doc", "doc.pdf")
 _DATA = MultipartFile(b"<invoice/>", "factur-x.xml")
@@ -94,8 +96,9 @@ def test_only_the_relationship_is_a_configuration_node() -> None:
     assert nodes == {"relationship"}
 
 
-def test_a_file_path_is_named_and_uploaded_by_its_last_segment() -> None:
-    path = Path("exports/2026/data.xml")
+def test_a_file_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "data.xml"
+    _ = path.write_bytes(b"<data/>")
 
     builder = _builder().file(path)
 

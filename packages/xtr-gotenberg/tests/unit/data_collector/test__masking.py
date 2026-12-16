@@ -96,12 +96,18 @@ def test_the_password_of_a_webhook_s_url_is_masked() -> None:
     ]
 
 
+def test_a_user_without_a_password_is_masked_whole() -> None:
+    assert masked_fields({"url": "https://planted@shop.test/invoice"}) == {
+        "url": f"https://{MASK}@shop.test/invoice"
+    }
+
+
 @pytest.mark.parametrize(
     "url",
-    ["https://shop.test/invoice", "https://ann@shop.test/invoice", "http://[::1", "not a url"],
-    ids=["no user", "a user alone", "unreadable", "text"],
+    ["https://shop.test/invoice", "http://[::1", "not a url"],
+    ids=["no user", "unreadable", "text"],
 )
-def test_a_url_without_a_password_is_shown_as_it_was_sent(url: str) -> None:
+def test_a_url_without_a_credential_is_shown_as_it_was_sent(url: str) -> None:
     assert masked_fields({"url": url}) == {"url": url}
 
 

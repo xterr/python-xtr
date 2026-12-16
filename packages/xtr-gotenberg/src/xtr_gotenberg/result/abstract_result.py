@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
 from xtr_gotenberg.exception import ClientError
 from xtr_gotenberg.value_object.version import Version
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from xtr_http_client_contracts import HttpResponseInterface
 
 __all__ = ["AbstractResult"]
@@ -38,6 +40,11 @@ class AbstractResult(ABC):
     what a read route found — is checked the first time something is read off it, and an
     answer that is not is a :class:`ClientError` then.
 
+    An answer holds the connection to Gotenberg it came through until it is read, and reading
+    it lets go of it. One that is not to be read is let go of by :meth:`close`, or by using the
+    result as an async context — ``async with await builder.generate() as result:`` — which
+    closes it however the block ends.
+
     A subclass says which status its answer comes with in :attr:`_expected_status`, and calls
     :meth:`_ensure_status` before reading anything.
     """
@@ -49,6 +56,46 @@ class AbstractResult(ABC):
             response: What Gotenberg answered, its body not read.
         """
         self._response: HttpResponseInterface = response
+        # Whether the one read the answer allows was taken, or given up by closing it.
+        self._claimed: bool = False
+
+    async def close(self) -> None:
+        """Let go of an answer nobody took to read; nothing is read off it afterwards.
+
+        What is left of it is abandoned, and the connection it came through is freed at once
+        rather than when the result is collected. An answer a reader took — a file processed,
+        read as chunks or passed on as a response — is that reader's to let go of, so a result
+        passed on as a response may be closed before the response is sent. An answer read
+        already, or closed, is left as it is.
+        """
+        if self._claimed:
+            return
+        self._claimed = True
+        if self._response.get_body().is_readable():
+            await self._response.cancel()
+
+    async def __aenter__(self) -> Self:
+        """Enter a block the result is closed on leaving.
+
+        Returns:
+            This result.
+        """
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the result however the block ends.
+
+        Args:
+            exc_type: The class of the exception the block is leaving with, or ``None``.
+            exc: That exception.
+            traceback: Its traceback.
+        """
+        await self.close()
 
     def get_status_code(self) -> int:
         """Return the status Gotenberg answered with.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final, Unpack, final, override
 
 from xtr_http_client_contracts import InvalidArgumentError
 
+from xtr_gotenberg._url_masking import masked_urls
 from xtr_gotenberg.builder._webhook_delivery import (
     WEBHOOK_EVENTS_URL,
     WEBHOOK_EXTRA_HTTP_HEADERS,
@@ -46,9 +47,10 @@ class GotenbergClient(GotenbergClientInterface):
     A form is sent as ``multipart/form-data`` even when it holds no file, under a boundary
     picked for each request. Its answer is read once, straight off the network, and neither
     body is kept by a client that traces: a document is passed on, never held. Such a client
-    keeps the webhook's extra headers — the credential it is reached with — masked. An answer
-    outside 2xx is a :class:`ClientError` carrying what Gotenberg said, read off the answer
-    before it is let go of.
+    keeps the webhook's URL, its events URL and its extra headers — any of which may carry the
+    credential it is reached with — masked whole. An answer outside 2xx is a
+    :class:`ClientError` carrying what Gotenberg said, read off the answer before it is let go
+    of, any credential a URL in it carries masked.
     """
 
     __slots__ = ("_http_client",)
@@ -87,7 +89,7 @@ class GotenbergClient(GotenbergClientInterface):
             buffer=False,
             # A webhook's extra headers, and its URLs, may carry the credential it is reached
             # with, under names only Gotenberg knows: a tracing HTTP client is told to keep them
-            # masked. The gotenberg panel shows the URLs with only their password masked.
+            # masked. The gotenberg panel shows the URLs with only their credential masked.
             extra={"trace_content": False, "trace_masked_headers": _MASKED_HEADERS},
         )
         if response.get_status_code() not in _SUCCESS:
@@ -178,7 +180,9 @@ async def _refusal(endpoint: str, response: HttpResponseInterface) -> ClientErro
     """Return the error for Gotenberg refusing ``endpoint``, having let go of ``response``.
 
     Only the start of the answer is read: a refusal fits in it, and an answer far longer —
-    a proxy's error page, say — is not worth waiting for.
+    a proxy's error page, say — is not worth waiting for. A URL Gotenberg quotes — the one it
+    could not download from — is quoted without the credential it may carry, as an error
+    message ends up in logs.
     """
     message = bytearray()
     async with response:
@@ -188,6 +192,6 @@ async def _refusal(endpoint: str, response: HttpResponseInterface) -> ClientErro
         ):
             message += piece
 
-    said = message.decode("utf-8", "replace").strip()
+    said = masked_urls(message.decode("utf-8", "replace").strip())
     status = f'Gotenberg answered "{endpoint}" with HTTP {response.get_status_code()}'
     return ClientError(f"{status}: {said}" if said else f"{status}.")

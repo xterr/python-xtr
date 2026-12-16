@@ -90,9 +90,10 @@ def _set(builder: _PageBuilder, setter: str, *arguments: object) -> _PageBuilder
     return builder
 
 
-def test_every_option_sends_only_what_the_route_reads_as_it_reads_it() -> None:
+@pytest.mark.anyio
+async def test_every_option_sends_only_what_the_route_reads_as_it_reads_it() -> None:
     CONTRACT.assert_normalizers()
-    CONTRACT.assert_configuration_nodes()
+    await CONTRACT.assert_configuration_nodes()
 
 
 def test_every_field_the_behaviour_writes_is_a_page_property_of_the_route() -> None:

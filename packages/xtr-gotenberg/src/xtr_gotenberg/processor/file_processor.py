@@ -16,7 +16,7 @@ from .processor_interface import ProcessorInterface
 
 if TYPE_CHECKING:
     import os
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
     from io import BufferedWriter
 
 __all__ = ["FileProcessor"]
@@ -31,8 +31,9 @@ class FileProcessor(ProcessorInterface[Path]):
 
     It is written beside where it goes, under a name of its own, and put in place in one
     step once the last chunk is in: the directory never holds half a file, an earlier file
-    of that name is replaced whole, and a transfer that breaks — or a task that is
-    cancelled — leaves the directory as it was.
+    of that name is replaced whole, and a transfer that breaks — or a task cancelled before
+    the file is put in place — leaves the directory as it was. A task cancelled as the file
+    is put in place finds it there, whole: a rename cannot be stopped half way.
     """
 
     __slots__ = ("_directory",)
@@ -90,18 +91,40 @@ def _plain(file_name: str | None) -> str:
 
 
 async def _put_in_place(staged: Path, target: Path, chunks: AsyncIterator[bytes]) -> None:
-    """Write ``chunks`` at ``staged`` and move it to ``target``; ``staged`` never outlives this."""
+    """Write ``chunks`` at ``staged`` and move it to ``target``; ``staged`` never outlives this.
+
+    Each step runs in a worker thread, which a cancellation cannot stop: the task waits for the
+    step under way before it goes on. A chunk being written is written before the file is
+    closed and removed; a file being moved into place — one rename, never half done — is in
+    place whole before the cancellation carries on.
+    """
     try:
         file = await opened_in_thread(partial(_opened, staged))
         with file:
             async for chunk in chunks:
-                _ = await asyncio.to_thread(file.write, chunk)
-        _ = await asyncio.to_thread(staged.replace, target)
+                _ = await _finished_in_thread(partial(file.write, chunk))
+        _ = await _finished_in_thread(partial(staged.replace, target))
     except BaseException:
         # What went wrong is what gets reported, not a part that could not be removed —
-        # there is none to remove when the file was never made.
+        # there is none to remove when the file was never made, or was put in place.
         with suppress(OSError):
-            await asyncio.to_thread(staged.unlink)
+            await _finished_in_thread(staged.unlink)
+        raise
+
+
+async def _finished_in_thread[T](step: Callable[[], T]) -> T:
+    """Run ``step`` in a worker thread; a caller cancelled meanwhile waits for it to finish.
+
+    Raises:
+        asyncio.CancelledError: Once ``step`` is done, when the caller was cancelled while it
+            ran; what ``step`` raised then no longer matters.
+    """
+    running = asyncio.get_running_loop().run_in_executor(None, step)
+    try:
+        return await asyncio.shield(running)
+    except asyncio.CancelledError:
+        with suppress(OSError):
+            _ = await running
         raise
 
 

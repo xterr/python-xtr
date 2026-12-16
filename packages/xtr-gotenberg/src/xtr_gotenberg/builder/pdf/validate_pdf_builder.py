@@ -27,7 +27,10 @@ class ValidatePdfBuilder(ReadRouteBuilder):
 
     @configuration_node
     def profile(self, *profiles: RemediationProfile) -> Self:
-        """Say which profile each PDF is checked against.
+        """Say which profile each PDF is checked against; the route needs one.
+
+        A request given none is refused when the document is asked for, before anything is
+        sent.
 
         Args:
             *profiles: One profile; or a PDF/A profile, or Factur-X, with the PDF/UA profile

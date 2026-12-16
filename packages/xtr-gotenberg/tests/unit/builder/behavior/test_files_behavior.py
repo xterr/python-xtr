@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import unicodedata
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -15,6 +14,7 @@ from xtr_gotenberg.value_object import DownloadFrom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 _A = MultipartFile(b"%PDF-a", "a.pdf")
 _B = MultipartFile(b"%PDF-b", "b.pdf")
@@ -39,8 +39,11 @@ def test_files_are_sent_under_files_in_the_order_given() -> None:
     assert payload.body == {"files": (_B, _A)}
 
 
-def test_files_of_every_kind_are_sent_under_the_name_gotenberg_keys_them_by() -> None:
-    path = Path("invoices/2026/report.pdf")
+def test_files_of_every_kind_are_sent_under_the_name_gotenberg_keys_them_by(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "report.pdf"
+    _ = path.write_bytes(b"%PDF-r")
 
     builder = behavior_builder().files(path, ("dir/cover.pdf", b"%PDF-c"), _A)
 
@@ -63,9 +66,19 @@ def test_no_file_given_leaves_none_to_send() -> None:
     assert builder.build_payload().body == {}
 
 
-def test_two_files_of_one_name_are_refused_naming_it() -> None:
+def test_two_files_of_one_name_are_refused_naming_it(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "a.pdf"
+    _ = elsewhere.write_bytes(b"%PDF-elsewhere")
+
     with pytest.raises(InvalidBuilderConfigurationError, match=r"'a\.pdf'"):
-        _ = behavior_builder().files(_A, Path("elsewhere/a.pdf"))
+        _ = behavior_builder().files(_A, elsewhere)
+
+
+def test_a_path_naming_no_file_is_refused_when_given_naming_it(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.pdf"
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"missing\.pdf"):
+        _ = behavior_builder().files(_A, missing)
 
 
 def test_two_names_gotenberg_composes_into_one_are_refused() -> None:

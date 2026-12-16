@@ -293,6 +293,7 @@ graph LR
     gotenberg --> httpclient
     gotenberg --> di
     gotenberg --> logcon
+    gotenberg --> clock
     gotenberg -. optional .-> logging
     gotenberg -. optional .-> jinja
     gotenberg -. optional .-> storage

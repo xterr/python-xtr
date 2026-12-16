@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 import json
+from typing import final, override
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
 
-from tests.support.behavior_builder import BehaviorBuilder, behavior_builder
+from tests.support.behavior_builder import BILLING, BehaviorBuilder, behavior_builder
 from tests.support.recording_client import RecordingClient
 from tests.support.streamed_response import streamed
 from xtr_gotenberg.enumeration import HttpMethod
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError, WebhookConfigurationError
 from xtr_gotenberg.stage import RotateStage
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
-from xtr_gotenberg.webhook import WebhookConfiguration, WebhookConfigurationRegistry
+from xtr_gotenberg.webhook import (
+    WebhookConfiguration,
+    WebhookConfigurationRegistry,
+    WebhookConfigurationRegistryInterface,
+)
 
 _URL = "Gotenberg-Webhook-Url"
 _EVENTS_URL = "Gotenberg-Webhook-Events-Url"
@@ -87,8 +92,47 @@ def test_extra_headers_are_kept_as_they_were_given() -> None:
     assert json.loads(_headers(builder)[_EXTRA]) == {"X-A": "1"}
 
 
-def test_a_named_webhook_sends_its_urls_its_method_and_its_extra_headers() -> None:
-    headers = _headers(behavior_builder().webhook_configuration("billing"))
+@final
+class _CountingReads(WebhookConfigurationRegistryInterface):
+    """Knows one webhook, ``plain``, and counts how often a webhook is read."""
+
+    def __init__(self) -> None:
+        self.reads: list[str] = []
+
+    @override
+    async def get(self, name: str) -> WebhookConfiguration:
+        self.reads.append(name)
+        return WebhookConfiguration("https://plain.example.com/f", "https://plain.example.com/e")
+
+
+def _reading(
+    registry: WebhookConfigurationRegistryInterface,
+) -> tuple[BehaviorBuilder, RecordingClient]:
+    """A builder finding its webhooks in ``registry``, and the client it sends through."""
+    client = RecordingClient()
+    client.response = streamed(b"", status=204)
+    builder = BehaviorBuilder(
+        client, CheckedVersionFetcher(StaticVersionFetcher(version_policy.PINNED)), registry
+    )
+    return builder.files(MultipartFile(b"%PDF", "a.pdf")).stages(RotateStage(90)), client
+
+
+async def _sent_headers(builder: BehaviorBuilder, client: RecordingClient) -> dict[str, str]:
+    """Send ``builder`` to its webhook; return the headers ``client`` was asked to send."""
+    _ = await builder.generate_async()
+    [(_, payload)] = client.calls
+    return {
+        name: value
+        for name, value in payload.headers.items()
+        if name.startswith("Gotenberg-Webhook")
+    }
+
+
+@pytest.mark.anyio
+async def test_a_named_webhook_sends_its_urls_its_method_and_its_extra_headers() -> None:
+    builder, client = _reading(WebhookConfigurationRegistry({"billing": BILLING}))
+
+    headers = await _sent_headers(builder.webhook_configuration("billing"), client)
 
     assert headers == {
         _URL: "https://billing.example.com/file",
@@ -98,26 +142,79 @@ def test_a_named_webhook_sends_its_urls_its_method_and_its_extra_headers() -> No
     }
 
 
-def test_a_named_webhook_replaces_the_whole_webhook_named_before() -> None:
-    plain = WebhookConfiguration("https://plain.example.com/f", "https://plain.example.com/e")
-    builder = BehaviorBuilder(
-        RecordingClient(),
-        CheckedVersionFetcher(StaticVersionFetcher(version_policy.PINNED)),
-        WebhookConfigurationRegistry({"plain": plain}),
-    )
-
+@pytest.mark.anyio
+async def test_a_named_webhook_replaces_the_whole_webhook_named_before() -> None:
+    builder, client = _reading(_CountingReads())
     _ = builder.webhook_url(_FILE, _EVENTS, HttpMethod.PUT).webhook_extra_headers({"X-A": "1"})
-    _ = builder.webhook_configuration("plain")
 
-    assert _headers(builder) == {
+    headers = await _sent_headers(builder.webhook_configuration("plain"), client)
+
+    assert headers == {
         _URL: "https://plain.example.com/f",
         _EVENTS_URL: "https://plain.example.com/e",
     }
 
 
-def test_a_name_no_webhook_is_configured_under_is_refused() -> None:
+@pytest.mark.anyio
+async def test_urls_given_after_a_named_webhook_replace_its_own_and_keep_its_headers() -> None:
+    builder, client = _reading(WebhookConfigurationRegistry({"billing": BILLING}))
+    _ = builder.webhook_configuration("billing").webhook_url(_FILE, _EVENTS)
+
+    headers = await _sent_headers(builder, client)
+
+    assert headers == {
+        _URL: _FILE,
+        _EVENTS_URL: _EVENTS,
+        _EXTRA: '{"Authorization":"Bearer s3cret"}',
+    }
+
+
+@pytest.mark.anyio
+async def test_extra_headers_given_after_a_named_webhook_replace_its_own() -> None:
+    builder, client = _reading(WebhookConfigurationRegistry({"billing": BILLING}))
+    _ = builder.webhook_configuration("billing").webhook_extra_headers({"X-B": "2"})
+
+    headers = await _sent_headers(builder, client)
+
+    assert headers[_EXTRA] == '{"X-B":"2"}'
+
+
+def test_naming_a_webhook_reads_nothing() -> None:
+    registry = _CountingReads()
+    builder, _ = _reading(registry)
+
+    _ = builder.webhook_configuration("plain")
+
+    assert registry.reads == []
+
+
+@pytest.mark.anyio
+async def test_a_named_webhook_is_read_once_its_request_is_sent() -> None:
+    registry = _CountingReads()
+    builder, _ = _reading(registry)
+    _ = builder.webhook_configuration("plain")
+
+    _ = await builder.generate_async()
+
+    assert registry.reads == ["plain"]
+
+
+@pytest.mark.anyio
+async def test_a_name_no_webhook_is_configured_under_is_refused_before_anything_is_sent() -> None:
+    builder, client = _reading(WebhookConfigurationRegistry({"billing": BILLING}))
+    _ = builder.webhook_configuration("invoices")
+
     with pytest.raises(WebhookConfigurationError, match="'invoices'"):
-        _ = behavior_builder().webhook_configuration("invoices")
+        _ = await builder.generate_async()
+
+    assert client.calls == []
+
+
+def test_the_payload_of_a_named_webhook_not_read_yet_is_refused_naming_it() -> None:
+    builder = behavior_builder().webhook_configuration("billing")
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"'billing'.*generate_async\(\)"):
+        _ = builder.build_payload()
 
 
 def test_the_named_webhook_is_an_option_an_application_may_configure() -> None:

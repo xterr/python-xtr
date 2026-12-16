@@ -53,7 +53,9 @@ class Payload:
         enumeration member — text or a number itself — as its value, and a list, a tuple or
         a ``dict`` as JSON text, the values inside it keeping their JSON types. A
         :class:`~xtr_http_client_contracts.MultipartFile` is sent as a file. ``None`` is
-        left out, and so is a ``downloadFrom`` holding no download.
+        left out, and so is a ``downloadFrom`` holding no download. A header is written in
+        ASCII, as the HTTP client writes every header: its JSON is escaped, and any other text
+        outside ASCII is refused.
 
         Gotenberg keys every file it is sent by its name — sanitized the way it sanitizes
         it, whatever the field the file came under — and a stage or a page finds a file by
@@ -72,7 +74,8 @@ class Payload:
 
         Raises:
             InvalidBuilderConfigurationError: When a value is of a kind no form field or
-                header can hold, or two files are sent under one name.
+                header can hold, a header holds text outside ASCII, or two files are sent
+                under one name.
             JsonEncodingError: When a list or an object holds what JSON cannot write.
         """
         body: dict[str, str | tuple[MultipartFile, ...]] = {}
@@ -90,7 +93,7 @@ class Payload:
 
         return cls(
             body,
-            {name: _text(name, value) for name, value in headers if value is not None},
+            {name: _header_text(name, value) for name, value in headers if value is not None},
         )
 
 
@@ -116,8 +119,36 @@ def _is_left_out(field: str, value: object) -> bool:
     return value is None or (field == _DOWNLOAD_FROM and value in ([], ()))
 
 
-def _text(name: str, value: object) -> str:
+def _header_text(name: str, value: object) -> str:
+    """Return ``value`` as the text of the header ``name``, which is ASCII.
+
+    The HTTP client writes a header in ASCII only. JSON is written escaped, which Gotenberg
+    reads back whole; any other text outside ASCII cannot be sent.
+
+    Raises:
+        InvalidBuilderConfigurationError: When ``value`` is of a kind that has no text form,
+            or text holding a character outside ASCII, which the error names — not the
+            value, as a header may carry a credential.
+        JsonEncodingError: When it is a list or an object JSON cannot write.
+    """
+    text = _text(name, value, ascii_only=True)
+    outside = next((character for character in text if not character.isascii()), None)
+    if outside is not None:
+        raise InvalidBuilderConfigurationError(
+            f"'{name}' is sent as an HTTP header, which the HTTP client writes in ASCII only, "
+            f"and it holds {outside!r}: give it in ASCII"
+        )
+    return text
+
+
+def _text(name: str, value: object, *, ascii_only: bool = False) -> str:
     """Return ``value`` as the text Gotenberg reads under ``name``.
+
+    Args:
+        name: The form field or the header the value is sent under.
+        value: What it holds.
+        ascii_only: Whether JSON is written in ASCII, its other characters escaped, as a
+            header needs; a form field takes it as it is, in UTF-8.
 
     Raises:
         InvalidBuilderConfigurationError: When ``value`` is of a kind that has no text form
@@ -132,7 +163,7 @@ def _text(name: str, value: object) -> str:
             return str(value)
         case list() | tuple() | dict():
             # Narrowed to a container of items nobody typed; JSON takes whatever it holds.
-            return _json(name, cast("object", value))
+            return _json(name, cast("object", value), ascii_only=ascii_only)
         case _:
             raise InvalidBuilderConfigurationError(
                 f"'{name}' holds a {type(value).__name__}, which cannot be sent as it is: "
@@ -140,13 +171,13 @@ def _text(name: str, value: object) -> str:
             )
 
 
-def _json(name: str, value: object) -> str:
-    """Return ``value`` as compact JSON text.
+def _json(name: str, value: object, *, ascii_only: bool) -> str:
+    """Return ``value`` as compact JSON text, escaped to ASCII when ``ascii_only``.
 
     Raises:
         JsonEncodingError: When ``value`` holds what JSON has no form for.
     """
     try:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        return json.dumps(value, ensure_ascii=ascii_only, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError) as error:
         raise JsonEncodingError(f"'{name}' cannot be written as JSON: {error}") from error

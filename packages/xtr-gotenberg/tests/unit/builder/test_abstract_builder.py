@@ -245,6 +245,16 @@ async def test_generate_sends_the_payload_to_the_builder_s_route() -> None:
 
 
 @pytest.mark.anyio
+async def test_a_trace_outside_ascii_is_refused_before_anything_is_sent() -> None:
+    client = RecordingClient()
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=_TRACE):
+        _ = await sample_builder(client).trace("comandă-42").generate()
+
+    assert client.calls == []
+
+
+@pytest.mark.anyio
 async def test_generate_hands_back_what_the_builder_makes_of_the_answer() -> None:
     client = RecordingClient()
 

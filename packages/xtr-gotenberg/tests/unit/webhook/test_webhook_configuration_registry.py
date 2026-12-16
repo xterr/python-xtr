@@ -9,6 +9,8 @@ from xtr_gotenberg.webhook import (
     WebhookConfigurationRegistryInterface,
 )
 
+pytestmark = pytest.mark.anyio
+
 _BILLING = WebhookConfiguration(
     "https://billing.example.com/file", "https://billing.example.com/ev"
 )
@@ -21,29 +23,29 @@ def test_it_is_a_webhook_configuration_registry() -> None:
     assert isinstance(WebhookConfigurationRegistry({}), WebhookConfigurationRegistryInterface)
 
 
-def test_it_hands_back_the_webhook_configured_under_a_name() -> None:
+async def test_it_hands_back_the_webhook_configured_under_a_name() -> None:
     registry = WebhookConfigurationRegistry({"billing": _BILLING, "reports": _REPORTS})
 
-    assert registry.get("reports") is _REPORTS
+    assert await registry.get("reports") is _REPORTS
 
 
-def test_a_name_nothing_is_configured_under_is_refused_naming_those_that_are() -> None:
+async def test_a_name_nothing_is_configured_under_is_refused_naming_those_that_are() -> None:
     registry = WebhookConfigurationRegistry({"reports": _REPORTS, "billing": _BILLING})
 
     with pytest.raises(WebhookConfigurationError, match=r"'invoices'.*'billing', 'reports'"):
-        _ = registry.get("invoices")
+        _ = await registry.get("invoices")
 
 
-def test_a_name_is_refused_saying_so_when_no_webhook_is_configured() -> None:
+async def test_a_name_is_refused_saying_so_when_no_webhook_is_configured() -> None:
     with pytest.raises(WebhookConfigurationError, match=r"'invoices'.*none"):
-        _ = WebhookConfigurationRegistry({}).get("invoices")
+        _ = await WebhookConfigurationRegistry({}).get("invoices")
 
 
-def test_what_it_was_given_changing_afterwards_does_not_change_it() -> None:
+async def test_what_it_was_given_changing_afterwards_does_not_change_it() -> None:
     configurations = {"billing": _BILLING}
     registry = WebhookConfigurationRegistry(configurations)
 
     configurations["reports"] = _REPORTS
 
     with pytest.raises(WebhookConfigurationError):
-        _ = registry.get("reports")
+        _ = await registry.get("reports")

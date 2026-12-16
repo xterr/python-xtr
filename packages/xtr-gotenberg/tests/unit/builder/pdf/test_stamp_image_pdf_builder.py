@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -18,6 +17,9 @@ from xtr_gotenberg.stage import StampImageStage
 from xtr_gotenberg.value_object import DownloadFrom
 from xtr_gotenberg.version import CheckedVersionFetcher, StaticVersionFetcher, version_policy
 from xtr_gotenberg.webhook import WebhookConfigurationRegistry
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ROUTE: Final = "/forms/pdf/stamp-image"
 _DOC = MultipartFile(b"%PDF-doc", "doc.pdf")
@@ -108,8 +110,9 @@ def test_its_options_describe_the_stage_it_runs() -> None:
     )
 
 
-def test_an_image_path_is_named_and_uploaded_by_its_last_segment() -> None:
-    path = Path("brand/2026/logo.png")
+def test_an_image_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path) -> None:
+    path = tmp_path / "logo.png"
+    _ = path.write_bytes(b"\x89PNG")
 
     builder = _builder().image(path)
 

@@ -15,7 +15,10 @@ from xtr_dependency_injection import (
     bundle_active,
     env,
 )
-from xtr_dependency_injection.exception import ServiceResolutionError
+from xtr_dependency_injection.exception import (
+    MissingEnvironmentVariableError,
+    ServiceResolutionError,
+)
 from xtr_dependency_injection.testing import assert_zero_config
 from xtr_http_client import MockHttpClient, MockResponse
 from xtr_http_client.bundle import HttpClientConfig, ScopedClientConfig
@@ -219,12 +222,53 @@ async def test_the_webhooks_are_the_configured_ones_read_from_the_environment() 
 
     async with await _kernel(config, environ=environ).boot() as booted:
         registry = await booted.container.get(WebhookConfigurationRegistryInterface)
+        webhook = await registry.get("billing")
 
-    webhook = registry.get("billing")
     assert (webhook.success_url, webhook.events_url) == (
         "https://hooks.test/file",
         "https://hooks.test/e",
     )
+
+
+_UNSET_WEBHOOK: Final = GotenbergConfig(
+    version="9.14.0",
+    webhooks={
+        "billing": WebhookConfig(env("BILLING_SUCCESS"), env("BILLING_EVENTS")),
+        "reports": WebhookConfig("https://hooks.test/r", "https://hooks.test/re"),
+    },
+)
+"""A configuration whose ``billing`` webhook reads variables the tests leave unset."""
+
+
+async def test_a_webhook_whose_variables_are_unset_keeps_no_document_from_being_made() -> None:
+    async with await _kernel(_UNSET_WEBHOOK, environ={}).boot() as booted:
+        requested = await _requested(booted, MockResponse(_PDF))
+        await _html_pdf(booted)
+
+    assert requested == [("POST", f"{_BASE}forms/chromium/convert/html")]
+
+
+async def test_a_webhook_is_read_when_a_builder_first_sends_to_it() -> None:
+    async with await _kernel(_UNSET_WEBHOOK, environ={}).boot() as booted:
+        requested = await _requested(booted, MockResponse(b"", {"http_code": 204}))
+        gotenberg = await booted.container.get(GotenbergInterface)
+        builder = gotenberg.pdf().html().content_raw("<h1>Report</h1>")
+        _ = await builder.webhook_configuration("reports").generate_async()
+
+    assert requested == [("POST", f"{_BASE}forms/chromium/convert/html")]
+
+
+async def test_a_webhook_whose_variables_are_unset_fails_the_request_naming_it() -> None:
+    async with await _kernel(_UNSET_WEBHOOK, environ={}).boot() as booted:
+        requested = await _requested(booted)
+        gotenberg = await booted.container.get(GotenbergInterface)
+        builder = gotenberg.pdf().html().content_raw("<h1>Invoice</h1>")
+        with pytest.raises(ServiceResolutionError) as refused:
+            _ = await builder.webhook_configuration("billing").generate_async()
+
+    assert isinstance(refused.value.__cause__, MissingEnvironmentVariableError)
+    assert "BILLING_SUCCESS" in str(refused.value.__cause__)
+    assert requested == []
 
 
 async def test_every_new_builder_starts_from_the_configured_defaults() -> None:

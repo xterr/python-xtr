@@ -9,6 +9,7 @@ from xtr_http_client_contracts import MultipartFile
 from tests.support.behavior_builder import BILLING
 from tests.support.recording_client import RecordingClient
 from tests.support.route_table import table_route
+from tests.support.streamed_response import streamed
 from xtr_gotenberg import stage as stages
 from xtr_gotenberg.builder._registry import registry_of
 from xtr_gotenberg.builder.pdf._stage_options import StageOptionsBuilder, stage_option_fields
@@ -345,10 +346,21 @@ def test_only_pdfs_are_taken_as_files_to_work_on() -> None:
         _ = _make(_Rotate).files(("notes.docx", b"PK"))
 
 
-def test_a_configured_webhook_is_found_in_the_registry_the_builder_was_given() -> None:
-    builder = _make(_Rotate).webhook_configuration("billing")
+@pytest.mark.anyio
+async def test_a_configured_webhook_is_found_in_the_registry_the_builder_was_given() -> None:
+    client = RecordingClient()
+    client.response = streamed(b"", status=204)
+    builder = (
+        _make(_Rotate, client)
+        .files(_DOC)
+        ._set_stage_option("angle", 90)
+        .webhook_configuration("billing")
+    )
 
-    assert builder.get_headers_bag().get("Gotenberg-Webhook-Url") == BILLING.success_url
+    _ = await builder.generate_async()
+
+    [(_, payload)] = client.calls
+    assert payload.headers["Gotenberg-Webhook-Url"] == BILLING.success_url
 
 
 @pytest.mark.anyio

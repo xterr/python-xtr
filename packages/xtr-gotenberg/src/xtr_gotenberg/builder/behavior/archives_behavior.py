@@ -33,6 +33,8 @@ class ArchivesBehavior(BuilderInterface, ABC):
     def archives(self, *sources: FileSource) -> Self:
         """Give the archives to unpack, in place of any given before.
 
+        A path is found now, on the calling thread, and read only when the request is sent.
+
         Args:
             *sources: The archives: a path, a
                 :class:`~xtr_http_client_contracts.MultipartFile`, or a name with its bytes.
@@ -42,8 +44,8 @@ class ArchivesBehavior(BuilderInterface, ABC):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When an archive has no name left once
-                sanitized. The archives given before are then kept.
+            InvalidBuilderConfigurationError: When a path names no file, or an archive has no
+                name left once sanitized. The archives given before are then kept.
         """
         archives = tuple(upload(source) for source in sources)
         if archives:

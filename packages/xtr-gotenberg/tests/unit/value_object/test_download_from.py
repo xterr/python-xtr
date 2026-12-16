@@ -43,3 +43,11 @@ def test_it_refuses_a_blank_url(url: str) -> None:
 def test_it_refuses_a_blank_filename() -> None:
     with pytest.raises(InvalidBuilderConfigurationError, match="filename"):
         _ = DownloadFrom("https://example.com/a.pdf", filename=" ")
+
+
+def test_its_headers_are_kept_out_of_its_repr() -> None:
+    download = DownloadFrom(
+        "https://files.test/a.pdf", extra_http_headers={"Authorization": "Bearer planted"}
+    )
+
+    assert "planted" not in repr(download)

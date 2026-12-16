@@ -34,7 +34,8 @@ class TracedCall:
             an answer of unknown length, as a read route does.
         gotenberg_version: The release the server said it runs.
         duration_ms: How long Gotenberg took to answer; ``None`` while it works.
-        error: The class and the message of what the call raised; ``None`` when it did not.
+        error: The class and the message of what the call raised, the credential of a URL it
+            quotes masked; ``None`` when it did not.
     """
 
     builder: str | None

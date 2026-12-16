@@ -69,3 +69,7 @@ def test_a_refusal_never_shows_the_cookie_value() -> None:
         _ = Cookie("session", "s3cret", "")
 
     assert "s3cret" not in str(refused.value)
+
+
+def test_its_value_is_kept_out_of_its_repr() -> None:
+    assert "planted" not in repr(Cookie("session", "planted", "shop.test"))

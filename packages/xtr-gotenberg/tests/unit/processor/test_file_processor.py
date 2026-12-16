@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
-from typing import assert_type
+from typing import TYPE_CHECKING, Self, assert_type, final
 
 import pytest
 
 from tests.support.chunk_sources import SourceBrokeError, Stalling, arriving, breaking_after
 from xtr_gotenberg.exception import ProcessorError
-from xtr_gotenberg.processor import FileProcessor, ProcessorInterface
+from xtr_gotenberg.processor import FileProcessor, ProcessorInterface, file_processor
+
+if TYPE_CHECKING:
+    from io import BufferedWriter
 
 pytestmark = pytest.mark.anyio
 
@@ -132,3 +136,91 @@ async def test_a_directory_that_cannot_be_written_to_is_a_processor_error(tmp_pa
 
     assert isinstance(refused.value.__cause__, OSError)
     assert _everything_under(tmp_path) == ["documents"]
+
+
+@final
+class _HeldWrites:
+    """A file whose writes wait, in their worker thread, until the test lets them through."""
+
+    def __init__(
+        self, file: BufferedWriter, writing: threading.Event, let_through: threading.Event
+    ) -> None:
+        self._file = file
+        self.writing = writing
+        self.let_through = let_through
+        self.closed_while_writing = False
+        self._in_write = False
+
+    def write(self, data: bytes) -> int:
+        self._in_write = True
+        self.writing.set()
+        _ = self.let_through.wait()
+        written = self._file.write(data)
+        self._in_write = False
+        return written
+
+    def close(self) -> None:
+        self.closed_while_writing = self._in_write
+        self._file.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
+async def test_being_cancelled_while_a_chunk_is_written_waits_for_it_then_leaves_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writing, let_through = threading.Event(), threading.Event()
+    held: list[_HeldWrites] = []
+
+    def opened(staged: Path) -> _HeldWrites:
+        held.append(_HeldWrites(staged.open("xb"), writing, let_through))
+        return held[-1]
+
+    monkeypatch.setattr(file_processor, "_opened", opened)
+    processing = asyncio.ensure_future(
+        FileProcessor(tmp_path).process("report.pdf", arriving(b"%PDF"))
+    )
+    _ = await asyncio.to_thread(writing.wait)
+
+    _ = processing.cancel()
+    await asyncio.sleep(0)
+    let_through.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        _ = await processing
+    assert held[0].closed_while_writing is False
+    assert _everything_under(tmp_path) == []
+
+
+async def test_being_cancelled_while_the_file_is_put_in_place_finishes_putting_it_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = (tmp_path / "report.pdf").write_bytes(b"the earlier report")
+    replacing = threading.Event()
+    let_through = threading.Event()
+    replace = Path.replace
+
+    def held_replace(path: Path, target: Path) -> Path:
+        replacing.set()
+        _ = let_through.wait()
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", held_replace)
+    processing = asyncio.ensure_future(
+        FileProcessor(tmp_path).process("report.pdf", arriving(b"%PDF", b"-1.7"))
+    )
+    _ = await asyncio.to_thread(replacing.wait)
+
+    _ = processing.cancel()
+    await asyncio.sleep(0)
+    let_through.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        _ = await processing
+    # A rename cannot be stopped half way: the file is in place whole, and no part is left.
+    assert _everything_under(tmp_path) == ["report.pdf"]
+    assert (tmp_path / "report.pdf").read_bytes() == b"%PDF-1.7"
