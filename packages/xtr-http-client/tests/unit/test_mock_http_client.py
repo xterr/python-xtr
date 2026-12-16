@@ -263,6 +263,15 @@ async def test_the_options_the_request_was_made_with_are_the_merged_ones() -> No
         assert options["max_redirects"] == 20
 
 
+async def test_a_client_asked_not_to_keep_bodies_answers_with_bodies_read_once() -> None:
+    client = MockHttpClient(MockResponse(b"hello")).with_options(buffer=False)
+
+    async with await client.request("GET", URL) as response:
+        assert await response.get_content() == b"hello"
+        with pytest.raises(TransportError, match="read once"):
+            _ = await response.get_content()
+
+
 async def test_a_form_holding_a_file_reaches_the_script_as_it_was_given() -> None:
     file = io.BytesIO(b"plain bytes")
     seen: list[object] = []

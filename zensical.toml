@@ -177,6 +177,7 @@ modules = [
   "packages/xtr-dotenv/src/xtr_dotenv",
   "packages/xtr-event-dispatcher-contracts/src/xtr_event_dispatcher_contracts",
   "packages/xtr-event-dispatcher/src/xtr_event_dispatcher",
+  "packages/xtr-gotenberg/src/xtr_gotenberg",
   "packages/xtr-http-client-contracts/src/xtr_http_client_contracts",
   "packages/xtr-http-client/src/xtr_http_client",
   "packages/xtr-http-foundation/src/xtr_http_foundation",

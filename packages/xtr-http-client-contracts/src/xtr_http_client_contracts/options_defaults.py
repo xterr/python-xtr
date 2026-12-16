@@ -26,6 +26,8 @@ OPTIONS_DEFAULTS: Final[RequestOptions] = {
     "http_version": None,
     # Every URL is absolute until a caller says otherwise.
     "base_uri": None,
+    # The body is kept, so it can be read as often as a caller likes.
+    "buffer": True,
     # 60 seconds: long enough for a slow server, short enough to free the
     # connection.
     "timeout": None,

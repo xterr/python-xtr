@@ -79,6 +79,27 @@ async def test_the_requests_of_a_profiled_request_are_collected() -> None:
     assert "******" in str(requests[0]["request_body"])
 
 
+async def test_a_header_a_request_names_is_masked_in_the_panel() -> None:
+    async with await _kernel(_PROFILER_ON).boot() as booted:
+        collector = await booted.container.get(HttpClientDataCollector)
+        default = await booted.container.get(HttpClientInterface)
+
+        collector.begin_request()
+        async with await default.request(
+            "POST",
+            "https://api.test/hooks",
+            headers={"X-Hook-Headers": "planted-hook-credential"},
+            extra={"trace_masked_headers": ("X-Hook-Headers",)},
+        ):
+            pass
+
+        data = collector.late_collect(collector.collect(_PROFILED), _PROFILED)
+
+    requests = cast("list[dict[str, object]]", data["requests"])
+    assert "X-Hook-Headers: ******" in cast("list[str]", requests[0]["request_headers"])
+    assert "planted-hook-credential" not in str(data)
+
+
 async def test_with_the_profiler_off_the_panel_is_not_registered() -> None:
     async with await _kernel().boot() as booted:
         assert not booted.container.has(HttpClientDataCollector)

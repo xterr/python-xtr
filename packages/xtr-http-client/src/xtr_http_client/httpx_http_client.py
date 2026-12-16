@@ -12,8 +12,8 @@ from xtr_http_message import Request
 from xtr_service_contracts import ResetInterface
 
 from .http_client_mixin import HttpClientMixin
-from .internal.httpx_clients import HttpxClients
-from .internal.httpx_errors import timed_out, transport_error
+from .internal.httpx_clients import HttpxClients, idle_timeout
+from .internal.httpx_errors import pool_timed_out, timed_out, transport_error
 from .internal.httpx_redirect import exchange
 from .internal.httpx_request import (
     assemble_headers,
@@ -22,7 +22,9 @@ from .internal.httpx_request import (
     pin_host,
     target_url,
 )
+from .internal.keeps_body import keeps_body
 from .internal.reachable_url import reachable_url
+from .internal.retry_options import replays_body
 from .response.httpx_response import to_http_response
 
 if TYPE_CHECKING:
@@ -61,7 +63,9 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
     a trust store, a protocol version and the deadlines all decide what a
     connection is, so each combination of them gets a pool, and
     ``max_host_connections`` is each pool's ceiling across every host it
-    reaches.
+    reaches. A request finding every connection of its pool held — by answers
+    not yet read to their end nor closed — waits for one for its ``timeout``,
+    then fails with a :class:`TransportTimeoutError` naming that ceiling.
 
     A host a request pins to an address through ``resolve`` stays pinned for
     the requests after it, in the pool it went through; :meth:`reset` forgets
@@ -118,7 +122,8 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
             The response, with its status and headers already in.
 
         Raises:
-            TransportTimeoutError: When no answer came in time.
+            TransportTimeoutError: When no answer came in time, or no
+                connection came free within ``timeout``.
             InvalidArgumentError: For an invalid method, URL or option.
             TransportError: When no answer came.
         """
@@ -142,7 +147,8 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
             The response, with its status and headers already in.
 
         Raises:
-            TransportTimeoutError: When no answer came in time.
+            TransportTimeoutError: When no answer came in time, or no
+                connection came free within ``timeout``.
             InvalidArgumentError: For an invalid method, URL or option, and
                 for a body given both with the request and as an option.
             TransportError: When no answer came.
@@ -227,9 +233,14 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
                     outgoing,
                     _basic_credentials(options, headers),
                     _hops(options.get("max_redirects")),
+                    replays=replays_body(options),
                 )
         except TimeoutError as error:
             raise timed_out(url) from error
+        except httpx.PoolTimeout as error:
+            raise pool_timed_out(
+                url, self._clients.max_connections, idle_timeout(options)
+            ) from error
         except (httpx.HTTPError, httpx.InvalidURL) as error:
             raise transport_error(error, url) from error
 
@@ -241,6 +252,7 @@ class HttpxHttpClient(HttpClientMixin, HttpClientInterface, ResetInterface):
             options.get("user_data"),
             deadline=deadline,
             decode=not carries(headers, "accept-encoding"),
+            buffer=keeps_body(options),
         )
 
 

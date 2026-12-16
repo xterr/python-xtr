@@ -7,14 +7,16 @@ from typing import TYPE_CHECKING, Self, override
 from xtr_http_client_contracts import HttpResponseInterface
 
 from xtr_http_client.exception import InvalidArgumentError, TransportError
+from xtr_http_client.internal.keeps_body import keeps_body
 from xtr_http_client.internal.mock_head import scripted_message
 from xtr_http_client.internal.mock_info import issued_info
 from xtr_http_client.internal.response_body import ResponseBody
+from xtr_http_client.internal.unbuffered_body import UnbufferedBody
 
 from .http_response import HttpResponse
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Iterable, Mapping, Sequence
     from types import TracebackType
 
     from xtr_http_message import Response
@@ -109,7 +111,9 @@ class MockResponse(HttpResponseInterface):
         Args:
             method: The method the request was made with.
             url: The URL it was made to, resolved.
-            options: The options it was made with, merged.
+            options: The options it was made with, merged. ``buffer=False``
+                among them makes the body one that is read once and kept
+                nowhere, as a real transfer's would be.
 
         Returns:
             This response, now readable.
@@ -127,9 +131,10 @@ class MockResponse(HttpResponseInterface):
         if isinstance(error, str) and error:
             raise TransportError(error)
 
+        pieces = _arriving(self._pieces)
         self._issued = HttpResponse(
             self._message,
-            ResponseBody(_arriving(self._pieces)),
+            ResponseBody(pieces) if keeps_body(options) else UnbufferedBody(pieces),
             issued_info(self._info, self._message, method, url, options),
         )
 
@@ -368,7 +373,7 @@ def _scripted(body: bytes | str | Iterable[bytes]) -> tuple[Iterable[bytes], int
     return ([whole] if whole else []), len(whole)
 
 
-async def _arriving(pieces: Iterable[bytes]) -> AsyncIterator[bytes]:
+async def _arriving(pieces: Iterable[bytes]) -> AsyncGenerator[bytes]:
     """The scripted pieces, handed over as a transfer would produce them."""
     for piece in pieces:
         yield piece

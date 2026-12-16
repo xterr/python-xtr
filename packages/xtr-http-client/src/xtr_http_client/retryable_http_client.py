@@ -9,6 +9,7 @@ from xtr_http_client_contracts import HttpClientInterface
 from xtr_service_contracts import ResetInterface
 
 from .exception import InvalidArgumentError, TransportError
+from .internal.keeps_body import response_keeps_body
 from .internal.option_merge import as_options
 from .internal.retry_count_response import with_retry_count
 from .internal.retry_options import (
@@ -66,6 +67,11 @@ class RetryableHttpClient(HttpClientInterface, ResetInterface):
     allowed, so the request is made at most that many times plus one; and a
     body that cannot be produced twice is sent once, because a second attempt
     would send a request that is not the one that failed.
+
+    A response to a request made with ``buffer=False`` — given with the
+    request, or as the wrapped client's own default — is decided on without
+    its body, which is read once and by the caller: a retried attempt is
+    cancelled unread, and a strategy asking to see the body is taken as a "no".
 
     The ``base_uri`` option may name several, and then each attempt moves one
     along it — the way a client is pointed at a second host rather than at the
@@ -290,6 +296,10 @@ class RetryableHttpClient(HttpClientInterface, ResetInterface):
     ) -> tuple[bool, bytes | None]:
         """Whether to try again, and the body that had to be read to say so.
 
+        A body that is not kept is never read here: it is read once, and that
+        read is the caller's. A strategy asking for it is answered as a "no",
+        and the response goes back with its body unread.
+
         Raises:
             InvalidArgumentError: When the strategy asks for the body and
                 then will not decide with it either, which leaves nobody
@@ -298,6 +308,8 @@ class RetryableHttpClient(HttpClientInterface, ResetInterface):
         decision = await self._strategy.should_retry(context, None, None)
         if decision is not None:
             return decision, None
+        if not response_keeps_body(response, context.options):
+            return False, None
 
         content = await response.get_content(throw=False)
         decision = await self._strategy.should_retry(context, content, None)

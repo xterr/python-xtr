@@ -34,7 +34,9 @@ class RetryStrategyInterface(Protocol):
         ``None`` is the third answer: "not without the body". The client then
         reads the whole body and asks again with it — once. Answering ``None``
         a second time is a strategy that cannot decide, and is reported as
-        such rather than taken for a "no".
+        such rather than taken for a "no". A body the request asked not to be
+        kept, with ``buffer=False``, is the caller's to read: the client does
+        not read it, and takes ``None`` for a "no".
 
         Args:
             context: The attempt, and whatever came back from it.

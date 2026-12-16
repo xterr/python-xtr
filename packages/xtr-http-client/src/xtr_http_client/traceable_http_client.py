@@ -10,6 +10,8 @@ from xtr_http_client_contracts import HttpClientInterface, HttpResponseInterface
 from xtr_service_contracts import ResetInterface
 
 from .exception import TransportError
+from .internal.keeps_body import response_keeps_body
+from .internal.masked_header_names import masked_header_names
 from .internal.option_merge import as_options
 
 if TYPE_CHECKING:
@@ -42,13 +44,15 @@ class TracedRequest(TypedDict):
             ``body`` and ``json`` when ``extra.trace_content`` turned the
             bodies off, and with every credential (``auth_basic``,
             ``auth_bearer``, an ``Authorization``, ``Cookie`` or
-            ``Proxy-Authorization`` header) written as ``"***"``.
+            ``Proxy-Authorization`` header, and every header
+            ``extra.trace_masked_headers`` names) written as ``"***"``.
         info: What the transfer knew about itself when the response arrived.
             Empty until it arrives, and carrying ``error`` alone when nothing
             does.
         content: Every byte of the body, once the caller has read it;
-            ``None`` while nobody has, and ``False`` when
-            ``extra.trace_content`` turned the bodies off.
+            ``None`` while nobody has — and for good when ``buffer=False``
+            said not to keep the body, which the caller alone reads — and
+            ``False`` when ``extra.trace_content`` turned the bodies off.
     """
 
     method: str
@@ -88,9 +92,14 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
     The bodies are the costly half of a record and the half most likely to
     carry a credential, so ``extra={"trace_content": False}`` leaves them out:
     the ``body`` and ``json`` that were sent are dropped from ``options``, and
-    ``content`` is ``False`` rather than the bytes. Nothing is recorded at all
-    for a request made while ``disabled`` says so, which is how a profiler
-    that collects per request stops collecting between them.
+    ``content`` is ``False`` rather than the bytes. A request made with
+    ``buffer=False`` — given with the request, or as the wrapped client's own
+    default — keeps the body it sent in the record but not the one it got
+    back: that body is read once, by the caller, so the response is handed
+    back as the wrapped client answered it, and ``content`` stays ``None``.
+    Nothing is recorded at all for a request made while ``disabled`` says so,
+    which is how a profiler that collects per request stops collecting between
+    them.
 
     The record is the point, so a copy made by :meth:`with_options` shares it:
     narrowing a client for one job hands out another way of making requests,
@@ -98,7 +107,10 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
     The record keeps the last :attr:`MAX_TRACES` requests, so a client that
     is never reset does not grow without bound, and it never keeps a
-    credential as it was sent.
+    credential as it was sent. A header only the service it goes to knows
+    to be a credential is named by the request that sends it, in
+    ``extra={"trace_masked_headers": ("X-Signature",)}`` — one name or a
+    collection, whatever their case — and is kept masked as well.
 
     A ``recorder`` is handed each record the moment it is written — the live
     record, filled in afterwards like the one in the list — so whoever keeps
@@ -266,7 +278,8 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
         Returns:
             The response wrapped so that reading its body writes the bytes
-            down, or the response as it came when the bodies are not kept.
+            down, or the response as it came when the bodies are not kept or
+            the body it came with is not.
 
         Raises:
             TransportError: When no answer came, with what went wrong written
@@ -282,7 +295,9 @@ class TraceableHttpClient(HttpClientInterface, ResetInterface):
 
         trace["info"] = _recorded_info(response)
 
-        if trace["content"] is False:
+        # A body that is not kept is read once, and by the caller: reading it
+        # into the record would take it from them.
+        if trace["content"] is False or not response_keeps_body(response, trace["options"]):
             return response
 
         return _TracedResponse(response, trace)
@@ -306,7 +321,11 @@ def _without_bodies(options: RequestOptions) -> RequestOptions:
 
 
 def _masked(options: RequestOptions) -> RequestOptions:
-    """``options`` with every credential they carry written as ``"***"``."""
+    """``options`` with every credential they carry written as ``"***"``.
+
+    That is the credentials by name, and the headers the request itself names
+    as carrying one in ``extra.trace_masked_headers``.
+    """
     if not _SECRET_OPTIONS.intersection(options) and "headers" not in options:
         return options
     masked: dict[str, object] = {
@@ -315,9 +334,9 @@ def _masked(options: RequestOptions) -> RequestOptions:
     }
     headers = options.get("headers")
     if headers is not None:
+        secret = _SECRET_HEADERS | masked_header_names(options)
         masked["headers"] = {
-            name: _MASK if name.lower() in _SECRET_HEADERS else value
-            for name, value in headers.items()
+            name: _MASK if name.lower() in secret else value for name, value in headers.items()
         }
     return as_options(masked)
 

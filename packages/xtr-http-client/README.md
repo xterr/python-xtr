@@ -62,12 +62,15 @@ Three things in that are worth saying out loud.
   because of the status: a 404 or a 503 is an answer. The body is read when it is asked for.
 - **The body is read on demand and kept** — in a temporary file past 2 MiB — so
   `await response.get_content()` twice reads the same bytes twice, and `response.get_body()` is
-  the message stream over that same kept body.
+  the message stream over that same kept body. A body too large to keep is asked for with
+  `buffer=False`, and [read once](#reading-a-large-body-once).
 - **A response holds a connection until it is done with.** Leaving the `async with` block
   closes the body, which frees the connection; `await response.cancel()` does it mid-transfer.
   A response that is neither read to the end nor closed is never freed for you — closing needs
   an `await` no finalizer can make — so it keeps its connection, and enough of them exhaust the
-  pool. Always use the `async with`, or read the body.
+  pool. A request that then finds every connection held waits for one for its `timeout` — 60
+  seconds unless set — and fails with `TransportTimeoutError` naming `max_host_connections`.
+  Always use the `async with`, or read the body.
 
 `get_content()` and `to_array()` are where an unsuccessful status *is* raised —
 `RedirectionError`, `ClientError`, `ServerError`. Pass `throw=False` to read the body a 4xx
@@ -105,6 +108,34 @@ is resolved against `base_uri`, a `query` option is merged into the URI, and `au
 applies only where the request carries no `Authorization` of its own. A `body` or `json`
 option alongside a request that already has a body is refused rather than merged.
 
+### Reading a large body once
+
+A download larger than memory, or one passed straight on, is made with `buffer=False`: the
+body is then read forward, straight off the network, and kept nowhere — no temporary file, and
+nothing in memory beyond the piece being handed over:
+
+```python
+import hashlib
+
+digest = hashlib.sha256()
+
+async with await client.request("GET", "exports/2026.tar", buffer=False) as response:
+    body = response.get_body()
+    while piece := await body.read(65536):
+        digest.update(piece)
+```
+
+Each `read` hands over what arrives next, and what it handed over is gone. `get_content()` and
+`to_array()` still read the whole body — while none of it has been read; once any of it has, they
+raise `TransportError`, and the stream's `get_contents()`, `rewind()` and `seek()` raise
+`RuntimeError`, leaving the reader where it was. The connection goes back to its pool once the
+body is read to its end, or when the response is closed; until then it is one of the
+`max_host_connections`, which a request may
+[find all held](#httpxhttpclient--the-one-that-opens-connections). `buffer=False` can be a
+client's default too (`client.with_options(buffer=False)`); `RetryableHttpClient`,
+`TraceableHttpClient` and the profiler panel never read such a body, wherever the option was
+given.
+
 ### Options
 
 Every call takes the contract's [`RequestOptions`](../xtr-http-client-contracts#request-options)
@@ -131,6 +162,45 @@ file is read synchronously while the body is sent, which suits uploads of a mode
 holds one scalar — a string, bytes, a number, a boolean (`true`/`false`) or `None` — or a list of
 them, one part each; a nested value is refused with `InvalidArgumentError` naming the field, so
 encode it (as JSON, say) first.
+
+A file of any size goes as a [`MultipartFile`](../xtr-http-client-contracts#request-options) —
+bytes, an `os.PathLike` path or an async iterable of bytes, anything else (a `bytearray` or a
+file object included) refused with `InvalidArgumentError` — and the body is written out while
+it is sent, never held:
+
+```python
+from pathlib import Path
+
+from xtr_http_client_contracts import MultipartFile
+
+response = await client.request(
+    "POST",
+    "upload",
+    body={"caption": "hi", "report": MultipartFile(Path("q3.pdf"), "q3.pdf")},
+)
+```
+
+- Every value is a part, in the mapping's order. A path is checked before anything is sent —
+  one naming no file is refused with `InvalidArgumentError` — and read 64 KiB at a time in a
+  worker thread, so the event loop never waits on the disk. A binary file object beside a
+  `MultipartFile` is read the same way, from its start.
+- Several files go under one name as a list or a tuple of `MultipartFile` —
+  `body={"files": [MultipartFile(...), MultipartFile(...)]}` — one part per file, the name
+  repeated, in the list's order. Such a list holds files alone: a plain value or a file object
+  in it is refused with `InvalidArgumentError` naming the field.
+- The body declares a `Content-Length` when every size is known — bytes, paths, file objects
+  that can seek — and goes chunked once an async iterable is among the parts.
+- A form holding an async iterable — one file of a list is enough — or a binary file object
+  that cannot seek is sent once: `RetryableHttpClient` makes a single attempt, and a 307 or 308,
+  which repeats the body, fails with `TransportError` — here and through
+  `NoPrivateNetworkHttpClient` alike. Bytes, paths and file objects that seek are read again
+  from the start.
+- `TraceableHttpClient` and the profiler keep the mapping as it was given and never read a file.
+
+A server that reads nothing but multipart forms is sent one without a file too: set
+`Content-Type: multipart/form-data; boundary=...` and a plain mapping goes as multipart with
+that boundary and a `Content-Length`. A multipart content type naming no boundary asks for
+nothing — leave the content type out then.
 
 `with_options()` turns options into the defaults of another client of the same type, leaving
 the one everyone else holds as it was:
@@ -160,7 +230,9 @@ async with HttpxHttpClient({"timeout": 5}, max_host_connections=4) as client:
 - Connections are pooled by *how* they connect rather than by host: a proxy, a trust store, a
   client certificate, the protocol version and the deadlines each decide what a connection is,
   so every combination of them gets a pool, made the first time something asks for it.
-  `max_host_connections` is each pool's ceiling across every host it reaches.
+  `max_host_connections` is each pool's ceiling across every host it reaches. A request finding
+  every connection of its pool held waits for one to come free for its `timeout`, then fails
+  with `TransportTimeoutError` naming that ceiling; `max_duration`, when set, bounds the wait too.
 - **Proxy settings are read from the environment** — `http_proxy`, `https_proxy`, `no_proxy` —
   and are part of what picks a pool, so changing them asks for a different pool rather than
   being ignored. The `proxy` option overrides them per request.
@@ -237,8 +309,9 @@ a thousand clients that failed together do not come back together.
 
 `RetryStrategyInterface` is the seam for a strategy of your own: `should_retry(context,
 content, error)` answers `True`, `False`, or `None` for "not without the body" — the client
-then reads the whole body and asks once more with it — and `get_delay(...)` says how long to
-wait in milliseconds. `RetryContext` carries the attempt as it went out: the method, the
+then reads the whole body and asks once more with it, unless it is a body `buffer=False` asked
+not to keep: that one is the caller's to read, so `None` is taken as "no" and the answer goes
+back unread — and `get_delay(...)` says how long to wait in milliseconds. `RetryContext` carries the attempt as it went out: the method, the
 resolved URL, the merged options, the `retry_count`, the response or `None`, and
 `get_status_code()`, which is `0` when nothing answered.
 
@@ -284,11 +357,15 @@ reads the body. So a trace read mid-request says how far it has got rather than 
 
 The bodies are the costly half of a record and the half most likely to carry a credential, so
 `extra={"trace_content": False}` leaves them out: `body` and `json` are dropped from `options`
-and `content` is `False` rather than bytes. Pass `disabled=lambda: ...` to record nothing while
+and `content` is `False` rather than bytes. A request made with `buffer=False` keeps what it
+sent but never the body it got back, which is the caller's to read once: the response comes
+back untouched and `content` stays `None`. Pass `disabled=lambda: ...` to record nothing while
 it says so. `auth_basic`, `auth_bearer` and an `Authorization`, `Cookie` or
-`Proxy-Authorization` header are always recorded as `"***"`. There is one record per client and
-its copies, keeping the last `TraceableHttpClient.MAX_TRACES` (1000) requests; `reset()` clears
-it.
+`Proxy-Authorization` header are always recorded as `"***"`, and so is every header the request
+names in `extra={"trace_masked_headers": ("X-Signature",)}` — one name or a collection, whatever
+their case — for a credential only the service it goes to calls one. There is one record per
+client and its copies, keeping the last `TraceableHttpClient.MAX_TRACES` (1000) requests;
+`reset()` clears it.
 
 ### `NoPrivateNetworkHttpClient` — refuse what leads inwards
 
@@ -377,8 +454,9 @@ mid-test, keeping the count; `reset()` clears the count, keeping the answers.
 `MockResponse(body, info)` writes out the answer: `body` is bytes, text, or an iterable of
 bytes handed over a piece at a time, and `info` is what the transfer is to claim about itself —
 `http_code` (200 when left out), `response_headers`, and `error` for a transfer that is to fail
-rather than answer. Any other entry is carried through to `get_info()`.
-`JsonMockResponse(value, info)` encodes a value and labels it `application/json` unless the
+rather than answer. Any other entry is carried through to `get_info()`. Issued for a request
+made with `buffer=False` — or through a client whose defaults say so — its body is read once, as
+a real transfer's would be. `JsonMockResponse(value, info)` encodes a value and labels it `application/json` unless the
 script named a content type of its own, and `JsonMockResponse.from_file(path)` reads a recorded
 document — now rather than when the response is issued, so a wrong path is reported where it
 was written.
@@ -397,9 +475,11 @@ the client service it went through (`http_client`, or `http_client_<name>` for a
 the method, the URL, the status, how long the answer took to arrive, the error when none did, the
 request's headers and body, the response's headers and the size of the body read — with the
 request count, the failures (an error, or a 4xx or 5xx) and the total time on top. Credentials —
-`Authorization`, `Proxy-Authorization`, cookies, `X-Api-Key`, and any header or body field named
-like a password, a secret, a token or an API key — are kept as `******`, and a request made with
-`extra={"trace_content": False}` keeps no bodies.
+`Authorization`, `Proxy-Authorization`, cookies, `X-Api-Key`, any header or body field named
+like a password, a secret, a token or an API key, and any header the request names in
+`extra={"trace_masked_headers": ...}` — are kept as `******`, a request made with
+`extra={"trace_content": False}` keeps no bodies, and the response body of one made with
+`buffer=False` shows as not kept.
 
 The records belong to the request being profiled, so requests served at once never mix. A client
 that is traced only for the panel (`tracing` left off) records nothing outside a profiled request.
@@ -525,8 +605,8 @@ The hierarchy is the [contract's](../xtr-http-client-contracts#errors), re-expor
 | Error | Raised when |
 |---|---|
 | `HttpClientError` | the root of all of them |
-| `TransportError` | no answer came — a refused connection, a broken transfer, a cancelled response, a guarded address |
-| `TransportTimeoutError` | no answer came in time; a `TransportError` |
+| `TransportError` | no answer came — a refused connection, a broken transfer, a cancelled response, a guarded address — or a body not kept is read whole after being read from |
+| `TransportTimeoutError` | no answer came in time, or no pooled connection came free within `timeout`; a `TransportError` |
 | `HttpError` | there is an answer and it is not a success |
 | `RedirectionError` | a 3xx read with `throw`, once `max_redirects` was reached |
 | `ClientError` | a 4xx read with `throw` |

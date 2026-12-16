@@ -10,6 +10,7 @@ from xtr_http_message import Response
 from xtr_http_client.internal.httpx_body import HttpxBody
 from xtr_http_client.internal.httpx_redirect import next_hop
 from xtr_http_client.internal.response_body import ResponseBody
+from xtr_http_client.internal.unbuffered_body import UnbufferedBody
 
 from .http_response import HttpResponse
 
@@ -39,6 +40,7 @@ async def to_http_response(  # noqa: PLR0913 — one call site, and every part a
     *,
     deadline: float | None = None,
     decode: bool = True,
+    buffer: bool = True,
 ) -> HttpResponse:
     """Return the response for an answer whose head has arrived.
 
@@ -59,6 +61,8 @@ async def to_http_response(  # noqa: PLR0913 — one call site, and every part a
         decode: Whether the body is to be handed over decoded. It is, unless
             the caller asked for an encoding outright — in which case what
             they asked for is what they get, as it arrived.
+        buffer: Whether the body is kept to be read again. ``False`` reads it
+            once, straight off the transfer, keeping nothing.
 
     Returns:
         The response, ready to be read.
@@ -71,7 +75,8 @@ async def to_http_response(  # noqa: PLR0913 — one call site, and every part a
         response.reason_phrase,
     )
     pieces = response.aiter_bytes() if decode else response.aiter_raw()
-    body = ResponseBody(HttpxBody(response, pieces, deadline))
+    transfer = HttpxBody(response, pieces, deadline)
+    body = ResponseBody(transfer) if buffer else UnbufferedBody(transfer)
 
     return HttpResponse(
         message,

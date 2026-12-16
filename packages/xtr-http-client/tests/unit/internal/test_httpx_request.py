@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from typing import TYPE_CHECKING, BinaryIO, cast
 
 import anyio.lowlevel
 import httpx
 import pytest
+from xtr_http_client_contracts import MultipartFile
 from xtr_http_message import Request
 
 from xtr_http_client.exception import InvalidArgumentError, TransportError
@@ -19,6 +21,7 @@ from xtr_http_client.internal.httpx_request import (
     pin_host,
     target_url,
 )
+from xtr_http_client.internal.multipart_stream import MultipartStream
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Mapping, Sequence
@@ -282,6 +285,153 @@ async def test_a_content_type_naming_no_usable_boundary_is_left_for_the_backend_
     _ = await assemble_payload(Request("POST", "/"), {"body": {"data": io.BytesIO(b"x")}}, headers)
 
     assert headers == [("Accept", "*/*")]
+
+
+async def test_a_mapping_holding_a_multipart_file_is_streamed_with_its_length(
+    tmp_path: Path,
+) -> None:
+    scan = tmp_path / "scan.pdf"
+    _ = scan.write_bytes(b"%PDF")
+    headers: list[tuple[str, str]] = [("Accept", "*/*")]
+
+    payload = await assemble_payload(
+        Request("POST", "/"),
+        {"body": {"caption": "hello", "scan": MultipartFile(scan, "scan.pdf")}},
+        headers,
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    body = b"".join([chunk async for chunk in payload.content])
+    assert headers == [
+        ("Accept", "*/*"),
+        ("Content-Type", payload.content.content_type),
+        ("Content-Length", str(len(body))),
+    ]
+    assert (payload.form, payload.document, payload.files) == (None, None, None)
+
+
+async def test_a_mapping_holding_a_list_of_multipart_files_is_streamed_with_its_length() -> None:
+    headers: list[tuple[str, str]] = []
+
+    payload = await assemble_payload(
+        Request("POST", "/"),
+        {"body": {"files": [MultipartFile(b"a", "a.txt"), MultipartFile(b"b", "b.txt")]}},
+        headers,
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    body = b"".join([chunk async for chunk in payload.content])
+    assert body.count(b'name="files"; filename=') == 2
+    assert headers == [
+        ("Content-Type", payload.content.content_type),
+        ("Content-Length", str(len(body))),
+    ]
+
+
+async def test_a_list_mixing_a_multipart_file_and_a_plain_value_is_refused() -> None:
+    headers: list[tuple[str, str]] = []
+
+    with pytest.raises(InvalidArgumentError, match='field "files" holds a MultipartFile beside'):
+        _ = await assemble_payload(
+            Request("POST", "/"),
+            {"body": {"files": [MultipartFile(b"a", "a.txt"), "plain"]}},
+            headers,
+        )
+
+    assert headers == []
+
+
+async def test_a_multipart_file_produced_as_it_goes_leaves_the_length_unsaid() -> None:
+    headers: list[tuple[str, str]] = []
+
+    payload = await assemble_payload(
+        Request("POST", "/"),
+        {"body": {"log": MultipartFile(_pieces(b"x"), "log.txt")}},
+        headers,
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    assert headers == [("Content-Type", payload.content.content_type)]
+
+
+@pytest.mark.parametrize("content_type", ["multipart/form-data", "application/json"])
+async def test_a_multipart_file_replaces_a_content_type_naming_no_boundary(
+    content_type: str,
+) -> None:
+    headers = [("Content-Type", content_type)]
+
+    payload = await assemble_payload(
+        Request("POST", "/"), {"body": {"notes": MultipartFile(b"x", "notes.txt")}}, headers
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    assert headers[0] == ("Content-Type", payload.content.content_type)
+
+
+async def test_a_multipart_file_keeps_the_boundary_the_caller_named() -> None:
+    headers = [("Content-Type", "multipart/form-data; boundary=xtr-boundary")]
+
+    payload = await assemble_payload(
+        Request("POST", "/"), {"body": {"notes": MultipartFile(b"x", "notes.txt")}}, headers
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    assert headers[0] == ("Content-Type", "multipart/form-data; boundary=xtr-boundary")
+    assert (await anext(aiter(payload.content))).startswith(b"--xtr-boundary\r\n")
+
+
+async def test_a_form_without_a_file_is_multipart_once_the_caller_names_a_boundary() -> None:
+    headers = [("Content-Type", "multipart/form-data; boundary=b0")]
+
+    payload = await assemble_payload(
+        Request("POST", "/"), {"body": {"url": "https://example.com", "landscape": True}}, headers
+    )
+
+    assert isinstance(payload.content, MultipartStream)
+    body = b"".join([chunk async for chunk in payload.content])
+    assert body == (
+        b'--b0\r\nContent-Disposition: form-data; name="url"\r\n\r\nhttps://example.com\r\n'
+        b'--b0\r\nContent-Disposition: form-data; name="landscape"\r\n\r\ntrue\r\n'
+        b"--b0--\r\n"
+    )
+    assert headers == [
+        ("Content-Type", "multipart/form-data; boundary=b0"),
+        ("Content-Length", str(len(body))),
+    ]
+
+
+async def test_a_form_without_a_file_under_a_multipart_type_naming_no_boundary_is_left_alone() -> (
+    None
+):
+    headers = [("Content-Type", "multipart/form-data")]
+
+    payload = await assemble_payload(Request("POST", "/"), {"body": {"a": "1"}}, headers)
+
+    assert payload.form == {"a": "1"}
+    assert headers == [("Content-Type", "multipart/form-data")]
+
+
+async def test_a_form_with_a_file_object_under_a_named_boundary_is_left_to_the_backend() -> None:
+    file = io.BytesIO(b"x")
+    headers = [("Content-Type", "multipart/form-data; boundary=b0")]
+
+    payload = await assemble_payload(Request("POST", "/"), {"body": {"data": file}}, headers)
+
+    assert payload.files == {"data": ("unknown", file, "application/octet-stream")}
+
+
+async def test_a_multipart_file_naming_no_file_is_refused_before_anything_is_built(
+    tmp_path: Path,
+) -> None:
+    missing = tmp_path / "absent.pdf"
+    headers: list[tuple[str, str]] = []
+
+    with pytest.raises(InvalidArgumentError, match=re.escape(str(missing))):
+        _ = await assemble_payload(
+            Request("POST", "/"), {"body": {"scan": MultipartFile(missing, "a.pdf")}}, headers
+        )
+
+    assert headers == []
 
 
 async def test_a_text_body_is_sent_as_it_is() -> None:

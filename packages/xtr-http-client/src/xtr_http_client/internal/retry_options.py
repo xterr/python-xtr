@@ -1,14 +1,30 @@
-"""The options a retrying client reads, rewrites and keeps to itself."""
+"""The options a retrying client reads, rewrites and keeps to itself.
+
+Whether a body can be sent a second time is asked by a redirect repeating it too, so that
+answer, and the refusal of a hop it rules out, are here for both.
+"""
 
 from __future__ import annotations
 
+import io
 from collections.abc import AsyncIterable, Mapping, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from xtr_http_client.exception import TransportError
+
+from .multipart_part import multipart_files
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import RequestInterface
 
-__all__ = ["base_uri_rotation", "replays_body", "replays_request", "retries", "with_base_uri"]
+__all__ = [
+    "base_uri_rotation",
+    "refused_hop",
+    "replays_body",
+    "replays_request",
+    "retries",
+    "with_base_uri",
+]
 
 
 def base_uri_rotation(value: object) -> tuple[str, ...] | None:
@@ -82,9 +98,45 @@ def replays_body(options: Mapping[str, object]) -> bool:
     A body produced as it goes is gone once it has gone out: whatever
     produced it has been drained, and there is nothing left to send again. A
     request carrying one is made once, because a retry would send a request
-    with no body at all rather than the request that failed.
+    with no body at all rather than the request that failed. A form holding a
+    ``MultipartFile`` produced as it goes — alone or in a list of them — is such
+    a body, and so is one holding a binary file object that cannot seek: it is
+    read from where it stands, so a second reading finds it already at its end.
+    One whose files are all bytes, paths or file objects that seek is read
+    again from the start.
     """
-    return not isinstance(options.get("body"), AsyncIterable)
+    body = options.get("body")
+    if isinstance(body, Mapping):
+        return not any(_read_once(value) for value in cast("Mapping[str, object]", body).values())
+
+    return not isinstance(body, AsyncIterable)
+
+
+def _read_once(value: object) -> bool:
+    """Whether the form value ``value`` holds a file that can be read only once."""
+    if isinstance(value, (io.RawIOBase, io.BufferedIOBase)):
+        return not value.seekable()
+
+    return any(isinstance(file.content, AsyncIterable) for file in multipart_files(value))
+
+
+def refused_hop(url: str) -> TransportError:
+    """The error ending a redirect chain whose next hop would repeat a body sent once.
+
+    A 307 or 308 asks for the same request again, body and all; a body
+    :func:`replays_body` says cannot be sent again would go out empty, or not
+    at all, so the chain stops here and says why.
+
+    Args:
+        url: Where the hop would have gone.
+
+    Returns:
+        The error to raise.
+    """
+    return TransportError(
+        f'Cannot follow the redirect to "{url}": it repeats a request body produced as it was '
+        "sent, which cannot be sent again."
+    )
 
 
 def replays_request(request: RequestInterface) -> bool:

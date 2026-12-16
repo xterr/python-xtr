@@ -18,6 +18,7 @@ OPTION_NAMES = {
     "max_redirects",
     "http_version",
     "base_uri",
+    "buffer",
     "timeout",
     "max_duration",
     "max_connect_duration",

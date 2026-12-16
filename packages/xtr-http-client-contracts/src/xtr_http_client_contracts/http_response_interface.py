@@ -30,7 +30,9 @@ class HttpResponseInterface(ResponseInterface, Protocol):
       when ``throw`` is left on, and return the body when it is turned off.
     - **The body is kept.** It is read off the network on demand and kept —
       in a temporary file past 2 MiB — so it can be read again;
-      ``get_body()`` is an async stream over that kept body.
+      ``get_body()`` is an async stream over that kept body. A request made
+      with ``buffer=False`` keeps nothing: its body is read once, forward,
+      straight off the network.
     - **It holds a connection until it is done with.** Leaving an
       ``async with`` block closes the body, which frees the connection;
       :meth:`cancel` does the same mid-transfer.
@@ -94,7 +96,8 @@ class HttpResponseInterface(ResponseInterface, Protocol):
             Every byte of the body, empty when there was none.
 
         Raises:
-            TransportError: When the transfer failed or was cancelled.
+            TransportError: When the transfer failed or was cancelled, or
+                when a body not kept has already been read from.
             RedirectionError: On a 3xx once ``max_redirects`` was reached,
                 when ``throw``.
             ClientError: On a 4xx, when ``throw``.
@@ -115,7 +118,8 @@ class HttpResponseInterface(ResponseInterface, Protocol):
         Raises:
             DecodingError: When the body is empty or is not JSON.
             JsonError: When the body is JSON but not an object.
-            TransportError: When the transfer failed or was cancelled.
+            TransportError: When the transfer failed or was cancelled, or
+                when a body not kept has already been read from.
             RedirectionError: On a 3xx once ``max_redirects`` was reached,
                 when ``throw``.
             ClientError: On a 4xx, when ``throw``.

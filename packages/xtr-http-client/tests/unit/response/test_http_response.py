@@ -14,9 +14,17 @@ from xtr_http_client.exception import (
     TransportError,
 )
 from xtr_http_client.internal.response_body import ResponseBody
+from xtr_http_client.internal.unbuffered_body import UnbufferedBody
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+    from collections.abc import (
+        AsyncGenerator,
+        AsyncIterator,
+        Awaitable,
+        Callable,
+        Mapping,
+        Sequence,
+    )
 
 pytestmark = pytest.mark.anyio
 
@@ -285,6 +293,23 @@ async def test_a_body_that_will_not_read_is_reported_as_a_transport_error(
         _ = await response.get_content()
 
     assert caught.value.reason == "The response body is closed."
+
+
+async def test_a_body_not_kept_is_refused_whole_once_it_has_been_read_from() -> None:
+    async def once(*pieces: bytes) -> AsyncGenerator[bytes]:
+        for piece in pieces:
+            yield piece
+
+    response = HttpResponse(Response(200), UnbufferedBody(once(b"hel", b"lo")), {"url": URL})
+    first = await response.get_body().read(3)
+
+    with pytest.raises(TransportError, match="read once"):
+        _ = await response.get_content()
+    with pytest.raises(TransportError, match="read once"):
+        _ = await response.to_array()
+
+    assert first + await response.get_body().read(64) == b"hello"
+    await response.get_body().close()
 
 
 async def test_leaving_the_block_closes_the_body(responses: Responses) -> None:

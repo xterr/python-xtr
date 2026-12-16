@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING, Final, TypedDict, final
 
 from xtr_http_kernel.data_collector import RequestTrace, clone_var
 
+from xtr_http_client.internal.keeps_body import keeps_body
+from xtr_http_client.internal.masked_header_names import masked_header_names
+
 from ._masking import MASK, masked, masked_header_line, sensitive_header
 
 if TYPE_CHECKING:
@@ -47,8 +50,10 @@ class HttpClientDataCollector:
     it is read once the response has left, when they have. The records belong
     to the request being profiled — two served at once each see their own —
     and nothing is kept outside one. Credentials — an ``Authorization`` or a
-    cookie header, a body field named like a password, a secret or a token —
-    are kept as ``******``.
+    cookie header, a header the request names in
+    ``extra.trace_masked_headers``, a body field named like a password, a
+    secret or a token — are kept as ``******``. The body of a response to a request made with
+    ``buffer=False`` is the caller's alone, and is shown as not kept.
     """
 
     __slots__ = ("_trace",)
@@ -119,7 +124,8 @@ def _request(client: str, traced: TracedRequest) -> _RequestData:
         "request_body": _request_body(options) if kept else None,
         "response_headers": _response_headers(info),
         "response_size": len(content) if isinstance(content, bytes) else None,
-        "content_traced": kept,
+        # A body read once by the caller is never traced, whatever was kept of the request.
+        "content_traced": kept and keeps_body(options),
     }
 
 
@@ -129,10 +135,12 @@ def _failed(entry: _RequestData) -> bool:
 
 
 def _request_headers(options: RequestOptions) -> list[str]:
+    named = masked_header_names(options)
     lines: list[str] = []
     for name, value in options.get("headers", {}).items():
+        masked = sensitive_header(name) or name.lower() in named
         values = [value] if isinstance(value, str) else list(value)
-        lines += [f"{name}: {MASK if sensitive_header(name) else item}" for item in values]
+        lines += [f"{name}: {MASK if masked else item}" for item in values]
     return lines
 
 

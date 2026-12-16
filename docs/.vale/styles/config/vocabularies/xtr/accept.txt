@@ -39,3 +39,4 @@ GitLab
 GitHub
 awaitable
 [Pp]asskeys?
+[Gg]otenberg

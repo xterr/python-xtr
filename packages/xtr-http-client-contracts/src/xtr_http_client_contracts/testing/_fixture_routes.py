@@ -2,7 +2,8 @@
 
 Each route exists to put a client in one awkward position: a redirect it must follow or refuse,
 a length that does not match the body, a body compressed only in name, a transfer that never
-ends. ``_fixture_response`` holds how any of it reaches the wire.
+ends, a body as large as it is asked to be. ``_fixture_response`` holds how any of it reaches
+the wire.
 """
 
 from __future__ import annotations
@@ -61,6 +62,9 @@ _NOT_GZIP: Final = b"-" * 1000
 _BOUNDARY: Final = re.compile(r'^multipart/form-data;.*\bboundary=(?:"([^"]+)"|([^;\s"]+))')
 _PARAMETER: Final = re.compile(r'(\w+)="([^"]*)"')
 _DOCUMENTS: Final = {"documents": [{"id": "/json/1"}, {"id": "/json/2"}, {"id": "/json/3"}]}
+# 64 KiB of the 256 byte values in order: a whole number of turns, so pieces of it written one
+# after another keep the pattern going.
+_PATTERN: Final = bytes(range(256)) * 256
 
 
 def _echoing(status: int, *headers: tuple[str, str]) -> _Route:
@@ -177,15 +181,23 @@ async def _echo_posted(request: FixtureRequest, writer: StreamWriter) -> None:
 
 
 async def _echo_multipart(request: FixtureRequest, writer: StreamWriter) -> None:
-    """Answers the content type a body came with and every multipart part it held.
+    """Answers how a body was framed and every multipart part it held.
 
-    Each part is answered as its name, its file name, its content type — ``None`` for what the
-    part did not say — and its content, decoded byte for byte so binary content survives JSON.
-    A body that is not multipart holds no parts.
+    The framing is the content type the body came with, and the ``Content-Length`` and
+    ``Transfer-Encoding`` it was sent under — ``None`` for a header the request did not carry —
+    which is how a client is seen declaring a length or sending chunked. Each part is answered
+    as its name, its file name, its content type — ``None`` for what the part did not say — and
+    its content, decoded byte for byte so binary content survives JSON. A body that is not
+    multipart holds no parts.
     """
     content_type = request.header("content-type")
     body = pretty(
-        {"content-type": content_type or "?", "parts": _parts(content_type, request.body)}
+        {
+            "content-type": content_type or "?",
+            "content-length": request.header("content-length"),
+            "transfer-encoding": request.header("transfer-encoding"),
+            "parts": _parts(content_type, request.body),
+        }
     )
     await send(writer, head(request, Answer(200, (_JSON, length(body)))), body)
 
@@ -261,6 +273,23 @@ async def _gzip_broken(request: FixtureRequest, writer: StreamWriter) -> None:
     """Announces gzip and sends something else, so decoding must fail, not the transfer."""
     answer = Answer(200, (_HTML, ("Content-Encoding", "gzip"), length(_NOT_GZIP)))
     await send(writer, head(request, answer), _NOT_GZIP)
+
+
+async def _bytes(request: FixtureRequest, writer: StreamWriter) -> None:
+    """Answers as many bytes as ``size`` asks for, a piece at a time.
+
+    The body repeats the 256 byte values in order, so a client can tell every byte is where it
+    belongs, and it is written a piece at a time, so a body of any size can be asked for
+    without the server holding it. A size that is not a number asks for none.
+    """
+    sizes = [value for name, value in _parameters(request) if name == "size"]
+    size = int(sizes[-1]) if sizes and sizes[-1].isdigit() else 0
+    answer = Answer(
+        200, (("Content-Type", "application/octet-stream"), ("Content-Length", str(size)))
+    )
+    await send(writer, head(request, answer))
+    for start in range(0, size, len(_PATTERN)):
+        await send(writer, _PATTERN[: size - start])
 
 
 async def _json_index(request: FixtureRequest, writer: StreamWriter) -> None:
@@ -340,8 +369,10 @@ _ROUTES: Final[Mapping[str, _Route]] = {
     "/304": _not_modified,
     "/304/etag": _etag_route,
     "/307": _redirecting(307, "localhost", "/post"),
+    "/307/multipart": _redirecting(307, "localhost", "/multipart"),
     "/404": _echoing(404),
     "/404-gzipped": _gzipped_not_found,
+    "/bytes": _bytes,
     "/chunked": _chunked,
     "/chunked-broken": _chunked_broken,
     "/custom": _custom,

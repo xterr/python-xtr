@@ -21,6 +21,7 @@ members = [
     "xtr-dotenv",
     "xtr-event-dispatcher",
     "xtr-event-dispatcher-contracts",
+    "xtr-gotenberg",
     "xtr-http-client",
     "xtr-http-client-contracts",
     "xtr-http-foundation",
@@ -4777,6 +4778,67 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+]
+
+[[package]]
+name = "xtr-gotenberg"
+version = "7.10.0"
+source = { editable = "packages/xtr-gotenberg" }
+dependencies = [
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-http-client" },
+    { name = "xtr-http-client-contracts" },
+    { name = "xtr-logging-contracts" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "cryptography" },
+    { name = "jinja2" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pyyaml" },
+    { name = "ruff" },
+    { name = "ty" },
+    { name = "types-pyyaml" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-jinja" },
+    { name = "xtr-logging" },
+    { name = "xtr-stopwatch" },
+    { name = "xtr-storage" },
+    { name = "xtr-web-profiler" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "xtr-clock", editable = "packages/xtr-clock" },
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-http-client", editable = "packages/xtr-http-client" },
+    { name = "xtr-http-client-contracts", editable = "packages/xtr-http-client-contracts" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "cryptography", specifier = ">=46" },
+    { name = "jinja2", specifier = ">=3.1.6,<3.2" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-jinja", editable = "packages/xtr-jinja" },
+    { name = "xtr-logging", editable = "packages/xtr-logging" },
+    { name = "xtr-stopwatch", editable = "packages/xtr-stopwatch" },
+    { name = "xtr-storage", editable = "packages/xtr-storage" },
+    { name = "xtr-web-profiler", editable = "packages/xtr-web-profiler" },
 ]
 
 [[package]]
