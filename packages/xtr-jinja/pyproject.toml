@@ -1,6 +1,6 @@
 [project]
 name = "xtr-jinja"
-version = "7.10.0"
+version = "7.11.0"
 description = "Templates rendered through one shared async Jinja environment: a template folder per bundle the application can override, extensions, lint and debug commands, a compiled template cache and a profiler panel."
 readme = "README.md"
 authors = [
@@ -34,8 +34,8 @@ dependencies = [
     "jinja2>=3.1.6,<3.2",
     # The safe string an extension marks its HTML output with.
     "markupsafe>=2.1",
-    "xtr-clock>=7.10,<8",
-    "xtr-dependency-injection>=7.10,<8",
+    "xtr-clock>=7.11,<8",
+    "xtr-dependency-injection>=7.11,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -57,17 +57,17 @@ dev = [
     "ty>=0.0.83",
     # The commands, the profiler panel and the template extensions are wired only when the
     # application installs these too; the tests install them to cover each integration.
-    "xtr-console>=7.10,<8",
-    "xtr-http-kernel>=7.10,<8",
-    "xtr-web-profiler>=7.10,<8",
-    "xtr-translation>=7.10,<8",
-    "xtr-translation-contracts>=7.10,<8",
-    "xtr-serializer>=7.10,<8",
-    "xtr-workflow>=7.10,<8",
-    "xtr-security>=7.10,<8",
-    "xtr-security-core>=7.10,<8",
-    "xtr-security-csrf>=7.10,<8",
-    "xtr-stopwatch>=7.10,<8",
+    "xtr-console>=7.11,<8",
+    "xtr-http-kernel>=7.11,<8",
+    "xtr-web-profiler>=7.11,<8",
+    "xtr-translation>=7.11,<8",
+    "xtr-translation-contracts>=7.11,<8",
+    "xtr-serializer>=7.11,<8",
+    "xtr-workflow>=7.11,<8",
+    "xtr-security>=7.11,<8",
+    "xtr-security-core>=7.11,<8",
+    "xtr-security-csrf>=7.11,<8",
+    "xtr-stopwatch>=7.11,<8",
 ]
 
 [build-system]
