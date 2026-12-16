@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Final, Self
 from xtr_gotenberg.builder.builder_interface import BuilderInterface
 from xtr_gotenberg.decorator import normalize_payload
 
+from ._upload import check_file_found
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -33,13 +35,24 @@ class StagesBehavior(BuilderInterface, ABC):
     def stages(self, *stages: StageInterface) -> Self:
         """Give the stages to run, in order, in place of any given before.
 
+        A file a stage reads from a path is looked for now, so a path naming none is refused
+        here rather than as the request goes out. That looks at the file system on the
+        calling thread: from a coroutine, call this through :func:`asyncio.to_thread`.
+
         Args:
             *stages: The stages. None at all runs none, and sends neither the field nor
                 any file a stage would have read.
 
         Returns:
             This builder.
+
+        Raises:
+            InvalidBuilderConfigurationError: When a file a stage reads is a path naming no
+                file, naming the stage and the path. The stages given before are then kept.
         """
+        for stage in stages:
+            for file in stage.files():
+                check_file_found(file.content, f"for the {stage.operation} stage to read")
         if stages:
             self.get_body_bag().set(_STAGES, stages)
         else:

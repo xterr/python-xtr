@@ -155,7 +155,7 @@ only.
 |---|---|
 | `file_name(name, disposition=Disposition.INLINE)` | names the file; `disposition` says whether a browser the result is passed on to shows it or saves it. ASCII only, no control characters, no space at either end; anything else is refused with an `InvalidBuilderConfigurationError`, never rewritten |
 | `processor(processor)` | what reads the file, see [Results and processors](#results-and-processors) |
-| `trace(correlation_id)` | names the request in Gotenberg's logs and its answer; ASCII only, as it travels in a header |
+| `trace(correlation_id)` | names the request in Gotenberg's logs and its answer. It travels in a header, so a control character (a line break, a tab, NUL, DEL) is refused as it is given, and text outside ASCII when the document is asked for, both with an `InvalidBuilderConfigurationError` |
 | `generate()` | sends the request, and returns the result |
 | `generate_async()` | sends it for Gotenberg to answer at a webhook, see [Webhooks](#webhooks) |
 | `stages(*stages)` | operations run on what the route made, see [Stages](#stages) |
@@ -164,8 +164,8 @@ The routes working on files share these too:
 
 | Method | What it does |
 |---|---|
-| `files(*sources)` | the files to work on. A source is a path, a `MultipartFile`, or a `(name, bytes)` pair. Each is sent under its last name segment; two with one name, one with an extension the route does not take, or a path naming no file, are refused. A path is found as it is given, on the calling thread, and read as the request goes out |
-| `archives(*sources)` | ZIP archives Gotenberg unpacks, each entry counting as an uploaded file |
+| `files(*sources)` | the files to work on. A source is a path (a `str` or an `os.PathLike` such as `Path`), a `MultipartFile`, or a `(name, bytes)` pair; anything else, such as a `bytearray` given with a name, is refused naming what it is. Each is sent under its last name segment; two with one name, one with an extension the route does not take, or a path naming no file, are refused. A path is found as it is given, on the calling thread, and read as the request goes out |
+| `archives(*sources)` | ZIP archives Gotenberg unpacks, each entry counting as an uploaded file; a source is what `files()` takes |
 | `download_from(*downloads)` | files Gotenberg fetches itself, each a `DownloadFrom(url, extra_http_headers=..., filename=...)` |
 | `file_order(order)`, `sort_files_by_name()`, `sort_files_by_call()` | the order the files are worked on in. By name is Gotenberg's own, numbers in a name compared as numbers. By call keeps the order you gave them by sending each upload as `000001-name.pdf`, `000002-name.pdf`, and only the upload is renamed |
 | `webhook_url(...)`, `webhook_extra_headers(...)`, `webhook_configuration(name)` | the webhook, see [Webhooks](#webhooks) |
@@ -345,8 +345,9 @@ stage, as setters named after them.
 | `pipe()` | runs [stages](#stages) one after the other | `stages` only |
 
 A file an option names (the PDF an insertion takes pages from, the image a stamp draws, the
-certificate a signature uses) is given as a path, a `MultipartFile` or a `(name, bytes)` pair, and
-is uploaded under its own name beside the PDFs. It is never renamed by the order the PDFs are
+certificate a signature uses) is given as `files()` takes a file: a path, as text or an
+`os.PathLike`, a `MultipartFile` or a `(name, bytes)` pair. It is uploaded under its own name
+beside the PDFs. It is never renamed by the order the PDFs are
 sorted in, and Gotenberg leaves it out of the PDFs it works on.
 
 ```python
@@ -459,6 +460,9 @@ Gotenberg's to decide; a list it cannot run is answered with a 400 naming the st
 
 A stage that reads a file takes it as a `MultipartFile`, and the builder uploads it with the
 request. A file several stages read, such as one logo stamped on two page ranges, is uploaded once.
+A file read from a path is looked for when `stages()` is given the stage, on the calling thread: a
+path naming no file is an `InvalidBuilderConfigurationError` naming the stage and the path, and
+the stages given before are kept.
 
 ```python
 from pathlib import Path
@@ -719,7 +723,10 @@ print(accepted.get_status_code())
 ```
 
 `trace("invoice-7")` is the `correlationId` Gotenberg's events carry; it travels in a header, so
-it is ASCII, and anything else is refused when the document is asked for. A webhook is also named
+it is ASCII: a control character is refused as it is given, any other text outside ASCII when the
+document is asked for. Gotenberg sends each of `webhook_extra_headers()` as a header of its own, so
+a name or a value holding a control character is refused as it is given; the error names the
+header, never its value. A webhook is also named
 by what the application configured, `webhook_configuration("billing")`, whose URLs, method and
 headers replace those given before, so a credential meant for another webhook never reaches this
 one; see [Configure defaults, webhooks and assets](#configure-defaults-webhooks-and-assets). The
@@ -820,13 +827,19 @@ whole user part when it has no password, as that may be a token. A file is shown
 never by its content. That holds inside the JSON of `stages` and `downloadFrom` too, and in the
 error a failed call shows.
 
-Two limits are worth knowing:
+Three limits are worth knowing:
 
 - The `http_client` panel traces the same requests. The Gotenberg client leaves the bodies out of
   it (`trace_content=False`) and names the webhook's URL, its events URL and its extra headers in
   `trace_masked_headers`, so that panel masks all three whole.
 - The panel records what the builder sent, as form fields and headers. It does not replay the
   setter calls that made them.
+- The `exception` panel is not this package's. It belongs to
+  [xtr-http-kernel](../xtr-http-kernel), and is on only where the web profiler is, in development.
+  For a route that fails, it shows the frames the error went through with their local variables,
+  and among them is the request a builder held: every form field and header it was sending, a
+  password, a cookie or a token included, as written. This package does not mask that panel, and
+  cannot: keep real credentials out of a development profiler.
 
 ## Testing
 
@@ -905,7 +918,8 @@ What this package leaves out, and what works differently from what a typical Got
 - **Headers are ASCII.** `file_name()` refuses anything else, because the name travels in an
   HTTP header the client writes in ASCII, and so is any other header holding text outside ASCII,
   a `trace()` id say, when the document is asked for. The JSON of a header, the webhook's extra
-  headers, is written escaped.
+  headers, is written escaped. A control character, which would end a header, is refused by
+  `file_name()`, `trace()` and `webhook_extra_headers()` as it is given.
 - **The version floor warns.** Below the pinned release the request goes ahead with a warning;
   options are not gated by the release that introduced them.
 - **Transport is the HTTP client's.** There is no timeout, retry or authentication
@@ -913,7 +927,9 @@ What this package leaves out, and what works differently from what a typical Got
 - **Masking.** The `gotenberg` panel masks credentials, including the one a URL carries, and
   shows the webhook URLs with only that part masked. The `http_client` panel masks the webhook's
   URL, events URL and extra headers whole, and keeps no request or response body of a Gotenberg
-  call, as the client sets `trace_content=False` on each.
+  call, as the client sets `trace_content=False` on each. The `exception` panel, the HTTP
+  kernel's, shows a failing route's local variables unmasked, the request a builder held among
+  them.
 
 ## Use in an application
 
@@ -1086,8 +1102,25 @@ Timeouts, retries and credentials for Gotenberg go on that client, like any othe
 
 ## Errors
 
-Everything this library raises derives from `GotenbergError`. Errors of the transfer itself, such as
-a `TransportError`, come from the HTTP client unchanged.
+What this library raises derives from `GotenbergError`. Four kinds of error reach you unchanged,
+from what raised them:
+
+- The HTTP client's: errors of the transfer itself, such as a `TransportError`; a `DecodingError`
+  from `json()` when a read route's answer is not JSON; and an `InvalidArgumentError` when a file
+  given by its path is gone by the time the request is sent.
+- A `MultipartFile`'s: it refuses, as you make it, content no part can hold, with the HTTP client
+  contracts' `InvalidArgumentError`.
+- The container's: a service of this package it cannot build is reported as its
+  `ServiceResolutionError`, the error as its cause. That is the `GotenbergRuntimeError` of a
+  missing scoped client when you ask for Gotenberg, and, when a request names a configured
+  webhook, the `MissingEnvironmentVariableError` of a variable it reads left unset, or the
+  `WebhookConfigurationError` of a URL read that Gotenberg refuses.
+- `xtr_gotenberg.testing`'s checks, which raise `AssertionError`.
+
+A value of a type a signature does not take is the type checker's to catch, and may fail with
+Python's own error. A file source is checked as it is given too: anything but a path, a
+`MultipartFile` or a `(name, bytes)` pair is an `InvalidBuilderConfigurationError` naming what it
+is.
 
 | Error | Raised when |
 |---|---|
@@ -1096,7 +1129,7 @@ a `TransportError`, come from the HTTP client unchanged.
 | `InvalidNormalizerError` | a builder class declares a form field writer that cannot write it. A `LogicError` |
 | `GotenbergRuntimeError` | something only known at run time went wrong: no scoped client, no template renderer, no `base_uri` |
 | `ClientError` | Gotenberg answered with a status outside 2xx, or with a file where an acknowledgement was due and the other way round. The message carries Gotenberg's own words |
-| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, or a delivery that cannot work: a bad length, a duplicate file name, a path naming no file, a header holding text outside ASCII, `generate()` with a webhook named |
+| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, or a delivery that cannot work: a bad length, a duplicate file name, a file given as none of the kinds a source is, a path naming no file (a stage's included), a header holding text outside ASCII or a control character, `generate()` with a webhook named |
 | `MissingRequiredFieldError` | the route needs what was not given: no file, no page, no URL, no stage for a pipe |
 | `JsonEncodingError` | a value sent as JSON cannot be written as JSON |
 | `PartRenderingError` | the page, the header or the footer failed to render from its template |

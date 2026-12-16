@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import final, override
 
 import pytest
@@ -67,6 +68,42 @@ def test_extra_headers_are_sent_as_a_json_object_an_http_header_can_carry() -> N
 
     assert sent.isascii()
     assert json.loads(sent) == {"X-Job": "42", "X-Name": "Zoë"}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({"Authorization": "Bearer t\r\nX-Injected: 1"}, id="CR LF in a value"),
+        pytest.param({"Authorization": "Bearer t\n"}, id="LF ending a value"),
+        pytest.param({"Authorization": "Bearer\tt"}, id="TAB in a value"),
+        pytest.param({"Authorization": "Bearer t\x00"}, id="NUL in a value"),
+        pytest.param({"Authorization": "Bearer t\x7f"}, id="DEL in a value"),
+        pytest.param({"X-Job\n": "42"}, id="LF in a name"),
+    ],
+)
+def test_extra_headers_holding_a_control_character_are_refused_naming_the_header(
+    headers: dict[str, str],
+) -> None:
+    name = next(iter(headers))
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=re.escape(repr(name))):
+        _ = behavior_builder().webhook_extra_headers(headers)
+
+
+def test_a_refused_extra_header_value_is_not_shown_as_it_may_be_a_credential() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError) as refused:
+        _ = behavior_builder().webhook_extra_headers({"Authorization": "Bearer PLANTED\n"})
+
+    assert "PLANTED" not in str(refused.value)
+
+
+def test_refused_extra_headers_leave_those_given_before() -> None:
+    builder = behavior_builder().webhook_extra_headers({"X-A": "1"})
+
+    with pytest.raises(InvalidBuilderConfigurationError):
+        _ = builder.webhook_extra_headers({"X-B": "2\n"})
+
+    assert json.loads(_headers(builder)[_EXTRA]) == {"X-A": "1"}
 
 
 def test_extra_headers_given_again_take_the_place_of_those_given_before() -> None:

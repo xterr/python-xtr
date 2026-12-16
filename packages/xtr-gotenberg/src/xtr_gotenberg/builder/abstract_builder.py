@@ -5,6 +5,9 @@ from __future__ import annotations
 from abc import ABCMeta, abstractmethod
 from typing import TYPE_CHECKING, Final, Self, override
 
+from xtr_gotenberg.exception import InvalidBuilderConfigurationError
+
+from ._control_characters import control_characters
 from ._registry import registry_of
 from ._webhook_delivery import check_delivery, read_named_webhook, refuse_unread_webhook
 from .body_bag import BodyBag
@@ -94,11 +97,23 @@ class AbstractBuilder[FileResultT, AsyncResultT](BuilderInterface, metaclass=ABC
         Args:
             correlation_id: What to find the request by, such as the id of the request the
                 application itself is answering. It travels in an HTTP header, so in ASCII:
-                anything else is refused when the document is asked for.
+                anything else is refused when the document is asked for. A control
+                character, which would end the header, is refused here.
 
         Returns:
             This builder.
+
+        Raises:
+            InvalidBuilderConfigurationError: When ``correlation_id`` holds a control
+                character: a line break, a tab, NUL or DEL. The trace given before is then
+                kept.
         """
+        held = control_characters(correlation_id)
+        if held:
+            raise InvalidBuilderConfigurationError(
+                f"A trace is sent to Gotenberg in the '{_TRACE}' HTTP header, which cannot hold "
+                f"a control character: {correlation_id!r} holds {', '.join(map(repr, held))}"
+            )
         self._headers_bag.set(_TRACE, correlation_id)
         return self
 

@@ -6,6 +6,7 @@ import json
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Self
 
+from xtr_gotenberg.builder._control_characters import control_characters
 from xtr_gotenberg.builder._webhook_delivery import (
     WEBHOOK_EVENTS_URL,
     WEBHOOK_EXTRA_HTTP_HEADERS,
@@ -15,6 +16,7 @@ from xtr_gotenberg.builder._webhook_delivery import (
 )
 from xtr_gotenberg.builder.builder_interface import BuilderInterface
 from xtr_gotenberg.decorator import configuration_node, normalize_headers
+from xtr_gotenberg.exception import InvalidBuilderConfigurationError
 from xtr_gotenberg.webhook import WebhookConfiguration
 
 if TYPE_CHECKING:
@@ -76,7 +78,21 @@ class WebhookBehavior(BuilderInterface, ABC):
 
         Returns:
             This builder.
+
+        Raises:
+            InvalidBuilderConfigurationError: When a name or a value holds a control
+                character: Gotenberg sends each as an HTTP header of both its webhook
+                requests, which a line break would end. The error names the header, never its
+                value. The headers given before are then kept.
         """
+        for name, value in headers.items():
+            held = control_characters(name + value)
+            if held:
+                raise InvalidBuilderConfigurationError(
+                    f"Gotenberg sends the webhook's extra header {name!r} as an HTTP header, "
+                    "which cannot hold a control character, and the header holds "
+                    f"{', '.join(map(repr, held))}"
+                )
         if headers:
             self.get_headers_bag().set(WEBHOOK_EXTRA_HTTP_HEADERS, dict(headers))
         else:

@@ -184,6 +184,18 @@ def test_a_file_libreoffice_does_not_convert_is_refused_naming_it(name: str) -> 
         _ = _builder().files((name, b"bytes"))
 
 
+def test_one_refused_file_is_named_alone_with_its_extension() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"'setup\.exe': its extension is"):
+        _ = _builder().files(("setup.exe", b"bytes"))
+
+
+def test_several_refused_files_are_named_together_with_their_extensions() -> None:
+    with pytest.raises(
+        InvalidBuilderConfigurationError, match=r"'setup\.exe', 'book\.epub': their extensions are"
+    ):
+        _ = _builder().files(("setup.exe", b"bytes"), ("book.epub", b"bytes"))
+
+
 def test_a_refused_file_is_not_buried_under_every_extension_libreoffice_reads() -> None:
     with pytest.raises(InvalidBuilderConfigurationError) as refusal:
         _ = _builder().files(("setup.exe", b"bytes"))

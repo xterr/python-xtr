@@ -31,6 +31,15 @@ def test_archives_of_every_kind_are_sent_under_their_last_segment(tmp_path: Path
     )
 
 
+def test_an_archive_path_given_as_text_is_sent_as_the_archive_it_names(tmp_path: Path) -> None:
+    path = tmp_path / "docs.zip"
+    _ = path.write_bytes(b"PK")
+
+    builder = behavior_builder().archives(str(path))
+
+    assert builder.build_payload().body["archives"] == (MultipartFile(path, "docs.zip"),)
+
+
 def test_archives_may_share_a_name_since_gotenberg_keys_their_entries() -> None:
     again = MultipartFile(b"PK-other", "docs.zip")
 

@@ -40,8 +40,8 @@ class AttachPdfBuilder(StageOptionsBuilder, stage=AttachStage):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When a path names no file, or the file has no
-                name left once sanitized.
+            InvalidBuilderConfigurationError: When it is none of these kinds, a path names no
+                file, or the file has no name left once sanitized.
         """
         return self._set_stage_option("file", upload(source))
 

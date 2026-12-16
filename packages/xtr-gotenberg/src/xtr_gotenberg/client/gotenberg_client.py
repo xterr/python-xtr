@@ -158,8 +158,8 @@ class GotenbergClient(GotenbergClientInterface):
             raise GotenbergRuntimeError(
                 f'The HTTP client Gotenberg is reached through has no "base_uri" to send '
                 f'"{endpoint}" to: give it the URL of the Gotenberg server. In an application '
-                'that is the base_uri of the "gotenberg" scoped HTTP client — or of the one '
-                'the gotenberg configuration names in "http_client" — which the GOTENBERG_DSN '
+                'that is the base_uri of the "gotenberg" scoped HTTP client (or of the one '
+                'the gotenberg configuration names in "http_client"), which the GOTENBERG_DSN '
                 "environment variable sets."
             ) from error
 

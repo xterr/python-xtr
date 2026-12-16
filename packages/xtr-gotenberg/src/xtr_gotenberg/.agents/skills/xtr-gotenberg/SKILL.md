@@ -32,14 +32,15 @@ chunk by chunk, so no file is ever held. Application code asks the container for
   result.to_response(factory)`. Read, process or close every result: an unread unbuffered answer
   keeps its pooled connection until then. `await result.close()` lets go of one nobody reads, and
   `async with await builder.generate() as result:` closes it however the block ends.
-- Files in: `files(*sources)` takes a path, a `MultipartFile` or a `(name, bytes)` pair; two with
-  one name, or a path naming no file, are refused as they are given. Order:
-  `sort_files_by_name()` (Gotenberg's) or `sort_files_by_call()`.
+- Files in: `files(*sources)` takes a path (`str` or `Path`), a `MultipartFile` or a
+  `(name, bytes)` pair; anything else, two with one name, or a path naming no file, are refused as
+  they are given. Order: `sort_files_by_name()` (Gotenberg's) or `sort_files_by_call()`.
 - `file_name("report")` names the output, ASCII only. Gotenberg adds the extension, so `report`
   and `report.pdf` both give `report.pdf`.
 - Defaults are typed configuration: `GotenbergConfig(default_options=DefaultOptionsConfig(...))`,
   see [configuration](references/configuration.md).
-- Every error derives from `GotenbergError`.
+- Errors of this package derive from `GotenbergError`; the HTTP client's, the container's and a
+  `MultipartFile`'s own come through unchanged, see [Errors](#errors).
 
 ## Print a page to PDF
 
@@ -133,8 +134,9 @@ await piped.process()
 ```
 
 `stages(...)` also exists on `html`, `url`, `markdown` and `office`. A file a stage reads is a
-`MultipartFile` and is uploaded with the request. Which stage may follow which is Gotenberg's to
-say: a list it cannot run is a `ClientError` naming the stage.
+`MultipartFile` and is uploaded with the request; one read from a path naming no file is refused by
+`stages()`, naming the stage. Which stage may follow which is Gotenberg's to say: a list it cannot
+run is a `ClientError` naming the stage.
 
 ## Read PDFs
 
@@ -230,8 +232,9 @@ print(accepted.get_status_code())
 
 A webhook has both URLs, or is the name of a configured one: `webhook_configuration("billing")`,
 read only as the request goes out, so an unknown name is refused by `generate_async()`. The
-answer is `204`; the file and the events come to your endpoint, with `trace` (ASCII) as
-`correlationId`. Failures of the form or the page reach the events URL, never the caller.
+answer is `204`; the file and the events come to your endpoint, with `trace` (ASCII, no control
+character) as `correlationId`. A control character in `trace()` or `webhook_extra_headers()` is
+refused as it is given. Failures of the form or the page reach the events URL, never the caller.
 
 ## Render a template
 
@@ -344,13 +347,16 @@ client and `GOTENBERG_DSN`, before anything is sent.
 
 ## Errors
 
-Every error derives from `GotenbergError`. Transfer errors such as `TransportError` come from the
-HTTP client unchanged.
+Errors of this package derive from `GotenbergError`. These come through unchanged: the HTTP
+client's (`TransportError`, `DecodingError`, and `InvalidArgumentError` for a file gone by the
+time the request is sent); a `MultipartFile`'s `InvalidArgumentError` as you make one; the
+container's `ServiceResolutionError` for a service it cannot build, the error as its cause (no
+scoped client, a configured webhook's variable unset); and the testing checks' `AssertionError`.
 
 | Error | Raised when |
 |---|---|
 | `ClientError` | Gotenberg answered outside 2xx; the message is Gotenberg's own |
-| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, a webhook mismatch, a file name or a header that is not ASCII, a path naming no file |
+| `InvalidBuilderConfigurationError` | a value Gotenberg cannot take, a webhook mismatch, a file name or a header that is not ASCII or holds a control character, a file source of no accepted kind, a path naming no file (a stage's too) |
 | `MissingRequiredFieldError` | no file, page, URL or stage |
 | `PartRenderingError` | the page, header or footer template failed |
 | `ProcessorError` | a processor could not take the file, or it was read, or its result closed, already |
@@ -370,6 +376,9 @@ HTTP client unchanged.
   and `MultipartFile` with a path or an async iterable on the way up.
 - Do not give `file_name()` a name with a character outside ASCII.
 - Do not put a credential in a webhook URL: use `webhook_extra_headers`, which the traces mask.
+  The web profiler's `exception` panel (the HTTP kernel's, development only) shows a failing
+  route's local variables unmasked, a builder's request among them: keep real credentials out of
+  a development profiler.
 - Do not build a client, a pool or a session for Gotenberg: the bundle owns them, and the server
   is reached through the scoped HTTP client `gotenberg`.
 - Do not inject the container to reach Gotenberg: ask for `GotenbergInterface`.

@@ -22,11 +22,11 @@ _VERSION: Final = "Gotenberg-Version"
 # delivers the file there, and any other request with the file itself.
 _SENT_THE_OTHER_WAY: Final = {
     (204, 200): (
-        ": the request names a webhook, so the file goes there and not here — send it with "
+        ": the request names a webhook, so the file goes there and not here; send it with "
         "generate_async()"
     ),
     (200, 204): (
-        ": the request names no webhook, so Gotenberg answered with the file itself — send "
+        ": the request names no webhook, so Gotenberg answered with the file itself; send "
         "it with generate()"
     ),
 }

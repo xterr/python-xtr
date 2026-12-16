@@ -153,6 +153,30 @@ def test_trace_names_the_request_in_gotenberg_s_logs() -> None:
     assert builder.get_headers_bag().all() == {_TRACE: "order-42"}
 
 
+@pytest.mark.parametrize(
+    "correlation_id", ["order\n42", "order\r42", "order\t42", "order\x0042", "order\x7f42"]
+)
+def test_trace_refuses_a_control_character_its_header_cannot_carry(correlation_id: str) -> None:
+    with pytest.raises(InvalidBuilderConfigurationError, match=_TRACE):
+        _ = sample_builder().trace(correlation_id)
+
+
+def test_trace_says_which_control_characters_it_cannot_send() -> None:
+    with pytest.raises(InvalidBuilderConfigurationError) as refused:
+        _ = sample_builder().trace("a\r\nX-Injected: 1\r")
+
+    assert r"'\r', '\n'" in str(refused.value)
+
+
+def test_a_trace_that_is_refused_leaves_the_builder_as_it_was() -> None:
+    builder = sample_builder().trace("order-42")
+
+    with pytest.raises(InvalidBuilderConfigurationError):
+        _ = builder.trace("order\n43")
+
+    assert builder.get_headers_bag().all() == {_TRACE: "order-42"}
+
+
 def test_trace_hands_back_the_builder() -> None:
     builder = sample_builder()
 

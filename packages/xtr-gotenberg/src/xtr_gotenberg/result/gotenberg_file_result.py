@@ -208,8 +208,8 @@ class GotenbergFileResult(AbstractResult):
         """
         if self._claimed:
             raise ProcessorError(
-                "The file can be read once, and it was — processed, read as chunks or passed "
-                "on as a response — or the result was closed. None of it is kept to be read "
+                "The file can be read once: it was processed, read as chunks or passed on as "
+                "a response already, or the result was closed. None of it is kept to be read "
                 "again."
             )
         self._claimed = True

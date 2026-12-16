@@ -88,8 +88,8 @@ def missing_gotenberg_client_factory(http_client_name: str) -> Callable[[], Gote
         raise GotenbergRuntimeError(
             f'There is no scoped HTTP client "{http_client_name}" for Gotenberg to be reached '
             "through: configure it with the URL of the Gotenberg server as its base_uri. In an "
-            'application that is the base_uri of the "gotenberg" scoped HTTP client — or of the '
-            'one the gotenberg configuration names in "http_client" — which the GOTENBERG_DSN '
+            'application that is the base_uri of the "gotenberg" scoped HTTP client (or of the '
+            'one the gotenberg configuration names in "http_client"), which the GOTENBERG_DSN '
             "environment variable sets."
         )
 

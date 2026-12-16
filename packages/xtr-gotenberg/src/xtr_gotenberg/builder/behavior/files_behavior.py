@@ -59,17 +59,18 @@ class FilesBehavior(BuilderInterface, ABC):
         coroutine, call this through :func:`asyncio.to_thread`.
 
         Args:
-            *sources: The files: a path, a :class:`~xtr_http_client_contracts.MultipartFile`,
-                or a name with its bytes. None at all sends no file.
+            *sources: The files: a path, as text or an ``os.PathLike``, a
+                :class:`~xtr_http_client_contracts.MultipartFile`, or a name with its bytes.
+                None at all sends no file.
 
         Returns:
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When a path names no file, or a file has no name
-                left once sanitized, has an extension the route does not take, or shares its
-                name with another — Gotenberg could not tell them apart. The files given
-                before are then kept.
+            InvalidBuilderConfigurationError: When a source is none of these, a path names no
+                file, or a file has no name left once sanitized, has an extension the route
+                does not take, or shares its name with another — Gotenberg could not tell them
+                apart. The files given before are then kept.
         """
         uploads = tuple(upload(source) for source in sources)
         self._check_extensions(uploads)
@@ -150,8 +151,10 @@ class FilesBehavior(BuilderInterface, ABC):
             return
         # A long allow-list (the office route takes over a hundred) would bury the file named.
         given = ", ".join(map(repr, refused))
-        if len(allowed) > _LISTED_EXTENSIONS:
-            message = f"The route takes none of {given}: their extension is not one it reads"
+        if len(allowed) > _LISTED_EXTENSIONS and len(refused) == 1:
+            message = f"The route does not take {given}: its extension is not one it reads"
+        elif len(allowed) > _LISTED_EXTENSIONS:
+            message = f"The route takes none of {given}: their extensions are not ones it reads"
         else:
             message = f"The route takes {', '.join(sorted(allowed))} files only; {given} given"
         raise InvalidBuilderConfigurationError(message)

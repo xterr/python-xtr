@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import io
+import os
 import re
 import unicodedata
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -12,6 +14,17 @@ from xtr_gotenberg.exception import InvalidBuilderConfigurationError
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xtr_gotenberg.builder.behavior._upload import FileSource
+
+
+@final
+class _BytesPath(os.PathLike[bytes]):
+    """A path naming its file as bytes, which no upload is read from."""
+
+    @override
+    def __fspath__(self) -> bytes:
+        return b"report.pdf"
 
 
 def _file(directory: Path, name: str) -> Path:
@@ -36,6 +49,55 @@ def test_a_path_naming_no_file_is_refused_naming_it(tmp_path: Path, name: str) -
 
     with pytest.raises(InvalidBuilderConfigurationError, match=re.escape(repr(str(path)))):
         _ = upload(path)
+
+
+def test_a_path_given_as_text_is_uploaded_under_its_last_segment(tmp_path: Path) -> None:
+    path = _file(tmp_path, "invoices/report.pdf")
+
+    assert upload(str(path)) == MultipartFile(path, "report.pdf")
+
+
+def test_a_path_given_as_text_naming_no_file_is_refused_naming_it(tmp_path: Path) -> None:
+    path = str(tmp_path / "missing.pdf")
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=re.escape(repr(path))):
+        _ = upload(path)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(bytearray(b"%PDF"), id="bytearray"),
+        pytest.param(memoryview(b"%PDF"), id="memoryview"),
+        pytest.param("%PDF", id="text"),
+        pytest.param(None, id="None"),
+    ],
+)
+def test_a_name_given_with_content_other_than_bytes_is_refused_naming_both(content: object) -> None:
+    source = cast("FileSource", ("report.pdf", content))
+
+    with pytest.raises(
+        InvalidBuilderConfigurationError, match=rf"'report\.pdf'.*\b{type(content).__name__}\b"
+    ):
+        _ = upload(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(123, id="int"),
+        pytest.param(b"%PDF", id="bytes alone"),
+        pytest.param(io.BytesIO(b"%PDF"), id="file object"),
+        pytest.param(("report.pdf",), id="name alone"),
+        pytest.param(("report.pdf", b"%PDF", "application/pdf"), id="three items"),
+        pytest.param(_BytesPath(), id="path of bytes"),
+    ],
+)
+def test_a_source_of_no_kind_a_file_is_given_as_is_refused_naming_its_type(source: object) -> None:
+    with pytest.raises(
+        InvalidBuilderConfigurationError, match=rf"\b{type(source).__name__}\b given"
+    ):
+        _ = upload(cast("FileSource", source))
 
 
 def test_a_multipart_file_read_from_a_path_naming_no_file_is_refused(tmp_path: Path) -> None:

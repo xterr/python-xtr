@@ -66,6 +66,20 @@ def test_a_source_path_is_named_and_uploaded_by_its_last_segment(tmp_path: Path)
     }
 
 
+def test_a_source_path_given_as_text_is_named_and_uploaded_by_its_last_segment(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "cover.pdf"
+    _ = path.write_bytes(b"%PDF-cover")
+
+    builder = _builder().source(str(path))
+
+    assert builder.build_payload().body == {
+        "source": "cover.pdf",
+        "files": (MultipartFile(path, "cover.pdf"),),
+    }
+
+
 def test_a_source_given_as_a_name_and_bytes_is_uploaded_as_such() -> None:
     builder = _builder().source(("annex.pdf", b"%PDF-annex"))
 

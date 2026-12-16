@@ -9,6 +9,7 @@ from xtr_gotenberg.enumeration import Disposition
 from xtr_gotenberg.exception import InvalidBuilderConfigurationError
 from xtr_gotenberg.result import GotenbergAsyncResult, GotenbergFileResult
 
+from ._control_characters import control_characters
 from .abstract_builder import AbstractBuilder
 
 if TYPE_CHECKING:
@@ -96,7 +97,7 @@ class AbstractFileBuilder(
                 "A file name is sent to Gotenberg in an HTTP header, which the HTTP client "
                 f"writes in ASCII only: '{name}' holds {held}. Give the file an ASCII name"
             )
-        controls = [character for character in dict.fromkeys(name) if not character.isprintable()]
+        controls = control_characters(name)
         if controls:
             raise InvalidBuilderConfigurationError(
                 "A file name is sent to Gotenberg in an HTTP header, which cannot hold a control "

@@ -36,7 +36,7 @@ class ArchivesBehavior(BuilderInterface, ABC):
         A path is found now, on the calling thread, and read only when the request is sent.
 
         Args:
-            *sources: The archives: a path, a
+            *sources: The archives: a path, as text or an ``os.PathLike``, a
                 :class:`~xtr_http_client_contracts.MultipartFile`, or a name with its bytes.
                 None at all sends no archive.
 
@@ -44,8 +44,9 @@ class ArchivesBehavior(BuilderInterface, ABC):
             This builder.
 
         Raises:
-            InvalidBuilderConfigurationError: When a path names no file, or an archive has no
-                name left once sanitized. The archives given before are then kept.
+            InvalidBuilderConfigurationError: When a source is none of these, a path names no
+                file, or an archive has no name left once sanitized. The archives given before
+                are then kept.
         """
         archives = tuple(upload(source) for source in sources)
         if archives:

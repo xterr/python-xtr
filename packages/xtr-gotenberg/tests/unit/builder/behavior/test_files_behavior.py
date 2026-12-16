@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 from xtr_http_client_contracts import MultipartFile
@@ -15,6 +15,8 @@ from xtr_gotenberg.value_object import DownloadFrom
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from xtr_gotenberg.builder.behavior._upload import FileSource
 
 _A = MultipartFile(b"%PDF-a", "a.pdf")
 _B = MultipartFile(b"%PDF-b", "b.pdf")
@@ -52,6 +54,24 @@ def test_files_of_every_kind_are_sent_under_the_name_gotenberg_keys_them_by(
         MultipartFile(b"%PDF-c", "cover.pdf"),
         _A,
     )
+
+
+def test_a_path_given_as_text_is_sent_as_the_file_it_names(tmp_path: Path) -> None:
+    path = tmp_path / "report.pdf"
+    _ = path.write_bytes(b"%PDF-r")
+
+    builder = behavior_builder().files(str(path))
+
+    assert builder.build_payload().body["files"] == (MultipartFile(path, "report.pdf"),)
+
+
+def test_a_file_given_as_none_of_the_kinds_a_source_is_is_refused_and_the_files_kept() -> None:
+    builder = behavior_builder().files(_A)
+
+    with pytest.raises(InvalidBuilderConfigurationError, match=r"\bbytearray\b"):
+        _ = builder.files(_B, cast("FileSource", ("c.pdf", bytearray(b"%PDF-c"))))
+
+    assert _sent(builder) == ["a.pdf"]
 
 
 def test_files_given_again_take_the_place_of_those_given_before() -> None:

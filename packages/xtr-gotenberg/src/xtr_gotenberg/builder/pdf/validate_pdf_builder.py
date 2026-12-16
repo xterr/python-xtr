@@ -55,7 +55,7 @@ class ValidatePdfBuilder(ReadRouteBuilder):
             case _:
                 raise InvalidBuilderConfigurationError(
                     "A PDF is checked against one profile, or a PDF/A profile, or Factur-X, "
-                    "paired with the PDF/UA profile of its PDF version — PDF/UA-1 with PDF/A-1 "
+                    "paired with the PDF/UA profile of its PDF version: PDF/UA-1 with PDF/A-1 "
                     f"to PDF/A-3 and Factur-X, PDF/UA-2 with PDF/A-4; got {', '.join(profiles)}"
                 )
         return self
