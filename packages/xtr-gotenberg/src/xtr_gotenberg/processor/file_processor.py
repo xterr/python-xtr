@@ -121,11 +121,15 @@ async def _finished_in_thread[T](step: Callable[[], T]) -> T:
     """
     running = asyncio.get_running_loop().run_in_executor(None, step)
     try:
-        return await asyncio.shield(running)
+        # Waiting leaves ``running`` alone when the caller is cancelled. A shield would too,
+        # but some Python releases report what ``running`` raises afterwards to the loop's
+        # exception handler, though it is awaited below.
+        _ = await asyncio.wait((running,))
     except asyncio.CancelledError:
         with suppress(OSError):
             _ = await running
         raise
+    return running.result()
 
 
 def _opened(staged: Path) -> BufferedWriter:

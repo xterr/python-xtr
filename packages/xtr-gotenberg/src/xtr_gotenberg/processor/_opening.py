@@ -31,10 +31,14 @@ async def opened_in_thread[FileT: IO[bytes]](open_file: Callable[[], FileT]) -> 
     """
     opening = asyncio.get_running_loop().run_in_executor(None, open_file)
     try:
-        return await asyncio.shield(opening)
+        # Waiting leaves ``opening`` alone when the caller is cancelled. A shield would too,
+        # but some Python releases report what ``opening`` raises afterwards to the loop's
+        # exception handler, though it is awaited below.
+        _ = await asyncio.wait((opening,))
     except asyncio.CancelledError:
         # A file that could not be opened leaves nothing to close; the caller was cancelled
         # either way.
         with suppress(OSError):
             (await opening).close()
         raise
+    return opening.result()
