@@ -138,6 +138,7 @@ graph LR
     webprofiler --> jinja
     csp[xtr-csp] --> httpkernel
     csp --> di
+    csp --> events
     jinja[xtr-jinja] --> di
     asset[xtr-asset] --> di
     jinja --> clock

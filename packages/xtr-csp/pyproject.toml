@@ -19,6 +19,8 @@ classifiers = [
 ]
 dependencies = [
     "xtr-dependency-injection>=7.11,<8",
+    # The header listeners are tagged for, and the policy's listener declared with, its bundle.
+    "xtr-event-dispatcher>=7.11,<8",
     "xtr-http-kernel>=7.11,<8",
 ]
 
@@ -40,6 +42,8 @@ dev = [
     "anyio>=4.10",
     "httpx>=0.28",
     "ty>=0.0.83",
+    # A template streamed through its renderer proves the nonce is minted before the body.
+    "xtr-jinja>=7.11,<8",
 ]
 
 [build-system]

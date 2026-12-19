@@ -129,6 +129,10 @@ class DirectiveSet:
             if tokens is not None:
                 self._directives[name] = tokens
 
+    def __contains__(self, name: str) -> bool:
+        """Tell whether the policy sets the directive ``name``; a flag turned off it does not."""
+        return name in self._directives
+
     def build_header_value(self, signatures: Mapping[str, Sequence[str]]) -> str:
         """Return the header value, with the page's nonces and hashes added.
 

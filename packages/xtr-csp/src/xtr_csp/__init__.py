@@ -13,9 +13,17 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .content_security_policy_parser import ContentSecurityPolicyParser
 from .directive_set import DirectiveSet
-from .exception import CspError, InvalidDirectiveError, InvalidInlineContentError
+from .exception import (
+    CspError,
+    InvalidConfigurationError,
+    InvalidDirectiveError,
+    InvalidInlineContentError,
+    PolicySealedError,
+)
 from .nonce_generator import NonceGenerator
 from .policy import Policy
+from .policy_context import PolicyContext
+from .policy_headers import PolicyHeaders
 from .sha_computer import ShaComputer
 
 try:
@@ -29,10 +37,14 @@ __all__ = [
     "ContentSecurityPolicyParser",
     "CspError",
     "DirectiveSet",
+    "InvalidConfigurationError",
     "InvalidDirectiveError",
     "InvalidInlineContentError",
     "NonceGenerator",
     "Policy",
+    "PolicyContext",
+    "PolicyHeaders",
+    "PolicySealedError",
     "ShaComputer",
     "__version__",
 ]

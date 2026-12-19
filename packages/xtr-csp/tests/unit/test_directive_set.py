@@ -113,6 +113,18 @@ def test_no_directive_makes_an_empty_header() -> None:
     assert _header({}) == ""
 
 
+def test_it_holds_a_directive_it_was_given() -> None:
+    assert "script-src" in DirectiveSet({"script-src": ("'self'",)})
+
+
+def test_it_does_not_hold_a_directive_it_was_not_given() -> None:
+    assert "style-src" not in DirectiveSet({"script-src": ("'self'",)})
+
+
+def test_it_does_not_hold_a_flag_turned_off() -> None:
+    assert "upgrade-insecure-requests" not in DirectiveSet({"upgrade-insecure-requests": False})
+
+
 def test_an_unknown_directive_is_refused() -> None:
     with pytest.raises(InvalidDirectiveError) as caught:
         _ = DirectiveSet({"scritp-src": ("'self'",)})

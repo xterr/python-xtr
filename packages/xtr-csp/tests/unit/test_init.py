@@ -13,13 +13,21 @@ import xtr_csp.exception
 
 MODULES = sorted(name for _, name, _ in pkgutil.walk_packages(xtr_csp.__path__, "xtr_csp."))
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
-ERRORS = {"CspError", "InvalidDirectiveError", "InvalidInlineContentError"}
+ERRORS = {
+    "CspError",
+    "InvalidConfigurationError",
+    "InvalidDirectiveError",
+    "InvalidInlineContentError",
+    "PolicySealedError",
+}
 PUBLIC = {
     *ERRORS,
     "ContentSecurityPolicyParser",
     "DirectiveSet",
     "NonceGenerator",
     "Policy",
+    "PolicyContext",
+    "PolicyHeaders",
     "ShaComputer",
     "__version__",
 }
