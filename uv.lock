@@ -4432,7 +4432,9 @@ dev = [
     { name = "ty" },
     { name = "xtr-console" },
     { name = "xtr-http-kernel" },
+    { name = "xtr-jinja" },
     { name = "xtr-storage" },
+    { name = "xtr-web-profiler" },
 ]
 
 [package.metadata]
@@ -4456,7 +4458,9 @@ dev = [
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-console", editable = "packages/xtr-console" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-jinja", editable = "packages/xtr-jinja" },
     { name = "xtr-storage", editable = "packages/xtr-storage" },
+    { name = "xtr-web-profiler", editable = "packages/xtr-web-profiler" },
 ]
 
 [[package]]

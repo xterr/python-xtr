@@ -294,3 +294,26 @@ async def test_outside_debug_mode_the_build_serves_the_entry() -> None:
     scripts = await renderer.script_tags("src/main.ts", RenderedTags(), None, NO_ATTRIBUTES)
 
     assert scripts == MAIN_SCRIPTS
+
+
+async def test_in_debug_mode_the_running_dev_server_of_the_default_package_is_named() -> None:
+    dev_server = _running_dev_server()
+
+    assert await _renderer(dev_server=dev_server, debug=True).running_dev_server() is dev_server
+
+
+async def test_a_stopped_dev_server_is_not_the_one_entries_load_from() -> None:
+    renderer = _renderer(dev_server=await _stopped_dev_server(), debug=True)
+
+    assert await renderer.running_dev_server("app") is None
+
+
+async def test_outside_debug_mode_no_dev_server_is_the_one_entries_load_from() -> None:
+    renderer = _renderer(dev_server=_running_dev_server(), debug=False)
+
+    assert await renderer.running_dev_server() is None
+
+
+async def test_the_dev_server_of_an_unknown_package_is_refused() -> None:
+    with pytest.raises(PackageNotFoundError, match='"nope"'):
+        _ = await _renderer().running_dev_server("nope")

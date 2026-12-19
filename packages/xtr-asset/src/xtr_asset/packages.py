@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, ClassVar
 
 from .exception import PackageNotFoundError
 
@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 __all__ = ["Packages"]
 
 
-@final
 class Packages:
     """Every asset package of an application: a default one, and others by name.
 
@@ -24,9 +23,17 @@ class Packages:
 
     A path that already is a URL of its own passes through whichever package
     resolves it, so a path must never come from a request or a user.
+
+    Open to one subclass: the
+    :class:`~xtr_asset.data_collector.TraceablePackages` standing in for it
+    while requests are profiled.
     """
 
-    __slots__ = ("_default_package", "_default_package_name", "_packages")
+    __slots__: ClassVar[tuple[str, ...]] = (
+        "_default_package",
+        "_default_package_name",
+        "_packages",
+    )
 
     def __init__(
         self,
@@ -40,9 +47,9 @@ class Packages:
                 of ``packages`` itself, usually.
             packages: Every other package, by the name a path gives.
         """
-        self._default_package = default_package
-        self._packages = packages
-        self._default_package_name = next(
+        self._default_package: PackageInterface = default_package
+        self._packages: Mapping[str, PackageInterface] = packages
+        self._default_package_name: str | None = next(
             (name for name, package in packages.items() if package is default_package), None
         )
 

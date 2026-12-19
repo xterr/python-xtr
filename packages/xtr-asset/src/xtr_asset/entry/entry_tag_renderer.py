@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, ClassVar, Final
 
 from markupsafe import Markup
 
@@ -33,7 +33,6 @@ type _Planned = tuple[TagKind, str, str | None]
 """A tag to render: what it does, its URL, and the integrity of its file when known."""
 
 
-@final
 class EntryTagRenderer:
     """Renders the tags loading an entry point — ``src/main.ts`` — of a package's Vite build.
 
@@ -54,9 +53,13 @@ class EntryTagRenderer:
     A tag whose URL the response already has is skipped, so two entries
     sharing a chunk load it once. Nothing here outlives a call: what a
     response rendered is the :class:`RenderedTags` it is handed.
+
+    Open to one subclass: the
+    :class:`~xtr_asset.data_collector.TraceableEntryTagRenderer` standing in
+    for it while requests are profiled.
     """
 
-    __slots__ = ("_debug", "_dev_servers", "_manifests", "_packages")
+    __slots__: ClassVar[tuple[str, ...]] = ("_debug", "_dev_servers", "_manifests", "_packages")
 
     def __init__(
         self,
@@ -75,10 +78,10 @@ class EntryTagRenderer:
             debug: Whether the application runs in debug mode, the only one
                 a dev server is used in.
         """
-        self._packages = packages
-        self._manifests = manifests
-        self._dev_servers = dev_servers
-        self._debug = debug
+        self._packages: Packages = packages
+        self._manifests: ServiceLocator[ManifestInterface] = manifests
+        self._dev_servers: ServiceLocator[DevServer] = dev_servers
+        self._debug: bool = debug
 
     async def script_tags(
         self,
@@ -145,6 +148,18 @@ class EntryTagRenderer:
         else:
             planned = []
         return _emitted(planned, rendered, attributes)
+
+    async def running_dev_server(self, package: str | None = None) -> DevServer | None:
+        """Return the dev server the entries of ``package`` load from now; ``None`` for its build.
+
+        That is the package's dev server while the application runs in debug
+        mode and the dev server answers. The answer is kept for two seconds,
+        so asking right after rendering tells which one the tags came from.
+
+        Raises:
+            PackageNotFoundError: When no package is called ``package``.
+        """
+        return await self._running_dev_server(self._name(package))
 
     def _name(self, package: str | None) -> str | None:
         """Return the name of the package ``package`` picks; ``None`` for an unnamed default."""

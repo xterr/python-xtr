@@ -22,7 +22,8 @@ at build or boot: a manifest is read at its first lookup.
 With the HTTP kernel's bundle active, the files of every package with a
 ``root`` are handed out by an
 :class:`~xtr_asset.event_listener.AssetRequestListener` on its request event,
-before routing.
+before routing. While it profiles requests, the profiler's ``asset`` panel
+shows the entry tags each one wrote and the asset paths it resolved.
 """
 
 from __future__ import annotations
@@ -57,6 +58,7 @@ from ._factories import (
     storage_package_factory,
     url_package_factory,
 )
+from ._profiler import register_profiler
 from .asset_config import AssetConfig
 from .asset_package_descriptions import AssetPackageDescriptions
 from .package_config import PackageConfig
@@ -120,6 +122,7 @@ class AssetBundle(Bundle[AssetConfig]):
         )
         if served and any(package.root is not None for package in config.packages.values()):
             _register_delivery(services)
+        register_profiler(services, builder)
         if bundle_active(builder, "console"):
             services.load(_COMMANDS)
 
