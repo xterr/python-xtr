@@ -73,7 +73,9 @@ removing it undoes.
   `asset.py.removed`. Then `uv remove xtr-asset`.
 - **Check** — `debug:bundles` shows `asset` as `listed` and `active`. With a package handing
   out its files, `curl -sI http://127.0.0.1:8000/build/<a built file>` answers `200` with the
-  package's `cache-control` and `x-content-type-options: nosniff`.
+  package's `cache-control` and `x-content-type-options: nosniff`. Once the assets are built — in
+  CI and as a release step — `assets:check` exits `0`; `debug:assets` lists every package. See
+  [Console commands](#console-commands).
 
 ## Kernel / bundle
 
@@ -268,6 +270,34 @@ A manifest not built yet fails the request for one of its files with `ManifestEr
 application answering for one package, built from a directory, a gate — the package's
 `ManifestInterface` or an `AllowList` — and a `CachePolicy`; it can be mounted by hand where the
 kernel does not serve.
+
+### Console commands
+
+With the console bundle active — it comes along when xtr-console is installed — the bundle adds
+two commands:
+
+| Command | What it does |
+|---|---|
+| `assets:check [--package NAME]` | Reads every package's manifest and, for a package with a `root`, looks for every file the manifest names under it; prints how many manifests it read and files it found |
+| `debug:assets [PATH]` | Lists every package — its kind (`path`, `url` or `storage`), its prefix or base URLs, its manifest, its `cache` when it hands out files, and its dev server; with a `PATH`, the URL it resolves to in each package instead |
+
+`assets:check` exits `1` when a manifest is missing or unreadable — each named with its package —
+or when a file a manifest names is missing from the package's `root`, naming the package and the
+file; `--package` checks one package, and an unknown name fails, listing the known ones. Run it in
+CI and as a release step, once the assets are built: nothing checks the build at boot, so a
+missing build never stops the application, or the console, from starting.
+
+```text
+$ python -m app assets:check
+1 manifest read, 7 built files found.
+
+  [ERROR] The "app" asset package names "assets/vendor-C3.js", missing from
+  "/srv/app/frontend/dist": build the assets again.
+```
+
+`debug:assets PATH` prints the error of a package that cannot resolve the path, with the names
+that come closest — `debug:assets src/mian.ts` offers `src/main.ts` — and exits `1` when no
+package resolves it.
 
 ## Development
 

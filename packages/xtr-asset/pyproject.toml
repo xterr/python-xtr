@@ -56,6 +56,8 @@ dev = [
     "xtr-storage>=7.11,<8",
     # The bundle places URLs where the request was sent once the HTTP kernel is active.
     "xtr-http-kernel>=7.11,<8",
+    # The commands are loaded only when the application installs the console too.
+    "xtr-console>=7.11,<8",
 ]
 
 [build-system]
@@ -119,6 +121,9 @@ unfixable = []
 # The bundle registers factory functions whose signatures the engine reads at
 # runtime; deferring these would register the factories under nothing.
 "src/xtr_asset/bundle/*.py" = ["TC001", "TC002", "TC003"]
+# xtr-console reads a command's annotations at runtime — the constructor's for
+# a container, __call__'s for the command line — so none can be deferred.
+"src/xtr_asset/command/*.py" = ["TC001", "TC002", "TC003"]
 "tests/**/*.py" = [
     "S101",    # assert is the point of pytest
     "ARG",     # fixtures look unused

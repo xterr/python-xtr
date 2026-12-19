@@ -1,9 +1,15 @@
-"""The asset console commands.
+"""The ``assets:check`` and ``debug:assets`` console commands.
 
-The asset bundle loads this module when the console bundle is active; it
-declares no command yet.
+Importing this module declares them. The asset bundle loads it when the
+console bundle is active, and the container builds each command from the
+packages the bundle registered.
+
+Needs xtr-console installed beside this package.
 """
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from .assets_check_command import AssetsCheckCommand
+from .debug_assets_command import DebugAssetsCommand
+
+__all__ = ["AssetsCheckCommand", "DebugAssetsCommand"]
