@@ -18,9 +18,22 @@ A frontend build writes each file under a name carrying its content hash, and a 
 the name a template knows to the name on disk. A template should ask for `app.css` and get the
 URL of the file the build actually wrote, without knowing the hash.
 
-This package is at an early stage: so far it holds only its base error, `AssetError`. Reading
-manifests, building URLs and tags, and delivering the built files arrive in the releases that
-follow.
+This package reads that manifest and nothing else. It never builds, hashes, rewrites or minifies a
+file, and never runs the build tool: Vite, or any tool writing a manifest of the same shape, stays
+yours. What it adds is everything between the manifest and the browser:
+
+- the URL of any built file, versioned and placed under the path, host or storage the file is
+  kept at;
+- the tags a page needs to load a Vite entry point — its stylesheets, its module script and a
+  preload for each chunk it imports — carrying the integrity hash the build wrote and the
+  request's nonce;
+- the entry points served from the Vite dev server while developing;
+- the built files themselves, handed out by the application with the cache rules each group of
+  files needs, where no web server or CDN sits in front;
+- two console commands that tell a missing build from a working one before a page does.
+
+A name the manifest does not know is an error, with the names that come closest, never a URL to a
+file that is not there.
 
 ## Install
 
@@ -30,15 +43,127 @@ uv add xtr-asset
 
 ## Quick start
 
-There is nothing to call yet beyond the base error every later error derives from:
+Tell the build to write a manifest, and to put its files where the application will serve them.
+`base` is the `url_prefix` below, and `assetsInlineLimit: 0` keeps the files a stylesheet or a
+module refers to as files, so each one is in the manifest:
+
+```js
+// frontend/vite.config.mjs
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  base: "/build/",
+  build: {
+    manifest: true,
+    assetsInlineLimit: 0,
+    rollupOptions: { input: "src/main.ts" },
+  },
+});
+```
+
+`vite build` writes `frontend/dist/.vite/manifest.json` and the hashed files beside it. List the
+bundles, and name the package reading that build:
 
 ```python
-from xtr_asset import AssetError
+# shop/config/bundles.py
+from xtr_asset.bundle import AssetBundle
+from xtr_http_kernel.bundle import HttpKernelBundle
+from xtr_jinja.bundle import JinjaBundle
 
-try:
-    raise AssetError("no such asset")
-except AssetError as error:
-    print(error)
+BUNDLES = {
+    HttpKernelBundle: {"all": True},
+    JinjaBundle: {"all": True},
+    AssetBundle: {"all": True},
+}
+```
+
+```python
+# shop/config/packages/asset.py
+from xtr_asset.bundle import AssetConfig, PackageConfig
+from xtr_dependency_injection import configure
+
+
+@configure
+def asset() -> AssetConfig:
+    return AssetConfig(
+        packages={
+            "app": PackageConfig(
+                manifest="%kernel.project_dir%/frontend/dist/.vite/manifest.json",
+                root="%kernel.project_dir%/frontend/dist",
+                url_prefix="/build",
+                cache="immutable",
+                dev_server="http://localhost:5173",
+            ),
+        },
+    )
+```
+
+A template asks for an entry point by the name the manifest knows it by, and for any other built
+file the same way. The functions come from the [xtr-jinja](../xtr-jinja) bridge, which is there
+once the asset bundle is active:
+
+```jinja
+{# templates/page.html.j2 #}
+<!doctype html>
+<html lang="en">
+<head>
+  {{ entry_link_tags("src/main.ts") }}
+</head>
+<body>
+  <img src="{{ asset("src/logo.svg") }}" alt="Bookshop">
+  {{ entry_script_tags("src/main.ts") }}
+</body>
+</html>
+```
+
+```python
+# shop/web.py
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+from xtr_dependency_injection import Injected, Kernel
+from xtr_http_kernel import setup
+from xtr_jinja import TemplateRendererInterface
+
+app = FastAPI()
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home(renderer: Injected[TemplateRendererInterface]) -> str:
+    return await renderer.render("page.html.j2")
+
+
+kernel = Kernel("shop")
+setup(app, kernel)
+```
+
+With the build in place, `GET /` answers the page below; `GET /build/assets/main-A1.js` answers the
+file, and `GET /build/src/main.ts` — a name no build wrote — answers `404`:
+
+```html
+<link rel="stylesheet" href="/build/assets/main-A1.css">
+<link rel="stylesheet" href="/build/assets/shared-B2.css">
+<img src="/build/assets/logo-E5.svg" alt="Bookshop">
+<script type="module" src="/build/assets/main-A1.js" integrity="sha384-…" crossorigin="anonymous"></script>
+<link rel="modulepreload" href="/build/assets/vendor-C3.js">
+<link rel="modulepreload" href="/build/assets/shared-B2.js">
+```
+
+The page is written when it is asked for, so nothing is checked when the application starts: a
+build that is missing fails the page that asks for it. See the
+[production checklist](#production-checklist).
+
+Nothing above needs the container but the bundle. By hand, a package is built from a version
+strategy and a context, and asked inside a coroutine:
+
+```python
+from pathlib import Path
+
+from xtr_asset import ManifestVersionStrategy, NullContext, PathPackage, ViteManifest
+
+manifest = ViteManifest(Path("frontend/dist/.vite/manifest.json"), reload=False)
+package = PathPackage("/build", ManifestVersionStrategy(manifest), NullContext("", secure=True))
+
+print(await package.url("src/main.ts"))  # /build/assets/main-A1.js
 ```
 
 ## Use in an application
@@ -124,6 +249,15 @@ mode.
 URLs are placed where the request being served was sent — behind the path the application is
 mounted at — once the HTTP kernel's bundle is active. Outside a request, and without that
 bundle, they are placed where `cli_base_path` and `cli_secure` say.
+
+`AssetConfig`:
+
+| Field | Default | What it sets |
+|---|---|---|
+| `packages` | `{}` | every package, by the name a template asks for it with |
+| `default_package` | `None` | the package a path naming none belongs to; it must be one of `packages` |
+| `cli_base_path` | `""` | the path the application is served under, for URLs built with no request: a command, a worker, a mail |
+| `cli_secure` | `False` | whether the application is served over HTTPS, for those same URLs |
 
 `PackageConfig`:
 
@@ -298,6 +432,48 @@ $ python -m app assets:check
 `debug:assets PATH` prints the error of a package that cannot resolve the path, with the names
 that come closest — `debug:assets src/mian.ts` offers `src/main.ts` — and exits `1` when no
 package resolves it.
+
+### Production checklist
+
+1. **Ship the hashed files and the manifest together.** A page names the files the manifest
+   names, so the release carries both, written under a fixed path, never one of them from an older
+   build. A manifest read while a build is still writing it fails the lookup; build into a fresh
+   directory and move it into place in one step.
+2. **Run `assets:check` in CI and in the release step.** It is the only thing that reads the build
+   before a page does: a missing manifest or file never stops the application from starting, so
+   without it the first visitor finds out.
+3. **Keep the previous builds until the switch is done.** A page rendered by the old release, or
+   kept by a browser or a proxy, asks for the old file names. A package handing out its files
+   itself hands out only what its current manifest names, so old names answer `404` the moment the
+   new manifest is in place. Put the files on a CDN or a web server first, and keep the last few
+   builds there, or keep the old release serving until its pages are gone.
+4. **Serve the pages `no-cache`.** Only files named after their content may be kept for a year; the
+   page naming them must be asked for again. A page carrying a nonce is made `private` by
+   [xtr-csp](../xtr-csp) as it is.
+5. **Behind a proxy that ends TLS, tell the server.** URLs are built from the scheme and root path
+   the server was told of: start it with `--proxy-headers` and, where the application is mounted
+   under a path, `--root-path`. `uvicorn` trusts `--proxy-headers` from `127.0.0.1` only, unless
+   `--forwarded-allow-ips` names the proxy.
+6. **Use the dev server in debug mode only.** A package with a `dev_server` loads its entries from
+   it only while `kernel.debug` is on, and only once it answers; production never does, and no
+   file left behind can turn it on. In development, the content security policy must let the page
+   load from its origin: see [Entry tags and the dev server](#entry-tags-and-the-dev-server).
+7. **Never give `asset()` a name a visitor wrote.** A path that is an absolute URL is handed back
+   as it is, so one from outside would become a link of your page.
+
+## Errors
+
+Everything this library raises derives from `AssetError`, and carries what went wrong as typed
+attributes rather than only a message.
+
+| Error | Raised when |
+|---|---|
+| `AssetNotFoundError` | a path is asked for that the manifest does not name; `name`, `source` and `alternatives` say which, and what comes close |
+| `EntryNotFoundError` | tags are asked for a name that is no entry point of the manifest; an `AssetNotFoundError` offering the entry points |
+| `ManifestError` | a manifest is missing, unreadable or of the wrong shape, or what is asked needs a manifest the package reads none of; `path` is `None` in that last case |
+| `PackageNotFoundError` | a package is asked for by a name nothing is registered under; `known_names` lists those that are |
+| `InvalidArgumentError` | a package is given an argument it cannot use, such as a base URL naming no host, or an attribute name that is not one — also a `ValueError` |
+| `InvalidConfigurationError` | a setting contradicts another, or the storage bundle a package needs is not active; `setting` names it — also a `ValueError` |
 
 ## Development
 

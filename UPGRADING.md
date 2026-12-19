@@ -57,6 +57,23 @@ changes below are ones you can observe.
 - The trusted-device cookie a request staged leaves on the lifecycle's own 500, so the browser
   holds the validator its record was rotated to.
 
+### xtr-asset
+
+- New package. It gives the URLs of the files a frontend build wrote, from the build's manifest,
+  the tags that load a Vite entry point, and hands out the built files from the application. It
+  adds the `asset`, `asset_version`, `asset_integrity`, `entry_script_tags` and `entry_link_tags`
+  functions to [xtr-jinja](packages/xtr-jinja/README.md) templates, and the `assets:check` and
+  `debug:assets` commands. To add it to an application, follow
+  [Use in an application](packages/xtr-asset/README.md#use-in-an-application).
+
+### xtr-csp
+
+- New package. It writes a content security policy, with a nonce for each request, and the other
+  browser security headers on every response, error pages included, and receives violation
+  reports. It adds the `csp_nonce` function and the `{% csp_script %}` and `{% csp_style %}` tags
+  to [xtr-jinja](packages/xtr-jinja/README.md) templates. To add it to an application, follow
+  [Use in an application](packages/xtr-csp/README.md#use-in-an-application).
+
 ### xtr-web-profiler
 
 - The package now depends on [xtr-csp](packages/xtr-csp/README.md), which comes with it; its

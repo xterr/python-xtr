@@ -50,6 +50,11 @@ A misspelt directive is refused when the policy is built, never ignored by the b
 `Policy.from_mapping({"scritp-src": ["self"]})` raises `InvalidDirectiveError`, suggesting
 `script-src`.
 
+In an application the bundle does this for every response: list `CspBundle`, write the policy
+under `enforce`, and the header and its nonce follow each request. Start with the same policy under
+`report` — the browser reports what it would block, and blocks nothing — then move it to `enforce`
+once the reports stop. See [Kernel / bundle](#kernel--bundle).
+
 ## Use in an application
 
 Everything adding this package to an application on
@@ -173,6 +178,51 @@ response it raises `PolicySealedError`: use the nonce there.
 Every value is checked when the configuration is built: an unknown directive raises
 `InvalidDirectiveError`, any other value a header cannot carry `InvalidConfigurationError`.
 
+**Directives.** `enforce` and `report` map a directive to its sources as a tuple, a flag to a
+`bool`, and `report-to` to a group name. Keywords, nonces and hashes are written bare and quoted
+as the header is written; one already quoted is kept. These are the directives a policy may use. A
+source list identical to `default-src` is left out of the header where the browser would fall back
+to it anyway, and `script-src` and `style-src` are made from `default-src` when a nonce or hash has
+to join a policy that sets neither. Nothing here ever adds `'unsafe-inline'`.
+
+| Kind | Directives |
+|---|---|
+| Source lists | `default-src`, `script-src`, `script-src-elem`, `script-src-attr`, `style-src`, `style-src-elem`, `style-src-attr`, `img-src`, `font-src`, `connect-src`, `media-src`, `object-src`, `frame-src`, `child-src`, `worker-src`, `manifest-src` |
+| Source lists with no fallback | `base-uri`, `form-action`, `frame-ancestors` |
+| Other lists | `sandbox`, `trusted-types`, `report-uri`, `require-trusted-types-for` |
+| A name | `report-to` |
+| Flags | `upgrade-insecure-requests`, `block-all-mixed-content` |
+
+**In templates.** With [xtr-jinja](../xtr-jinja) and this bundle active, `{{ csp_nonce("script") }}`
+is the request's nonce, and `{% csp_script %}` and `{% csp_style %}` allow the one inline element
+they enclose by its hash. The entry tags of [xtr-asset](../xtr-asset) carry the nonce on their own.
+
+### The other security headers
+
+Each is a setting of its own, written only when set, and kept when the response already has it:
+
+| Header | Setting | Written |
+|---|---|---|
+| `X-Frame-Options` | `clickjacking` | on the pages whose path matches a pattern — a regular expression searched in the path, the first match winning — as `DENY` or `SAMEORIGIN`; `ALLOW` sends none |
+| `X-Content-Type-Options` | `content_type_nosniff` | `nosniff`, on every response |
+| `Referrer-Policy` | `referrer_policy` | the policies joined by commas; a browser uses the last it knows |
+| `Permissions-Policy` | `permissions_policy` | `camera=(), microphone=(self), geolocation=*`: no origin, `self`, other origins quoted, or `("*",)` for every origin |
+| `Cross-Origin-Embedder-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` | `cross_origin_isolation` | on the pages whose path matches a pattern, as its `CrossOriginPathConfig` says; `report_only=True` sends the first two as `-Report-Only`, to the `report_to` group |
+| `Reporting-Endpoints` | `reporting_endpoints` | each group and its URL, with the policies |
+
+```python
+CspConfig(
+    clickjacking=ClickjackingConfig(paths={"^/embed/": "ALLOW", "^/": "DENY"}),
+    referrer_policy=("no-referrer", "strict-origin-when-cross-origin"),
+    cross_origin_isolation=CrossOriginIsolationConfig(
+        paths={"^/editor/": CrossOriginPathConfig(coep="require-corp", coop="same-origin")}
+    ),
+)
+```
+
+An enforced policy applies to the HTTP kernel's debug traceback page like any other: one that
+allows no inline style or script leaves it unstyled.
+
 ### Violation reports
 
 A browser breaching the policy reports it to the URL the policy names. The bundle registers the
@@ -232,6 +282,19 @@ authenticated or rate limited. A listener forwarding reports somewhere costly li
 | `log_level` | `"notice"` | the level each report kept is logged at |
 | `filters` | `("schemes", "injected_scripts")` | the noise detectors selected: what extensions and the browser load, and the inline scripts extensions inject |
 | `dismiss` | `{}` | each domain — or, between slashes, regular expression of the blocked URL — mapped to the directives its reports are dropped for; `("*",)` is every directive |
+
+## Errors
+
+Everything this library raises derives from `CspError`, and carries what went wrong as typed
+attributes rather than only a message.
+
+| Error | Raised when |
+|---|---|
+| `InvalidDirectiveError` | a policy names a directive that does not exist, or gives one a value it does not take; `directive` and `reason` say which, and an unknown name suggests the closest — also a `ValueError` |
+| `InvalidConfigurationError` | any other setting holds a value its header cannot carry, such as a referrer policy a browser does not know; `setting` names it — also a `ValueError` |
+| `InvalidInlineContentError` | the content to hash is not exactly one `<script>` or `<style>` element — also a `ValueError` |
+| `PolicySealedError` | a hash is asked for after the response's policy was written, as in a streamed response: use the nonce there — also a `RuntimeError` |
+| `InvalidReportError` | a violation report is not JSON, holds no report, or has fields of the wrong type; the endpoint answers it `400` — also a `ValueError` |
 
 ## Development
 
