@@ -1,0 +1,1 @@
+async function e(e,t){let n=await fetch(e,{method:`POST`,headers:{"Content-Type":`application/json`},body:JSON.stringify(t)});return{status:n.status,body:await n.json()}}function t(e){let t=document.getElementById(`answer`);t!==null&&(t.textContent=e)}export{t as n,e as t};

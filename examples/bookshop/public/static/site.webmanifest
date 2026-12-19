@@ -1,0 +1,8 @@
+{
+  "name": "The Bookshop",
+  "short_name": "Bookshop",
+  "start_url": "/login",
+  "display": "browser",
+  "theme_color": "#9a4f2c",
+  "icons": [{ "src": "/static/favicon.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

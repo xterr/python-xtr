@@ -1,0 +1,57 @@
+/* The shop's stylesheet: imported by the layout's entry, linked by every page. */
+
+:root {
+  color-scheme: light dark;
+  --accent: #9a4f2c;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid var(--accent);
+  font-weight: 600;
+}
+
+.site-header img {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+}
+
+/* The key icon is a file the build writes and names in its manifest, beside this sheet. */
+.passkey {
+  padding-left: 2.25rem;
+  background: url("./images/key.svg") no-repeat 0.6rem center / 1.1rem;
+}
+
+.site-footer {
+  margin-top: 2rem;
+  font-size: 0.875rem;
+  opacity: 0.8;
+}

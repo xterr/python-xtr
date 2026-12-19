@@ -11,6 +11,15 @@
 # JWT signing keys written by `jwt:generate-keypair` — a private key never enters the repository.
 /secrets/*.pem
 /secrets/*.jwks.json
+# The frontend build IS committed, so the example runs without Node: the repository ignores
+# every build/ directory, and this one is let back in. What the build tools write beside the
+# sources stays out.
+!/public/build/
+/frontend/node_modules/
+/frontend/.vite/
+/frontend/package-lock.json
+/frontend/bun.lock
+/frontend/bun.lockb
 
 ###> xtr-storage ###
 /var/storage/
