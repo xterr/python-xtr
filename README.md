@@ -29,6 +29,7 @@ packages is one commit, and released separately so an application installs only 
 | [xtr-cli](packages/xtr-cli) | `uvx xtr-cli new`: a new console or web application, its packages installed and their recipes applied, in one command; `uvx xtr-cli serve` runs it. |
 | [xtr-clock](packages/xtr-clock) | An injectable clock, a timezone-aware `DatePoint`, and a frozen clock for tests. |
 | [xtr-console](packages/xtr-console) | Async-native console applications: commands as functions or classes, wired by a container. |
+| [xtr-csp](packages/xtr-csp) | Content security policy and browser security headers for every response. |
 | [xtr-dependency-injection](packages/xtr-dependency-injection) | A bundle and kernel layer for Python, compiled to a wireup container. |
 | [xtr-dotenv](packages/xtr-dotenv) | Layered `.env` files loaded into the environment, and the same layers behind a typed settings model. |
 | [xtr-event-dispatcher](packages/xtr-event-dispatcher) | Events dispatched to listeners and subscribers by priority, any of them able to stop the rest. |
@@ -135,6 +136,8 @@ graph LR
     webprofiler --> di
     webprofiler --> httpmsgcon
     webprofiler --> jinja
+    csp[xtr-csp] --> httpkernel
+    csp --> di
     jinja[xtr-jinja] --> di
     asset[xtr-asset] --> di
     jinja --> clock

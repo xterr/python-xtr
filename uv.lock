@@ -18,6 +18,7 @@ members = [
     "xtr-cli",
     "xtr-clock",
     "xtr-console",
+    "xtr-csp",
     "xtr-dependency-injection",
     "xtr-dotenv",
     "xtr-event-dispatcher",
@@ -4648,6 +4649,43 @@ dev = [
     { name = "xtr-logging", editable = "packages/xtr-logging" },
     { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
     { name = "xtr-service-contracts", editable = "packages/xtr-service-contracts" },
+]
+
+[[package]]
+name = "xtr-csp"
+version = "7.11.1"
+source = { editable = "packages/xtr-csp" }
+dependencies = [
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-http-kernel" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
 ]
 
 [[package]]
