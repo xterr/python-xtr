@@ -13,7 +13,7 @@ import re
 import pytest
 from fastapi import FastAPI
 from jinja2 import DictLoader, Environment
-from starlette.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from starlette.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from xtr_dependency_injection import Injected, Kernel, current_unit_of_work
 from xtr_http_kernel import setup
 from xtr_jinja import TemplateRenderer
@@ -29,6 +29,7 @@ HTML_ONLY = "tests.fixtures.app_csp_html"
 CLOSED = "tests.fixtures.app_csp_none"
 NONCE_IN_BODY = re.compile(r'nonce="(?P<nonce>[^"]+)"')
 NONCE_IN_HEADER = re.compile(r"'nonce-(?P<nonce>[^']+)'")
+IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 async def _nonce_from_the_unit() -> str:
@@ -81,6 +82,12 @@ def _application(package: str) -> FastAPI:
     async def editor() -> HTMLResponse:
         return HTMLResponse("<p>editor</p>")
 
+    @app.get("/build/assets/main-A1.js")
+    async def built_script() -> Response:
+        return Response(
+            "start()", media_type="application/javascript", headers={"Cache-Control": IMMUTABLE}
+        )
+
     setup(
         app,
         Kernel(package, env="test", bundles={CspBundle: {"all": True}}, resources=(package,)),
@@ -110,6 +117,22 @@ async def test_a_response_with_a_nonce_is_private() -> None:
         response = await client.get("/page")
 
     assert "private" in response.headers["cache-control"]
+
+
+async def test_a_built_script_stays_cached_for_good_beside_a_page_given_the_nonce() -> None:
+    async with serving(_application(EVERY_HEADER)) as client:
+        script = await client.get("/build/assets/main-A1.js")
+        page = await client.get("/editor")
+
+    assert (
+        script.headers["cache-control"],
+        _header_nonces(script.headers["content-security-policy"]),
+    ) == (
+        IMMUTABLE,
+        set(),
+    )
+    assert page.headers["cache-control"] == "private"
+    assert len(_header_nonces(page.headers["content-security-policy"])) == 1
 
 
 async def test_two_requests_carry_different_nonces() -> None:

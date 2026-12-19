@@ -38,10 +38,15 @@ NONCE_STATE_KEY: Final = "csp_nonce"
 #: dispatcher's default, which may still render inline code into the page.
 PRIORITY: Final = -64
 
+_CONTENT_TYPE: Final = "content-type"
 _CACHE_CONTROL: Final = "cache-control"
 _PUBLIC: Final = "public"
 _PRIVATE: Final = "private"
 _KEPT_FROM_SHARED_CACHES: Final = frozenset({_PRIVATE, "no-store"})
+
+# The media types of a document a browser renders, whose markup may hold inline code a
+# nonce lets run — and so may still ask for one once its headers are gone.
+_DOCUMENTS: Final = frozenset({"text/html", "application/xhtml+xml"})
 
 
 @as_event_listener(ResponseEvent, priority=PRIORITY)
@@ -52,10 +57,17 @@ def write_content_security_policy(
 ) -> None:
     """Write the policy the response carries, with what its page asked to allow, then seal it.
 
-    When either policy restricts inline code, the nonce is minted now, even if
-    the page has not asked for it yet: a streamed body renders after the
-    headers leave, and the nonce it asks for then must be the one they carry.
-    A response carrying a nonce is made private, so no shared cache hands one
+    When the response is an HTML document — ``text/html`` or
+    ``application/xhtml+xml`` — and either policy restricts inline code, the
+    nonce is minted now, even if the page has not asked for it yet: a streamed
+    body renders after the headers leave, and the nonce it asks for then must
+    be the one they carry. Any other response — a built script or stylesheet,
+    JSON, an image — holds no markup to run inline code from, so it is sent
+    the policy with only what its handling asked for, and keeps its caching: a
+    file meant to be cached by every shared cache stays so.
+
+    A response carrying a nonce — minted here, or asked for by whatever
+    handled the request — is made private, so no shared cache hands one
     visitor's nonce to another, and the nonce is kept on the request's state
     under :data:`NONCE_STATE_KEY`.
 
@@ -65,7 +77,7 @@ def write_content_security_policy(
     try:
         if not policy_headers.applies(event.request, event.headers, event.status_code):
             return
-        if policy_headers.needs_nonce():
+        if _is_document(event) and policy_headers.needs_nonce():
             _ = policy_context.nonce("script")
             _ = policy_context.nonce("style")
         policy_headers.write(event.headers, policy_context.signatures())
@@ -74,6 +86,12 @@ def write_content_security_policy(
             _make_private(event)
     finally:
         policy_context.seal()
+
+
+def _is_document(event: ResponseEvent) -> bool:
+    """Tell whether the response is an HTML document, by its media type without parameters."""
+    media_type = event.headers.get(_CONTENT_TYPE, "").split(";", 1)[0]
+    return media_type.strip().lower() in _DOCUMENTS
 
 
 def _make_private(event: ResponseEvent) -> None:

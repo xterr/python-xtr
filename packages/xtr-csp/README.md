@@ -130,11 +130,15 @@ A header the response already carries is kept. A redirect gets no policy.
 
 **The nonce.** Each request has a `PolicyContext` in its unit of work. A route or a template asks
 it for the nonce — `policy_context.nonce("script")`, or `"style"` — and the policy written for the
-response carries it. When either policy restricts inline code (it sets `default-src`, `script-src`
-or `style-src`), the nonce is minted as the response starts even if nothing asked for it yet, so a
-streamed page rendering after the headers left gets the one they carry. A response carrying a
-nonce is made `private`, so no shared cache hands one visitor's nonce to another, and the nonce is
-kept on the request's state bag under `csp_nonce`
+response carries it. When the response is an HTML document (`text/html` or
+`application/xhtml+xml`) and either policy restricts inline code (it sets `default-src`,
+`script-src` or `style-src`), the nonce is minted as the response starts even if nothing asked for
+it yet, so a streamed page rendering after the headers left gets the one they carry. Any other
+response — a built script or stylesheet, JSON, an image — gets no nonce it did not ask for: it is
+sent the policy with only what its handling collected, and keeps its caching, so a file sent
+`public, max-age=31536000, immutable` stays cacheable everywhere. A response carrying a nonce —
+minted for a document, or asked for by its route — is made `private`, so no shared cache hands one
+visitor's nonce to another, and the nonce is kept on the request's state bag under `csp_nonce`
 (`xtr_csp.event_listener.NONCE_STATE_KEY`).
 
 A directive that is `'none'` alone stays closed: no nonce or hash joins it, and none is made from a

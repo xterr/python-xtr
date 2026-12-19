@@ -70,9 +70,11 @@ async def home(policy_context: Injected[PolicyContext]) -> HTMLResponse:
     return HTMLResponse(f'<script nonce="{nonce}">start()</script>')
 ```
 
-When a policy restricts inline code (it sets `default-src`, `script-src` or `style-src`), the nonce
-is minted as the response starts, so a streamed page gets the one the header carries. A response
-with a nonce is made `private`, and the nonce is on the request's state under
+When the response is an HTML document (`text/html` or `application/xhtml+xml`) and a policy
+restricts inline code (it sets `default-src`, `script-src` or `style-src`), the nonce is minted as
+the response starts, so a streamed page gets the one the header carries. Any other response — a
+built asset, JSON — gets no nonce it did not ask for, and keeps its caching. A response with a
+nonce is made `private`, and the nonce is on the request's state under
 `xtr_csp.event_listener.NONCE_STATE_KEY` (`"csp_nonce"`). A directive that is `'none'` alone stays
 closed and gets no nonce or hash. The `entry_*_tags` of xtr-asset carry the nonce on their own.
 
