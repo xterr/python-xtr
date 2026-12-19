@@ -214,6 +214,25 @@ async def test_a_read_past_the_limit_outside_the_frameworks_error_handling_still
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("declared", [None, 11], ids=["chunked", "content-length"])
+async def test_a_request_listener_reading_past_the_limit_still_gets_413(
+    declared: int | None,
+) -> None:
+    dispatcher = EventDispatcher()
+
+    async def read_the_body(event: RequestEvent) -> None:
+        _ = await event.request.get_body().get_contents()
+
+    dispatcher.add_listener(RequestEvent, read_the_body)
+    factory = RequestLifecycleMiddlewareFactory(dispatcher, _messages(), max_body_size=10)
+
+    sent = await _posted(factory(_never_reads_it), b"0123456789A", declared=declared)
+
+    statuses = [message["status"] for message in sent if message["type"] == "http.response.start"]
+    assert statuses == [413]
+
+
+@pytest.mark.anyio
 async def test_no_limit_reads_any_body() -> None:
     factory = RequestLifecycleMiddlewareFactory(EventDispatcher(), _messages(), max_body_size=None)
 

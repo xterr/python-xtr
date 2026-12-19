@@ -12,15 +12,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastapi import FastAPI, Request
-from starlette.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from xtr_dependency_injection import Kernel, current_unit_of_work
 
+import tests.fixtures.lifecycle_app.listeners as listening
 from tests.support.serving import serving
 from xtr_http_kernel import setup
 from xtr_http_kernel.bundle import HttpKernelBundle
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from pathlib import Path
 
 pytestmark = pytest.mark.anyio
 
@@ -123,3 +125,30 @@ async def test_a_failure_after_the_response_started_is_not_answered_again() -> N
 
     assert response.status_code == 200
     assert response.text == "partial"
+
+
+async def test_a_failing_request_listener_is_answered_500_with_the_request_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(listening, "FAILURE", RuntimeError("listener"))
+
+    async with serving(_served(FastAPI())) as client:
+        response = await client.get("/books")
+
+    assert response.status_code == 500
+    assert HEX_32.match(response.headers["x-request-id"])
+    assert response.text == "Internal Server Error"
+
+
+async def test_a_failing_answer_a_request_listener_set_is_answered_500_with_the_request_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A file nobody wrote: the answer raises before its head leaves.
+    monkeypatch.setattr(listening, "ANSWER", FileResponse(tmp_path / "missing.js"))
+
+    async with serving(_served(FastAPI())) as client:
+        response = await client.get("/build/missing.js")
+
+    assert response.status_code == 500
+    assert HEX_32.match(response.headers["x-request-id"])
+    assert response.text == "Internal Server Error"

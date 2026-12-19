@@ -9,13 +9,13 @@ off a single list.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, cast, final, override
 
 import anyio
 import pytest
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, Response
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message import HttpFactory
 
@@ -31,8 +31,9 @@ from xtr_http_kernel import (
 from xtr_http_kernel.bridge import HttpMessageFactory, ResponseFactory
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from starlette.requests import Request
-    from starlette.responses import Response
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 pytestmark = pytest.mark.anyio
@@ -504,24 +505,6 @@ async def test_a_stream_cut_by_a_disconnect_still_finishes() -> None:
     assert journal[-2:] == ["finish_request", "terminate:200"]
 
 
-async def test_a_raising_request_listener_still_finishes() -> None:
-    journal: list[str] = []
-    dispatcher = _journalling_dispatcher(journal)
-
-    async def broken(_event: RequestEvent) -> None:
-        raise RuntimeError("listener")
-
-    dispatcher.add_listener(RequestEvent, broken)
-    middleware = RequestLifecycleMiddleware(
-        _answering_app(b"never"), dispatcher=dispatcher, message_factory=_messages()
-    )
-
-    with pytest.raises(RuntimeError, match="listener"):
-        await middleware(_http_scope(), _receive, _journalling_send(journal))
-
-    assert journal[-2:] == ["finish_request", "terminate:500"]
-
-
 async def test_a_raising_response_listener_dispatches_one_response_event() -> None:
     journal: list[str] = []
     dispatcher = _journalling_dispatcher(journal)
@@ -754,3 +737,159 @@ async def test_an_http_exception_is_left_to_the_layer_it_was_raised_for() -> Non
         await middleware(_http_scope(), _receive, _journalling_send(journal))
 
     assert journal == ["request", "exception:HTTPException", "finish_request", "terminate:500"]
+
+
+# ── a request listener failing, or the answer it set, fails as the application does ──
+
+type _RequestListener = Callable[[RequestEvent], Awaitable[None]]
+
+
+@final
+class _FailingAnswer(Response):
+    """An answer that sends ``messages``, then raises — a response broken part-way."""
+
+    def __init__(self, *messages: Message) -> None:
+        super().__init__()
+        self._messages = messages
+
+    @override
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        for message in self._messages:
+            await send(message)
+        raise RuntimeError("boom")
+
+
+async def _breaks(_event: RequestEvent) -> None:
+    raise RuntimeError("boom")
+
+
+def _answering_with(answer: Response) -> _RequestListener:
+    async def answering(event: RequestEvent) -> None:
+        event.set_response(answer)
+
+    return answering
+
+
+_FAILING_REQUEST_LISTENERS = pytest.mark.parametrize(
+    "failing",
+    [_breaks, _answering_with(_FailingAnswer())],
+    ids=["the-listener", "its-answer"],
+)
+
+
+def _behind(failing: _RequestListener, dispatcher: EventDispatcher) -> RequestLifecycleMiddleware:
+    # After the journalling request listener, so the journal shows the request arrived.
+    dispatcher.add_listener(RequestEvent, failing, priority=-100)
+    return RequestLifecycleMiddleware(
+        _answering_app(b"never"), dispatcher=dispatcher, message_factory=_messages()
+    )
+
+
+@_FAILING_REQUEST_LISTENERS
+async def test_a_failing_request_listener_is_answered_500_through_the_lifecycle_and_re_raised(
+    failing: _RequestListener,
+) -> None:
+    journal: list[str] = []
+    middleware = _behind(failing, _journalling_dispatcher(journal))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == [
+        "request",
+        "exception:RuntimeError",
+        "response:500",
+        "sent:start:500",
+        "finish_request",
+        "sent:body:Internal Server Error",
+        "terminate:500",
+    ]
+
+
+@_FAILING_REQUEST_LISTENERS
+async def test_the_500_for_a_failing_request_listener_carries_what_the_response_listeners_wrote(
+    failing: _RequestListener,
+) -> None:
+    dispatcher = EventDispatcher()
+
+    async def stamp(event: ResponseEvent) -> None:
+        event.headers["x-request-id"] = "42"
+
+    dispatcher.add_listener(ResponseEvent, stamp)
+    sent: list[Message] = []
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await _behind(failing, dispatcher)(_http_scope(), _receive, _recording_send(sent))
+
+    assert (_status(sent), _headers(sent)[b"x-request-id"]) == (500, b"42")
+
+
+@_FAILING_REQUEST_LISTENERS
+async def test_an_exception_listener_answer_leaves_instead_of_a_failing_request_listener(
+    failing: _RequestListener,
+) -> None:
+    journal: list[str] = []
+    dispatcher = _journalling_dispatcher(journal)
+
+    async def answer(event: ExceptionEvent) -> None:
+        event.set_response(PlainTextResponse("mended", status_code=503))
+
+    dispatcher.add_listener(ExceptionEvent, answer, priority=-100)
+
+    await _behind(failing, dispatcher)(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == [
+        "request",
+        "exception:RuntimeError",
+        "response:503",
+        "sent:start:503",
+        "finish_request",
+        "sent:body:mended",
+        "terminate:503",
+    ]
+
+
+async def test_an_answer_failing_after_it_started_sends_nothing_more() -> None:
+    journal: list[str] = []
+    started = _FailingAnswer(
+        {"type": "http.response.start", "status": 200, "headers": []},
+        {"type": "http.response.body", "body": b"partial", "more_body": True},
+    )
+    middleware = _behind(_answering_with(started), _journalling_dispatcher(journal))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == [
+        "request",
+        "response:200",
+        "sent:start:200",
+        "sent:body:partial",
+        "exception:RuntimeError",
+        "finish_request",
+        "terminate:200",
+    ]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    # What a body limit outside the lifecycle raises from a listener's read past it,
+    # and a cancellation: neither is the lifecycle's to answer.
+    [HTTPException(status_code=413, detail="Content Too Large"), asyncio.CancelledError()],
+    ids=["http-exception", "cancellation"],
+)
+async def test_a_request_listener_failure_the_lifecycle_leaves_alone_sends_nothing(
+    failure: BaseException,
+) -> None:
+    journal: list[str] = []
+
+    async def raising(_event: RequestEvent) -> None:
+        raise failure
+
+    middleware = _behind(raising, _journalling_dispatcher(journal))
+
+    with pytest.raises(type(failure)):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    name = type(failure).__name__
+    assert journal == ["request", f"exception:{name}", "finish_request", "terminate:500"]

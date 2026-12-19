@@ -203,7 +203,8 @@ class RequestLifecycleMiddleware:
     closed as the request leaves.
 
     A failure nobody answered — an ``Exception`` raised before the response
-    started — is answered here with the 500 the framework's own outermost
+    started, by a request listener, the answer one set or the application
+    alike — is answered here with the 500 the framework's own outermost
     error handling would send, its head through the response event, and then
     propagates as it arrived; that outer handling sends nothing more, but
     calls the application's 500 handler again, outside the unit of work. An
@@ -305,17 +306,18 @@ class RequestLifecycleMiddleware:
         lifecycle: _Lifecycle,
         connection: ServedConnection,
     ) -> None:
-        request_event = RequestEvent(lifecycle.request, lifecycle.state)
-        _ = await self._dispatcher.dispatch(request_event)
-        answer = request_event.response
-        if answer is not None:
-            await answer(scope, receive, lifecycle.send)
-            return
-        # A listener that read the served request's body drained the wire, so
-        # the application is handed the buffered bytes back; otherwise the
-        # original channel passes through untouched.
-        app_receive = await connection.replay(receive)
+        # A request listener, the answer it set and the application fail alike.
         try:
+            request_event = RequestEvent(lifecycle.request, lifecycle.state)
+            _ = await self._dispatcher.dispatch(request_event)
+            answer = request_event.response
+            if answer is not None:
+                await answer(scope, receive, lifecycle.send)
+                return
+            # A listener that read the served request's body drained the wire, so
+            # the application is handed the buffered bytes back; otherwise the
+            # original channel passes through untouched.
+            app_receive = await connection.replay(receive)
             await self._app(scope, app_receive, lifecycle.send)
         except BaseException as error:
             if lifecycle.failed_sending(error):

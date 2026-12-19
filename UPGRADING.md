@@ -32,6 +32,13 @@ changes below are ones you can observe.
   [Failures nothing answered](packages/xtr-http-kernel/README.md#failures-nothing-answered).
 - An enforced content security policy now applies to the debug traceback page as to any page:
   one allowing no inline style and script leaves it unstyled, every frame shown.
+- A `RequestEvent` listener that raises, and a response a request listener answered with that
+  raises — a built file served while its manifest is half-written, say — now fail as the
+  application does: the failure is dispatched to `ExceptionEvent`, whose listeners may answer
+  it, and one nothing answered gets the lifecycle's 500, with the headers above, before it is
+  raised on. Before, the lifecycle announced neither, and both left as the framework's bare
+  500. A request listener's own read past `max_body_size` is now announced to `ExceptionEvent`
+  too, and is still answered 413.
 - Unchanged: a cancellation, an interrupt or an exit, a failure once the response started, and
   an HTTP exception raised past the framework's handling of them — a read past `max_body_size`
   is still answered 413 — go on as they did.

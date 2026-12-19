@@ -254,7 +254,9 @@ own task with a copy of the request's context, within 30 seconds; `ResponseEvent
 
 - `set_response` stops the event: the listeners after it do not run.
 - `ExceptionEvent` only fires while nothing has been sent, and only an `Exception` is turned
-  into a response; a cancellation or an interrupt is announced and then carries on out.
+  into a response; a cancellation or an interrupt is announced and then carries on out. A
+  raising `RequestEvent` listener, or a raising response one set, is announced and answered
+  exactly as a failure of the app.
 - An `Exception` no listener answered is answered by the lifecycle with the framework's own 500
   — the traceback page under `debug=True`, else the app's `500`/`Exception` handler (the last
   registered), else plain `Internal Server Error` — so it goes through `ResponseEvent` (request

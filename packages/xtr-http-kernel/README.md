@@ -208,9 +208,10 @@ dispatcher.add_listener(KernelEvents.RESPONSE, keep_it_out_of_the_index, priorit
 
 ### Failures nothing answered
 
-An `Exception` raised before the response started, which no `ExceptionEvent` listener answered,
-is answered inside the lifecycle with the 500 the framework's own error handling would send,
-chosen the same way:
+An `Exception` raised before the response started — by the application, by a `RequestEvent`
+listener, or by the response a request listener answered with — is announced to the
+`ExceptionEvent` listeners, which may answer it. One none answered is answered inside the
+lifecycle with the 500 the framework's own error handling would send, chosen the same way:
 
 - when the application runs with `debug=True` (`FastAPI(debug=True)`), the framework's
   traceback page — HTML for a client accepting `text/html`, plain text otherwise;
@@ -783,7 +784,9 @@ there is one, builds it, and runs once more outside the lifecycle; see
 listener reading a login form before routing as well as the route. A body declared over the
 limit by its `Content-Length`, or sent past it, is answered `413 Content Too Large`. That answer
 leaves from outside the lifecycle: no `ExceptionEvent` is dispatched for it, and
-`TerminateEvent.status_code` is the status the application started with, not the 413. A
+`TerminateEvent.status_code` is the status the application started with, not the 413. A request
+listener's own read past the limit fails that listener, and is announced to the `ExceptionEvent`
+listeners like any failure of one; unanswered, it is left to the 413, not answered 500. A
 failure the server's `send` raises — a socket gone mid-response — is likewise announced to no
 exception listener. FastAPI ignores `Starlette(max_body_size=...)`; to take larger uploads on one
 route, mount a Starlette `Router` or `Route` with its own `max_body_size`, which raises the limit
