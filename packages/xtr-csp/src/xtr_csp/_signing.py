@@ -2,7 +2,8 @@
 
 Building a policy's header and merging into a header already written follow
 the same rule, so an inline script is allowed the same way whichever path its
-page took.
+page took — with one difference: building leaves a directive that is
+``'none'`` alone closed (:func:`is_closed`), while merging opens it.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["authorizes_inline", "sign"]
+__all__ = ["authorizes_inline", "is_closed", "sign"]
 
 _UNSAFE_INLINE: Final = "'unsafe-inline'"
 _NONE: Final = "'none'"
@@ -29,6 +30,17 @@ def authorizes_inline(sources: Sequence[str]) -> bool:
     if _UNSAFE_INLINE not in sources:
         return False
     return not any(source.startswith(_SIGNATURE_PREFIXES) for source in sources)
+
+
+def is_closed(sources: Sequence[str]) -> bool:
+    """Tell whether a directive is ``'none'`` alone, in any case: nothing may load under it.
+
+    That is a deliberate choice — no script at all, say — which a signature
+    would undo: the browser ignores ``'none'`` beside any other source, so the
+    signed code would run. Only ``'none'`` alone counts; beside other sources it
+    already means nothing.
+    """
+    return len(sources) == 1 and sources[0].lower() == _NONE
 
 
 def sign(

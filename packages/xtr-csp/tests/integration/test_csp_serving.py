@@ -26,6 +26,7 @@ pytestmark = pytest.mark.anyio
 
 EVERY_HEADER = "tests.fixtures.app_csp"
 HTML_ONLY = "tests.fixtures.app_csp_html"
+CLOSED = "tests.fixtures.app_csp_none"
 NONCE_IN_BODY = re.compile(r'nonce="(?P<nonce>[^"]+)"')
 NONCE_IN_HEADER = re.compile(r"'nonce-(?P<nonce>[^']+)'")
 
@@ -144,6 +145,21 @@ async def test_an_html_page_gets_the_policy_when_only_html_does() -> None:
         response = await client.get("/page")
 
     assert response.headers["content-security-policy"].startswith("default-src 'self'")
+
+
+async def test_a_policy_closed_to_every_source_is_sent_as_written_and_stays_cacheable() -> None:
+    async with serving(_application(CLOSED)) as client:
+        response = await client.get("/editor")
+
+    assert response.headers["content-security-policy"] == "default-src 'none'"
+    assert "cache-control" not in response.headers
+
+
+async def test_a_policy_closed_to_every_source_carries_no_nonce_the_page_asked_for() -> None:
+    async with serving(_application(CLOSED)) as client:
+        response = await client.get("/page")
+
+    assert response.headers["content-security-policy"] == "default-src 'none'"
 
 
 async def test_a_redirect_gets_no_policy() -> None:

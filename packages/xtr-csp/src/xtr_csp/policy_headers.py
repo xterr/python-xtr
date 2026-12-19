@@ -19,10 +19,6 @@ _ENFORCE: Final = "content-security-policy"
 _REPORT_ONLY: Final = "content-security-policy-report-only"
 _REPORTING_ENDPOINTS: Final = "reporting-endpoints"
 
-# Each of these restricts inline code, directly or as the fallback of the two that do, so a
-# policy setting one blocks an inline script or style that carries no nonce.
-_RESTRICTING_INLINE_CODE: Final = ("default-src", "script-src", "style-src")
-
 
 @final
 class PolicyHeaders:
@@ -106,9 +102,12 @@ class PolicyHeaders:
             )
 
     def needs_nonce(self) -> bool:
-        """Tell whether either policy restricts inline code, and so needs a nonce to let it run."""
-        return any(
-            name in policy
-            for policy in (self._enforce, self._report)
-            for name in _RESTRICTING_INLINE_CODE
-        )
+        """Tell whether either policy would carry a nonce in a script or style directive.
+
+        One restricting inline code does, unless each of its script and style
+        directives — ``default-src`` among them, for those it leaves out — is
+        ``'none'`` alone, which no nonce may open, or already runs every inline
+        script. A response whose policy carries no nonce mints none, and so
+        stays cacheable.
+        """
+        return self._enforce.accepts_signatures() or self._report.accepts_signatures()

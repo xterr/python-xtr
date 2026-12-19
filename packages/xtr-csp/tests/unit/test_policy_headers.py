@@ -204,6 +204,37 @@ def test_a_report_only_policy_restricting_inline_code_needs_a_nonce(name: str) -
     assert PolicyHeaders(_policy({}), _policy({name: ["self"]})).needs_nonce()
 
 
+@pytest.mark.parametrize(
+    "directives",
+    [
+        {"default-src": ["none"]},
+        {"script-src": ["none"], "style-src": ["none"]},
+        {"default-src": ["self"], "script-src": ["none"], "style-src": ["none"]},
+        {"script-src": ["self", "unsafe-inline"], "style-src-elem": ["none"]},
+    ],
+)
+def test_a_policy_closed_or_open_to_all_inline_code_needs_no_nonce(
+    directives: Mapping[str, Sequence[str]],
+) -> None:
+    assert not PolicyHeaders(_policy(directives), _policy(directives)).needs_nonce()
+
+
+def test_a_closed_enforced_policy_beside_a_signable_report_only_one_needs_a_nonce() -> None:
+    policy_headers = PolicyHeaders(
+        _policy({"default-src": ["none"]}), _policy({"script-src": ["self"]})
+    )
+
+    assert policy_headers.needs_nonce()
+
+
+def test_a_policy_signing_only_its_elem_directive_needs_a_nonce() -> None:
+    policy_headers = PolicyHeaders(
+        _policy({"default-src": ["none"], "script-src-elem": ["self"]}), _policy({})
+    )
+
+    assert policy_headers.needs_nonce()
+
+
 def test_a_policy_leaving_inline_code_alone_needs_no_nonce() -> None:
     policy_headers = PolicyHeaders(
         _policy({"img-src": ["self"]}), _policy({"frame-ancestors": ["none"]})

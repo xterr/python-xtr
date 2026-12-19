@@ -125,6 +125,41 @@ def test_it_does_not_hold_a_flag_turned_off() -> None:
     assert "upgrade-insecure-requests" not in DirectiveSet({"upgrade-insecure-requests": False})
 
 
+@pytest.mark.parametrize(
+    "directives",
+    [
+        {"script-src": ("'self'",)},
+        {"style-src-elem": ("'self'",)},
+        {"default-src": ("'self'",)},
+        {"default-src": ("'self'",), "script-src": ("'none'",)},
+        {"default-src": ("'none'",), "script-src-elem": ("'self'",)},
+        {"script-src": ("'none'",), "style-src": ("'self'",)},
+    ],
+)
+def test_it_accepts_signatures_when_a_script_or_style_directive_would_be_signed(
+    directives: Mapping[str, Sequence[str]],
+) -> None:
+    assert DirectiveSet(directives).accepts_signatures()
+
+
+@pytest.mark.parametrize(
+    "directives",
+    [
+        {},
+        {"img-src": ("'self'",), "script-src-attr": ("'self'",)},
+        {"default-src": ("'none'",)},
+        {"script-src": ("'none'",), "style-src": ("'none'",)},
+        {"default-src": ("'self'",), "script-src": ("'none'",), "style-src": ("'none'",)},
+        {"default-src": ("'self'", "'unsafe-inline'")},
+        {"script-src": ("'unsafe-inline'",), "style-src-elem": ("'none'",)},
+    ],
+)
+def test_it_accepts_no_signature_when_no_script_or_style_directive_would_be_signed(
+    directives: Mapping[str, Sequence[str]],
+) -> None:
+    assert not DirectiveSet(directives).accepts_signatures()
+
+
 def test_an_unknown_directive_is_refused() -> None:
     with pytest.raises(InvalidDirectiveError) as caught:
         _ = DirectiveSet({"scritp-src": ("'self'",)})
@@ -193,8 +228,25 @@ def test_every_signature_is_appended_in_order() -> None:
     assert header == "script-src 'self' 'nonce-abc' 'sha256-x='"
 
 
-def test_none_is_dropped_from_a_directive_that_gets_signatures() -> None:
-    assert _header({"script-src": ("'none'",)}, NONCES) == "script-src 'nonce-abc'"
+def test_none_beside_other_sources_is_dropped_from_a_directive_that_gets_signatures() -> None:
+    header = _header({"script-src": ("'none'", "'self'")}, NONCES)
+
+    assert header == "script-src 'self' 'nonce-abc'"
+
+
+@pytest.mark.parametrize("name", ["script-src", "script-src-elem", "style-src", "style-src-elem"])
+def test_a_directive_that_is_none_alone_stays_closed_to_signatures(name: str) -> None:
+    assert _header({name: ("'none'",)}, NONCES) == f"{name} 'none'"
+
+
+def test_none_alone_is_recognised_whatever_its_case() -> None:
+    assert _header({"script-src": ("'NONE'",)}, NONCES) == "script-src 'NONE'"
+
+
+def test_only_the_directive_open_to_signatures_is_signed() -> None:
+    header = _header({"script-src": ("'none'",), "style-src": ("'self'",)}, NONCES)
+
+    assert header == "script-src 'none'; style-src 'self' 'nonce-def'"
 
 
 def test_a_directive_that_already_runs_inline_code_is_left_as_it_is() -> None:
@@ -223,10 +275,20 @@ def test_only_a_directive_with_signatures_is_made_from_default_src() -> None:
     assert header == "default-src 'self'; script-src 'self' 'nonce-abc'"
 
 
-def test_none_is_dropped_from_a_directive_made_from_default_src() -> None:
-    header = _header({"default-src": ("'none'",)}, {"script-src": ["'nonce-abc'"]})
+def test_none_beside_other_sources_is_dropped_from_a_directive_made_from_default_src() -> None:
+    header = _header({"default-src": ("'none'", "'self'")}, {"script-src": ["'nonce-abc'"]})
 
-    assert header == "default-src 'none'; script-src 'nonce-abc'"
+    assert header == "default-src 'none' 'self'; script-src 'self' 'nonce-abc'"
+
+
+def test_nothing_is_made_from_a_default_src_that_is_none_alone() -> None:
+    assert _header({"default-src": ("'none'",)}, NONCES) == "default-src 'none'"
+
+
+def test_a_directive_set_beside_a_closed_default_src_is_still_signed() -> None:
+    header = _header({"default-src": ("'none'",), "style-src": ("'self'",)}, NONCES)
+
+    assert header == "default-src 'none'; style-src 'self' 'nonce-def'"
 
 
 @pytest.mark.parametrize("signatures", [{}, {"script-src": [], "style-src": []}])

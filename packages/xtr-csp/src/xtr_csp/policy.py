@@ -83,6 +83,12 @@ class Policy:
           ``'unsafe-inline'`` when ``add_unsafe_inline`` is true, then the
           signatures.
 
+        A directive that is ``'none'`` alone is opened too, unlike in
+        :meth:`DirectiveSet.build_header_value
+        <xtr_csp.DirectiveSet.build_header_value>`, which keeps it closed: the
+        code merged in is the caller's own — a debug toolbar injected into a
+        page in development — and must run whatever policy the page carries.
+
         ``add_unsafe_inline`` is for a browser that knows no nonces: it runs
         the code through ``'unsafe-inline'``, which one that knows them
         ignores beside a nonce.

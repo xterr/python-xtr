@@ -28,6 +28,7 @@ def _context() -> PolicyContext:
 
 STRICT = _headers_of({"default-src": ["self"]})
 IMAGES_ONLY = _headers_of({"img-src": ["self"]})
+CLOSED = _headers_of({"default-src": ["none"]})
 
 
 def test_the_policy_carries_the_requests_nonce_for_scripts_and_styles() -> None:
@@ -111,6 +112,33 @@ def test_a_response_with_no_nonce_stays_cacheable_and_keeps_none_on_the_state() 
     write_content_security_policy(event, IMAGES_ONLY, _context())
 
     assert ("cache-control" in event.headers, NONCE_STATE_KEY in event.state) == (False, False)
+
+
+def test_a_policy_closed_to_all_scripts_and_styles_mints_no_nonce() -> None:
+    event = response_event()
+    context = _context()
+
+    write_content_security_policy(event, CLOSED, context)
+
+    assert (event.headers[CSP], context.nonce_issued()) == ("default-src 'none'", False)
+
+
+def test_a_policy_closed_to_all_scripts_and_styles_leaves_the_response_cacheable() -> None:
+    event = response_event()
+
+    write_content_security_policy(event, CLOSED, _context())
+
+    assert ("cache-control" in event.headers, NONCE_STATE_KEY in event.state) == (False, False)
+
+
+def test_a_closed_policy_stays_closed_to_a_nonce_the_page_asked_for() -> None:
+    event = response_event()
+    context = _context()
+    _ = context.nonce("script")
+
+    write_content_security_policy(event, CLOSED, context)
+
+    assert event.headers[CSP] == "default-src 'none'"
 
 
 def test_a_response_the_policy_does_not_apply_to_gets_nothing() -> None:

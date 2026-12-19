@@ -6,7 +6,7 @@ import difflib
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Final, assert_never, final
 
-from ._signing import authorizes_inline, sign
+from ._signing import authorizes_inline, is_closed, sign
 from .exception import InvalidDirectiveError
 
 if TYPE_CHECKING:
@@ -137,16 +137,25 @@ class DirectiveSet:
         """Return the header value, with the page's nonces and hashes added.
 
         A script's signatures join ``script-src`` and ``script-src-elem``, and
-        a style's join their style counterparts; ``'none'`` is dropped beside
-        them. A directive that already runs every inline script, through
-        ``'unsafe-inline'`` and no nonce or hash, is left as it is, since a
-        signature would make the browser ignore ``'unsafe-inline'``.
+        a style's join their style counterparts; ``'none'`` beside other
+        sources is dropped beside them. Two kinds of directive are left as
+        they are:
+
+        - one that is ``'none'`` alone, which the application closed on
+          purpose: a signature would make the browser ignore ``'none'`` and run
+          the signed code. :meth:`Policy.merge_into
+          <xtr_csp.Policy.merge_into>` differs here, and opens it;
+        - one that already runs every inline script, through
+          ``'unsafe-inline'`` and no nonce or hash, since a signature would make
+          the browser ignore ``'unsafe-inline'``.
+
         ``script-src`` or ``style-src`` left out, with signatures to carry, is
         made from ``default-src`` — the browser would otherwise check the
-        signed code against ``default-src``, which does not name them.
-        ``'unsafe-inline'`` is never added. A directive with no signatures that
-        only repeats ``default-src``, and that the browser would fall back from
-        straight to it, is left out.
+        signed code against ``default-src``, which does not name them — unless
+        ``default-src`` is one of the two kinds above. ``'unsafe-inline'`` is
+        never added. A directive with no signatures that only repeats
+        ``default-src``, and that the browser would fall back from straight to
+        it, is left out.
 
         Args:
             signatures: The quoted nonces and hashes (``'nonce-…'``,
@@ -158,17 +167,38 @@ class DirectiveSet:
         for name, sources in self._directives.items():
             signed_by = _SIGNED_BY.get(name)
             signed = () if signed_by is None else signatures.get(signed_by, ())
-            if signed and not authorizes_inline(sources):
+            if signed and _takes_signatures(sources):
                 parts.append(_serialise(name, sign(sources, signed, add_unsafe_inline=False)))
             elif name not in _REDUNDANT_WHEN_EQUAL or sources != default_src:
                 parts.append(_serialise(name, sources))
-        if default_src is not None and not authorizes_inline(default_src):
-            for name in _MADE_FROM_DEFAULT_SRC:
-                signed = signatures.get(name, ())
-                if signed and name not in self._directives:
-                    made = sign(default_src, signed, add_unsafe_inline=False)
-                    parts.append(_serialise(name, made))
+        for name in self._made_from_default_src():
+            signed = signatures.get(name, ())
+            if signed:
+                made = sign(self._directives[_DEFAULT_SRC], signed, add_unsafe_inline=False)
+                parts.append(_serialise(name, made))
         return "; ".join(parts)
+
+    def accepts_signatures(self) -> bool:
+        """Tell whether a nonce or hash would join any directive of the header built.
+
+        A policy whose script and style directives are all ``'none'`` alone,
+        or all run every inline script already, has no use for a nonce: one
+        minted for it would be carried by no directive.
+        """
+        signable = (sources for name, sources in self._directives.items() if name in _SIGNED_BY)
+        return bool(self._made_from_default_src()) or any(map(_takes_signatures, signable))
+
+    def _made_from_default_src(self) -> tuple[str, ...]:
+        """Return the directives signatures would make from ``default-src``, as they are unset."""
+        default_src = self._directives.get(_DEFAULT_SRC)
+        if default_src is None or not _takes_signatures(default_src):
+            return ()
+        return tuple(name for name in _MADE_FROM_DEFAULT_SRC if name not in self._directives)
+
+
+def _takes_signatures(sources: Sequence[str]) -> bool:
+    """Tell whether a nonce or hash joins a directive with ``sources`` when a header is built."""
+    return not is_closed(sources) and not authorizes_inline(sources)
 
 
 def _tokens(name: str, value: Sequence[str] | bool | str) -> tuple[str, ...] | None:

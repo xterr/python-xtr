@@ -125,6 +125,11 @@ nonce is made `private`, so no shared cache hands one visitor's nonce to another
 kept on the request's state bag under `csp_nonce`
 (`xtr_csp.event_listener.NONCE_STATE_KEY`).
 
+A directive that is `'none'` alone stays closed: no nonce or hash joins it, and none is made from a
+`default-src 'none'`, so `default-src 'none'` blocks every script and style, as written. A policy
+whose script and style directives are all closed mints no nonce, and its responses stay
+cacheable.
+
 ```python
 from xtr_dependency_injection import Injected
 

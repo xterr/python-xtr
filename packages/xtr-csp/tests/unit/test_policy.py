@@ -131,6 +131,15 @@ def test_merging_without_unsafe_inline_adds_only_the_signatures(
     assert Policy.merge_into(header_value, NONCES, add_unsafe_inline=False) == expected
 
 
+def test_merging_lets_the_signatures_through_a_none_directive_unlike_building_one() -> None:
+    merged = Policy.merge_into("default-src 'none'", NONCES, add_unsafe_inline=False)
+
+    assert merged == "default-src 'none'; script-src 'nonce-s1'; style-src 'nonce-t1'"
+    assert DirectiveSet({"default-src": ("'none'",)}).build_header_value(NONCES) == (
+        "default-src 'none'"
+    )
+
+
 def test_merging_skips_an_absent_elem_directive() -> None:
     merged = Policy.merge_into(
         "default-src 'self'; script-src 'self'", NONCES, add_unsafe_inline=False
