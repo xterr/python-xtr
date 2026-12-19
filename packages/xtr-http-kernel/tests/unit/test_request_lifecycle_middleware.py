@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, cast, final
 
 import anyio
 import pytest
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message import HttpFactory
@@ -29,6 +31,8 @@ from xtr_http_kernel import (
 from xtr_http_kernel.bridge import HttpMessageFactory, ResponseFactory
 
 if TYPE_CHECKING:
+    from starlette.requests import Request
+    from starlette.responses import Response
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 pytestmark = pytest.mark.anyio
@@ -212,7 +216,9 @@ async def test_a_response_listener_adjusts_the_status_and_headers_that_leave() -
     assert "terminate:201" in journal
 
 
-async def test_an_unanswered_exception_is_announced_finished_and_re_raised() -> None:
+async def test_an_unanswered_exception_is_answered_500_through_the_lifecycle_and_re_raised() -> (
+    None
+):
     journal: list[str] = []
 
     async def app(_scope: Scope, _receive: Receive, _send: Send) -> None:
@@ -228,7 +234,10 @@ async def test_an_unanswered_exception_is_announced_finished_and_re_raised() -> 
     assert journal == [
         "request",
         "exception:RuntimeError",
+        "response:500",
+        "sent:start:500",
         "finish_request",
+        "sent:body:Internal Server Error",
         "terminate:500",
     ]
 
@@ -610,3 +619,138 @@ async def test_a_terminate_listener_past_the_cleanup_timeout_is_cut(
         await asyncio.wait_for(middleware(_http_scope(), _receive, _journalling_send(journal)), 5)
 
     assert journal[-1] == "terminate:200"
+
+
+# ── a failure nothing answered leaves as the framework's own 500, through the lifecycle ──
+
+
+async def _raising(_scope: Scope, _receive: Receive, _send: Send) -> None:
+    raise RuntimeError("boom")
+
+
+def _served_by(app: Starlette) -> dict[str, object]:
+    # The framework parks itself on the scope before its middleware runs.
+    scope = _http_scope()
+    scope["app"] = app
+    return scope
+
+
+def _recording_send(sent: list[Message]) -> Send:
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    return send
+
+
+async def _failed(scope: dict[str, object], dispatcher: EventDispatcher) -> list[Message]:
+    """Run the failing application under the lifecycle; return what left, the failure re-raised."""
+    sent: list[Message] = []
+    middleware = RequestLifecycleMiddleware(
+        _raising, dispatcher=dispatcher, message_factory=_messages()
+    )
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await middleware(scope, _receive, _recording_send(sent))
+
+    return sent
+
+
+def _status(sent: list[Message]) -> int:
+    return cast("int", sent[0]["status"])
+
+
+def _headers(sent: list[Message]) -> dict[bytes, bytes]:
+    return dict(cast("list[tuple[bytes, bytes]]", sent[0]["headers"]))
+
+
+def _body(sent: list[Message]) -> bytes:
+    return b"".join(
+        cast("bytes", message.get("body", b""))
+        for message in sent
+        if cast("str", message["type"]) == "http.response.body"
+    )
+
+
+async def test_the_500_carries_what_the_response_listeners_wrote() -> None:
+    dispatcher = EventDispatcher()
+
+    async def stamp(event: ResponseEvent) -> None:
+        event.headers["x-request-id"] = "42"
+
+    dispatcher.add_listener(ResponseEvent, stamp)
+
+    sent = await _failed(_http_scope(), dispatcher)
+
+    assert (_status(sent), _headers(sent)[b"x-request-id"]) == (500, b"42")
+
+
+async def test_the_applications_500_handler_answers_through_the_lifecycle() -> None:
+    # Which answer the framework's error handling would choose is the server error
+    # module's to test; here, only that the application on the scope is asked.
+    async def answer(_request: Request, _error: Exception) -> Response:
+        return PlainTextResponse("handled", status_code=503)
+
+    sent = await _failed(
+        _served_by(Starlette(exception_handlers={Exception: answer})), EventDispatcher()
+    )
+
+    assert (_status(sent), _body(sent)) == (503, b"handled")
+
+
+async def test_an_unanswered_cancellation_sends_nothing() -> None:
+    journal: list[str] = []
+
+    async def app(_scope: Scope, _receive: Receive, _send: Send) -> None:
+        raise asyncio.CancelledError
+
+    middleware = RequestLifecycleMiddleware(
+        app, dispatcher=_journalling_dispatcher(journal), message_factory=_messages()
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == ["request", "exception:CancelledError", "finish_request", "terminate:500"]
+
+
+async def test_an_unanswered_failure_after_the_response_started_sends_nothing_more() -> None:
+    journal: list[str] = []
+
+    async def app(_scope: Scope, _receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"partial", "more_body": True})
+        raise RuntimeError("mid-stream")
+
+    middleware = RequestLifecycleMiddleware(
+        app, dispatcher=_journalling_dispatcher(journal), message_factory=_messages()
+    )
+
+    with pytest.raises(RuntimeError, match="mid-stream"):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == [
+        "request",
+        "response:200",
+        "sent:start:200",
+        "sent:body:partial",
+        "exception:RuntimeError",
+        "finish_request",
+        "terminate:200",
+    ]
+
+
+async def test_an_http_exception_is_left_to_the_layer_it_was_raised_for() -> None:
+    journal: list[str] = []
+
+    async def app(_scope: Scope, _receive: Receive, _send: Send) -> None:
+        # What a body limit outside the lifecycle raises from a read past it, and answers.
+        raise HTTPException(status_code=413, detail="Content Too Large")
+
+    middleware = RequestLifecycleMiddleware(
+        app, dispatcher=_journalling_dispatcher(journal), message_factory=_messages()
+    )
+
+    with pytest.raises(HTTPException):
+        await middleware(_http_scope(), _receive, _journalling_send(journal))
+
+    assert journal == ["request", "exception:HTTPException", "finish_request", "terminate:500"]

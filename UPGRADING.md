@@ -1,5 +1,40 @@
 # Upgrading
 
+## To 7.12
+
+7.12 answers a failure nothing answered inside the request lifecycle, so error pages get the
+same response headers as every other page. Every package moves to 7.12 together; only the
+changes below are ones you can observe.
+
+### xtr-http-kernel
+
+- An `Exception` raised before the response started, which no `ExceptionEvent` listener
+  answered, is now answered by the lifecycle itself, then raised on as before — the server still
+  logs it, and a test client that raises application exceptions still raises it. The response is
+  the one the framework's own error handling would have sent: the traceback page when the
+  application runs with `debug=True`, else the application's handler for `500` or `Exception` —
+  the last registered — else plain `Internal Server Error`. Where it was sent from outside the
+  lifecycle, it now goes through `ResponseEvent`: it carries the request id (`X-Request-Id`),
+  `X-Debug-Token` when the profiler is on, and every header a response listener writes.
+- Every `ResponseEvent` listener therefore now also runs on those 500s: the session is saved, the
+  firewall's security context is stored, remember-me cookies are set or cleared, two-factor
+  preparation runs, the trusted-device cookie is written, and the profiler collects the 500 at
+  the response and names it on the response. A listener that assumed a response event meant
+  success checks `event.status_code`.
+- The application's handler for `500` or `Exception` (`@app.exception_handler(Exception)`) now
+  runs twice per failure: once inside the lifecycle, building the answer, and once more when the
+  framework's outermost error handling sees the failure raised on — after `TerminateEvent`,
+  outside the request's unit of work, its return value dropped because the response already
+  left. Such a handler must not resolve scoped services, nor do anything it cannot do twice; to
+  answer a failure inside the unit of work, exactly once, answer it from an `ExceptionEvent`
+  listener. See
+  [Failures nothing answered](packages/xtr-http-kernel/README.md#failures-nothing-answered).
+- An enforced content security policy now applies to the debug traceback page as to any page:
+  one allowing no inline style and script leaves it unstyled, every frame shown.
+- Unchanged: a cancellation, an interrupt or an exit, a failure once the response started, and
+  an HTTP exception raised past the framework's handling of them — a read past `max_body_size`
+  is still answered 413 — go on as they did.
+
 ## To 7.11
 
 7.11 adds xtr-jinja, the template environment and loader the packages render through, and

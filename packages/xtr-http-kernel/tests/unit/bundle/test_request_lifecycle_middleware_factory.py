@@ -195,6 +195,24 @@ async def test_a_body_over_the_limit_gets_413_and_is_no_application_failure(
     assert journal[-2:] == ["FinishRequest", "Terminate"]
 
 
+async def _reads_past_any_error_handling(scope: Scope, receive: Receive, send: Send) -> None:
+    # Reads straight off the channel, as a middleware registered ahead of the framework's
+    # error handling does: a read past the limit raises all the way out to the lifecycle.
+    while cast("bool", (await receive()).get("more_body", False)):
+        pass
+    await PlainTextResponse("read")(scope, receive, send)
+
+
+@pytest.mark.anyio
+async def test_a_read_past_the_limit_outside_the_frameworks_error_handling_still_gets_413() -> None:
+    factory = RequestLifecycleMiddlewareFactory(EventDispatcher(), _messages(), max_body_size=10)
+
+    sent = await _posted(factory(_reads_past_any_error_handling), b"0123456789A")
+
+    statuses = [message["status"] for message in sent if message["type"] == "http.response.start"]
+    assert statuses == [413]
+
+
 @pytest.mark.anyio
 async def test_no_limit_reads_any_body() -> None:
     factory = RequestLifecycleMiddlewareFactory(EventDispatcher(), _messages(), max_body_size=None)
