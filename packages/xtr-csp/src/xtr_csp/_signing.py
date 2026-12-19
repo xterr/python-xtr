@@ -49,10 +49,12 @@ def sign(
     """Return the sources without ``'none'``, then ``'unsafe-inline'`` if asked, then signatures.
 
     ``'none'`` beside any other source is ignored by the browser, which warns
-    about it; dropping it says the same thing cleanly.
+    about it; dropping it says the same thing cleanly. A signature the sources
+    already hold is not added again: a header written with the request's nonce
+    and merged with that nonce once more would otherwise carry it twice.
     """
     return (
         *(source for source in sources if source != _NONE),
         *((_UNSAFE_INLINE,) if add_unsafe_inline else ()),
-        *signatures,
+        *(signature for signature in signatures if signature not in sources),
     )

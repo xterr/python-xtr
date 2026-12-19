@@ -18,6 +18,7 @@ ERRORS = {
     "InvalidConfigurationError",
     "InvalidDirectiveError",
     "InvalidInlineContentError",
+    "InvalidReportError",
     "PolicySealedError",
 }
 PUBLIC = {

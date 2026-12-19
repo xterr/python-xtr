@@ -166,6 +166,34 @@ def test_merging_appends_every_signature_in_order() -> None:
     assert merged == "script-src 'self' 'nonce-s1' 'sha256-x='"
 
 
+def test_merging_a_nonce_the_directive_already_carries_does_not_repeat_it() -> None:
+    merged = Policy.merge_into(
+        "script-src 'self' 'nonce-s1'; style-src 'self' 'nonce-t1'",
+        NONCES,
+        add_unsafe_inline=True,
+    )
+
+    assert merged == (
+        "script-src 'self' 'nonce-s1' 'unsafe-inline'; style-src 'self' 'nonce-t1' 'unsafe-inline'"
+    )
+
+
+def test_merging_adds_only_the_signatures_the_directive_lacks() -> None:
+    merged = Policy.merge_into(
+        "script-src 'self' 'sha256-x='",
+        {"script-src": ["'nonce-s1'", "'sha256-x='"]},
+        add_unsafe_inline=False,
+    )
+
+    assert merged == "script-src 'self' 'sha256-x=' 'nonce-s1'"
+
+
+def test_building_a_directive_that_already_holds_the_signature_does_not_repeat_it() -> None:
+    directives = DirectiveSet({"script-src": ("'self'", "'nonce-s1'")})
+
+    assert directives.build_header_value(NONCES) == "script-src 'self' 'nonce-s1'"
+
+
 def test_merging_reads_directive_names_in_any_case() -> None:
     merged = Policy.merge_into("Script-Src 'self'", NONCES, add_unsafe_inline=False)
 

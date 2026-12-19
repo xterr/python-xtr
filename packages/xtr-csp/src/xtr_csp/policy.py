@@ -81,7 +81,7 @@ class Policy:
           ``'unsafe-inline'`` and no nonce or hash, is left as it is;
         - any other becomes its sources without ``'none'``, then
           ``'unsafe-inline'`` when ``add_unsafe_inline`` is true, then the
-          signatures.
+          signatures it does not already hold.
 
         A directive that is ``'none'`` alone is opened too, unlike in
         :meth:`DirectiveSet.build_header_value

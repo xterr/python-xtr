@@ -20,5 +20,6 @@ lines = []
 [notes]
 steps = [
   "Write the policy in config/packages/csp.py — the commented starting policy is strict: with no configuration no header is sent.",
+  "To receive violation reports, include resources[\"csp_report\"] from a routes file and point report-uri, or reporting_endpoints plus report-to, at /_csp/report.",
 ]
 check = ["<script> debug:bundles — csp is listed and active"]

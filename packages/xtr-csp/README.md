@@ -21,7 +21,8 @@ needs a nonce minted for that one request.
 
 This package builds a policy from configuration, checks every directive when it is built, mints
 the request's nonce, hashes inline code, and — through its bundle — writes the policy and the
-other security headers on every response the [HTTP kernel](../xtr-http-kernel) answers.
+other security headers on every response the [HTTP kernel](../xtr-http-kernel) answers, and
+receives the violation reports browsers send back.
 
 ## Install
 
@@ -58,8 +59,9 @@ removing it undoes.
 - **Install** — `uv add xtr-csp`.
 - **Recipe** — `uv run xtr-recipes recipes:sync` does the *Activate* and *Configure* steps below:
   it lists `CspBundle` and writes `<app>/config/packages/csp.py`, which sends `nosniff` and holds a
-  strict starting policy commented out. There is no environment or ignore line to write; it
-  prints the step to write your policy in that file, which a recipe cannot make for you.
+  strict starting policy commented out. There is no environment or ignore line to write, and no
+  routes file. It prints the steps to write your policy in that file and to receive violation
+  reports, neither of which a recipe can make for you.
 - **Activate** — `CspBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`, imported
   from `xtr_csp.bundle`.
 - **Brings along** — the HTTP kernel bundle, which it requires, and through it the event
@@ -69,12 +71,17 @@ removing it undoes.
   `content_type_nosniff=True` and the starting policy — `default-src 'self'`, `object-src 'none'`,
   `base-uri 'self'`, `frame-ancestors 'none'` — commented out. See
   [Kernel / bundle](#kernel--bundle).
+  To receive violation reports, include `resources["csp_report"]` from a routes file —
+  `app.include_router(resources["csp_report"])`, with no prefix — and point `report-uri`, or
+  `reporting_endpoints` plus `report-to`, at `/_csp/report`. See
+  [Violation reports](#violation-reports).
 - **Environment** — nothing.
 - **Ignore** — nothing: the bundle writes no file.
-- **Remove** — drop the `BUNDLES` entry; `uv run xtr-recipes recipes:remove xtr-csp` deletes
-  `<app>/config/packages/csp.py`, unless you edited it, in which case it is moved aside to
-  `csp.py.removed`. Then `uv remove xtr-csp`.
-- **Check** — `debug:bundles` shows `csp` as `listed` and `active`.
+- **Remove** — drop the `BUNDLES` entry and any `resources["csp_report"]` include;
+  `uv run xtr-recipes recipes:remove xtr-csp` deletes `<app>/config/packages/csp.py`, unless you
+  edited it, in which case it is moved aside to `csp.py.removed`. Then `uv remove xtr-csp`.
+- **Check** — `debug:bundles` shows `csp` as `listed` and `active`; once included, `debug:router`
+  lists `csp_report` at `POST /_csp/report`.
 
 ## Kernel / bundle
 
@@ -156,7 +163,7 @@ response it raises `PolicySealedError`: use the nonce there.
 | `content_types` | `()` | the media types of the responses that carry them; none is every type |
 | `hash_algorithm` | `"sha256"` | the hash inline code is allowed by |
 | `reporting_endpoints` | `{}` | each reporting group mapped to its URL, sent as `Reporting-Endpoints` |
-| `report_endpoint` | `ReportEndpointConfig()` | the violation report endpoint; it holds no setting yet |
+| `report_endpoint` | `ReportEndpointConfig()` | what the violation report endpoint drops and logs — see [Violation reports](#violation-reports) |
 | `clickjacking` | `ClickjackingConfig()` | `X-Frame-Options` by path pattern: `DENY`, `SAMEORIGIN` or `ALLOW` |
 | `content_type_nosniff` | `False` | `X-Content-Type-Options: nosniff` on every response |
 | `referrer_policy` | `()` | `Referrer-Policy`, the preferred policy last |
@@ -165,6 +172,66 @@ response it raises `PolicySealedError`: use the nonce there.
 
 Every value is checked when the configuration is built: an unknown directive raises
 `InvalidDirectiveError`, any other value a header cannot carry `InvalidConfigurationError`.
+
+### Violation reports
+
+A browser breaching the policy reports it to the URL the policy names. The bundle registers the
+endpoint receiving those reports, `POST /_csp/report`, as the route resource `csp_report`; it is
+served once a routes file includes it, with no prefix — the path is written into every page's
+policy, so it must not move:
+
+```python
+# app/config/routes/csp.py
+from collections.abc import Mapping
+
+from fastapi import APIRouter, FastAPI
+from xtr_http_kernel.routing.decorator import as_routes
+
+
+@as_routes
+def csp(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
+    app.include_router(resources["csp_report"])
+```
+
+```python
+CspConfig(
+    enforce={"default-src": ("self",), "report-uri": ("/_csp/report",), "report-to": "csp"},
+    reporting_endpoints={"csp": "https://shop.example.com/_csp/report"},
+)
+```
+
+It reads both formats browsers send: a legacy `application/csp-report` body (`report-uri`), and an
+`application/reports+json` batch (`report-to`), whose reports of other types are left out. A body
+under any other media type is read as a legacy report. The browser is answered `204`; a body that
+is empty gets `411`, one over 64 KiB `413`, and one that is not a report `400` (`InvalidReportError`).
+
+Each report is put to every noise detector tagged `csp.report_filter`
+(`xtr_csp.bundle.REPORT_FILTER_TAG`); one any detector calls noise is dropped, unlogged. Each
+report kept is dispatched as a `ReportEvent` (`xtr_csp.violation.event`), carrying the `Report`
+and the request, then logged on the `csp` channel — declared to the logging bundle while it is
+active, nowhere otherwise — with the context `{"csp-report": {...}, "user-agent": ...}`.
+
+```python
+from xtr_event_dispatcher import as_event_listener
+
+from xtr_csp.violation.event import ReportEvent
+
+
+@as_event_listener(ReportEvent)
+def count(event: ReportEvent) -> None:
+    metrics.increment("csp.violation", tags={"directive": event.report.effective_directive})
+```
+
+Anyone can post to the endpoint, so a report is a hint, never evidence: nothing is stored,
+authenticated or rate limited. A listener forwarding reports somewhere costly limits them itself.
+
+`ReportEndpointConfig`:
+
+| Field | Default | What it sets |
+|---|---|---|
+| `log_level` | `"notice"` | the level each report kept is logged at |
+| `filters` | `("schemes", "injected_scripts")` | the noise detectors selected: what extensions and the browser load, and the inline scripts extensions inject |
+| `dismiss` | `{}` | each domain — or, between slashes, regular expression of the blocked URL — mapped to the directives its reports are dropped for; `("*",)` is every directive |
 
 ## Development
 

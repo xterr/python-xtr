@@ -11,6 +11,7 @@ from .csp_error import CspError
 from .invalid_configuration_error import InvalidConfigurationError
 from .invalid_directive_error import InvalidDirectiveError
 from .invalid_inline_content_error import InvalidInlineContentError
+from .invalid_report_error import InvalidReportError
 from .policy_sealed_error import PolicySealedError
 
 __all__ = [
@@ -18,5 +19,6 @@ __all__ = [
     "InvalidConfigurationError",
     "InvalidDirectiveError",
     "InvalidInlineContentError",
+    "InvalidReportError",
     "PolicySealedError",
 ]

@@ -140,6 +140,9 @@ graph LR
     csp[xtr-csp] --> httpkernel
     csp --> di
     csp --> events
+    csp --> eventcon
+    csp --> httpmsgcon
+    csp --> logcon
     jinja[xtr-jinja] --> di
     asset[xtr-asset] --> di
     jinja --> clock

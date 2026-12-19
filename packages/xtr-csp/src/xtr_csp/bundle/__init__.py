@@ -10,11 +10,12 @@ from __future__ import annotations
 from .clickjacking_config import ClickjackingConfig
 from .cross_origin_isolation_config import CrossOriginIsolationConfig
 from .cross_origin_path_config import CrossOriginPathConfig
-from .csp_bundle import CspBundle
+from .csp_bundle import REPORT_FILTER_TAG, CspBundle
 from .csp_config import CspConfig
 from .report_endpoint_config import ReportEndpointConfig
 
 __all__ = [
+    "REPORT_FILTER_TAG",
     "ClickjackingConfig",
     "CrossOriginIsolationConfig",
     "CrossOriginPathConfig",

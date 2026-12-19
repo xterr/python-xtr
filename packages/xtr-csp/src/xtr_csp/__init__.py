@@ -18,6 +18,7 @@ from .exception import (
     InvalidConfigurationError,
     InvalidDirectiveError,
     InvalidInlineContentError,
+    InvalidReportError,
     PolicySealedError,
 )
 from .nonce_generator import NonceGenerator
@@ -40,6 +41,7 @@ __all__ = [
     "InvalidConfigurationError",
     "InvalidDirectiveError",
     "InvalidInlineContentError",
+    "InvalidReportError",
     "NonceGenerator",
     "Policy",
     "PolicyContext",

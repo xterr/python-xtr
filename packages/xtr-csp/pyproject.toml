@@ -21,7 +21,13 @@ dependencies = [
     "xtr-dependency-injection>=7.11,<8",
     # The header listeners are tagged for, and the policy's listener declared with, its bundle.
     "xtr-event-dispatcher>=7.11,<8",
+    # The event each violation report is announced as, and the dispatcher announcing it.
+    "xtr-event-dispatcher-contracts>=7.11,<8",
     "xtr-http-kernel>=7.11,<8",
+    # The request the report endpoint reads its reports from.
+    "xtr-http-message-contracts>=7.11,<8",
+    # The logger each violation report is written to, and the levels it is written at.
+    "xtr-logging-contracts>=7.11,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -44,6 +50,8 @@ dev = [
     "ty>=0.0.83",
     # A template streamed through its renderer proves the nonce is minted before the body.
     "xtr-jinja>=7.11,<8",
+    # The csp channel the report endpoint logs on is declared to the logging bundle.
+    "xtr-logging>=7.11,<8",
 ]
 
 [build-system]
@@ -69,6 +77,14 @@ reportPrivateUsage = "error"
 # An error message long enough to be useful has to wrap, and a 100-column
 # limit puts the break inside the string.
 reportImplicitStringConcatenation = "none"
+
+# Tests check state a class keeps to itself — the logger and the level the
+# bundle hands the report controller — for the same reason ruff's SLF001 is
+# off for tests.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportPrivateUsage = "none"
 
 # ─────────────────────────────────────────────────────────────────
 # ruff — select = ["ALL"], minimal justified ignores
