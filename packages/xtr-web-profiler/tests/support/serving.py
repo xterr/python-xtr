@@ -9,7 +9,9 @@ import httpx
 from fastapi import FastAPI
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from xtr_dependency_injection import Kernel
+from xtr_csp import PolicyContext  # noqa: TC002 — read at runtime by the container
+from xtr_csp.bundle import CspBundle
+from xtr_dependency_injection import Injected, Kernel
 from xtr_http_kernel import setup
 
 from xtr_web_profiler.bundle import WebProfilerBundle
@@ -25,22 +27,16 @@ PAGE = "<html><head><title>Shop</title></head><body><h1>Books</h1></body></html>
 """What the page route answers, before any toolbar."""
 
 
-def application(*overrides: str, env: str = "dev", compress: bool = False) -> FastAPI:
+def application(
+    *overrides: str, env: str = "dev", compress: bool = False, csp: bool = False
+) -> FastAPI:
     """Build the fixture application on a kernel of ``env``, with the given override modules.
 
     ``compress`` adds the framework's gzip middleware, as an application usually does —
-    before ``setup``, so inside the kernel's middleware.
+    before ``setup``, so inside the kernel's middleware. ``csp`` lists the csp bundle too,
+    with the ``csp`` override's policy, which ``/nonced`` needs.
     """
-    kernel = Kernel(
-        "tests.fixtures.shop",
-        env=env,
-        debug=True,
-        bundles={WebProfilerBundle: {"all": True}},
-        resources=(
-            "tests.fixtures.shop",
-            *(f"tests.fixtures.shop_overrides.{override}" for override in overrides),
-        ),
-    )
+    kernel = _kernel(overrides, env=env, csp=csp)
     app = FastAPI()
 
     @app.get("/page", name="page")
@@ -78,10 +74,40 @@ def application(*overrides: str, env: str = "dev", compress: bool = False) -> Fa
         message = "the shelf collapsed"
         raise RuntimeError(message)
 
+    app.add_api_route("/away-protected", _away_protected)
+    app.add_api_route("/nonced", _nonced)
     if compress:
         app.add_middleware(GZipMiddleware, minimum_size=10)
     setup(app, kernel)
     return app
+
+
+def _kernel(overrides: tuple[str, ...], *, env: str, csp: bool) -> Kernel:
+    modules = (*overrides, "csp") if csp else overrides
+    return Kernel(
+        "tests.fixtures.shop",
+        env=env,
+        debug=True,
+        bundles={WebProfilerBundle: {"all": True}, CspBundle: {"all": csp}},
+        resources=(
+            "tests.fixtures.shop",
+            *(f"tests.fixtures.shop_overrides.{module}" for module in modules),
+        ),
+    )
+
+
+async def _away_protected() -> RedirectResponse:
+    return RedirectResponse(
+        "/protected",
+        status_code=302,
+        headers={"content-security-policy": "default-src 'self'; script-src 'self'"},
+    )
+
+
+async def _nonced(policy_context: Injected[PolicyContext]) -> HTMLResponse:
+    """Answer a page whose own script runs on the request's nonce: only with the csp bundle."""
+    nonce = policy_context.nonce("script")
+    return HTMLResponse(f'<html><body><script nonce="{nonce}">go()</script></body></html>')
 
 
 @final

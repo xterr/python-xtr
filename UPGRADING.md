@@ -35,6 +35,22 @@ changes below are ones you can observe.
   an HTTP exception raised past the framework's handling of them — a read past `max_body_size`
   is still answered 413 — go on as they did.
 
+### xtr-web-profiler
+
+- The package now depends on [xtr-csp](packages/xtr-csp/README.md), which comes with it; its
+  bundle does not, and need not be listed.
+- `xtr_web_profiler.csp` is removed, with `ContentSecurityPolicyHandler`, `NonceGenerator`,
+  `CSP_HEADERS`, `SCRIPT_NONCE_HEADER` and `STYLE_NONCE_HEADER`: the toolbar merges its nonce
+  with `xtr_csp.Policy.merge_into` and makes it with `xtr_csp.NonceGenerator`. The bundle no
+  longer registers either service, and `WebDebugToolbarMiddleware` and
+  `WebDebugToolbarMiddlewareFactory` no longer take a `csp` argument, nor does the middleware have
+  a `csp` property.
+- The toolbar's script and style share one nonce. On a page whose policy xtr-csp's bundle sent
+  with a nonce, that is the page's own, read from the request's state, so the policy names no
+  second one; otherwise a fresh one, now 22 URL-safe characters where it was 32 hexadecimal ones.
+- A redirect shown as a page by `intercept_redirects` now has the toolbar's nonce added to the
+  policy it carries, as any page drawn into does; the toolbar on it was blocked before.
+
 ## To 7.11
 
 7.11 adds xtr-jinja, the template environment and loader the packages render through, and

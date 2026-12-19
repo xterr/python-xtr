@@ -4671,7 +4671,10 @@ source = { editable = "packages/xtr-csp" }
 dependencies = [
     { name = "xtr-dependency-injection" },
     { name = "xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts" },
     { name = "xtr-http-kernel" },
+    { name = "xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts" },
 ]
 
 [package.dev-dependencies]
@@ -4684,13 +4687,17 @@ dev = [
     { name = "ruff" },
     { name = "ty" },
     { name = "xtr-jinja" },
+    { name = "xtr-logging" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
     { name = "xtr-event-dispatcher", editable = "packages/xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts", editable = "packages/xtr-event-dispatcher-contracts" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
+    { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts", editable = "packages/xtr-logging-contracts" },
 ]
 
 [package.metadata.requires-dev]
@@ -4703,6 +4710,7 @@ dev = [
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-jinja", editable = "packages/xtr-jinja" },
+    { name = "xtr-logging", editable = "packages/xtr-logging" },
 ]
 
 [[package]]
@@ -7208,6 +7216,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "markupsafe" },
     { name = "starlette" },
+    { name = "xtr-csp" },
     { name = "xtr-dependency-injection" },
     { name = "xtr-http-kernel" },
     { name = "xtr-http-message-contracts" },
@@ -7242,6 +7251,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=2.1" },
     { name = "starlette", specifier = ">=1.6" },
+    { name = "xtr-csp", editable = "packages/xtr-csp" },
     { name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" },
     { name = "xtr-http-kernel", editable = "packages/xtr-http-kernel" },
     { name = "xtr-http-message-contracts", editable = "packages/xtr-http-message-contracts" },

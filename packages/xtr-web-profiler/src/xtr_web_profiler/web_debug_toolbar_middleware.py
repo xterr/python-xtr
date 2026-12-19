@@ -9,13 +9,15 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.routing import NoMatchFound
 
+from ._toolbar_policy import disable_csp, let_nonces_through, toolbar_nonces
 from .controller.profiler_controller import PROFILER_PAGE_HEADER
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
     from .bundle.web_profiler_config import WebProfilerConfig
-    from .csp.content_security_policy_handler import ContentSecurityPolicyHandler
     from .profiler.template_manager import TemplateManager
 
 __all__ = ["WebDebugToolbarMiddleware"]
@@ -52,8 +54,10 @@ class WebDebugToolbarMiddleware:
     a page saying where it leads, toolbar included, so the request that
     redirected can be read before following it.
 
-    The profiler's own pages run under no content security policy; any
-    other page drawn into has the toolbar's nonces added to its policy.
+    The profiler's own pages run under no content security policy; any other
+    page drawn into, and the page standing in for a redirect, has the
+    toolbar's nonce added to its policy — the page's own nonce, when its
+    policy was sent with one.
 
     A compressed body cannot be drawn into, and a browser always accepts one.
     So a request that may get the toolbar — one accepting HTML, or anything,
@@ -64,7 +68,7 @@ class WebDebugToolbarMiddleware:
     in development.
     """
 
-    __slots__ = ("_app", "_config", "_csp", "_manager")
+    __slots__ = ("_app", "_config", "_manager")
 
     def __init__(
         self,
@@ -72,7 +76,6 @@ class WebDebugToolbarMiddleware:
         *,
         config: WebProfilerConfig,
         manager: TemplateManager,
-        csp: ContentSecurityPolicyHandler,
     ) -> None:
         """Wrap ``app``.
 
@@ -80,18 +83,20 @@ class WebDebugToolbarMiddleware:
             app: The application whose pages get the toolbar.
             config: Whether the toolbar is on, and how it behaves.
             manager: What renders the toolbar's loader and the redirect page.
-            csp: What lets the toolbar run under a page's policy.
         """
         self._app = app
         self._config = config
         self._manager = manager
-        self._csp = csp
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Serve the request, drawing the toolbar into its response when it qualifies."""
         if cast("str", scope["type"]) != "http":
             await self._app(scope, receive, send)
             return
+        # The request's state bag, made before any copy of the scope so the lifecycle
+        # writes the page's nonce into the very bag the toolbar reads it from.
+        if "state" not in scope:
+            scope["state"] = {}
         if self._config.toolbar and _wants_a_page(Headers(scope=scope)):
             scope = {
                 **scope,
@@ -134,11 +139,6 @@ class WebDebugToolbarMiddleware:
         """How the toolbar behaves."""
         return self._config
 
-    @property
-    def csp(self) -> ContentSecurityPolicyHandler:
-        """What lets the toolbar run under a page's policy."""
-        return self._csp
-
 
 @final
 class _Exchange:
@@ -173,7 +173,7 @@ class _Exchange:
         request_headers = Headers(scope=self._scope)
         if PROFILER_PAGE_HEADER.lower() in headers:
             del headers[PROFILER_PAGE_HEADER]
-            middleware.csp.disable_csp(headers)
+            disable_csp(headers)
             await self._send(message)
             return
         token = headers.get(_TOKEN_HEADER)
@@ -186,7 +186,8 @@ class _Exchange:
             await self._send(message)
             return
         status = cast("int", message["status"])
-        nonces = middleware.csp.get_nonces(request_headers)
+        # The bag __call__ made sure of: whatever the lifecycle kept, keyed by name.
+        nonces = toolbar_nonces(request_headers, cast("Mapping[str, object]", self._scope["state"]))
         if (
             config.intercept_redirects
             and status in _REDIRECTION
@@ -206,7 +207,7 @@ class _Exchange:
         self._mode = "inject"
         if "content-length" in headers:
             del headers["content-length"]
-        middleware.csp.update_response_headers(nonces, headers)
+        let_nonces_through(headers, nonces)
         await self._send(message)
 
     def _link(self, headers: MutableHeaders, token: str) -> None:
@@ -221,10 +222,13 @@ class _Exchange:
     async def _replace(
         self, message: Message, headers: MutableHeaders, token: str, nonces: dict[str, str]
     ) -> None:
-        snippet = await self._middleware.snippet(self._scope, token, nonces) or b""
+        snippet = await self._middleware.snippet(self._scope, token, nonces)
+        if snippet is not None:
+            # The page standing in keeps the redirect's headers, its policy among them.
+            let_nonces_through(headers, nonces)
         location = headers["location"]
         page = await self._middleware.redirect_page(
-            location, cast("int", message["status"]), snippet
+            location, cast("int", message["status"]), snippet or b""
         )
         kept = [
             (name, value)

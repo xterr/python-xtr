@@ -111,9 +111,13 @@ before following it.
 ### Content security policy
 
 The toolbar is an inline script and an inline style. A page sending a policy gets the toolbar's
-nonces added to every script and style directive of it, so the toolbar runs and the page's own
-rules stay as they were; a page without a policy is left alone. The profiler's own pages are sent
-with no policy at all.
+nonce added to every script and style directive of it — with `'unsafe-inline'`, which only a
+browser that knows no nonce reads — so the toolbar runs and the page's own rules stay as they were;
+a page without a policy is left alone. The merge is [xtr-csp](../xtr-csp)'s `Policy.merge_into`.
+The nonce is the one the page's policy was already sent with, which xtr-csp's bundle keeps on the
+request's state, so the page's own inline code and the toolbar run on one; a page whose policy
+carries none gets a fresh one. A redirect shown as a page keeps its policy, the nonce added. The
+profiler's own pages are sent with no policy at all, the application's included.
 
 ## Editor links
 
@@ -159,8 +163,8 @@ engine of its own:
 
 Every block sees `collector` — `collector.name`, and `collector.data`, what the collector kept —
 `profile`, `token`, `url(route_name, **parameters)`, `panel_url(panel)`,
-`open_file_url(file, line)`, and the CSP nonces `csp_script_nonce` and `csp_style_nonce` for an
-inline script or style. Filters: `profiler_dump` shows a value kept through `clone_var` as a
+`open_file_url(file, line)`, and the CSP nonces `csp_script_nonce` and `csp_style_nonce` — the
+page's one nonce under both names — for an inline script or style. Filters: `profiler_dump` shows a value kept through `clone_var` as a
 browsable tree; `format_bytes`, `format_ms`, `format_time` and `file_link(file, line)`. A block
 naming anything else fails, rather than rendering empty.
 
@@ -200,7 +204,9 @@ removing it undoes.
   built, as the http kernel requires.
 - **Brings along** — the [http kernel](../xtr-http-kernel)'s bundle and the
   [jinja](../xtr-jinja) bundle, both required outright, and with the first the event dispatcher's.
-  Listing this bundle turns the http kernel's profiler on in the same environment.
+  Listing this bundle turns the http kernel's profiler on in the same environment. The
+  [xtr-csp](../xtr-csp) package comes with it, for the toolbar's nonce, but not its bundle: list
+  `CspBundle` to send a policy.
 - **Configure** — `<app>/config/routes/dev/web_profiler.py`, which the recipe writes, serves the
   toolbar under `/_wdt` and the pages under `/_profiler`; it sits in the `dev` folder, so nothing
   of the profiler is routed elsewhere, and deleting it takes the pages down. The bundle's own
@@ -258,8 +264,8 @@ def web_profiler() -> WebProfilerConfig:
 ```
 
 The bundle requires the http kernel's bundle and turns its profiler on. It registers the
-controller answering the pages, its template extension (handed to the jinja bundle's environment),
-the content security policy handler and — when the toolbar or redirect interception is on — the toolbar middleware, tagged
+controller answering the pages, its template extension (handed to the jinja bundle's environment)
+and — when the toolbar or redirect interception is on — the toolbar middleware, tagged
 `http_kernel.middleware` at priority `1024` (`WEB_DEBUG_TOOLBAR_PRIORITY`): outside the request
 lifecycle, whose default is `0`, so it sees the profile's token on the response. An application
 raising `HttpKernelConfig.middleware_priority` above it keeps the toolbar off its pages. It
@@ -295,7 +301,6 @@ xtr_web_profiler/
 ├── routing/                         the route resources web_profiler_wdt and web_profiler
 ├── profiler/                        which panels a profile has, and rendering their blocks
 ├── templating/                      the template extension: its filters and `dump`
-├── csp/                             the toolbar's nonces under a page's policy
 ├── templates/                       the pages, the toolbar and the core panels
 ├── recipe/                          what recipes:add applies
 ├── exception/                       WebProfilerError, the root of everything this library raises

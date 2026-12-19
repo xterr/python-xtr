@@ -136,6 +136,7 @@ graph LR
     webprofiler --> di
     webprofiler --> httpmsgcon
     webprofiler --> jinja
+    webprofiler --> csp
     csp[xtr-csp] --> httpkernel
     csp --> di
     csp --> events
