@@ -9,8 +9,9 @@ the endpoint it calls.
 
 Each template, under ``templates/``, extends ``layout.html.j2``, which loads the frontend
 build's entry; the passkey management page loads an entry of its own beside it. The scripts
-are the build's, with @simplewebauthn/browser imported from a CDN, and every request they send
-is ``application/json``: that exact content type is the routes' proof the page sent it.
+are the build's, running the passkey ceremonies through the browser's own WebAuthn API, and
+every request they send is ``application/json``: that exact content type is the routes' proof
+the page sent it.
 Nothing here renders an enrolment page beside the second step's routes: they answer JSON
 themselves, so a script drives them directly.
 """

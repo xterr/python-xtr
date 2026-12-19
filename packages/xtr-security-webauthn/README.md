@@ -665,11 +665,23 @@ curl -s -c jar -b jar -H 'Content-Type: application/json' -d '{}' \
 
 ## Frontend
 
-The pages and the script are the application's. With
-[`@simplewebauthn/browser`](https://simplewebauthn.dev/docs/packages/browser):
+The pages and the script are the application's. The routes answer options as WebAuthn's JSON
+and read the credential as the browser's `credential.toJSON()` writes it, so the browser's own
+WebAuthn Level 3 calls are the whole client — no library, no script from another origin, a
+content security policy of `script-src 'self'`. They are in Chrome and Edge 129, Firefox 119 and
+Safari 18.4:
 
 ```javascript
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+const supported = () =>
+  typeof globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON === "function" &&
+  typeof globalThis.PublicKeyCredential?.parseRequestOptionsFromJSON === "function";
+
+let pending; // one ceremony at a time: a new one aborts the one still waiting
+function nextCeremony() {
+  pending?.abort();
+  pending = new AbortController();
+  return pending.signal;
+}
 
 async function post(path, body) {
   const response = await fetch(path, {
@@ -681,22 +693,40 @@ async function post(path, body) {
 }
 
 async function signIn() {
-  const optionsJSON = await post("/login/passkey/options", {});
-  const credential = await startAuthentication({ optionsJSON });
-  return post("/login/passkey/check", credential);
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+    await post("/login/passkey/options", {}),
+  );
+  const credential = await navigator.credentials.get({ publicKey, signal: nextCeremony() });
+  return post("/login/passkey/check", credential.toJSON());
 }
 
 async function addPasskey(label) {
-  const optionsJSON = await post("/account/passkeys/options", {});
-  const credential = await startRegistration({ optionsJSON });
-  return post("/account/passkeys/register", { credential, label });
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
+    await post("/account/passkeys/options", {}),
+  );
+  const credential = await navigator.credentials.create({ publicKey, signal: nextCeremony() });
+  return post("/account/passkeys/register", { credential: credential.toJSON(), label });
 }
 ```
 
-- Conditional mediation: give the username field `autocomplete="username webauthn"` and call
-  `startAuthentication({ optionsJSON, useBrowserAutofill: true })` as the page loads.
+- Where `supported()` is false, say so — "This browser cannot use passkeys; sign in with your
+  password" — and keep the password form; never start a ceremony that browser cannot run.
+- Some password-manager extensions wrap `navigator.credentials` and hand back a credential
+  without `toJSON()`: write the same members by hand, base64url — `id`, `rawId`, `type`,
+  `response` (`clientDataJSON` with `attestationObject`, `transports` and
+  `publicKeyAlgorithm` for a registration, or with `authenticatorData`, `signature` and
+  `userHandle` for a sign-in), `authenticatorAttachment` and `clientExtensionResults`. The agent
+  skill's frontend reference holds that fallback.
+- Conditional mediation: give the username field `autocomplete="username webauthn"` and, as the
+  page loads, call `navigator.credentials.get({ publicKey, mediation: "conditional", signal })`
+  once `PublicKeyCredential.isConditionalMediationAvailable()` resolves true.
 - Every request must be `Content-Type: application/json`: that is the routes' proof the page sent
   it.
+- To serve browsers older than that floor, use
+  [`@simplewebauthn/browser`](https://simplewebauthn.dev/docs/packages/browser) instead: its
+  `startRegistration({ optionsJSON })` and `startAuthentication({ optionsJSON })` take and give
+  the same JSON. Install it, pin its version and bundle it with the application's build — never
+  load it from a CDN, which puts another origin's code in every sign-in.
 
 > [!WARNING]
 > Never allow CORS with credentials on the options path, the check path or

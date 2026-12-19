@@ -1,0 +1,1 @@
+import{i as e,o as t}from"./webauthn-DznXIxUe.js";async function n(){let n=await t(`/login/passkey/options`,{}),r=await e({optionsJSON:n.body});return await t(`/login/passkey/check`,r)}export{n as signIn};

@@ -142,8 +142,8 @@ a second step after it (`xtr-security-two-factor` — a code from an authenticat
 own enrolment routes under `/account/two-factor` served by `config/routes/two_factor.py`, kept in this process),
 and a passkey sign-in beside them (`xtr-security-webauthn` — its options and check paths answer JSON for the page's
 script, the passkey management routes under `/account/passkeys` served by `config/routes/webauthn.py`, the pages
-in `web/pages.py` rendered from `templates/`, their scripts the frontend build's, with @simplewebauthn/browser
-imported from a CDN). The stateless `api` firewall claims every route
+in `web/pages.py` rendered from `templates/`, their scripts the frontend build's, calling the browser's own
+WebAuthn API). The stateless `api` firewall claims every route
 the shop one leaves alone and accepts a self-issued JSON Web
 Token; the JWT bundle (`config/packages/jwt.py`) signs with the key minted once into `secrets/` (see the start). The
 catalog, search, the order list and placing an order stay open — the shop has always served them
@@ -251,14 +251,26 @@ application never runs: it reads the manifest the build wrote and hands out the 
 it. Every response carries a content security policy, and every inline element a page holds is
 allowed by the request's nonce or by its hash.
 
-- **The build** — `frontend/src/main.ts`, the layout's entry, imports the stylesheet and
-  `shared.ts`, and loads `sign-in.ts` (the passkey sign-in, and the WebAuthn library with it)
-  with a dynamic import the first time the passkey button is used; `account.ts`, a second
-  entry, is the passkey management page's own; both import `shared.ts`, so it is a chunk of its
-  own. `vite.config.mjs` writes a manifest (`build.manifest`), keeps every image a file
-  (`assetsInlineLimit: 0`), serves under `/build/` (`base`) and writes into `public/build` —
-  committed, `.vite/manifest.json` included. A small plugin in it adds each built script's
-  `integrity` hash to the manifest, so the script and preload tags carry it.
+- **The build** — `frontend/src/main.ts`, the layout's entry, imports the stylesheet,
+  `shared.ts` and `webauthn.ts`, and loads `sign-in.ts` (the passkey sign-in) with a dynamic
+  import the first time the passkey button is used; `account.ts`, a second entry, is the
+  passkey management page's own; both import `shared.ts` and `webauthn.ts`, which the build
+  writes as one chunk of their own. `vite.config.mjs` writes a manifest (`build.manifest`),
+  keeps every image a file (`assetsInlineLimit: 0`), serves under `/build/` (`base`) and
+  writes into `public/build` — committed, `.vite/manifest.json` included. A small plugin in it
+  adds each built script's `integrity` hash to the manifest, so the script and preload tags
+  carry it. No npm package is installed, and no script comes from anywhere but the shop.
+- **Passkeys, through the browser's own API** (`frontend/src/webauthn.ts`) — the routes'
+  options go through `PublicKeyCredential.parseCreationOptionsFromJSON` /
+  `parseRequestOptionsFromJSON` into `navigator.credentials.create()` / `.get()`, and the
+  credential's `toJSON()` is what the routes read: WebAuthn Level 3, in Chrome and Edge 129,
+  Firefox 119 and Safari 18.4. An older browser gets `PasskeysUnsupportedError`: the passkey
+  button is disabled, "This browser cannot use passkeys; sign in with your password" shows, and
+  the password form works as before. Where a password manager's wrapper around
+  `navigator.credentials` returns a credential without `toJSON()`, the module writes the same
+  JSON by hand. Starting a ceremony aborts one still pending, and the passkey page tells the
+  browser, through the Signal API where it has one, which passkeys are still accepted, which
+  one was removed, and the user's current name.
 - **The packages** (`config/packages/asset.py`) — `app` reads that manifest and hands its files
   out under `/build`, `immutable`, and from the Vite dev server in debug mode; `static` hands out
   the allow-listed, unbuilt `public/static` files under `/static`, revalidated; `cdn` is a URL
@@ -274,10 +286,10 @@ allowed by the request's nonce or by its hash.
   `csp_nonce("script")`; the passkey page loads `src/account.ts` after the layout's entry, and
   the chunk both share is preloaded once. Its data — the routes' paths, the signal — is two JSON
   blocks, which run nothing. The forms' forgery tokens come from `csrf_token()`.
-- **The policy** (`config/packages/csp.py`) — enforced: `default-src 'self'`, scripts from the
-  shop and from `https://esm.sh` (the WebAuthn browser library, imported as an ES module rather
-  than installed — vendoring it into the build would take that origin out), `img-src 'self'
-  data:`, no plugins, `base-uri`, `frame-ancestors` and `form-action` closed to other sites.
+- **The policy** (`config/packages/csp.py`) — enforced: `default-src 'self'`, `script-src
+  'self'` — the shop's own scripts and nothing else, plus the page's nonce and hashes —
+  `img-src 'self' data:`, no plugins, `base-uri`, `frame-ancestors` and `form-action` closed to
+  other sites.
   Report-only: Trusted Types, the next step to try. Breaches of either are posted to
   `/_csp/report` (`report-uri`, and `report-to` with `Reporting-Endpoints`), which
   `config/routes/csp.py` serves and which logs each on the `csp` channel. Beside it:
@@ -292,7 +304,7 @@ allowed by the request's nonce or by its hash.
   (`redoc_url=None`): it writes its styles inline, which nothing here allows.
 
 ```sh
-uv run bookshop assets:check                     # 1 manifest read, 8 built files found — exit 0
+uv run bookshop assets:check                     # 1 manifest read, 7 built files found — exit 0
 uv run bookshop debug:assets src/main.ts         # its URL in each package
 curl -i localhost:8080/login                     # content-security-policy with a nonce, the same nonce
                                                  # on every tag of the page; the report-only policy,
@@ -450,7 +462,7 @@ own, keep every secret out of the repository too.
 | asset | `entry_link_tags()` / `entry_script_tags()` — the nonce on every tag, the build's `integrity` on the scripts, a shared chunk preloaded once across two entries; `asset()` in three packages, `asset_version()`, `asset_integrity()` on a preload of a lazily imported chunk | `templates/layout.html.j2`, `templates/security/login.html.j2`, `templates/account/passkeys.html.j2` |
 | asset | `Packages.url(path, package)` in code | `web/api_docs.py` |
 | asset | `assets:check` in CI, `debug:assets [PATH]` | `.github/workflows/ci.yml` (the repository's), the bundle registers them |
-| csp | an enforced policy (a host source, `data:`, `form-action`, `report-uri`, `report-to`), a report-only one (Trusted Types, a keyword written quoted), `reporting_endpoints`, `nosniff`, `clickjacking`, `referrer_policy`, `permissions_policy`, `cross_origin_isolation` (COOP on pages, CORP on files); a `@when("dev")` transform opening the policy to the Vite dev server | `config/packages/csp.py` |
+| csp | an enforced policy (scripts from `'self'` alone, `data:`, `form-action`, `report-uri`, `report-to`), a report-only one (Trusted Types, a keyword written quoted), `reporting_endpoints`, `nosniff`, `clickjacking`, `referrer_policy`, `permissions_policy`, `cross_origin_isolation` (COOP on pages, CORP on files); a `@when("dev")` transform opening the policy to the Vite dev server | `config/packages/csp.py` |
 | csp | the violation report endpoint, `resources["csp_report"]` included with no prefix; reports logged on the `csp` channel | `config/routes/csp.py` |
 | csp | `{{ csp_nonce("script") }}`, `{% csp_script %}` and `{% csp_style %}` in a layout; the `<meta property="csp-nonce">` Vite's code reads | `templates/layout.html.j2`, `templates/security/login.html.j2` |
 | csp | a route sending a policy of its own — `Policy.from_mapping`, `PolicyContext.add_script` and `signatures()` — which the listener keeps | `web/api_docs.py` |
@@ -486,6 +498,7 @@ own, keep every secret out of the repository too.
 | security | a `Voter` subclass granting `ORDER_VIEW` to an order's owner, gathered by the `security.voter` tag | `security/voter/order_view_voter.py` |
 | security | `UserPasswordHasherInterface` verifying a password, with a dummy-hash timing guard | `web/routes.py` |
 | security | `debug:firewall`, `security:hash-password` | the bundle registers them |
+| webauthn | the pages' passkey ceremonies on the browser's own API — `parseCreationOptionsFromJSON` / `parseRequestOptionsFromJSON`, `toJSON()` with a written fallback, one ceremony at a time, the Signal API — and a clear message, the password form kept, where a browser lacks it | `frontend/src/webauthn.ts`, `frontend/src/main.ts`, `frontend/src/account.ts` |
 | jwt | `JwtConfig` — the signing key from `env("resolve:...")`, the `issuer` and `audience` every token is checked against, `token_ttl`, `user_id_claim` | `config/packages/jwt.py` |
 | jwt | `JwtAuthenticatorConfig()` in a firewall; `JwtTokenManagerInterface.create(user)` in `/token` | `config/packages/security.py`, `web/routes.py` |
 | jwt | `jwt:generate-keypair`, `jwt:generate-token`, `jwt:check-config` | the bundle registers them |

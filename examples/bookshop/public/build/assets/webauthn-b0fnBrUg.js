@@ -1,1 +1,0 @@
-export{startAuthentication as n,startRegistration as r,sendSignal as t}from"https://esm.sh/@simplewebauthn/browser@14";

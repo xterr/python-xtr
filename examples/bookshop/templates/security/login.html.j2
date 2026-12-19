@@ -4,7 +4,9 @@
   The form carries the forgery token minted for the form login, `csrf_token("authenticate")`.
   The button's code is the layout entry's: it imports the sign-in chunk the first time it is
   used. This is the page it is used on, so that chunk is preloaded here, by its name in the
-  build's manifest and with the integrity hash the build wrote for it.
+  build's manifest and with the integrity hash the build wrote for it. A browser too old for
+  the passkey calls the shop makes gets the button disabled and, in `#answer`, the reason —
+  the password form works the same.
 -#}
 {% extends "layout.html.j2" %}
 {% block title %}Sign in{% endblock %}

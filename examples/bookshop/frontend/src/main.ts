@@ -4,6 +4,7 @@
  */
 import "./main.css";
 import { type Answer, show } from "./shared";
+import { PasskeysUnsupportedError, passkeysSupported } from "./webauthn";
 
 declare global {
   interface Window {
@@ -15,16 +16,30 @@ declare global {
 // them and its manifest names them, as nothing else imports them.
 import.meta.glob("./images/*.svg", { eager: true, query: "?url", import: "default" });
 
-// A dynamic import: the sign-in code, and the WebAuthn library with it, load on first use.
+// A dynamic import: the sign-in ceremony loads the first time it is used.
 window.signIn = async () => (await import("./sign-in")).signIn();
 
-document.querySelector("[data-passkey-sign-in]")?.addEventListener("click", async (event) => {
+const button = document.querySelector<HTMLButtonElement>("[data-passkey-sign-in]");
+if (button !== null && !passkeysSupported()) {
+  // Too old a browser: say so, and leave the password form as the way in.
+  button.disabled = true;
+  show(new PasskeysUnsupportedError().message);
+}
+
+button?.addEventListener("click", async (event) => {
   event.preventDefault();
-  const answer = await window.signIn();
-  if (answer.status === 200) {
-    show(String(answer.body.status));
-    window.location.assign(String(answer.body.target_path));
-  } else {
-    show(JSON.stringify(answer.body));
+  try {
+    const answer = await window.signIn();
+    if (answer.status === 200) {
+      show(String(answer.body.status));
+      window.location.assign(String(answer.body.target_path));
+    } else {
+      show(JSON.stringify(answer.body));
+    }
+  } catch (error) {
+    if (error instanceof PasskeysUnsupportedError) show(error.message);
+    // Cancelled, timed out, or no passkey for this site: the browser says which.
+    else if (error instanceof DOMException) show(`No passkey sign-in: ${error.message}`);
+    else throw error;
   }
 });

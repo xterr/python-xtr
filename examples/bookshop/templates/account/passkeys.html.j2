@@ -10,6 +10,7 @@
 {% block title %}Your passkeys{% endblock %}
 {% block content %}
     <h1>Your passkeys</h1>
+    <p id="answer" role="status"></p>
     <ul id="the-passkeys">
 {% for passkey in passkeys %}
       <li>{{ passkey.label }} — {{ passkey.id }} (syncable: {{ passkey.syncable }}, synced: {{ passkey.synced }}, current: {{ passkey.current }})</li>

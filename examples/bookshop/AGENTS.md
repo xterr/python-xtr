@@ -43,6 +43,9 @@ This directory is the reference application for the xtr packages. The repository
 - A page is a template under `templates/` rendered with `TemplateRendererInterface`, never HTML
   built in Python. Inline code carries `csp_nonce(...)` or sits in `{% csp_script %}` /
   `{% csp_style %}`; never widen `config/packages/csp.py` with `'unsafe-inline'`.
+- Every script the pages run is the shop's own build: `script-src` is `'self'`. Passkeys run on
+  the browser's own WebAuthn API (`frontend/src/webauthn.ts`); never import a script from a
+  CDN or add its host to the policy.
 
 ## Verify
 

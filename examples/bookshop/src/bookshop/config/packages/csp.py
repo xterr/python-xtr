@@ -1,12 +1,13 @@
 """The content security policy, and the other security headers, every response is sent.
 
-**Enforced**, strict: scripts, styles, images and fetches from the shop itself; scripts from
-one more origin, ``https://esm.sh``, which serves the WebAuthn browser library the passkey
-scripts import (``frontend/src/webauthn.ts``) — vendoring it into the build would take that
-origin out; no plugins, no ``<base>`` elsewhere, no framing, forms posted to the shop alone.
-Inline code runs only with the request's nonce — every tag ``entry_script_tags()`` and
-``entry_link_tags()`` write carries it, and so does the code form's script — or by its hash:
-the layout's two inline elements, inside ``{% csp_script %}`` and ``{% csp_style %}``.
+**Enforced**, strict: scripts, styles, images and fetches from the shop itself and from
+nowhere else — the passkey ceremonies are the browser's own API, called by the build's
+scripts (``frontend/src/webauthn.ts``), so no library is loaded from another origin; no
+plugins, no ``<base>`` elsewhere, no framing, forms posted to the shop alone. Inline code
+runs only with the request's nonce — every tag ``entry_script_tags()`` and
+``entry_link_tags()`` write carries it, and so does the login page's preload of the sign-in
+chunk — or by its hash: the layout's two inline elements, inside ``{% csp_script %}`` and
+``{% csp_style %}``.
 ``/docs`` sends a policy of its own, which this one leaves in place (``web/api_docs.py``).
 
 **Report-only**, the next step tried before it is enforced: Trusted Types, so the browser
@@ -56,7 +57,8 @@ def csp() -> CspConfig:
     return CspConfig(
         enforce={
             "default-src": ("self",),
-            "script-src": ("self", "https://esm.sh"),
+            # Written out though default-src says the same: a page's nonce and hashes join it.
+            "script-src": ("self",),
             "style-src": ("self",),
             "img-src": ("self", "data:"),
             "object-src": ("none",),
@@ -99,7 +101,7 @@ def csp() -> CspConfig:
 def csp_in_dev(config: CspConfig) -> CspConfig:
     """Let the page load its entries from the Vite dev server, and talk to it, while developing."""
     enforce = dict(config.enforce)
-    enforce["script-src"] = ("self", "https://esm.sh", _DEV_SERVER)
+    enforce["script-src"] = ("self", _DEV_SERVER)
     enforce["img-src"] = ("self", "data:", _DEV_SERVER)
     enforce["connect-src"] = ("self", _DEV_SERVER, _DEV_SERVER_SOCKET)
     return replace(config, enforce=enforce)
