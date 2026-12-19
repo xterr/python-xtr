@@ -8,7 +8,11 @@ and a narrower one handles a single cause.
 from __future__ import annotations
 
 from .csp_error import CspError
+from .invalid_directive_error import InvalidDirectiveError
+from .invalid_inline_content_error import InvalidInlineContentError
 
 __all__ = [
     "CspError",
+    "InvalidDirectiveError",
+    "InvalidInlineContentError",
 ]

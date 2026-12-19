@@ -9,9 +9,32 @@ from typing import cast
 import pytest
 
 import xtr_csp
+import xtr_csp.exception
 
 MODULES = sorted(name for _, name, _ in pkgutil.walk_packages(xtr_csp.__path__, "xtr_csp."))
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
+ERRORS = {"CspError", "InvalidDirectiveError", "InvalidInlineContentError"}
+PUBLIC = {
+    *ERRORS,
+    "ContentSecurityPolicyParser",
+    "DirectiveSet",
+    "NonceGenerator",
+    "Policy",
+    "ShaComputer",
+    "__version__",
+}
+
+
+def test_the_public_api_is_exactly_what_is_declared() -> None:
+    assert set(xtr_csp.__all__) == PUBLIC
+
+
+def test_every_error_is_declared_where_the_errors_live() -> None:
+    assert set(xtr_csp.exception.__all__) == ERRORS
+
+
+def test_the_errors_list_is_sorted() -> None:
+    assert list(xtr_csp.exception.__all__) == sorted(xtr_csp.exception.__all__)
 
 
 def test_everything_it_advertises_can_be_reached() -> None:
