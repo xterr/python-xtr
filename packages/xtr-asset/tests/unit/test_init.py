@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import re
 import tomllib
 from pathlib import Path
 from typing import cast
@@ -26,6 +27,13 @@ def test_what_it_advertises_is_sorted() -> None:
 
 def test_it_advertises_no_name_twice() -> None:
     assert len(set(xtr_asset.__all__)) == len(xtr_asset.__all__)
+
+
+@pytest.mark.parametrize("name", [name for name in xtr_asset.__all__ if name != "__version__"])
+def test_every_class_it_advertises_lives_in_a_module_named_after_it(name: str) -> None:
+    advertised = cast("type", getattr(xtr_asset, name))
+
+    assert advertised.__module__.rpartition(".")[2] == re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
 @pytest.mark.skipif(not PYPROJECT.is_file(), reason="not a source checkout")

@@ -11,7 +11,14 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .exception import AssetError
+from .exception import AssetError, AssetNotFoundError, ManifestError
+from .manifest import FlatManifest, ManifestEntry, ManifestInterface, ViteManifest
+from .version_strategy import (
+    EmptyVersionStrategy,
+    ManifestVersionStrategy,
+    StaticVersionStrategy,
+    VersionStrategyInterface,
+)
 
 try:
     __version__ = version("xtr-asset")
@@ -22,5 +29,15 @@ except PackageNotFoundError:  # pragma: no cover
 
 __all__ = [
     "AssetError",
+    "AssetNotFoundError",
+    "EmptyVersionStrategy",
+    "FlatManifest",
+    "ManifestEntry",
+    "ManifestError",
+    "ManifestInterface",
+    "ManifestVersionStrategy",
+    "StaticVersionStrategy",
+    "VersionStrategyInterface",
+    "ViteManifest",
     "__version__",
 ]

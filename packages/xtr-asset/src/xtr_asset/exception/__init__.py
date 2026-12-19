@@ -8,7 +8,11 @@ one handles a single cause.
 from __future__ import annotations
 
 from .asset_error import AssetError
+from .asset_not_found_error import AssetNotFoundError
+from .manifest_error import ManifestError
 
 __all__ = [
     "AssetError",
+    "AssetNotFoundError",
+    "ManifestError",
 ]
