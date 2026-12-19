@@ -9,6 +9,7 @@ endpoint.
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi import FastAPI
@@ -18,6 +19,9 @@ from xtr_http_kernel import setup
 from tests.fixtures.app_csp_report import listeners
 from tests.support.serving import serving
 from xtr_csp.bundle import CspBundle
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 pytestmark = pytest.mark.anyio
 
@@ -114,6 +118,27 @@ async def test_a_report_over_64_kib_is_refused_as_too_large() -> None:
         response = await client.post(PATH, content=b" " * 65_537, headers=LEGACY)
 
     assert response.status_code == 413
+
+
+async def test_a_report_declared_over_64_kib_is_refused_as_too_large() -> None:
+    async with serving(_application()) as client:
+        response = await client.post(PATH, content=b" " * 20_000_000, headers=LEGACY)
+
+    assert (response.status_code, _heard()) == (413, [])
+
+
+async def test_a_report_sent_in_chunks_past_64_kib_is_refused_as_too_large() -> None:
+    async def twenty_megabytes() -> AsyncIterator[bytes]:
+        for _ in range(320):
+            yield b" " * 62_500
+
+    async with serving(_application()) as client:
+        response = await client.post(PATH, content=twenty_megabytes(), headers=LEGACY)
+
+    assert (response.request.headers.get("transfer-encoding"), response.status_code) == (
+        "chunked",
+        413,
+    )
 
 
 async def test_the_endpoint_only_takes_posts() -> None:

@@ -21,7 +21,11 @@ from xtr_csp.violation.filter import Filter  # noqa: TC001 -- read at runtime, a
 from xtr_csp.violation.report import Report
 
 if TYPE_CHECKING:
-    from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
+    from xtr_http_message_contracts import (
+        ResponseInterface,
+        ServerRequestInterface,
+        StreamInterface,
+    )
 
 __all__ = ["LOG_CHANNEL", "ContentSecurityPolicyController"]
 
@@ -92,12 +96,20 @@ class ContentSecurityPolicyController:
             request: The request that arrived.
             response: The response to answer with, to fill in and give back.
 
+        A body declaring a ``Content-Length`` over 64 KiB is refused unread;
+        any other is read no further than its 64 KiB and one byte, so one sent
+        without a length, or longer than it declared, costs no more. A length
+        that is no number is left to the body.
+
         Returns:
             ``response``: ``204`` once the reports are read; ``411`` for an
             empty body; ``413`` for one over 64 KiB; ``400`` for one that is
             not a report.
         """
-        body = await request.get_body().get_contents()
+        declared = request.get_header_line("content-length")
+        if declared.isascii() and declared.isdigit() and int(declared) > _LARGEST_BODY:
+            return await _refused(response, _CONTENT_TOO_LARGE, "The report is over 64 KiB.")
+        body = await _read_at_most(request.get_body(), _LARGEST_BODY + 1)
         if not body:
             return await _refused(response, _LENGTH_REQUIRED, "The report is empty.")
         if len(body) > _LARGEST_BODY:
@@ -118,6 +130,26 @@ class ContentSecurityPolicyController:
                 {"csp-report": _sent(report), "user-agent": user_agent},
             )
         return response.with_status(_NO_CONTENT)
+
+
+async def _read_at_most(body: StreamInterface, length: int) -> bytes:
+    """Return ``body`` from its first byte, stopping once ``length`` bytes are read.
+
+    Read a chunk at a time, as the stream hands it out: a body arriving off a
+    wire answers a read with what has come so far, and only an empty read is
+    its end.
+    """
+    if body.is_seekable():
+        await body.rewind()
+    chunks: list[bytes] = []
+    remaining = length
+    while remaining > 0:
+        chunk = await body.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
 
 
 def _read(content_type: str, body: bytes) -> tuple[Report, ...]:

@@ -269,6 +269,11 @@ It reads both formats browsers send: a legacy `application/csp-report` body (`re
 `application/reports+json` batch (`report-to`), whose reports of other types are left out. A body
 under any other media type is read as a legacy report. The browser is answered `204`; a body that
 is empty gets `411`, one over 64 KiB `413`, and one that is not a report `400` (`InvalidReportError`).
+A body whose `Content-Length` is over 64 KiB is refused unread; any other is read a chunk at a time,
+no further than its 64 KiB and one byte, so one sent without a length, or longer than it declared,
+is refused as soon as it passes the limit. The HTTP kernel's served request buffers a body whole on
+its first read, so set its `max_body_size` to bound what a body sent without a length costs the
+server before the endpoint sees it.
 
 Each report is put to every noise detector tagged `csp.report_filter`
 (`xtr_csp.bundle.REPORT_FILTER_TAG`); one any detector calls noise is dropped, unlogged. Each

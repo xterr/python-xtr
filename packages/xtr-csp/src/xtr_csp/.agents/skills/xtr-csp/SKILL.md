@@ -122,7 +122,9 @@ def csp(app: FastAPI, resources: Mapping[str, APIRouter]) -> None:
 
 Point `report-uri`, or `reporting_endpoints` plus `report-to`, at `/_csp/report`; include it with
 no prefix. It reads `application/csp-report` and `application/reports+json`, answers `204`, and
-drops what a noise detector calls noise. Each report kept is dispatched as a `ReportEvent`
+drops what a noise detector calls noise. A body over 64 KiB gets `413`: unread when its
+`Content-Length` says so, otherwise read no further than the limit. The HTTP kernel buffers a body
+whole on its first read, so its `max_body_size` bounds a body sent without a length. Each report kept is dispatched as a `ReportEvent`
 (`xtr_csp.violation.event`) and logged on the `csp` channel; listen with
 `@as_event_listener(ReportEvent)`. `ReportEndpointConfig` sets the `log_level`, the built-in
 `filters` (`"schemes"`, `"injected_scripts"`) and `dismiss` rules; a service implementing

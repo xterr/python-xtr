@@ -8,6 +8,7 @@ from xtr_event_dispatcher import EventDispatcher
 from xtr_http_message import Response, ServerRequest
 from xtr_logging_contracts import Level
 
+from tests.support.metered_stream import MeteredStream
 from tests.support.recording_logger import RecordingLogger
 from xtr_csp.controller import ContentSecurityPolicyController
 from xtr_csp.violation import Report
@@ -16,6 +17,8 @@ from xtr_csp.violation.filter import Filter, SchemesNoiseDetector
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from xtr_http_message_contracts import StreamInterface
 
 pytestmark = pytest.mark.anyio
 
@@ -55,9 +58,15 @@ class Endpoint:
         headers = {"Content-Type": content_type}
         if user_agent is not None:
             headers["User-Agent"] = user_agent
-        request = ServerRequest("POST", "https://shop.example.com/_csp/report", headers, body)
+        return await self.answer(_request(body, headers))
+
+    async def answer(self, request: ServerRequest) -> int:
         answered = await self.controller.index_action(request, Response())
         return answered.get_status_code()
+
+
+def _request(body: bytes | StreamInterface, headers: Mapping[str, str]) -> ServerRequest:
+    return ServerRequest("POST", "https://shop.example.com/_csp/report", headers, body)
 
 
 def _legacy(fields: Mapping[str, object]) -> bytes:
@@ -180,6 +189,78 @@ async def test_a_body_of_64_kib_exactly_is_read() -> None:
     body = _legacy({**BLOCKED, "script-sample": "x" * padding})
 
     assert (len(body), await Endpoint().post(body)) == (65_536, 204)
+
+
+async def test_a_body_declared_over_64_kib_is_refused_without_being_read() -> None:
+    endpoint = Endpoint()
+    body = MeteredStream(_legacy(BLOCKED), 1024)
+
+    status = await endpoint.answer(
+        _request(body, {"Content-Type": LEGACY, "Content-Length": "65537"})
+    )
+
+    assert (status, body.read_length, endpoint.events) == (413, 0, [])
+
+
+async def test_a_body_declared_at_64_kib_exactly_is_read() -> None:
+    padding = 65_536 - len(_legacy({**BLOCKED, "script-sample": ""}))
+    body = _legacy({**BLOCKED, "script-sample": "x" * padding})
+
+    status = await Endpoint().answer(
+        _request(body, {"Content-Type": LEGACY, "Content-Length": "65536"})
+    )
+
+    assert status == 204
+
+
+async def test_a_body_sent_without_a_length_is_read_no_further_than_past_64_kib() -> None:
+    endpoint = Endpoint()
+    body = MeteredStream(b" " * 1_000_000, 1000)
+
+    status = await endpoint.answer(_request(body, {"Content-Type": LEGACY}))
+
+    assert (status, body.read_length, endpoint.events) == (413, 65_537, [])
+
+
+async def test_a_body_longer_than_its_declared_length_is_read_no_further_than_past_64_kib() -> None:
+    body = MeteredStream(b" " * 1_000_000, 4096)
+
+    status = await Endpoint().answer(
+        _request(body, {"Content-Type": LEGACY, "Content-Length": "120"})
+    )
+
+    assert (status, body.read_length) == (413, 65_537)
+
+
+async def test_a_report_arriving_a_few_bytes_at_a_time_is_read_whole() -> None:
+    endpoint = Endpoint()
+    body = MeteredStream(_legacy(BLOCKED), 7)
+
+    status = await endpoint.answer(_request(body, {"Content-Type": LEGACY}))
+
+    assert (status, [event.report.blocked_uri for event in endpoint.events]) == (
+        204,
+        ["https://evil.example/a.js"],
+    )
+
+
+@pytest.mark.parametrize("length", ["many", "-1", "1_000", "", "12, 12"])
+async def test_a_declared_length_that_is_no_number_is_left_to_the_body(length: str) -> None:
+    body = _legacy(BLOCKED)
+
+    status = await Endpoint().answer(
+        _request(body, {"Content-Type": LEGACY, "Content-Length": length})
+    )
+
+    assert status == 204
+
+
+async def test_a_body_something_else_read_first_is_read_from_its_first_byte() -> None:
+    endpoint = Endpoint()
+    request = _request(_legacy(BLOCKED), {"Content-Type": LEGACY})
+    _ = await request.get_body().get_contents()
+
+    assert (await endpoint.answer(request), len(endpoint.events)) == (204, 1)
 
 
 @pytest.mark.parametrize(
