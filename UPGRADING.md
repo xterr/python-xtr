@@ -53,6 +53,13 @@ changes below are ones you can observe.
   value the request spent sends the browser the new one; before, the browser kept presenting the
   spent value, which — without a token verifier accepting it — was read as a stolen cookie, the
   series dropped and the user signed out.
+- `Firewall.on_request` takes the event alone: its `name` and `dispatcher` arguments are gone. A
+  failure the chain raises now always goes on out of it, and the request lifecycle announces it
+  on `ExceptionEvent` — once, so it is logged once — and sends what a listener answered; before,
+  the firewall dispatched the exception event itself and set the answer on the `RequestEvent`.
+  A served application sees the same answers. A test driving the firewall by hand, with a
+  dispatcher but no lifecycle, now sees every failure raised: serve the request through
+  `RequestLifecycleMiddleware` to have it answered.
 
 ### xtr-security-two-factor
 

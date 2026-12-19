@@ -17,6 +17,7 @@ from xtr_security_core.exception import BadCredentialsError
 
 from tests.support.contexts import FakeFirewallContext
 from tests.support.messages import make_message
+from tests.support.served import send, through_the_lifecycle
 from xtr_security_http._security_state import security_state_of, state_bag_of
 from xtr_security_http.firewall.abstract_listener import AbstractListener
 from xtr_security_http.firewall.exception_listener import ExceptionListener
@@ -411,66 +412,64 @@ async def test_a_failure_no_listener_answers_is_raised_as_it_was_raised() -> Non
     firewall = Firewall(_firewall(_FailingStep("failing", log)))
 
     with pytest.raises(RuntimeError, match="a step broke"):
-        await firewall.on_request(event, None, EventDispatcher())
+        await firewall.on_request(event)
 
 
-async def test_a_failure_no_listener_answers_runs_no_later_step() -> None:
+async def test_a_failure_runs_no_later_step() -> None:
     # The access step is the one a failure must never skip past: the request
     # it would have refused is not let through to the route instead.
     log: list[str] = []
     firewall = Firewall(_firewall(_FailingStep("failing", log), _AccessStep("access", log)))
 
     with pytest.raises(RuntimeError):
-        await firewall.on_request(RequestEvent(make_message(), {}), None, EventDispatcher())
+        await firewall.on_request(RequestEvent(make_message(), {}))
 
     assert log == ["failing supports", "failing authenticate"]
 
 
-async def test_a_failure_is_announced_before_it_is_raised() -> None:
+async def test_a_failure_no_listener_answers_is_announced_once_on_its_way_out() -> None:
     announced: list[BaseException] = []
 
     def _announced(failure: ExceptionEvent) -> None:
         announced.append(failure.exception)
 
     dispatcher = EventDispatcher()
+    dispatcher.add_subscriber(Firewall(_firewall(_FailingStep("failing", []))))
     dispatcher.add_listener(ExceptionEvent, _announced)
-    firewall = Firewall(_firewall(_FailingStep("failing", [])))
 
-    with pytest.raises(RuntimeError) as raised:
-        await firewall.on_request(RequestEvent(make_message(), {}), None, dispatcher)
+    with pytest.raises(RuntimeError, match="a step broke") as raised:
+        _ = await send(through_the_lifecycle(dispatcher), "GET", "/")
 
     assert announced == [raised.value]
 
 
 async def test_a_failure_a_listener_answers_is_answered_with_that_response() -> None:
     log: list[str] = []
-    answer = ResponseFactory().create_response(503)
 
     def _answered(failure: ExceptionEvent) -> None:
-        failure.set_response(answer)
+        failure.set_response(ResponseFactory().create_response(503))
 
     dispatcher = EventDispatcher()
+    dispatcher.add_subscriber(
+        Firewall(_firewall(_FailingStep("failing", log), _AccessStep("access", log)))
+    )
     dispatcher.add_listener(ExceptionEvent, _answered)
-    event = RequestEvent(make_message(), {})
-    firewall = Firewall(_firewall(_FailingStep("failing", log), _AccessStep("access", log)))
 
-    await firewall.on_request(event, None, dispatcher)
+    status, _, _ = await send(through_the_lifecycle(dispatcher), "GET", "/")
 
-    assert event.response is answer
+    assert status == 503
     assert log == ["failing supports", "failing authenticate"]
 
 
 async def test_a_security_error_is_answered_by_the_firewalls_own_listener() -> None:
-    # What the announcement is for: the matched firewall's listener answers
-    # the failures it owns, here with the bare challenge.
+    # The matched firewall's listener answers the failures it owns, here with
+    # the bare challenge.
     firewall = Firewall(
         _firewall(_RefusingStep("refusing", []), exception_listener=_exception_listener()),
     )
     dispatcher = EventDispatcher()
     dispatcher.add_subscriber(firewall)
-    event = RequestEvent(make_message(), {})
 
-    await firewall.on_request(event, None, dispatcher)
+    status, headers, _ = await send(through_the_lifecycle(dispatcher), "GET", "/")
 
-    assert event.response is not None
-    assert event.response.status_code == 401
+    assert (status, headers["www-authenticate"]) == (401, "Bearer")

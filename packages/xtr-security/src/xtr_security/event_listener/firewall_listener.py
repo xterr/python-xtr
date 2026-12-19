@@ -18,9 +18,6 @@ from xtr_dependency_injection import (
     Injected,  # noqa: TC002 -- a listener signature the container reads
 )
 from xtr_event_dispatcher import SubscribedEvents, as_event_listener
-from xtr_event_dispatcher_contracts import (  # noqa: TC002 -- a listener signature the container reads
-    EventDispatcherInterface,
-)
 from xtr_http_kernel import ExceptionEvent, FinishRequestEvent, RequestEvent
 from xtr_security_http.firewall.firewall import Firewall
 from xtr_security_http.firewall_map_interface import (  # noqa: TC002 -- a listener signature the container reads
@@ -43,17 +40,14 @@ _exception_subscription = cast("tuple[str, int]", _subscribed[ExceptionEvent])
 @as_event_listener(RequestEvent, priority=_request_subscription[1])
 async def run_the_firewall(
     event: RequestEvent,
-    name: str,
-    dispatcher: EventDispatcherInterface,
     firewall_map: Injected[FirewallMapInterface],
 ) -> None:
     """Run the chain of the firewall that matched the request, before routing.
 
-    Takes the name and the dispatcher besides the event, so a failure the
-    chain raises is announced on the lifecycle and answered rather than
-    failing the request.
+    A failure the chain raises goes on out, for the lifecycle to announce and
+    have answered.
     """
-    await Firewall(firewall_map).on_request(event, name, dispatcher)
+    await Firewall(firewall_map).on_request(event)
 
 
 @as_event_listener(ExceptionEvent, priority=_exception_subscription[1])
