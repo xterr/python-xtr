@@ -147,6 +147,61 @@ Vite manifest or that is not an origin, a base URL naming no host, a `default_pa
 not configured. A package kept in a storage while the storage bundle is not active fails the
 container build, naming the package.
 
+### Entry tags and the dev server
+
+A page loads a Vite build through its entry points. `EntryTagRenderer` renders the tags of one,
+read off the package's manifest; a `RenderedTags` holds the URLs the response already has a tag
+for, so two entries sharing a chunk load it once. The container builds one per unit of work —
+`await unit.get(RenderedTags)` in a request.
+
+```python
+renderer = await container.get(EntryTagRenderer)
+rendered = await unit.get(RenderedTags)
+
+links = await renderer.link_tags("src/main.ts", rendered, None, {})
+scripts = await renderer.script_tags("src/main.ts", rendered, None, {"nonce": nonce})
+```
+
+```html
+<link rel="stylesheet" href="/build/assets/main-A1.css">
+<link rel="stylesheet" href="/build/assets/shared-B2.css">
+<script type="module" src="/build/assets/main-A1.js" integrity="sha384-…" crossorigin="anonymous" nonce="…"></script>
+<link rel="modulepreload" href="/build/assets/vendor-C3.js" nonce="…">
+<link rel="modulepreload" href="/build/assets/shared-B2.js" nonce="…">
+```
+
+The links are the entry's stylesheets, then those of every chunk it imports. The scripts are the
+entry, run as a module, then a preload of every chunk it imports statically, a chunk before the
+chunks importing it; a chunk it imports lazily is left to load when the import runs. URLs are
+placed by the package, never versioned: the build already named each file after its content. A
+file the manifest writes an `integrity` for carries it, with `crossorigin="anonymous"`. The
+attributes given go on every tag and win over those two; values are escaped, `True` writes the
+name alone, and `False` or `None` leaves the attribute out. An entry that is a stylesheet is
+linked by both calls, once. The package `None` is the default one.
+
+A name that is no entry point of the manifest raises `EntryNotFoundError`, an
+`AssetNotFoundError` offering the entry points, closest first. A package reading no manifest — or
+a default package registered under no name — raises `ManifestError`, as a manifest not built yet
+does.
+
+While the kernel runs in debug mode, a package with a `dev_server` loads its entries from it, once
+it accepts a connection within 0.2 seconds; the answer is kept for 2 seconds, and
+`dev_server_probe_enabled=False` takes the server as running without asking. The scripts are then
+the dev server's client, once per response, and the entry, both under the package's `url_prefix`
+at the dev server's origin — Vite's `base` must be that same prefix:
+
+```html
+<script type="module" src="http://localhost:5173/build/@vite/client"></script>
+<script type="module" src="http://localhost:5173/build/src/main.ts"></script>
+```
+
+The dev server injects a script entry's stylesheets itself, so its links are empty; a stylesheet
+entry is linked from the dev server. No build is needed while the dev server runs. Only the entry
+tags move to it: `url()` still reads the manifest, so an asset that is no entry still needs a
+build. A content security policy must let scripts load from the dev server's origin and the page
+connect to it, its websocket included — `script-src 'self' http://localhost:5173` and
+`connect-src 'self' http://localhost:5173 ws://localhost:5173`.
+
 ## Development
 
 Developed in the [python-xtr](https://github.com/xterr/python-xtr) monorepo, under

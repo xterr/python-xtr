@@ -8,6 +8,7 @@ import pytest
 from tests.support.manifests import FLAT_MANIFEST, VITE_MANIFEST
 from xtr_asset import FlatManifest, NullContext, RequestContext, ViteManifest
 from xtr_asset.bundle._factories import (
+    dev_server_factory,
     manifest_factory,
     null_context,
     request_context,
@@ -59,6 +60,17 @@ async def test_one_version_is_added_as_a_query_unless_a_format_is_given() -> Non
     )
 
     assert versioned == ("app.css?v1", "v1/app.css")
+
+
+async def test_a_dev_server_serves_its_package_under_the_prefix_at_its_origin() -> None:
+    factory = dev_server_factory("app")
+
+    dev_server = factory(origin="http://localhost:5173", url_prefix="/build", probe_enabled=False)
+
+    assert (dev_server.url("src/main.ts"), await dev_server.running()) == (
+        "http://localhost:5173/build/src/main.ts",
+        True,
+    )
 
 
 async def test_outside_a_request_the_request_context_answers_with_what_it_is_given() -> None:

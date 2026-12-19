@@ -21,16 +21,22 @@ class ManifestError(AssetError):
     be resolved, so this is raised at the first lookup instead of each name
     being reported missing one by one.
 
+    It is raised too when what is asked of a package needs a manifest the
+    package was never given one of, such as the tags of an entry point.
+
     Attributes:
-        path: The manifest file.
+        path: The manifest file; ``None`` when there is none to read.
         reason: What is wrong with it.
     """
 
-    path: Path
+    path: Path | None
     reason: str
 
-    def __init__(self, path: Path, reason: str) -> None:
-        """Record the manifest and what is wrong with it."""
+    def __init__(self, path: Path | None, reason: str) -> None:
+        """Record the manifest, if there is one, and what is wrong with it."""
         self.path = path
         self.reason = reason
-        super().__init__(f'Cannot read the manifest "{path}": {reason}.')
+        if path is None:
+            super().__init__(f"No manifest to read: {reason}.")
+        else:
+            super().__init__(f'Cannot read the manifest "{path}": {reason}.')

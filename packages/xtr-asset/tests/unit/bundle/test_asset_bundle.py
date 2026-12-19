@@ -4,17 +4,21 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from xtr_dependency_injection import Kernel, ServiceLocator
+from xtr_dependency_injection import Kernel, ServiceLocator, unit_of_work
 from xtr_dependency_injection.testing import assert_zero_config
 from xtr_http_kernel.bundle import HttpKernelBundle
 
 from xtr_asset import (
     ContextInterface,
+    DevServer,
+    EntryTagRenderer,
     InvalidConfigurationError,
+    ManifestError,
     ManifestInterface,
     NullContext,
     PackageInterface,
     Packages,
+    RenderedTags,
     RequestContext,
     StoragePackage,
 )
@@ -30,6 +34,7 @@ SEVERAL = "tests.fixtures.app_asset_several"
 STORAGE = "tests.fixtures.app_asset_storage"
 STORAGE_MISSING = "tests.fixtures.app_asset_storage_missing"
 RELOAD = "tests.fixtures.app_asset_reload"
+DEV = "tests.fixtures.app_asset_dev"
 
 
 def _kernel(package: str) -> Kernel:
@@ -157,6 +162,57 @@ async def _url_after_a_rebuild(tmp_path: Path, *, debug: bool) -> str:
         _ = await packages.url("app.css")
         _ = await asyncio.to_thread(manifest.write_text, '{"app.css": "app.second.css"}')
         return await packages.url("app.css")
+
+
+async def _main_scripts(*, debug: bool) -> str:
+    kernel = Kernel(
+        DEV, env="test", debug=debug, bundles={AssetBundle: {"all": True}}, resources=(DEV,)
+    )
+    async with await kernel.boot() as booted:
+        renderer = await booted.container.get(EntryTagRenderer)
+        return await renderer.script_tags("src/main.ts", RenderedTags(), None, {})
+
+
+async def test_each_dev_server_is_found_by_the_name_of_its_package() -> None:
+    async with await _kernel(DEV).boot() as booted:
+        dev_servers = await booted.container.get(ServiceLocator[DevServer])
+        origin = (await dev_servers.get("app")).origin
+
+    assert (set(dev_servers.provided_services()), origin) == ({"app"}, "http://127.0.0.1:5173")
+
+
+async def test_outside_debug_mode_the_entry_tags_load_the_build() -> None:
+    assert await _main_scripts(debug=False) == (
+        '<script type="module" src="/build/assets/main-A1.js" integrity="sha384-TEST"'
+        ' crossorigin="anonymous"></script>\n'
+        '<link rel="modulepreload" href="/build/assets/vendor-C3.js">\n'
+        '<link rel="modulepreload" href="/build/assets/shared-B2.js">'
+    )
+
+
+async def test_in_debug_mode_the_entry_tags_load_from_the_dev_server() -> None:
+    assert await _main_scripts(debug=True) == (
+        '<script type="module" src="http://127.0.0.1:5173/build/@vite/client"></script>\n'
+        '<script type="module" src="http://127.0.0.1:5173/build/src/main.ts"></script>'
+    )
+
+
+async def test_with_no_package_the_entry_tags_need_one_named() -> None:
+    async with await _unconfigured().boot() as booted:
+        renderer = await booted.container.get(EntryTagRenderer)
+        with pytest.raises(ManifestError, match="default asset package"):
+            _ = await renderer.script_tags("src/main.ts", RenderedTags(), None, {})
+
+
+async def test_each_unit_of_work_renders_its_own_tags() -> None:
+    async with await _unconfigured().boot() as booted:
+        async with unit_of_work(booted.container) as unit:
+            first = await unit.get(RenderedTags)
+            again = await unit.get(RenderedTags)
+        async with unit_of_work(booted.container) as unit:
+            second = await unit.get(RenderedTags)
+
+    assert (first is again, first is second) == (True, False)
 
 
 async def test_in_debug_mode_a_rebuilt_manifest_is_read_again(tmp_path: Path) -> None:

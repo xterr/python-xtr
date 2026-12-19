@@ -12,9 +12,11 @@ from __future__ import annotations
 from importlib import metadata
 
 from .context import ContextInterface, NullContext, RequestContext
+from .entry import DevServer, EntryTagRenderer, RenderedTags, Tag
 from .exception import (
     AssetError,
     AssetNotFoundError,
+    EntryNotFoundError,
     InvalidArgumentError,
     InvalidConfigurationError,
     ManifestError,
@@ -46,7 +48,10 @@ __all__ = [
     "AssetError",
     "AssetNotFoundError",
     "ContextInterface",
+    "DevServer",
     "EmptyVersionStrategy",
+    "EntryNotFoundError",
+    "EntryTagRenderer",
     "FlatManifest",
     "InvalidArgumentError",
     "InvalidConfigurationError",
@@ -60,9 +65,11 @@ __all__ = [
     "PackageNotFoundError",
     "Packages",
     "PathPackage",
+    "RenderedTags",
     "RequestContext",
     "StaticVersionStrategy",
     "StoragePackage",
+    "Tag",
     "UrlPackage",
     "VersionStrategyInterface",
     "ViteManifest",

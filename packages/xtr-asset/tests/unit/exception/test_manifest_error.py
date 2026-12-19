@@ -13,6 +13,12 @@ def test_it_names_the_manifest_and_what_is_wrong_with_it() -> None:
     assert str(error) == 'Cannot read the manifest "dist/manifest.json": it is not valid JSON.'
 
 
+def test_without_a_file_it_says_there_is_no_manifest_to_read() -> None:
+    error = ManifestError(None, 'the "static" asset package has none')
+
+    assert str(error) == 'No manifest to read: the "static" asset package has none.'
+
+
 def test_it_keeps_what_it_reports_for_a_caller_to_read() -> None:
     error = ManifestError(Path("dist/manifest.json"), "it is not valid JSON")
 

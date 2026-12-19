@@ -145,6 +145,7 @@ graph LR
     csp --> logcon
     jinja[xtr-jinja] --> di
     asset[xtr-asset] --> di
+    asset --> clock
     jinja --> clock
     httpfoundation[xtr-http-foundation] --> httpmsgcon
     httpfoundation --> clock

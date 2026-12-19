@@ -59,4 +59,6 @@ async def test_the_vite_package_uncommented_boots_before_anything_was_built(
         with pytest.raises(ManifestError) as caught:
             _ = await packages.url("src/main.ts")
 
-    assert caught.value.path.parts[-4:] == ("frontend", "dist", ".vite", "manifest.json")
+    path = caught.value.path
+    assert path is not None
+    assert path.parts[-4:] == ("frontend", "dist", ".vite", "manifest.json")

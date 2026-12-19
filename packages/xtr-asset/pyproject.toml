@@ -21,6 +21,10 @@ dependencies = [
     # The request context reads the connection being served through the
     # container's web-framework integration, which the extra makes importable.
     "xtr-dependency-injection[fastapi]>=7.11,<8",
+    # Entry tags are handed to templates as markup that is already escaped.
+    "markupsafe>=2.1",
+    # The dev server's liveness is remembered for a while, read off a clock.
+    "xtr-clock>=7.11,<8",
 ]
 
 [project.optional-dependencies]

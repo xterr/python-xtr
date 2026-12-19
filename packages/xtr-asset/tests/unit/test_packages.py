@@ -37,6 +37,14 @@ def test_a_name_hands_out_the_package_registered_under_it() -> None:
     assert _packages().package("cdn") is CDN
 
 
+def test_the_default_package_is_known_by_the_name_it_is_registered_under() -> None:
+    assert Packages(CDN, {"build": BUILD, "cdn": CDN}).default_package_name == "cdn"
+
+
+def test_a_default_package_registered_under_no_name_has_none() -> None:
+    assert _packages().default_package_name is None
+
+
 def test_an_unknown_name_is_refused_naming_the_known_ones() -> None:
     packages = Packages(BUILD, {"cdn": CDN, "images": CDN})
 

@@ -1,4 +1,7 @@
-"""What the bundle registers for each package: its manifest, its version strategy, the package.
+"""What the bundle registers: each package, and the registry and entry tag renderer over them.
+
+For each package, that is its manifest, its version strategy, the package itself and its dev
+server.
 
 The container reads each factory's annotations at runtime to key the service and to know what
 to hand it, so everything they name is imported here, not only while type checking. Where what
@@ -16,11 +19,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal, assert_never
 
+from xtr_clock import SystemClock
 from xtr_dependency_injection import ServiceLocator, Target, named_factory
 
 from xtr_asset.context.context_interface import ContextInterface
 from xtr_asset.context.null_context import NullContext
 from xtr_asset.context.request_context import RequestContext
+from xtr_asset.entry.dev_server import DevServer
+from xtr_asset.entry.entry_tag_renderer import EntryTagRenderer
 from xtr_asset.manifest.flat_manifest import FlatManifest
 from xtr_asset.manifest.manifest_interface import ManifestInterface
 from xtr_asset.manifest.vite_manifest import ViteManifest
@@ -35,7 +41,9 @@ from xtr_asset.version_strategy.static_version_strategy import StaticVersionStra
 from xtr_asset.version_strategy.version_strategy_interface import VersionStrategyInterface
 
 __all__ = [
+    "dev_server_factory",
     "empty_version_strategy_factory",
+    "entry_tag_renderer",
     "manifest_factory",
     "manifest_version_strategy_factory",
     "null_context",
@@ -178,6 +186,28 @@ async def packages(
     else:
         default = PathPackage("", EmptyVersionStrategy(), context)
     return Packages(default, named)
+
+
+def dev_server_factory(name: str) -> Callable[..., DevServer]:
+    """Return the factory of the dev server serving the entries of the package ``name``.
+
+    How long whether it runs is remembered is read off the system's clock.
+    """
+
+    def dev_server(origin: str, url_prefix: str, probe_enabled: bool) -> DevServer:
+        return DevServer(origin, url_prefix, probe_enabled, SystemClock())
+
+    return named_factory(dev_server, f"asset_dev_server_{name}")
+
+
+def entry_tag_renderer(
+    packages: Packages,
+    manifests: ServiceLocator[ManifestInterface],
+    dev_servers: ServiceLocator[DevServer],
+    debug: bool,
+) -> EntryTagRenderer:
+    """Render the entry tags of every package, from its dev server only in debug mode."""
+    return EntryTagRenderer(packages, manifests, dev_servers, debug)
 
 
 def request_context(base_path: str, secure: bool) -> ContextInterface:

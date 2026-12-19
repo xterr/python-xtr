@@ -9,6 +9,12 @@ package's name; the manifests are reachable by that name through a
 resolves every path through them, and an :class:`AssetPackageDescriptions`
 says how each was configured.
 
+An :class:`~xtr_asset.EntryTagRenderer` renders the tags of a Vite build's
+entry points, from the package's :class:`~xtr_asset.DevServer` — reachable by
+package name through a ``ServiceLocator[DevServer]`` — while the kernel runs
+in debug mode and the dev server answers. What one response already rendered
+is a :class:`~xtr_asset.RenderedTags` of its unit of work.
+
 URLs are placed where the request being served was sent when the HTTP kernel's
 bundle is active, and where the configuration says otherwise. Nothing is read
 at build or boot: a manifest is read at its first lookup.
@@ -27,10 +33,13 @@ from xtr_dependency_injection import (
     required_bundle,
 )
 
+from xtr_asset.entry.rendered_tags import RenderedTags
 from xtr_asset.exception import InvalidConfigurationError
 
 from ._factories import (
+    dev_server_factory,
     empty_version_strategy_factory,
+    entry_tag_renderer,
     manifest_factory,
     manifest_version_strategy_factory,
     null_context,
@@ -88,8 +97,12 @@ class AssetBundle(Bundle[AssetConfig]):
             _register_manifest(services, name, package)
             _register_version_strategy(services, name, package)
             _register_package(services, name, package)
+            _register_dev_server(services, name, package)
 
         _ = services.set(packages).set_argument("default_package", config.default_package)
+        _ = services.set(entry_tag_renderer).set_argument("debug", "%kernel.debug%")
+        # What one response rendered: one per unit of work, never shared between requests.
+        _ = services.set(RenderedTags, lifetime="scoped")
         _ = services.set(AssetPackageDescriptions).set_argument(
             "packages", tuple(config.packages.items())
         )
@@ -143,3 +156,19 @@ def _register_package(services: ServiceConfigurator, name: str, package: Package
         _ = services.set(path_package_factory(name), qualifier=name).set_argument(
             "base_path", package.url_prefix
         )
+
+
+def _register_dev_server(services: ServiceConfigurator, name: str, package: PackageConfig) -> None:
+    """Register the dev server of the package ``name``, when it has one.
+
+    It serves the package under the same prefix the application serves the build under.
+    """
+    if package.dev_server is None:
+        return
+    _ = services.set(dev_server_factory(name), qualifier=name).set_arguments(
+        {
+            "origin": package.dev_server,
+            "url_prefix": package.url_prefix,
+            "probe_enabled": package.dev_server_probe_enabled,
+        }
+    )
