@@ -29,14 +29,18 @@ from bookshop.exception.order_refused_error import OrderRefusedError
 from bookshop.exception.unknown_book_error import UnknownBookError
 from bookshop.kernel import kernel
 
+from .api_docs import router as api_docs_router
 from .pages import router as pages_router
 from .routes import router
 
 __all__ = ["app"]
 
-app = FastAPI(title="bookshop")
+# /docs is served by api_docs_router, under a content security policy of its own. ReDoc is left
+# out: its page writes its styles inline, which no policy here allows.
+app = FastAPI(title="bookshop", docs_url=None, redoc_url=None)
 app.include_router(router)
 app.include_router(pages_router)
+app.include_router(api_docs_router)
 
 
 @app.exception_handler(UnknownBookError)

@@ -37,12 +37,19 @@ This directory is the reference application for the xtr packages. The repository
   `migrations/`; delete one only if it was never applied anywhere.
 - Keep `demo:*` commands and `diagnostics/` in step with what they demonstrate: they are the
   executable proof of the README.
+- `public/build` is what Vite wrote from `frontend/`: never edit it by hand. Change
+  `frontend/`, rebuild with `bunx --bun vite build` from `frontend/`, and commit the whole
+  output, `.vite/manifest.json` included — never `node_modules` or a lockfile.
+- A page is a template under `templates/` rendered with `TemplateRendererInterface`, never HTML
+  built in Python. Inline code carries `csp_nonce(...)` or sits in `{% csp_script %}` /
+  `{% csp_style %}`; never widen `config/packages/csp.py` with `'unsafe-inline'`.
 
 ## Verify
 
 ```sh
 uv run ruff check src && uv run ruff format --check src && uv run basedpyright && uv run ty check
 uv run bookshop list && uv run bookshop di:show && uv run bookshop demo:errors
+uv run bookshop assets:check && uv run bookshop lint:jinja templates
 APP_ENV=prod uv run bookshop di:show && APP_ENV=test uv run bookshop list
 uv run bookshop orm:migrations:migrate -n && uv run bookshop orm:migrations:up-to-date
 uv run bookshop orders:place 978-0141439518 2 && uv run bookshop orders:list

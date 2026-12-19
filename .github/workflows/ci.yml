@@ -113,6 +113,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv lock --check
       - run: uv run --locked bookshop debug:bundles
+      # The frontend build is committed: every file its manifest names must be there.
+      - run: uv run --locked bookshop assets:check
 
   # Copies every published package, with its history, into its read-only
   # repository xterr/python-<package> once every check above passed on a push

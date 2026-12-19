@@ -22,6 +22,10 @@ uv run bookshop messenger:consume scheduler_default -vv   # the schedule — Ctr
 The environment comes from the `.env` cascade (`APP_ENV=dev` by default). A real variable
 always wins: `APP_ENV=prod uv run bookshop di:show`, `APP_ENV=test uv run bookshop list`.
 
+The pages' frontend is built already: its output is committed under `public/build`, so the
+example runs without Node. Rebuilding it, and its dev server, are in
+[The frontend](#the-frontend--built-files-templates-and-the-content-security-policy).
+
 ## A tour in commands
 
 | Command | Shows |
@@ -31,6 +35,8 @@ always wins: `APP_ENV=prod uv run bookshop di:show`, `APP_ENV=test uv run booksh
 | `bookshop debug:config [bundle]` | each config's resolution steps; placeholders shown as `env(NAME)` |
 | `bookshop debug:container [--tag TAG]` | every definition, in emission order |
 | `bookshop debug:router` · `router:match PATH [--method M]` | the web application's routes, and which one a path reaches — the application is only read, nothing is served |
+| `bookshop assets:check` · `debug:assets [PATH]` | every manifest read and every file it names found — exit 1 on a missing build, as CI runs it; every asset package, or what each makes of a path (`debug:assets src/mian.ts` offers `src/main.ts`) |
+| `bookshop lint:jinja templates` · `debug:jinja [NAME]` | the shop's templates compiled; the functions, filters and tags the asset, csp, csrf and translation bridges add, and which file a name resolves to |
 | `bookshop di:show [-v] [--report scan]` | removals, decorations, collection order, parameters, the compiler log |
 | `bookshop env:show` | every env processor's result, and the typed settings |
 | `bookshop catalog:list [--genre software] [-l 2] [--output csv\|json\|markdown]` | options, `Literal`, `Enum`, a validator, a `ServiceLocator` |
@@ -136,7 +142,8 @@ a second step after it (`xtr-security-two-factor` — a code from an authenticat
 own enrolment routes under `/account/two-factor` served by `config/routes/two_factor.py`, kept in this process),
 and a passkey sign-in beside them (`xtr-security-webauthn` — its options and check paths answer JSON for the page's
 script, the passkey management routes under `/account/passkeys` served by `config/routes/webauthn.py`, the pages
-in `web/pages.py` with @simplewebauthn/browser loaded from a CDN). The stateless `api` firewall claims every route
+in `web/pages.py` rendered from `templates/`, their scripts the frontend build's, with @simplewebauthn/browser
+imported from a CDN). The stateless `api` firewall claims every route
 the shop one leaves alone and accepts a self-issued JSON Web
 Token; the JWT bundle (`config/packages/jwt.py`) signs with the key minted once into `secrets/` (see the start). The
 catalog, search, the order list and placing an order stay open — the shop has always served them
@@ -236,6 +243,94 @@ uv run bookshop lint:translations                          # every message of en
 uv run bookshop debug:translation fr                       # greeting is used and translated
 ```
 
+### The frontend — built files, templates and the content security policy
+
+The sign-in and account pages are Jinja templates (`templates/`) rendered by
+`TemplateRendererInterface` (`web/pages.py`), over a small Vite build (`frontend/`) the
+application never runs: it reads the manifest the build wrote and hands out the files beside
+it. Every response carries a content security policy, and every inline element a page holds is
+allowed by the request's nonce or by its hash.
+
+- **The build** — `frontend/src/main.ts`, the layout's entry, imports the stylesheet and
+  `shared.ts`, and loads `sign-in.ts` (the passkey sign-in, and the WebAuthn library with it)
+  with a dynamic import the first time the passkey button is used; `account.ts`, a second
+  entry, is the passkey management page's own; both import `shared.ts`, so it is a chunk of its
+  own. `vite.config.mjs` writes a manifest (`build.manifest`), keeps every image a file
+  (`assetsInlineLimit: 0`), serves under `/build/` (`base`) and writes into `public/build` —
+  committed, `.vite/manifest.json` included. A small plugin in it adds each built script's
+  `integrity` hash to the manifest, so the script and preload tags carry it.
+- **The packages** (`config/packages/asset.py`) — `app` reads that manifest and hands its files
+  out under `/build`, `immutable`, and from the Vite dev server in debug mode; `static` hands out
+  the allow-listed, unbuilt `public/static` files under `/static`, revalidated; `cdn` is a URL
+  package on a host nobody serves, `cdn.bookshop.example` — illustrative, the layout only links
+  to it, so no page loads anything from it.
+- **The templates** — `layout.html.j2` writes `entry_link_tags()` and `entry_script_tags()`
+  for `src/main.ts`, every tag with the request's nonce, the scripts with the build's
+  `integrity`;
+  `asset()` for the logo (from the build), the icon and the web manifest (from `static`) and
+  the catalogue (from `cdn`); `asset_version()` in a `<meta name="build">`; and its two inline
+  elements inside `{% csp_script %}` and `{% csp_style %}`, allowed by their hash. The login
+  page preloads the sign-in chunk by its source name, with `asset()`, `asset_integrity()` and
+  `csp_nonce("script")`; the passkey page loads `src/account.ts` after the layout's entry, and
+  the chunk both share is preloaded once. Its data — the routes' paths, the signal — is two JSON
+  blocks, which run nothing. The forms' forgery tokens come from `csrf_token()`.
+- **The policy** (`config/packages/csp.py`) — enforced: `default-src 'self'`, scripts from the
+  shop and from `https://esm.sh` (the WebAuthn browser library, imported as an ES module rather
+  than installed — vendoring it into the build would take that origin out), `img-src 'self'
+  data:`, no plugins, `base-uri`, `frame-ancestors` and `form-action` closed to other sites.
+  Report-only: Trusted Types, the next step to try. Breaches of either are posted to
+  `/_csp/report` (`report-uri`, and `report-to` with `Reporting-Endpoints`), which
+  `config/routes/csp.py` serves and which logs each on the `csp` channel. Beside it:
+  `nosniff`, `X-Frame-Options: DENY`, a `Referrer-Policy`, a `Permissions-Policy` turning off
+  what the shop never uses, `Cross-Origin-Opener-Policy: same-origin` on the sign-in and account
+  pages and `Cross-Origin-Resource-Policy: same-origin` on `/build` and `/static`. In `dev`, a
+  `@when("dev")` transform lets the page load from the dev server and talk to its websocket.
+- **`/docs`** (`web/api_docs.py`) — Swagger UI loads from a CDN and starts with an inline
+  script, so its route sends a policy of its own, built with `Policy.from_mapping`, the inline
+  script allowed by its hash through `PolicyContext.add_script`; the listener leaves a header
+  already there in place, and every other page keeps the shop's policy. ReDoc is left out
+  (`redoc_url=None`): it writes its styles inline, which nothing here allows.
+
+```sh
+uv run bookshop assets:check                     # 1 manifest read, 8 built files found — exit 0
+uv run bookshop debug:assets src/main.ts         # its URL in each package
+curl -i localhost:8080/login                     # content-security-policy with a nonce, the same nonce
+                                                 # on every tag of the page; the report-only policy,
+                                                 # reporting-endpoints, cross-origin-opener-policy
+curl -sI localhost:8080/build/assets/main-<hash>.js   # 200, public, max-age=31536000, immutable
+curl -sI localhost:8080/static/favicon.svg       # 200, no-cache and an ETag — 304 with If-None-Match
+curl -sI localhost:8080/build/src/main.ts        # 404: a source's name is no file the build wrote
+curl -i -X POST localhost:8080/_csp/report -H 'content-type: application/csp-report' \
+  -d '{"csp-report": {"document-uri": "http://localhost:8080/login", "effective-directive": "script-src-elem", "blocked-uri": "https://evil.example/x.js", "original-policy": "default-src '"'"'self'"'"'", "disposition": "enforce"}}'
+                                                 # 204, and a csp.NOTICE line in var/log/dev.log
+```
+
+Rebuild the frontend after changing `frontend/`, and commit what it wrote — no `node_modules`,
+no lockfile; any runner of Vite does, Bun's below:
+
+```sh
+cd frontend
+bunx --bun vite build                 # writes ../public/build and its .vite/manifest.json
+cd .. && uv run bookshop assets:check
+```
+
+Or develop against the Vite dev server instead:
+
+```sh
+cd frontend && bunx --bun vite        # http://localhost:5173/build/ — leave it running
+uv run bookshop-web                   # in another shell: the entry tags now load from it
+```
+
+The entry tags move to the dev server only in debug mode, and only once it accepts a
+connection, so stopping it falls back to the build. The dev policy lets the page load from
+`http://localhost:5173` and connect to `ws://localhost:5173`; the stylesheets Vite injects carry
+the nonce of the layout's `<meta property="csp-nonce">`. `asset()` still reads the built
+manifest, so a build has to exist.
+
+> **In dev, the toolbar.** The web profiler's toolbar writes markup with `innerHTML`, which the
+> Trusted Types trial reports, and adds `'unsafe-inline'` to the policy it joins — ignored by
+> browsers beside a nonce. Neither happens outside `dev`, where there is no toolbar.
+
 ## Layout
 
 ```
@@ -245,6 +340,9 @@ examples/bookshop/
 ├── resources/            files env processors read; dotenv-demo/ holds only a .env.dist
 ├── secrets/              one file per variable (SecretsDirectoryLoader) + the minted JWT key (ignored)
 ├── migrations/           the database's revisions, written by orm:migrations:diff
+├── frontend/             the Vite sources (src/) and vite.config.mjs — never run by the application
+├── public/               build/, what Vite wrote (committed, manifest included); static/, unbuilt files
+├── templates/            the pages' Jinja templates: layout.html.j2, security/, account/
 ├── var/                  logs and the dev / test SQLite files, written at runtime (ignored)
 └── src/
     ├── fulltext/         a reusable library shipping its own bundle — the library-author side
@@ -348,8 +446,15 @@ own, keep every secret out of the repository too.
 | scheduler | `SchedulerConfig` | `config/packages/scheduler.py` |
 | http-kernel | `setup(app, kernel)` — one kernel per application life, one scope per request | `web/app.py` |
 | web-profiler | the debug toolbar and the profiler's pages, routed in `dev` alone | `config/bundles.py`, `config/routes/dev/web_profiler.py` |
-| asset | listed as its recipe wrote it, with no package named yet: no frontend is built here, so every path is left as it is | `config/bundles.py`, `config/packages/asset.py` |
-| csp | `nosniff` on every response, as its recipe wrote it; the starting policy stays commented out | `config/bundles.py`, `config/packages/csp.py` |
+| asset | a Vite manifest package handing out its built files under `/build` (`root`, `url_prefix`, `cache="immutable"`) with a probed `dev_server`; an `allow`-list package of unbuilt files, `cache="validators"`; a `base_urls` package with one `version` in the path (`version_format`); `default_package` | `config/packages/asset.py`, `frontend/vite.config.mjs`, `public/` |
+| asset | `entry_link_tags()` / `entry_script_tags()` — the nonce on every tag, the build's `integrity` on the scripts, a shared chunk preloaded once across two entries; `asset()` in three packages, `asset_version()`, `asset_integrity()` on a preload of a lazily imported chunk | `templates/layout.html.j2`, `templates/security/login.html.j2`, `templates/account/passkeys.html.j2` |
+| asset | `Packages.url(path, package)` in code | `web/api_docs.py` |
+| asset | `assets:check` in CI, `debug:assets [PATH]` | `.github/workflows/ci.yml` (the repository's), the bundle registers them |
+| csp | an enforced policy (a host source, `data:`, `form-action`, `report-uri`, `report-to`), a report-only one (Trusted Types, a keyword written quoted), `reporting_endpoints`, `nosniff`, `clickjacking`, `referrer_policy`, `permissions_policy`, `cross_origin_isolation` (COOP on pages, CORP on files); a `@when("dev")` transform opening the policy to the Vite dev server | `config/packages/csp.py` |
+| csp | the violation report endpoint, `resources["csp_report"]` included with no prefix; reports logged on the `csp` channel | `config/routes/csp.py` |
+| csp | `{{ csp_nonce("script") }}`, `{% csp_script %}` and `{% csp_style %}` in a layout; the `<meta property="csp-nonce">` Vite's code reads | `templates/layout.html.j2`, `templates/security/login.html.j2` |
+| csp | a route sending a policy of its own — `Policy.from_mapping`, `PolicyContext.add_script` and `signatures()` — which the listener keeps | `web/api_docs.py` |
+| jinja | `TemplateRendererInterface.render` in a route; a layout and `{% extends %}`; the csrf bridge's `csrf_token()`; the recipe's `JinjaConfig()`, templates under `templates/` | `web/pages.py`, `templates/`, `config/packages/jinja.py` |
 | http-kernel | `HttpKernelConfig(app=)`, read by `debug:router` and `router:match` | `config/packages/http_kernel.py` |
 | http-kernel | the request lifecycle listed as a bundle: a fresh `X-Request-Id` per request, an uncaught exception on the `request` channel | `config/bundles.py` |
 | http-kernel | `RateLimited` on a router, as a decorator, in a route's `dependencies`; `TooManyRequestsError` reshaped by an exception handler | `web/routes.py`, `web/app.py` |

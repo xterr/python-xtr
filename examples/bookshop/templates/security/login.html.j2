@@ -1,0 +1,26 @@
+{#-
+  The form login's form, beside the button signing in with a passkey.
+
+  The form carries the forgery token minted for the form login, `csrf_token("authenticate")`.
+  The button's code is the layout entry's: it imports the sign-in chunk the first time it is
+  used. This is the page it is used on, so that chunk is preloaded here, by its name in the
+  build's manifest and with the integrity hash the build wrote for it.
+-#}
+{% extends "layout.html.j2" %}
+{% block title %}Sign in{% endblock %}
+{% block head %}
+  <link rel="modulepreload" href="{{ asset('src/sign-in.ts') }}" integrity="{{ asset_integrity('src/sign-in.ts') }}" crossorigin="anonymous" nonce="{{ csp_nonce('script') }}">
+{% endblock %}
+{% block content %}
+    <h1>Sign in</h1>
+    <form method="post" action="/login_check">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+      <label>Email
+        <input type="email" name="_username" autocomplete="username webauthn"></label>
+      <label>Password
+        <input type="password" name="_password" autocomplete="current-password"></label>
+      <button type="submit">Sign in</button>
+    </form>
+    <button type="button" id="passkey" class="passkey" data-passkey-sign-in data-requires-js>Sign in with a passkey</button>
+    <p id="answer" role="status"></p>
+{% endblock %}

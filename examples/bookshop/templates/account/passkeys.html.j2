@@ -1,0 +1,29 @@
+{#-
+  The passkey management page: the list, and what changes it.
+
+  Its script is an entry of the build of its own, `src/account.ts`, loaded after the layout's:
+  the chunk both import is preloaded once, by the layout's tags. What the script needs from
+  the server — where each route is mounted, what the browser's signal calls take — is handed
+  over as JSON data blocks, which run nothing and so need nothing from the policy.
+-#}
+{% extends "layout.html.j2" %}
+{% block title %}Your passkeys{% endblock %}
+{% block content %}
+    <h1>Your passkeys</h1>
+    <ul id="the-passkeys">
+{% for passkey in passkeys %}
+      <li>{{ passkey.label }} — {{ passkey.id }} (syncable: {{ passkey.syncable }}, synced: {{ passkey.synced }}, current: {{ passkey.current }})</li>
+{% endfor %}
+    </ul>
+    <form method="post" action="{{ logout.action }}">
+{% for name, value in logout.fields.items() %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}
+      <button type="submit">Sign out</button>
+    </form>
+    <script type="application/json" id="paths">{{ paths|tojson }}</script>
+    <script type="application/json" id="signal">{{ signal|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+  {{ entry_script_tags("src/account.ts") }}
+{% endblock %}

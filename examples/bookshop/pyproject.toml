@@ -11,8 +11,9 @@ dependencies = [
     # 0.45 is the first release that can start each request in a context of its own,
     # which the web entry point asks for.
     "uvicorn>=0.45",
-    # Built frontend files, and the security headers every response carries. Both run on what
-    # their recipe wrote: no frontend is built here, and no policy is written yet.
+    # The frontend: the Vite build under frontend/ (its output committed in public/build) read
+    # through its manifest and handed out by the application, the pages rendered from Jinja
+    # templates, and the content security policy and security headers every response carries.
     "xtr-asset",
     "xtr-cache",
     "xtr-cache-contracts",
@@ -24,6 +25,7 @@ dependencies = [
     "xtr-event-dispatcher",
     "xtr-event-dispatcher-contracts",
     "xtr-http-kernel",
+    "xtr-jinja",
     "xtr-lock",
     "xtr-logging",
     "xtr-logging-contracts",
@@ -198,12 +200,6 @@ ignore = [
     # context["exception"] (EXCEPTION_KEY), whatever the level.
     "TRY400",
 ]
-
-[tool.ruff.lint.per-file-ignores]
-# Kept as their recipes wrote them: the starting configuration each holds is commented out
-# until the application names a frontend build or writes a policy.
-"src/bookshop/config/packages/asset.py" = ["ERA001"]
-"src/bookshop/config/packages/csp.py" = ["ERA001"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

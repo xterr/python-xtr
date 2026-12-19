@@ -81,6 +81,7 @@ def test_it_reads_every_entry_an_application_lists() -> None:
         "xtr_translation.bundle:TranslationBundle",
         "xtr_asset.bundle:AssetBundle",
         "xtr_csp.bundle:CspBundle",
+        "xtr_jinja.bundle:JinjaBundle",
     ]
 
 

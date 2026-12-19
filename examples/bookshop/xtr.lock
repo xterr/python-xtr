@@ -96,6 +96,20 @@
     "gitignore": [],
     "recipe": "2237f0b18b0d9f2aca663736d49eede12ef75e2f7bb1cdc40f64dad27bda2b2f"
   },
+  "xtr-jinja": {
+    "bundles": {
+      "xtr_jinja.bundle:JinjaBundle": "listed"
+    },
+    "env": [],
+    "files": {
+      "src/bookshop/config/packages/jinja.py": {
+        "adopted": false,
+        "sha256": "fdc714ddeb70e568a0ca93d26f5a4f1ae3941851d1f27c5af70bd979713d3b56"
+      }
+    },
+    "gitignore": [],
+    "recipe": "473e9d244bbc668ef02816ff18d5ed6b3297d9afe7f0c34b25a028b2f21e5103"
+  },
   "xtr-lock": {
     "bundles": {
       "xtr_lock.bundle:LockBundle": "adopted"
