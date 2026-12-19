@@ -31,3 +31,16 @@ def test_a_value_the_header_does_not_take_is_refused() -> None:
 
     assert caught.value.setting == "clickjacking.paths"
     assert "deny" in caught.value.reason
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["DENY\r\nSet-Cookie: x=1", "DENY, SAMEORIGIN", "DENY;"],
+    ids=["line", "comma", "semi"],
+)
+def test_a_value_a_header_cannot_carry_is_refused(option: str) -> None:
+    with pytest.raises(InvalidConfigurationError) as caught:
+        # A configuration written by hand, which no type checker may have read.
+        _ = ClickjackingConfig(paths={"^/": option})  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+
+    assert caught.value.setting == "clickjacking.paths"

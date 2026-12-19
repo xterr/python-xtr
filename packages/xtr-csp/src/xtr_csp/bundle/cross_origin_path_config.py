@@ -8,6 +8,8 @@ from typing import Final
 
 from xtr_csp.exception import InvalidConfigurationError
 
+from ._structured_fields import check_string
+
 __all__ = ["CrossOriginPathConfig"]
 
 _EMBEDDER: Final = "Cross-Origin-Embedder-Policy"
@@ -74,6 +76,8 @@ class CrossOriginPathConfig:
             raise InvalidConfigurationError(
                 "report_to", "only the embedder and opener policies report, and neither is set"
             )
+        if self.report_to is not None:
+            check_string("report_to", self.report_to)
         if self.report_only and not reports:
             raise InvalidConfigurationError(
                 "report_only", "only the embedder and opener policies report, and neither is set"

@@ -199,6 +199,80 @@ def test_a_list_directive_needs_at_least_one_value(name: str) -> None:
         _ = DirectiveSet({name: ()})
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://a.example\r\nSet-Cookie: x=1",
+        "'self'; script-src *",
+        "https://a.example,https://b.example",
+        "https://a.example https://b.example",
+        "https://a.example\t",
+        "https://a.example/\x00",
+        "https://a.example/\x7f",
+        "https://bücher.example",
+        "",
+    ],
+    ids=["line break", "semicolon", "comma", "space", "tab", "nul", "delete", "non-ascii", "empty"],
+)
+def test_a_source_a_header_cannot_carry_is_refused(value: str) -> None:
+    with pytest.raises(InvalidDirectiveError) as caught:
+        _ = DirectiveSet({"script-src": ("'self'", value)})
+
+    assert caught.value.directive == "script-src"
+    assert repr(value) in caught.value.reason
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("report-to", "csp\r\nSet-Cookie: x=1"),
+        ("report-to", "csp; script-src *"),
+        ("report-to", "csp,other"),
+        ("sandbox", ("allow-scripts allow-forms",)),
+        ("trusted-types", ("default\x0b",)),
+        ("report-uri", ("/_csp/report, https://evil.example",)),
+    ],
+    ids=[
+        "group line break",
+        "group semicolon",
+        "group comma",
+        "token space",
+        "token control",
+        "uri comma",
+    ],
+)
+def test_a_token_a_header_cannot_carry_is_refused(name: str, value: Sequence[str] | str) -> None:
+    with pytest.raises(InvalidDirectiveError) as caught:
+        _ = DirectiveSet({name: value})
+
+    assert caught.value.directive == name
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [("'none'", "'self'"), ("https://cdn.example", "'NONE'"), ("'none'", "'none'")],
+    ids=["first", "any case", "twice"],
+)
+def test_none_beside_another_value_is_refused(sources: Sequence[str]) -> None:
+    with pytest.raises(InvalidDirectiveError) as caught:
+        _ = DirectiveSet({"script-src": sources})
+
+    assert caught.value.directive == "script-src"
+
+
+def test_none_beside_another_value_is_refused_in_a_list_of_tokens_too() -> None:
+    with pytest.raises(InvalidDirectiveError) as caught:
+        _ = DirectiveSet({"trusted-types": ("'none'", "default")})
+
+    assert caught.value.directive == "trusted-types"
+
+
+def test_a_value_made_of_any_visible_character_but_a_separator_is_kept() -> None:
+    sources = ("'self'", "https://*.example.com:8443/a_b/c~d?e=f&g=h#i", "'sha256-ab+/c='", "data:")
+
+    assert _header({"img-src": sources}) == f"img-src {' '.join(sources)}"
+
+
 def test_signatures_are_appended_to_script_src_and_style_src() -> None:
     header = _header({"script-src": ("'self'",), "style-src": ("'self'",)}, NONCES)
 
@@ -226,12 +300,6 @@ def test_every_signature_is_appended_in_order() -> None:
     header = _header({"script-src": ("'self'",)}, {"script-src": ["'nonce-abc'", "'sha256-x='"]})
 
     assert header == "script-src 'self' 'nonce-abc' 'sha256-x='"
-
-
-def test_none_beside_other_sources_is_dropped_from_a_directive_that_gets_signatures() -> None:
-    header = _header({"script-src": ("'none'", "'self'")}, NONCES)
-
-    assert header == "script-src 'self' 'nonce-abc'"
 
 
 @pytest.mark.parametrize("name", ["script-src", "script-src-elem", "style-src", "style-src-elem"])
@@ -273,12 +341,6 @@ def test_only_a_directive_with_signatures_is_made_from_default_src() -> None:
     header = _header({"default-src": ("'self'",)}, {"script-src": ["'nonce-abc'"]})
 
     assert header == "default-src 'self'; script-src 'self' 'nonce-abc'"
-
-
-def test_none_beside_other_sources_is_dropped_from_a_directive_made_from_default_src() -> None:
-    header = _header({"default-src": ("'none'", "'self'")}, {"script-src": ["'nonce-abc'"]})
-
-    assert header == "default-src 'none' 'self'; script-src 'self' 'nonce-abc'"
 
 
 def test_nothing_is_made_from_a_default_src_that_is_none_alone() -> None:

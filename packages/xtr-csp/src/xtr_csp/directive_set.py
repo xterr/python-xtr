@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import re
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Final, assert_never, final
 
@@ -65,6 +66,12 @@ _KINDS: Final[Mapping[str, _Kind]] = {
 
 _DEFAULT_SRC: Final = "default-src"
 
+# One value of a directive: visible ASCII, but neither ";", which ends a directive, nor ",",
+# which ends a policy. Whitespace would part it into two values, and a control character —
+# a line break above all — is one no header may carry.
+_VALUE: Final = re.compile(r"[!-+\--:<-~]+")
+_NONE: Final = "'none'"
+
 # The fetch directives a browser falls back from straight to default-src, with no other
 # directive falling back through them: one equal to default-src says nothing, so it is
 # left out. Every other one is kept. The -elem and -attr variants fall back to their plain
@@ -104,6 +111,12 @@ class DirectiveSet:
     word. Every directive is therefore checked against the table of the ones
     there are, and the shape of value each takes, when the set is built.
 
+    Each value is checked too: it is written into the header as it is, so one
+    holding whitespace, ``;``, ``,`` or a character other than visible ASCII
+    would split into other values, other directives or another policy — or, a
+    line break, end the header — and is refused. So is ``'none'`` beside any
+    other value: a browser ignores it there, so it closes nothing.
+
     Sources are written as given: :meth:`Policy.from_mapping
     <xtr_csp.Policy.from_mapping>` quotes the keywords, nonces and hashes of a
     configured policy first.
@@ -120,8 +133,9 @@ class DirectiveSet:
                 for a directive that takes no value.
 
         Raises:
-            InvalidDirectiveError: A directive does not exist, or its value is
-                not one it takes.
+            InvalidDirectiveError: A directive does not exist, its value is not
+                one it takes, a value is not one the header can carry, or
+                ``'none'`` stands beside another value.
         """
         self._directives: dict[str, tuple[str, ...]] = {}
         for name, value in directives.items():
@@ -137,9 +151,8 @@ class DirectiveSet:
         """Return the header value, with the page's nonces and hashes added.
 
         A script's signatures join ``script-src`` and ``script-src-elem``, and
-        a style's join their style counterparts; ``'none'`` beside other
-        sources is dropped beside them. Two kinds of directive are left as
-        they are:
+        a style's join their style counterparts. Two kinds of directive are
+        left as they are:
 
         - one that is ``'none'`` alone, which the application closed on
           purpose: a signature would make the browser ignore ``'none'`` and run
@@ -214,7 +227,7 @@ def _tokens(name: str, value: Sequence[str] | bool | str) -> tuple[str, ...] | N
         case _Kind.REPORTING_GROUP:
             if not isinstance(value, str) or not value:
                 raise InvalidDirectiveError(name, "it takes a reporting group name")
-            return (value,)
+            return _carried(name, (value,))
         case _Kind.OPTIONAL_LIST:
             return _list(name, value)
         case _Kind.LIST:
@@ -230,7 +243,26 @@ def _list(name: str, value: Sequence[str] | bool | str) -> tuple[str, ...]:
     # A lone string is a sequence of characters, not of sources: refused, never split.
     if isinstance(value, bool | str):
         raise InvalidDirectiveError(name, "it takes a list of values")
-    return tuple(value)
+    tokens = _carried(name, tuple(value))
+    if len(tokens) > 1 and any(token.lower() == _NONE for token in tokens):
+        raise InvalidDirectiveError(
+            name,
+            "'none' allows nothing only standing alone; beside another value a browser"
+            " ignores it, so write it alone or leave it out",
+        )
+    return tokens
+
+
+def _carried(name: str, tokens: tuple[str, ...]) -> tuple[str, ...]:
+    """Return ``tokens``, refusing one the header would not carry as one value."""
+    for token in tokens:
+        if _VALUE.fullmatch(token) is None:
+            raise InvalidDirectiveError(
+                name,
+                f"{token!r} is not one value a header can carry: a value is visible ASCII"
+                " characters, with no whitespace, ';' or ','",
+            )
+    return tokens
 
 
 def _unknown(name: str) -> str:

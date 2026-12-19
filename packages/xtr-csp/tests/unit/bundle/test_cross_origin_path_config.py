@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from xtr_csp.bundle import CrossOriginPathConfig
 from xtr_csp.exception import InvalidConfigurationError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def test_it_builds_with_no_arguments_and_sends_nothing() -> None:
@@ -73,6 +78,37 @@ def test_report_to_without_a_policy_that_reports_is_refused() -> None:
         _ = CrossOriginPathConfig(corp="same-site", report_to="isolation")
 
     assert caught.value.setting == "report_to"
+
+
+@pytest.mark.parametrize(
+    ("setting", "build"),
+    [
+        ("coep", lambda: CrossOriginPathConfig(coep="require-corp\r\nSet-Cookie: x=1")),
+        ("coop", lambda: CrossOriginPathConfig(coop="same-origin; report-to=x")),
+        ("corp", lambda: CrossOriginPathConfig(corp="same-site, cross-origin")),
+    ],
+    ids=["coep", "coop", "corp"],
+)
+def test_a_policy_a_header_cannot_carry_is_refused(
+    setting: str, build: Callable[[], CrossOriginPathConfig]
+) -> None:
+    with pytest.raises(InvalidConfigurationError) as caught:
+        _ = build()
+
+    assert caught.value.setting == setting
+
+
+@pytest.mark.parametrize(
+    "group",
+    ['isolation"; x="', "isolation\r\nSet-Cookie: x=1", "iso lation", "iso\\", "iso\x00", ""],
+    ids=["double quote", "line break", "space", "backslash", "control", "empty"],
+)
+def test_a_reporting_group_a_header_cannot_carry_is_refused(group: str) -> None:
+    with pytest.raises(InvalidConfigurationError) as caught:
+        _ = CrossOriginPathConfig(coop="same-origin", report_to=group)
+
+    assert caught.value.setting == "report_to"
+    assert repr(group) in caught.value.reason
 
 
 def test_report_only_without_a_policy_that_reports_is_refused() -> None:

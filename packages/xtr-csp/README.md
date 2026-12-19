@@ -179,8 +179,19 @@ response it raises `PolicySealedError`: use the nonce there.
 | `permissions_policy` | `{}` | `Permissions-Policy`: each feature mapped to the origins allowed it |
 | `cross_origin_isolation` | `CrossOriginIsolationConfig()` | the embedder, opener and resource policies by path pattern |
 
-Every value is checked when the configuration is built: an unknown directive raises
-`InvalidDirectiveError`, any other value a header cannot carry `InvalidConfigurationError`.
+Every value is checked when the configuration is built, so one a header cannot carry fails the
+container's build rather than every response:
+
+- `InvalidDirectiveError`, naming the directive, for a directive that does not exist, a value of
+  the wrong shape, a source or token — a `report-to` group included — holding whitespace, `;`, `,`
+  or any character other than visible ASCII, and `'none'` beside another source, which a browser
+  ignores there.
+- `InvalidConfigurationError`, naming the setting, for any other value a header cannot carry: a
+  hash, referrer policy, framing option or cross-origin policy a browser does not know; a
+  `reporting_endpoints` group or `permissions_policy` feature that is not a lowercase letter or `*`
+  followed by lowercase letters, digits, `_`, `-`, `.` and `*`; and a `reporting_endpoints` URL,
+  `permissions_policy` origin or `report_to` group that is empty or holds whitespace, `"`, `\` or
+  any character other than visible ASCII.
 
 **Directives.** `enforce` and `report` map a directive to its sources as a tuple, a flag to a
 `bool`, and `report-to` to a group name. Keywords, nonces and hashes are written bare and quoted
@@ -294,8 +305,8 @@ attributes rather than only a message.
 
 | Error | Raised when |
 |---|---|
-| `InvalidDirectiveError` | a policy names a directive that does not exist, or gives one a value it does not take; `directive` and `reason` say which, and an unknown name suggests the closest — also a `ValueError` |
-| `InvalidConfigurationError` | any other setting holds a value its header cannot carry, such as a referrer policy a browser does not know; `setting` names it — also a `ValueError` |
+| `InvalidDirectiveError` | a policy names a directive that does not exist, or gives one a value it does not take or its header cannot carry, or `'none'` beside another source; `directive` and `reason` say which, and an unknown name suggests the closest — also a `ValueError` |
+| `InvalidConfigurationError` | any other setting holds a value its header cannot carry, such as a referrer policy a browser does not know or a reporting URL holding a line break; `setting` names it — also a `ValueError` |
 | `InvalidInlineContentError` | the content to hash is not exactly one `<script>` or `<style>` element — also a `ValueError` |
 | `PolicySealedError` | a hash is asked for after the response's policy was written, as in a streamed response: use the nonce there — also a `RuntimeError` |
 | `InvalidReportError` | a violation report is not JSON, holds no report, or has fields of the wrong type; the endpoint answers it `400` — also a `ValueError` |

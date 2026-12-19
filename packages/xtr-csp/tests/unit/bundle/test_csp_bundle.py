@@ -22,6 +22,7 @@ from xtr_logging_contracts import Level, LoggerInterface, NullLogger
 from xtr_csp import PolicyContext, PolicyHeaders
 from xtr_csp.bundle import REPORT_FILTER_TAG, CspBundle, CspConfig, ReportEndpointConfig
 from xtr_csp.controller import LOG_CHANNEL, ContentSecurityPolicyController
+from xtr_csp.exception import InvalidConfigurationError
 from xtr_csp.violation import Report
 from xtr_csp.violation.filter import Filter, NoiseDetectorInterface
 
@@ -108,6 +109,28 @@ async def _registered(package: str) -> list[str]:
 
 async def test_it_builds_and_boots_with_no_configuration() -> None:
     await assert_zero_config(CspBundle)
+
+
+async def test_a_value_no_header_can_carry_fails_the_build_not_the_responses() -> None:
+    @as_bundle("csp_unsafe")
+    class Configuring(Bundle[NoConfig]):
+        @override
+        def prepend_extension(self, builder: ContainerBuilder) -> None:
+            builder.prepend_extension_config(
+                CspConfig,
+                lambda _: CspConfig(reporting_endpoints={"csp": "/r\r\nSet-Cookie: x=1"}),
+            )
+
+    bundles: dict[type[AnyBundle], dict[str, bool]] = {
+        CspBundle: {"all": True},
+        Configuring: {"all": True},
+    }
+    kernel = Kernel("xtr_csp.bundle", env="test", bundles=bundles, resources=())
+
+    with pytest.raises(InvalidConfigurationError) as caught:
+        _ = await kernel.boot()
+
+    assert caught.value.setting == "reporting_endpoints"
 
 
 async def test_with_no_configuration_no_listener_is_registered() -> None:

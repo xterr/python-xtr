@@ -9,6 +9,7 @@ from typing import Final, Literal
 from xtr_csp.exception import InvalidConfigurationError
 from xtr_csp.policy import Policy
 
+from ._structured_fields import check_key, check_string
 from .clickjacking_config import ClickjackingConfig
 from .cross_origin_isolation_config import CrossOriginIsolationConfig
 from .report_endpoint_config import ReportEndpointConfig
@@ -110,11 +111,15 @@ class CspConfig:
     )
 
     def __post_init__(self) -> None:
-        """Refuse a policy, hash, referrer policy or reporting endpoint a browser cannot read.
+        """Refuse a value a browser cannot read, or a header cannot carry.
+
+        Checked here, as the container is built, rather than as a response is
+        written: a line break in a header value would fail every response.
 
         Raises:
             InvalidDirectiveError: A policy names a directive that does not
-                exist, or gives one a value it does not take.
+                exist, or gives one a value it does not take or the header
+                cannot carry.
             InvalidConfigurationError: Naming any other setting at fault.
         """
         _ = Policy.from_mapping(self.enforce)
@@ -135,3 +140,9 @@ class CspConfig:
                     "reporting_endpoints",
                     f"the group {group!r} needs a name and a URL to send its reports to",
                 )
+            check_key("reporting_endpoints", group)
+            check_string("reporting_endpoints", url)
+        for feature, origins in self.permissions_policy.items():
+            check_key("permissions_policy", feature)
+            for origin in origins:
+                check_string("permissions_policy", origin)

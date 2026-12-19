@@ -23,7 +23,13 @@ included. A header the response already carries is kept; a redirect gets no poli
 - Try a policy under `report=` before `enforce=`.
 - Violation reports: include `resources["csp_report"]` from a routes file; it serves
   `POST /_csp/report`.
-- A bad directive raises `InvalidDirectiveError` when the configuration is built.
+- Everything is checked when the configuration is built, so a bad value fails the container's
+  build, never a response: an unknown directive, a source or `report-to` group holding whitespace,
+  `;`, `,` or a non-visible-ASCII character, or `'none'` beside another source raises
+  `InvalidDirectiveError`; any other value a header cannot carry — a reporting URL, permissions
+  origin or `report_to` group that is empty or holds whitespace, `"`, `\` or a non-visible-ASCII
+  character, a reporting group or permissions feature that is not lowercase letters, digits and
+  `_-.*` (starting with a letter or `*`) — raises `InvalidConfigurationError`.
 
 ## Write the policy
 
@@ -178,8 +184,8 @@ prints for you to make.
 
 All derive from `CspError`:
 
-- `InvalidDirectiveError` — an unknown directive or a value it does not take (`.directive`,
-  `.reason`); also a `ValueError`.
+- `InvalidDirectiveError` — an unknown directive, a value it does not take or its header cannot
+  carry, or `'none'` beside another source (`.directive`, `.reason`); also a `ValueError`.
 - `InvalidConfigurationError` — any other setting a header cannot carry (`.setting`, `.reason`);
   also a `ValueError`.
 - `InvalidInlineContentError` — content to hash is not exactly one `<script>` or `<style>`.
@@ -191,6 +197,7 @@ All derive from `CspError`:
 
 - Do not write `'unsafe-inline'` into `enforce` to make a page work: give the inline code a nonce or
   a hash.
+- Do not write `"none"` beside other sources: it is refused, as a browser ignores it there.
 - Do not ask for a hash in a streamed response; use the nonce.
 - Do not cache a page carrying a nonce in a shared cache: the bundle makes it `private`; do not undo
   that.
