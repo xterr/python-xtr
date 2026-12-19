@@ -7,6 +7,7 @@ import zlib
 from typing import TYPE_CHECKING, Final, final, override
 
 from ._absolute_url import is_absolute_url
+from ._base_url import names_a_host
 from .exception import InvalidArgumentError
 from .package_interface import PackageInterface
 
@@ -17,9 +18,6 @@ if TYPE_CHECKING:
     from .version_strategy.version_strategy_interface import VersionStrategyInterface
 
 __all__ = ["UrlPackage"]
-
-_BASE_URL: Final = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?//[^/]", re.IGNORECASE)
-"""A scheme followed by a host — ``https://cdn.example.com`` — or a host behind ``//``."""
 
 _SECURE_BASE_URL: Final = re.compile(r"^(?:https:)?//", re.IGNORECASE)
 """A base URL a page served over HTTPS can load from: HTTPS, or the page's own scheme."""
@@ -72,7 +70,7 @@ class UrlPackage(PackageInterface):
         if not base_urls:
             raise InvalidArgumentError("an asset package needs at least one base URL")
         for base_url in base_urls:
-            if _BASE_URL.match(base_url) is None:
+            if not names_a_host(base_url):
                 raise InvalidArgumentError(
                     f'the base URL "{base_url}" names no host: start it with a scheme and'
                     ' "//", as in "https://cdn.example.com", or with "//"'

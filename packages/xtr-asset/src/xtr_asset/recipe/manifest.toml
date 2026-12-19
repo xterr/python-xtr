@@ -1,0 +1,25 @@
+# The recipe for xtr-asset: what *Use in an application* in the README takes, as
+# data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+"xtr_asset.bundle:AssetBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle's own defaults — no package — with a Vite build commented out, as
+# the place the packages are named, as [notes] asks.
+"config/packages/asset.py" = "files/config/asset.py.tmpl"
+
+# No [env]: nothing is required.
+
+[gitignore]
+# Nothing of its own: the bundle writes no file, and the build's output is the
+# frontend's to ignore.
+lines = []
+
+[notes]
+steps = [
+  "Name the asset packages in config/packages/asset.py — the commented one reads a Vite build: with no configuration paths are left unversioned at the root.",
+]
+check = ["<script> debug:bundles — asset is listed and active"]

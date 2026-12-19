@@ -16,6 +16,7 @@ from .exception import (
     AssetError,
     AssetNotFoundError,
     InvalidArgumentError,
+    InvalidConfigurationError,
     ManifestError,
     PackageNotFoundError,
 )
@@ -48,6 +49,7 @@ __all__ = [
     "EmptyVersionStrategy",
     "FlatManifest",
     "InvalidArgumentError",
+    "InvalidConfigurationError",
     "ManifestEntry",
     "ManifestError",
     "ManifestInterface",

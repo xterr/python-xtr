@@ -43,16 +43,109 @@ except AssetError as error:
 
 ## Use in an application
 
-The package ships no bundle yet, so there is nothing to activate, configure or check. This
-section lists the steps once the bundle lands.
+Everything adding this package to an application on
+[xtr-dependency-injection](../xtr-dependency-injection) takes — and, read backwards, what
+removing it undoes.
 
-- **Install** — `uv add xtr-asset`.
-- **Remove** — `uv remove xtr-asset`.
+- **Install** — `uv add xtr-asset`. Add the `storage` extra (`uv add 'xtr-asset[storage]'`) for
+  a package kept in a storage.
+- **Recipe** — `uv run xtr-recipes recipes:sync` does the *Activate* and *Configure* steps below:
+  it lists `AssetBundle` and writes `<app>/config/packages/asset.py`, which names no package yet
+  and holds a Vite build commented out. There is no environment or ignore line to write; it
+  prints the step to name your packages in that file, which a recipe cannot make for you.
+- **Activate** — `AssetBundle: {"all": True}` in `BUNDLES` in `<app>/config/bundles.py`, imported
+  from `xtr_asset.bundle`.
+- **Brings along** — the console bundle when xtr-console is installed.
+- **Configure** — with no configuration every path is left unversioned at the application's root.
+  The recipe writes `<app>/config/packages/asset.py`, a `@configure` function returning
+  `AssetConfig()` with a Vite package commented out — its manifest
+  `%kernel.project_dir%/frontend/dist/.vite/manifest.json`, its files in
+  `%kernel.project_dir%/frontend/dist` served under `/build`, `cache="immutable"` and the dev
+  server `http://localhost:5173`. See [Kernel / bundle](#kernel--bundle).
+- **Environment** — nothing.
+- **Ignore** — nothing: the bundle writes no file, and the build's output is the frontend's to
+  ignore.
+- **Remove** — drop the `BUNDLES` entry; `uv run xtr-recipes recipes:remove xtr-asset` deletes
+  `<app>/config/packages/asset.py`, unless you edited it, in which case it is moved aside to
+  `asset.py.removed`. Then `uv remove xtr-asset`.
+- **Check** — `debug:bundles` shows `asset` as `listed` and `active`.
 
 ## Kernel / bundle
 
-No bundle ships yet. It will register its services with
-[xtr-dependency-injection](../xtr-dependency-injection).
+List the bundle and name the packages:
+
+```python
+# app/config/bundles.py
+from xtr_asset.bundle import AssetBundle
+
+BUNDLES = {AssetBundle: {"all": True}}
+```
+
+```python
+# app/config/packages/asset.py
+from xtr_dependency_injection import configure
+
+from xtr_asset.bundle import AssetConfig, PackageConfig
+
+
+@configure
+def asset() -> AssetConfig:
+    return AssetConfig(
+        packages={
+            "app": PackageConfig(
+                manifest="%kernel.project_dir%/frontend/dist/.vite/manifest.json",
+                url_prefix="/build",
+            ),
+            "cdn": PackageConfig(version="v42", base_urls=("https://cdn.example.com",)),
+        },
+        default_package="app",
+    )
+```
+
+Code asks the `Packages` registry for a URL: `await packages.url("src/main.ts")` is
+`/build/assets/main-A1.js` in the default package, `await packages.url("logo.png", "cdn")` is
+`https://cdn.example.com/logo.png?v42`. The default package is the one `default_package` names,
+else the only package configured, else one leaving every path unversioned at the root.
+
+Each package is registered under its name — a `PackageInterface`, its
+`VersionStrategyInterface` and, when it reads one, its `ManifestInterface`; the manifests are
+reachable by package name through a `ServiceLocator[ManifestInterface]` too. A relative
+`manifest` or `root` is read from the project directory. A manifest is read at its first lookup,
+never at build or boot, and read again once a build rewrote it when the kernel runs in debug
+mode.
+
+URLs are placed where the request being served was sent — behind the path the application is
+mounted at — once the HTTP kernel's bundle is active. Outside a request, and without that
+bundle, they are placed where `cli_base_path` and `cli_secure` say.
+
+`PackageConfig`:
+
+| Field | Default | What it sets |
+|---|---|---|
+| `manifest` | `None` | the manifest the build wrote; its files are the versioned paths |
+| `manifest_format` | `"vite"` | `"vite"` for a Vite manifest, `"flat"` for a plain map of path to file |
+| `version` | `None` | one version every path gets, instead of a manifest |
+| `version_format` | `None` | how `version` is added, a `str.format` template of `path` and `version`; `None` adds a query |
+| `url_prefix` | `""` | the path the application serves the package under |
+| `base_urls` | `()` | the hosts serving the package instead, one picked per path |
+| `storage` | `None` | the storage whose public URLs are used instead; needs the storage bundle |
+| `root` | `None` | the directory the application hands the files out of, under `url_prefix` |
+| `cache` | `"validators"` | how long a browser keeps a delivered file: `immutable`, `validators`, `no_cache`, `no_store` |
+| `allow` | `()` | patterns of the files under `root` a package without a manifest hands out |
+| `dev_server` | `None` | the origin of the Vite dev server, such as `http://localhost:5173` |
+| `dev_server_probe_enabled` | `True` | whether the dev server is used only once it answers |
+
+The files of a Vite build's `public/` directory keep their names, so no manifest names them:
+serve them through a second package with the same `root`, another `url_prefix`, and an `allow`
+list.
+
+Settings that contradict each other raise `InvalidConfigurationError`, naming the setting, when
+the configuration is built — a `manifest` beside a `version`, more than one of `url_prefix`,
+`base_urls` and `storage`, `cache="immutable"` without a manifest, a `root` without a
+`url_prefix`, an `allow` list beside a manifest or without a `root`, a `dev_server` without a
+Vite manifest or that is not an origin, a base URL naming no host, a `default_package` that is
+not configured. A package kept in a storage while the storage bundle is not active fails the
+container build, naming the package.
 
 ## Development
 

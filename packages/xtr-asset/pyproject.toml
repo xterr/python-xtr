@@ -47,6 +47,8 @@ dev = [
     "ty>=0.0.83",
     # The storage package is tested against a real storage, in memory.
     "xtr-storage>=7.11,<8",
+    # The bundle places URLs where the request was sent once the HTTP kernel is active.
+    "xtr-http-kernel>=7.11,<8",
 ]
 
 [build-system]
