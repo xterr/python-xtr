@@ -36,6 +36,11 @@ class TrustedDeviceCookieListener(EventSubscriberInterface):
     to whatever headers are about to leave, beside every other cookie. A
     request that staged nothing is left as it is.
 
+    A server error carries the cookie too: the record already holds the
+    validator it carries, or no longer exists, and a browser left holding the
+    one the record replaced would be read, once the grace ran out, as a copied
+    cookie — every browser of the user forgotten.
+
     One for the application, on the main dispatcher: the staged cookie names
     nothing of a firewall, and each request stages its own.
     """

@@ -17,10 +17,11 @@ changes below are ones you can observe.
   lifecycle, it now goes through `ResponseEvent`: it carries the request id (`X-Request-Id`),
   `X-Debug-Token` when the profiler is on, and every header a response listener writes.
 - Every `ResponseEvent` listener therefore now also runs on those 500s: the session is saved, the
-  firewall's security context is stored, remember-me cookies are set or cleared, two-factor
-  preparation runs, the trusted-device cookie is written, and the profiler collects the 500 at
-  the response and names it on the response. A listener that assumed a response event meant
-  success checks `event.status_code`.
+  firewall's security context is stored, remember-me cookies are set or cleared, the
+  trusted-device cookie is written, and the profiler collects the 500 at the response and names
+  it on the response. Two-factor preparation is the one that holds back — see
+  [xtr-security-two-factor](#xtr-security-two-factor) below. A listener that assumed a response
+  event meant success checks `event.status_code`.
 - The application's handler for `500` or `Exception` (`@app.exception_handler(Exception)`) now
   runs twice per failure: once inside the lifecycle, building the answer, and once more when the
   framework's outermost error handling sees the failure raised on — after `TerminateEvent`,
@@ -34,6 +35,27 @@ changes below are ones you can observe.
 - Unchanged: a cancellation, an interrupt or an exit, a failure once the response started, and
   an HTTP exception raised past the framework's handling of them — a read past `max_body_size`
   is still answered 413 — go on as they did.
+
+### xtr-security-http
+
+- A request that failed with nothing answering it now keeps the security state it reached, on the
+  lifecycle's own 500: the firewall stores the request's token into the session — or removes it,
+  after a logout or a deauthentication — and the session is saved. A fresh or rotated session is
+  saved too, its cookie sent on the 500; before, the session such a request started was dropped.
+- A remember-me cookie the request staged leaves on that 500 as well. A persistent series whose
+  value the request spent sends the browser the new one; before, the browser kept presenting the
+  spent value, which — without a token verifier accepting it — was read as a stolen cookie, the
+  series dropped and the user signed out.
+
+### xtr-security-two-factor
+
+- A provider asked to be prepared as the response is decided — with `prepare_on_login` or
+  `prepare_on_access_denied` — is no longer prepared when the response is a server error, status
+  500 or above, the lifecycle's own 500 included: a request that failed sends no code. The
+  provider stays unprepared on the pending sign-in the session keeps, and the code form prepares
+  it when it is shown.
+- The trusted-device cookie a request staged leaves on the lifecycle's own 500, so the browser
+  holds the validator its record was rotated to.
 
 ### xtr-web-profiler
 

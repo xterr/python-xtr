@@ -86,13 +86,15 @@ def _storing(token: TokenInterface | None) -> TokenStorage:
     return storage
 
 
-def _answered(asked: TwoFactorToken | None, realm: str = "default") -> ResponseEvent:
-    """Return the response to a request that asked to prepare ``asked``'s provider, if any."""
+def _answered(
+    asked: TwoFactorToken | None, realm: str = "default", *, status: int = 200
+) -> ResponseEvent:
+    """Return the ``status`` response to a request that asked to prepare ``asked``'s provider."""
     bag: dict[str, object] = {}
     request = a_request().with_attribute(SecurityRequestAttributes.STATE_BAG, bag)
     if asked is not None:
         ask_for_preparation(request, asked, realm)
-    return ResponseEvent(request, bag, 200, MutableHeaders())
+    return ResponseEvent(request, bag, status, MutableHeaders())
 
 
 def test_it_prepares_as_the_response_is_decided_before_the_session_keeps_the_token() -> None:
@@ -206,6 +208,48 @@ async def test_a_sign_in_owing_no_provider_prepares_nothing() -> None:
     )
 
     assert totp.prepared == []
+
+
+@pytest.mark.parametrize("status", [500, 503])
+async def test_a_server_error_sends_no_code(status: int) -> None:
+    """A request that failed sends the user nothing, and records nothing prepared."""
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+
+    await prepare_two_factor_provider(
+        _answered(pending, status=status),
+        a_registry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.prepared == []
+    assert not pending.is_two_factor_provider_prepared("email")
+
+
+async def test_the_code_a_server_error_held_back_is_sent_when_the_form_is_shown() -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+    registry = a_registry({"email": email})
+    await prepare_two_factor_provider(_answered(pending, status=500), registry, _storing(pending))
+    announced, _ = _announced(pending)
+
+    await prepare_two_factor_provider_for_the_form(announced, registry, _storing(pending))
+
+    assert email.prepared == ["ada"]
+
+
+@pytest.mark.parametrize("status", [302, 401, 499])
+async def test_a_response_short_of_a_server_error_still_prepares(status: int) -> None:
+    email = FakeProvider(preparation=True)
+    pending = _pending()
+
+    await prepare_two_factor_provider(
+        _answered(pending, status=status),
+        a_registry({"email": email}),
+        _storing(pending),
+    )
+
+    assert email.prepared == ["ada"]
 
 
 def _answered_in_a_session(asked: TwoFactorToken) -> tuple[ResponseEvent, Session]:

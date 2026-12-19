@@ -38,6 +38,12 @@ class ResponseListener(EventSubscriberInterface):
     most requests never present or earn one. This kernel has no sub-request
     mechanism, so every response event is the request's own; there is no
     main-request guard to keep, and none is kept.
+
+    A server error carries the cookie too: the cookie mirrors what the
+    handler already did to its store. A persistent series spent the value the
+    request presented, and a browser left holding it would be read as a
+    stolen cookie next time; a clearing held back would leave a browser
+    remembered after its logout.
     """
 
     __slots__ = ()

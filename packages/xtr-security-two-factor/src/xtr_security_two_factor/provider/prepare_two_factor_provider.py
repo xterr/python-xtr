@@ -69,6 +69,9 @@ PRIORITY: Final = 16
 #: after the step's own listener asking for it, at the dispatcher's default.
 FORM_PRIORITY: Final = -16
 
+#: The lowest status of a response telling the request failed.
+_SERVER_ERROR: Final = 500
+
 
 @as_event_listener(ResponseEvent, priority=PRIORITY)
 async def prepare_two_factor_provider(
@@ -80,7 +83,15 @@ async def prepare_two_factor_provider(
 
     Nothing is asked of a request no moment of the second step asked a
     preparation of — nor of one whose code form already prepared it.
+
+    Nor of a request answered with a server error — a failure nothing else
+    answered included: preparing sends the user something, an email or a text
+    message, and a request that failed sends nothing more. Holding it back
+    loses nothing: the provider stays unprepared on the pending token the
+    session keeps, and the code form prepares it whenever it is shown.
     """
+    if event.status_code >= _SERVER_ERROR:
+        return
     asked = take_asked_preparation(event.state)
     if asked is not None:
         request = event.request.with_attribute(SecurityRequestAttributes.STATE_BAG, event.state)

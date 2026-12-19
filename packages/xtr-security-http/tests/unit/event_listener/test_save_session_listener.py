@@ -92,11 +92,12 @@ def test_the_counting_storage_satisfies_the_storage_contract() -> None:
 
 def _a_response_over(
     bag: dict[str, object],
+    status: int = 200,
 ) -> tuple[ResponseEvent, MutableHeaders]:
-    """Return a response event over ``bag``, beside its mutable headers."""
-    message: dict[str, object] = {"type": "http.response.start", "status": 200, "headers": []}
+    """Return a ``status`` response event over ``bag``, beside its mutable headers."""
+    message: dict[str, object] = {"type": "http.response.start", "status": status, "headers": []}
     headers = MutableHeaders(scope=message)
-    return ResponseEvent(make_message(), bag, 200, headers), headers
+    return ResponseEvent(make_message(), bag, status, headers), headers
 
 
 def _a_finish_over(bag: dict[str, object]) -> FinishRequestEvent:
@@ -161,6 +162,24 @@ async def test_a_reattached_session_saves_without_staging_a_cookie() -> None:
 
     assert storage.writes[-1] == session.get_id()
     assert headers.get("set-cookie") is None
+
+
+async def test_a_server_error_saves_a_fresh_session_and_stages_its_cookie() -> None:
+    """A request that failed keeps what it wrote — a login, a logout — under a reachable ID.
+
+    The lifecycle answers a failure nothing answered with a 500 of its own, so
+    the cookie has a head to ride, and a fresh session is no longer left to
+    the finish half, which cannot stage one and so saves nothing.
+    """
+    storage = _CountingStorage()
+    bag, session = _parking(storage)
+    await session.set("a-key", "a-value")
+    event, headers = _a_response_over(bag, 500)
+
+    await SaveSessionListener().on_kernel_response(event)
+
+    assert storage.writes == [session.get_id()]
+    assert headers["set-cookie"].startswith(f"xtr_session={session.get_id()}")
 
 
 async def test_the_finish_half_saves_what_an_unanswered_request_wrote() -> None:
