@@ -25,6 +25,9 @@ dependencies = [
     "markupsafe>=2.1",
     # The dev server's liveness is remembered for a while, read off a clock.
     "xtr-clock>=7.11,<8",
+    # The built files are handed out by the web framework's own static file
+    # handling: validators, conditional requests and ranges come from it.
+    "starlette>=1.6",
 ]
 
 [project.optional-dependencies]

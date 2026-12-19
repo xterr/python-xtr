@@ -23,6 +23,7 @@ from xtr_asset import (
     StoragePackage,
 )
 from xtr_asset.bundle import AssetBundle, AssetConfig, AssetPackageDescriptions
+from xtr_asset.event_listener import AssetRequestListener
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,10 +36,21 @@ STORAGE = "tests.fixtures.app_asset_storage"
 STORAGE_MISSING = "tests.fixtures.app_asset_storage_missing"
 RELOAD = "tests.fixtures.app_asset_reload"
 DEV = "tests.fixtures.app_asset_dev"
+DELIVERY = "tests.fixtures.app_asset_delivery.config"
 
 
 def _kernel(package: str) -> Kernel:
     return Kernel(package, env="test", bundles={AssetBundle: {"all": True}}, resources=(package,))
+
+
+def _served(package: str, *resources: str) -> Kernel:
+    """Return the kernel of ``package``, scanning ``resources``, with the HTTP kernel's bundle."""
+    return Kernel(
+        package,
+        env="test",
+        bundles={HttpKernelBundle: {"all": True}, AssetBundle: {"all": True}},
+        resources=resources,
+    )
 
 
 def _listed(package: str) -> Kernel:
@@ -83,6 +95,30 @@ async def test_with_the_http_kernel_urls_are_placed_where_the_request_was_sent()
         context = await booted.container.get(ContextInterface)
 
     assert type(context) is RequestContext
+
+
+async def test_a_package_with_a_root_is_handed_out_by_a_request_listener() -> None:
+    async with await _served(DELIVERY, DELIVERY).boot() as booted:
+        listener = await booted.container.get(AssetRequestListener)
+
+    assert type(listener) is AssetRequestListener
+
+
+@pytest.mark.parametrize("kernel", [_served("xtr_asset.bundle"), _served(APP, APP)])
+async def test_with_no_package_to_hand_out_no_request_listener_is_registered(
+    kernel: Kernel,
+) -> None:
+    async with await kernel.boot() as booted:
+        registered = booted.container.has(AssetRequestListener)
+
+    assert registered is False
+
+
+async def test_without_the_http_kernel_no_request_listener_is_registered() -> None:
+    async with await _kernel(DELIVERY).boot() as booted:
+        registered = booted.container.has(AssetRequestListener)
+
+    assert registered is False
 
 
 async def test_the_default_package_is_the_one_named() -> None:

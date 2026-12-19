@@ -27,6 +27,7 @@ from xtr_asset.context.null_context import NullContext
 from xtr_asset.context.request_context import RequestContext
 from xtr_asset.entry.dev_server import DevServer
 from xtr_asset.entry.entry_tag_renderer import EntryTagRenderer
+from xtr_asset.event_listener.asset_request_listener import AssetRequestListener
 from xtr_asset.manifest.flat_manifest import FlatManifest
 from xtr_asset.manifest.manifest_interface import ManifestInterface
 from xtr_asset.manifest.vite_manifest import ViteManifest
@@ -40,7 +41,10 @@ from xtr_asset.version_strategy.manifest_version_strategy import ManifestVersion
 from xtr_asset.version_strategy.static_version_strategy import StaticVersionStrategy
 from xtr_asset.version_strategy.version_strategy_interface import VersionStrategyInterface
 
+from .asset_package_descriptions import AssetPackageDescriptions
+
 __all__ = [
+    "asset_request_listener",
     "dev_server_factory",
     "empty_version_strategy_factory",
     "entry_tag_renderer",
@@ -208,6 +212,15 @@ def entry_tag_renderer(
 ) -> EntryTagRenderer:
     """Render the entry tags of every package, from its dev server only in debug mode."""
     return EntryTagRenderer(packages, manifests, dev_servers, debug)
+
+
+def asset_request_listener(
+    descriptions: AssetPackageDescriptions,
+    manifest_locator: ServiceLocator[ManifestInterface],
+    project_dir: str,
+) -> AssetRequestListener:
+    """Hand out the files of every package with a root, read from the project directory."""
+    return AssetRequestListener(descriptions, manifest_locator, project_dir)
 
 
 def request_context(base_path: str, secure: bool) -> ContextInterface:

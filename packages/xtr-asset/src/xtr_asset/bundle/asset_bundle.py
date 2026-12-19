@@ -18,6 +18,11 @@ is a :class:`~xtr_asset.RenderedTags` of its unit of work.
 URLs are placed where the request being served was sent when the HTTP kernel's
 bundle is active, and where the configuration says otherwise. Nothing is read
 at build or boot: a manifest is read at its first lookup.
+
+With the HTTP kernel's bundle active, the files of every package with a
+``root`` are handed out by an
+:class:`~xtr_asset.event_listener.AssetRequestListener` on its request event,
+before routing.
 """
 
 from __future__ import annotations
@@ -34,9 +39,11 @@ from xtr_dependency_injection import (
 )
 
 from xtr_asset.entry.rendered_tags import RenderedTags
+from xtr_asset.event_listener.asset_request_listener import PRIORITY
 from xtr_asset.exception import InvalidConfigurationError
 
 from ._factories import (
+    asset_request_listener,
     dev_server_factory,
     empty_version_strategy_factory,
     entry_tag_renderer,
@@ -106,10 +113,13 @@ class AssetBundle(Bundle[AssetConfig]):
         _ = services.set(AssetPackageDescriptions).set_argument(
             "packages", tuple(config.packages.items())
         )
-        context = request_context if bundle_active(builder, "http_kernel") else null_context
+        served = bundle_active(builder, "http_kernel")
+        context = request_context if served else null_context
         _ = services.set(context).set_arguments(
             {"base_path": config.cli_base_path, "secure": config.cli_secure}
         )
+        if served and any(package.root is not None for package in config.packages.values()):
+            _register_delivery(services)
         if bundle_active(builder, "console"):
             services.load(_COMMANDS)
 
@@ -156,6 +166,24 @@ def _register_package(services: ServiceConfigurator, name: str, package: Package
         _ = services.set(path_package_factory(name), qualifier=name).set_argument(
             "base_path", package.url_prefix
         )
+
+
+def _register_delivery(services: ServiceConfigurator) -> None:
+    """Register the listener handing out the files of every package with a root.
+
+    It answers on the HTTP kernel's request event, before routing, so the
+    application needs no route for them.
+    """
+    # The HTTP kernel's bundle is active, so it and the dispatcher its bundle requires are
+    # installed; neither is needed anywhere else.
+    from xtr_event_dispatcher.bundle import LISTENER_TAG  # noqa: PLC0415 — optional peer
+    from xtr_http_kernel import RequestEvent  # noqa: PLC0415 — optional peer
+
+    _ = (
+        services.set(asset_request_listener)
+        .set_argument("project_dir", "%kernel.project_dir%")
+        .add_tag(LISTENER_TAG, event=RequestEvent, method="on_request", priority=PRIORITY)
+    )
 
 
 def _register_dev_server(services: ServiceConfigurator, name: str, package: PackageConfig) -> None:

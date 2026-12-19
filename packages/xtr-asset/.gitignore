@@ -3,6 +3,8 @@ __pycache__/
 *.py[oc]
 build/
 dist/
+# Except the build output the tests hand out, under the name a build gives it.
+!/tests/fixtures/dist/
 wheels/
 *.egg-info
 .idea

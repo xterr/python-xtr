@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from importlib import metadata
 
+from .allow_list import AllowList
+from .cache_policy import CachePolicy
 from .context import ContextInterface, NullContext, RequestContext
 from .entry import DevServer, EntryTagRenderer, RenderedTags, Tag
 from .exception import (
@@ -27,6 +29,7 @@ from .package import Package
 from .package_interface import PackageInterface
 from .packages import Packages
 from .path_package import PathPackage
+from .responder import AssetResponder
 from .storage_package import StoragePackage
 from .url_package import UrlPackage
 from .version_strategy import (
@@ -45,8 +48,11 @@ except metadata.PackageNotFoundError:  # pragma: no cover
     __version__ = "0+unknown"
 
 __all__ = [
+    "AllowList",
     "AssetError",
     "AssetNotFoundError",
+    "AssetResponder",
+    "CachePolicy",
     "ContextInterface",
     "DevServer",
     "EmptyVersionStrategy",
