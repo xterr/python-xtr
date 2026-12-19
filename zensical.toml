@@ -168,6 +168,7 @@ modules = [
   "packages/xtr-ai-orm-conversation-store/src/xtr_ai_orm_conversation_store",
   "packages/xtr-ai/src/xtr_ai",
   "packages/xtr-amqp-messenger/src/xtr_amqp_messenger",
+  "packages/xtr-asset/src/xtr_asset",
   "packages/xtr-cache-contracts/src/xtr_cache_contracts",
   "packages/xtr-cache/src/xtr_cache",
   "packages/xtr-cli/src/xtr_cli",

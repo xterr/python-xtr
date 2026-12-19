@@ -12,6 +12,7 @@ members = [
     "xtr-ai",
     "xtr-ai-orm-conversation-store",
     "xtr-amqp-messenger",
+    "xtr-asset",
     "xtr-cache",
     "xtr-cache-contracts",
     "xtr-cli",
@@ -4401,6 +4402,39 @@ dev = [
     { name = "ty", specifier = ">=0.0.83" },
     { name = "xtr-recipes", editable = "packages/xtr-recipes" },
     { name = "xtr-serializer", editable = "packages/xtr-serializer" },
+]
+
+[[package]]
+name = "xtr-asset"
+version = "7.11.1"
+source = { editable = "packages/xtr-asset" }
+dependencies = [
+    { name = "xtr-dependency-injection" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anyio" },
+    { name = "basedpyright" },
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
 ]
 
 [[package]]
