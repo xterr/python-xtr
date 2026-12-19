@@ -1,4 +1,18 @@
 {
+  "xtr-asset": {
+    "bundles": {
+      "xtr_asset.bundle:AssetBundle": "listed"
+    },
+    "env": [],
+    "files": {
+      "src/bookshop/config/packages/asset.py": {
+        "adopted": false,
+        "sha256": "c565cfcbbff6b36574e689a3e07215703a6aea982984815df61f933a6cf1912e"
+      }
+    },
+    "gitignore": [],
+    "recipe": "249573c4a4aeae50a8d4473212132563ba23a8f6da44462c80f5c24c3d8d4716"
+  },
   "xtr-cache": {
     "bundles": {
       "xtr_cache.bundle:CacheBundle": "adopted"
@@ -30,6 +44,20 @@
     "files": {},
     "gitignore": [],
     "recipe": "e6bb565be1d2be43f4da00ab31546e557318d3d07a1dafb318adc06d40e1ed97"
+  },
+  "xtr-csp": {
+    "bundles": {
+      "xtr_csp.bundle:CspBundle": "listed"
+    },
+    "env": [],
+    "files": {
+      "src/bookshop/config/packages/csp.py": {
+        "adopted": false,
+        "sha256": "67f46f0cf223fef8fa3cc306aeb102a119d461ba551adda1107f40da9b479035"
+      }
+    },
+    "gitignore": [],
+    "recipe": "981fc31c01e0868815f9f292460f3734df8153b172d735182c277a51dc8d92a2"
   },
   "xtr-dotenv": {
     "bundles": {

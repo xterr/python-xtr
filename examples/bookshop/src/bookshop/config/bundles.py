@@ -56,6 +56,11 @@ What each entry brings:
   say — and serves each profile under ``/_profiler``, which ``config/routes/dev/web_profiler.py``
   registers. Where the development dependencies are not installed, the kernel stands in for it,
   inactive there, as for ``MakerBundle``.
+- ``AssetBundle`` — the URLs of the files a frontend build wrote, and the tags a page loads an
+  entry with. No package is named in ``config/packages/asset.py`` yet: no frontend is built
+  here, so every path is left as it is.
+- ``CspBundle`` — the security headers every response is sent: ``nosniff`` for now, and the
+  content security policy once one is written in ``config/packages/csp.py``.
 
 Not listed, and active anyway:
 
@@ -65,9 +70,11 @@ Not listed, and active anyway:
 
 from __future__ import annotations
 
+from xtr_asset.bundle import AssetBundle
 from xtr_cache.bundle import CacheBundle
 from xtr_clock.bundle import ClockBundle
 from xtr_console.bundle import ConsoleBundle
+from xtr_csp.bundle import CspBundle
 from xtr_dotenv.bundle import DotenvBundle
 from xtr_event_dispatcher.bundle import EventDispatcherBundle
 from xtr_http_kernel.bundle import HttpKernelBundle
@@ -118,4 +125,6 @@ BUNDLES = {
     WebauthnBundle: {"all": True},
     WebProfilerBundle: {"dev": True},
     TranslationBundle: {"all": True},
+    AssetBundle: {"all": True},
+    CspBundle: {"all": True},
 }

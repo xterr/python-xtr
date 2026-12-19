@@ -348,6 +348,8 @@ own, keep every secret out of the repository too.
 | scheduler | `SchedulerConfig` | `config/packages/scheduler.py` |
 | http-kernel | `setup(app, kernel)` — one kernel per application life, one scope per request | `web/app.py` |
 | web-profiler | the debug toolbar and the profiler's pages, routed in `dev` alone | `config/bundles.py`, `config/routes/dev/web_profiler.py` |
+| asset | listed as its recipe wrote it, with no package named yet: no frontend is built here, so every path is left as it is | `config/bundles.py`, `config/packages/asset.py` |
+| csp | `nosniff` on every response, as its recipe wrote it; the starting policy stays commented out | `config/bundles.py`, `config/packages/csp.py` |
 | http-kernel | `HttpKernelConfig(app=)`, read by `debug:router` and `router:match` | `config/packages/http_kernel.py` |
 | http-kernel | the request lifecycle listed as a bundle: a fresh `X-Request-Id` per request, an uncaught exception on the `request` channel | `config/bundles.py` |
 | http-kernel | `RateLimited` on a router, as a decorator, in a route's `dependencies`; `TooManyRequestsError` reshaped by an exception handler | `web/routes.py`, `web/app.py` |
