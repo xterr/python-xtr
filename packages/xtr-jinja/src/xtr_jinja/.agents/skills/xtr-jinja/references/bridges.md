@@ -12,6 +12,8 @@ xtr-jinja, and an application without one never loads its package.
 | security | `is_granted()`, `app.user`, `app.token` | the `security` bundle is active |
 | csrf | `csrf_token()` | xtr-security-csrf is installed and a `CsrfTokenManagerInterface` is registered; xtr-security registers one when a firewall asks for forgery protection |
 | stopwatch | `{% stopwatch %}` | xtr-stopwatch is installed |
+| asset | `asset()`, `asset_version()`, `asset_integrity()`, `entry_script_tags()`, `entry_link_tags()` | the `asset` bundle is active |
+| csp | `csp_nonce()`, `{% csp_script %}`, `{% csp_style %}` | the `csp` bundle is active |
 
 A template using a filter or a tag that is not wired does not compile: `lint:jinja` names the
 unknown filter or tag, and loading it raises `TemplateAssertionError` or `TemplateSyntaxError`. A
@@ -142,6 +144,58 @@ a context with an open section, which the profiler opens for a request. The even
 expression and is in the category `template`. Otherwise the tag compiles to what it encloses and
 costs nothing. The event is stopped even when what it encloses fails. A tag with no name is a
 syntax error.
+
+## Asset
+
+```jinja
+{{ entry_link_tags("src/main.ts") }}
+{{ entry_script_tags("src/main.ts") }}
+{{ entry_script_tags("src/admin.ts", "admin", {"defer": True}) }}
+<img src="{{ asset("images/logo.png", "images") }}" alt="">
+{{ asset_version("src/main.ts") }} {{ asset_integrity("src/main.ts") }}
+```
+
+| Function | Answers |
+|---|---|
+| `asset(path, package=None)` | the URL of `path` in the package, versioned |
+| `asset_version(path, package=None)` | the version of `path`; for a manifest, the file the build wrote |
+| `asset_integrity(path, package=None)` | the integrity hash the package's manifest wrote for `path`, or `""` |
+| `entry_link_tags(entry, package=None, attributes=None)` | the stylesheets of the entry point, as markup |
+| `entry_script_tags(entry, package=None, attributes=None)` | the entry's module script and a `modulepreload` per chunk it imports, as markup |
+
+- `package` names the asset package; `None` is the default one. An unknown package raises the
+  asset package's `PackageNotFoundError`; a path or an entry the manifest lacks raises
+  `AssetNotFoundError` (`EntryNotFoundError` for an entry), naming the closest ones; a package
+  reading no manifest has no entries and no integrity, and raises `ManifestError`.
+- Every function is async, never folded into the compiled template: a manifest a debug build
+  rewrites reaches the next render of a template compiled before.
+- The entry tags skip the files the response loaded already, kept by the unit of work the
+  template renders in, so a chunk two entries share loads once. Outside a unit of work they raise
+  a `JinjaRuntimeError`.
+- `attributes` go on every tag; `True` writes the name alone, `False` or `None` leaves it out.
+- With the csp bundle active, every tag carries the request's nonce: script and preload tags sign
+  `script-src`, stylesheets `style-src`. A `nonce` in `attributes` wins; `{"nonce": None}` writes
+  none.
+- In debug mode, with the package's dev server running, the entry tags load from the dev server.
+
+## Content security policy
+
+```jinja
+<script nonce="{{ csp_nonce("script") }}">start()</script>
+<style nonce="{{ csp_nonce("style") }}">p { color: red }</style>
+{% csp_script %}<script>start({{ settings|tojson }})</script>{% endcsp_script %}
+{% csp_style %}<style>p { color: red }</style>{% endcsp_style %}
+```
+
+- `csp_nonce(usage)` is the request's nonce, the one its header sends. `"script"` signs
+  `script-src` with it, `"style"` `style-src`; any other usage raises a `LogicError`.
+- `{% csp_script %}` and `{% csp_style %}` render what they enclose as written and add the hash of
+  the code inside its one `<script>` or `<style>` element to `script-src` or `style-src`. The hash
+  is of the rendered code. Anything but one such element raises `InvalidInlineContentError`.
+- A streamed template renders after the header left: the tags raise `PolicySealedError` there.
+  Use `csp_nonce()` in a streamed template.
+- Both read the policy context of the current unit of work; outside one they raise a
+  `JinjaRuntimeError`.
 
 ## What no bridge covers
 

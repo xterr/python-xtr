@@ -9,6 +9,8 @@ from xtr_translation.bundle import EXTRACTOR_TAG
 from tests.support.builds import build_state, builder_of, definition_of, services_of
 from xtr_jinja.bundle import EXTENSION_TAG, JinjaConfig, _bridges
 from xtr_jinja.bundle._bridges import process_bridges, register_bridges
+from xtr_jinja.extension.asset_extension import AssetExtension
+from xtr_jinja.extension.csp_extension import CspExtension
 from xtr_jinja.extension.csrf_extension import CsrfExtension
 from xtr_jinja.extension.security_extension import SecurityExtension
 from xtr_jinja.extension.serializer_extension import SerializerExtension
@@ -68,6 +70,26 @@ def test_with_security_its_extension_reaches_the_environment() -> None:
     state = _registered("security")
 
     assert definition_of(state, SecurityExtension).get_tag(EXTENSION_TAG) == [{}]
+
+
+def test_with_assets_their_extension_reaches_the_environment_adding_no_nonce() -> None:
+    extension = definition_of(_registered("asset"), AssetExtension)
+
+    assert extension.get_tag(EXTENSION_TAG) == [{}]
+    assert extension.arguments["adds_nonce"] is False
+
+
+def test_with_assets_and_a_policy_the_asset_tags_carry_the_nonce() -> None:
+    extension = definition_of(_registered("asset", "csp"), AssetExtension)
+
+    assert extension.arguments["adds_nonce"] is True
+
+
+def test_with_a_policy_its_extension_reaches_the_environment() -> None:
+    state = _registered("csp")
+
+    assert definition_of(state, CspExtension).get_tag(EXTENSION_TAG) == [{}]
+    assert not builder_of(state).has(AssetExtension)
 
 
 @final

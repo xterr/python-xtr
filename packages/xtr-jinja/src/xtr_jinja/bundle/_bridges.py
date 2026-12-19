@@ -40,6 +40,10 @@ def register_bridges(
         _register_workflow(services)
     if bundle_active(builder, "security"):
         _register_security(services)
+    if bundle_active(builder, "asset"):
+        _register_asset(services, adds_nonce=bundle_active(builder, "csp"))
+    if bundle_active(builder, "csp"):
+        _register_csp(services)
 
 
 def process_bridges(builder: ContainerBuilder) -> None:
@@ -98,6 +102,27 @@ def _register_security(services: ServiceConfigurator) -> None:
     )
 
     _ = services.set(SecurityExtension).add_tag(EXTENSION_TAG)
+
+
+def _register_asset(services: ServiceConfigurator, *, adds_nonce: bool) -> None:
+    """Write asset URLs and entry tags from templates, with the request's nonce when ``adds_nonce``.
+
+    ``adds_nonce`` is whether the csp bundle is active: only then is there a nonce to add.
+    """
+    from xtr_jinja.extension.asset_extension import (  # noqa: PLC0415 — imports the optional peer
+        AssetExtension,
+    )
+
+    _ = services.set(AssetExtension).set_argument("adds_nonce", adds_nonce).add_tag(EXTENSION_TAG)
+
+
+def _register_csp(services: ServiceConfigurator) -> None:
+    """Hand templates the request's nonce, and the tags allowing inline code by its hash."""
+    from xtr_jinja.extension.csp_extension import (  # noqa: PLC0415 — imports the optional peer
+        CspExtension,
+    )
+
+    _ = services.set(CspExtension).add_tag(EXTENSION_TAG)
 
 
 def _process_csrf(builder: ContainerBuilder) -> None:

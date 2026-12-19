@@ -68,6 +68,8 @@ dev = [
     "xtr-security-core>=7.11,<8",
     "xtr-security-csrf>=7.11,<8",
     "xtr-stopwatch>=7.11,<8",
+    "xtr-asset>=7.11,<8",
+    "xtr-csp>=7.11,<8",
 ]
 
 [build-system]
