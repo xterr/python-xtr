@@ -41,6 +41,7 @@ after `uv tool install xtr-cli`. Run the `xtr-recipes` commands with
 
 | Command | Package | What it does |
 |---|---|---|
+| `debug:assets` | `xtr-asset` | Lists the asset packages, with the prefix or base URLs, the manifest, the cache policy and the dev server of each. With a path, it shows the URL of that path in each package, or the closest names when no package knows it. |
 | `debug:boot` | `xtr-console` | Shows the time that each phase of the kernel build took, the modules that each phase loaded, and the peak memory. |
 | `debug:bundles` | `xtr-console` | Lists each bundle that the kernel found, and the installed bundles that are not active. It also lists the modules that the kernel ignores because a package is missing. |
 | `debug:config` | `xtr-console` | Shows the configuration of each bundle, or of one bundle. |
@@ -56,6 +57,7 @@ after `uv tool install xtr-cli`. Run the `xtr-recipes` commands with
 
 | Command | Package | What it does |
 |---|---|---|
+| `assets:check` | `xtr-asset` | Reads the manifest of each asset package and checks that each file the manifest names exists in the folder that the package serves. It exits with `1` when a manifest is missing or invalid, or a file is missing. The `--package` option checks one package. Run it in CI and as a release step. |
 | `dotenv:dump` | `xtr-dotenv` | Compiles the environment files of one environment into one JSON file. |
 | `router:match` | `xtr-http-kernel` | Shows the route that a path and a method find. It does not serve a request. |
 | `api:openapi:export` | `xtr-http-kernel` | Writes the OpenAPI description of the web application, as JSON or, with the `yaml` extra, as YAML. |
