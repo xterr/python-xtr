@@ -18,8 +18,14 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "xtr-dependency-injection>=7.11,<8",
+    # The request context reads the connection being served through the
+    # container's web-framework integration, which the extra makes importable.
+    "xtr-dependency-injection[fastapi]>=7.11,<8",
 ]
+
+[project.optional-dependencies]
+# Asset URLs handed out by a storage, for files kept there rather than in the build.
+storage = ["xtr-storage>=7.11,<8"]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
 # Advertising activates nothing: an application lists the bundles it wants.
@@ -39,6 +45,8 @@ dev = [
     "anyio>=4.10",
     "httpx>=0.28",
     "ty>=0.0.83",
+    # The storage package is tested against a real storage, in memory.
+    "xtr-storage>=7.11,<8",
 ]
 
 [build-system]

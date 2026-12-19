@@ -9,10 +9,23 @@ the built files to the browser from the application itself.
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
+from importlib import metadata
 
-from .exception import AssetError, AssetNotFoundError, ManifestError
+from .context import ContextInterface, NullContext, RequestContext
+from .exception import (
+    AssetError,
+    AssetNotFoundError,
+    InvalidArgumentError,
+    ManifestError,
+    PackageNotFoundError,
+)
 from .manifest import FlatManifest, ManifestEntry, ManifestInterface, ViteManifest
+from .package import Package
+from .package_interface import PackageInterface
+from .packages import Packages
+from .path_package import PathPackage
+from .storage_package import StoragePackage
+from .url_package import UrlPackage
 from .version_strategy import (
     EmptyVersionStrategy,
     ManifestVersionStrategy,
@@ -21,8 +34,9 @@ from .version_strategy import (
 )
 
 try:
-    __version__ = version("xtr-asset")
-except PackageNotFoundError:  # pragma: no cover
+    __version__ = metadata.version("xtr-asset")
+# Read through the module: this package has a PackageNotFoundError of its own.
+except metadata.PackageNotFoundError:  # pragma: no cover
     # Running from a source tree or a vendored copy, with no installed
     # metadata to read. Having no version is better than refusing to import.
     __version__ = "0+unknown"
@@ -30,13 +44,24 @@ except PackageNotFoundError:  # pragma: no cover
 __all__ = [
     "AssetError",
     "AssetNotFoundError",
+    "ContextInterface",
     "EmptyVersionStrategy",
     "FlatManifest",
+    "InvalidArgumentError",
     "ManifestEntry",
     "ManifestError",
     "ManifestInterface",
     "ManifestVersionStrategy",
+    "NullContext",
+    "Package",
+    "PackageInterface",
+    "PackageNotFoundError",
+    "Packages",
+    "PathPackage",
+    "RequestContext",
     "StaticVersionStrategy",
+    "StoragePackage",
+    "UrlPackage",
     "VersionStrategyInterface",
     "ViteManifest",
     "__version__",

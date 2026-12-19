@@ -4410,7 +4410,12 @@ name = "xtr-asset"
 version = "7.11.1"
 source = { editable = "packages/xtr-asset" }
 dependencies = [
-    { name = "xtr-dependency-injection" },
+    { name = "xtr-dependency-injection", extra = ["fastapi"] },
+]
+
+[package.optional-dependencies]
+storage = [
+    { name = "xtr-storage" },
 ]
 
 [package.dev-dependencies]
@@ -4422,10 +4427,15 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "ty" },
+    { name = "xtr-storage" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "xtr-dependency-injection", editable = "packages/xtr-dependency-injection" }]
+requires-dist = [
+    { name = "xtr-dependency-injection", extras = ["fastapi"], editable = "packages/xtr-dependency-injection" },
+    { name = "xtr-storage", marker = "extra == 'storage'", editable = "packages/xtr-storage" },
+]
+provides-extras = ["storage"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -4436,6 +4446,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-storage", editable = "packages/xtr-storage" },
 ]
 
 [[package]]

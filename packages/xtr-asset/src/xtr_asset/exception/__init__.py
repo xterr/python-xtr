@@ -9,10 +9,14 @@ from __future__ import annotations
 
 from .asset_error import AssetError
 from .asset_not_found_error import AssetNotFoundError
+from .invalid_argument_error import InvalidArgumentError
 from .manifest_error import ManifestError
+from .package_not_found_error import PackageNotFoundError
 
 __all__ = [
     "AssetError",
     "AssetNotFoundError",
+    "InvalidArgumentError",
     "ManifestError",
+    "PackageNotFoundError",
 ]
