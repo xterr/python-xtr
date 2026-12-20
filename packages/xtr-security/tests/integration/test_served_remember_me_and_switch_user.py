@@ -151,6 +151,45 @@ async def test_a_remembered_login_is_remembered_but_not_fully_authenticated(
     assert "/login" in refused.headers["location"]
 
 
+async def test_a_remembered_login_on_a_failing_page_is_kept_by_the_session_of_its_500(
+    client: httpx.AsyncClient,
+) -> None:
+    """The failure's 500 goes through the response event, as any answer does.
+
+    The login the cookie remembered is stored into a fresh session, the
+    session saved and its cookie staged on the 500: the browser is signed in
+    afterwards on that session alone.
+    """
+    name, value = _staged_cookie(await _login(client, remember=True))
+
+    async with _fresh_client() as fresh:
+        fresh.cookies.set(name, value)
+        failed = await fresh.get("/broken")
+        fresh.cookies.delete(name)
+        home = await fresh.get("/", follow_redirects=False)
+
+    assert failed.status_code == 500
+    assert home.status_code == 200
+    assert "<p>alice</p>" in home.text
+
+
+async def test_the_cookie_a_remembered_login_reissued_rides_its_500(
+    client: httpx.AsyncClient,
+) -> None:
+    name, value = _staged_cookie(await _login(client, remember=True))
+
+    async with _fresh_client() as fresh:
+        fresh.cookies.set(name, value)
+        failed = await fresh.get("/broken")
+
+    reissued = [
+        cookie for cookie in failed.headers.get_list("set-cookie") if cookie.startswith(f"{name}=")
+    ]
+    assert failed.status_code == 500
+    assert len(reissued) == 1
+    assert not reissued[0].startswith(f"{name}=deleted")
+
+
 async def test_a_switch_names_the_target_user_and_the_exit_restores_the_original(
     client: httpx.AsyncClient,
 ) -> None:

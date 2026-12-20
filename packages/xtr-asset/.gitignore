@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+# Except the build output the tests hand out, under the name a build gives it.
+!/tests/fixtures/dist/
+wheels/
+*.egg-info
+.idea
+.opencode
+.omo
+.tmp
+
+# Virtual environments
+.venv
+
+# Coverage data
+.coverage

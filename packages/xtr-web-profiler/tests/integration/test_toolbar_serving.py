@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from tests.support.serving import PAGE, application, serving
 
 pytestmark = pytest.mark.anyio
+
+SCRIPT_NONCE = re.compile(r'<script nonce="([^"]+)">')
+POLICY_NONCE = re.compile(r"'nonce-([^']+)'")
 
 
 async def test_an_html_page_gets_the_toolbar_before_its_closing_body() -> None:
@@ -71,6 +76,16 @@ async def test_an_intercepted_redirect_is_a_page_naming_where_it_leads() -> None
     assert f'id="xtr-wdt-{response.headers["x-debug-token"]}"' in response.text
 
 
+async def test_an_intercepted_redirect_with_a_policy_lets_the_toolbars_nonce_through() -> None:
+    async with serving(application("intercepting")) as client:
+        response = await client.get("/away-protected", headers={"accept": "text/html"})
+
+    policy = response.headers["content-security-policy"]
+    assert "script-src 'self' 'unsafe-inline' 'nonce-" in policy
+    nonce = policy.split("'nonce-")[1].split("'")[0]
+    assert f'<script nonce="{nonce}">' in response.text
+
+
 async def test_a_background_request_asks_for_the_toolbar_to_reload_when_configured() -> None:
     async with serving(application("intercepting")) as client:
         replaced = await client.get("/data", headers={"x-requested-with": "XMLHttpRequest"})
@@ -121,6 +136,26 @@ async def test_the_toolbars_stylesheet_carries_the_style_nonce_of_the_policy() -
     assert f'<link rel="stylesheet" href="http://shop.test/_wdt/styles" nonce="{nonce}">' in (
         response.text
     )
+
+
+async def test_the_toolbar_runs_on_the_nonce_the_pages_own_policy_carries() -> None:
+    async with serving(application(csp=True)) as client:
+        response = await client.get("/nonced")
+
+    page_nonce, toolbar_nonce = (found.group(1) for found in SCRIPT_NONCE.finditer(response.text))
+    policy = response.headers["content-security-policy"]
+    assert toolbar_nonce == page_nonce
+    assert {found.group(1) for found in POLICY_NONCE.finditer(policy)} == {page_nonce}
+
+
+async def test_the_profilers_own_pages_are_sent_without_the_applications_policy() -> None:
+    async with serving(application(csp=True)) as client:
+        _ = await client.get("/page")
+        response = await client.get("/_profiler/latest")
+
+    assert response.status_code == 200
+    assert "content-security-policy" not in response.headers
+    assert "content-security-policy-report-only" not in response.headers
 
 
 async def test_the_profilers_own_pages_carry_no_policy_and_are_not_profiled() -> None:

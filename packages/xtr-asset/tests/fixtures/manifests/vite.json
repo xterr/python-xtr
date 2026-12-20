@@ -1,0 +1,53 @@
+{
+  "_shared-B2.js": {
+    "file": "assets/shared-B2.js",
+    "name": "shared",
+    "css": [
+      "assets/shared-B2.css"
+    ],
+    "imports": [
+      "_vendor-C3.js"
+    ]
+  },
+  "_vendor-C3.js": {
+    "file": "assets/vendor-C3.js",
+    "name": "vendor"
+  },
+  "src/lazy.ts": {
+    "file": "assets/lazy-D4.js",
+    "name": "lazy",
+    "src": "src/lazy.ts",
+    "isDynamicEntry": true
+  },
+  "src/logo.svg": {
+    "file": "assets/logo-E5.svg",
+    "names": [
+      "logo.svg"
+    ],
+    "src": "src/logo.svg"
+  },
+  "src/main.ts": {
+    "file": "assets/main-A1.js",
+    "name": "main",
+    "src": "src/main.ts",
+    "isEntry": true,
+    "imports": [
+      "_shared-B2.js"
+    ],
+    "dynamicImports": [
+      "src/lazy.ts"
+    ],
+    "css": [
+      "assets/main-A1.css"
+    ],
+    "integrity": "sha384-TEST"
+  },
+  "src/style.css": {
+    "file": "assets/style-F6.css",
+    "names": [
+      "style.css"
+    ],
+    "src": "src/style.css",
+    "isEntry": true
+  }
+}

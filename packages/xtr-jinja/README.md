@@ -45,8 +45,8 @@ profiler panel are wired when the package they belong to is installed and its bu
 [xtr-console](../xtr-console), [xtr-translation](../xtr-translation),
 [xtr-serializer](../xtr-serializer), [xtr-workflow](../xtr-workflow),
 [xtr-security](../xtr-security), [xtr-security-csrf](../xtr-security-csrf),
-[xtr-stopwatch](../xtr-stopwatch) and [xtr-http-kernel](../xtr-http-kernel). Any of them can be
-missing; the rest keeps working.
+[xtr-stopwatch](../xtr-stopwatch), [xtr-asset](../xtr-asset), [xtr-csp](../xtr-csp) and
+[xtr-http-kernel](../xtr-http-kernel). Any of them can be missing; the rest keeps working.
 
 ## Quick start
 
@@ -569,11 +569,14 @@ application without one never imports its package.
 | security | the `is_granted()` function, and `app.user` and `app.token` | the `security` bundle is active |
 | csrf | the `csrf_token()` function | xtr-security-csrf is installed and a token manager is registered; the security bundle does when a firewall asks for forgery protection |
 | stopwatch | the `{% stopwatch %}` tag | xtr-stopwatch is installed |
+| asset | the `asset()`, `asset_version()`, `asset_integrity()`, `entry_script_tags()` and `entry_link_tags()` functions | the `asset` bundle is active |
+| csp | the `csp_nonce()` function, and the `{% csp_script %}` and `{% csp_style %}` tags | the `csp` bundle is active |
 
 A template using a filter or a tag that is not wired does not compile: `lint:jinja` reports the
 unknown filter or tag, and loading it raises `TemplateAssertionError` or `TemplateSyntaxError`. A
-function that is not wired (`is_granted()`, `csrf_token()`, `t()`, `workflow_can()`) is an undefined
-name, so the template compiles and its render raises `jinja2.UndefinedError`.
+function that is not wired (`is_granted()`, `csrf_token()`, `t()`, `workflow_can()`, `asset()`,
+`csp_nonce()`) is an undefined name, so the template compiles and its render raises
+`jinja2.UndefinedError`.
 
 ### Translation
 
@@ -674,6 +677,64 @@ profiler's timeline. The tag is registered whenever xtr-stopwatch is installed, 
 it renders everywhere. It times only in debug mode and only when a `Stopwatch` service exists, and
 only inside a request the profiler opened a section for. Otherwise it compiles to what it
 encloses, at no cost. A `{% stopwatch %}` with no name is a syntax error.
+
+### Asset
+
+```jinja
+{{ entry_link_tags("src/main.ts") }}
+{{ entry_script_tags("src/main.ts") }}
+<img src="{{ asset("images/logo.png", "images") }}" alt="">
+```
+
+| Function | Answers |
+|---|---|
+| `asset(path, package=None)` | the URL of `path` in the package, versioned |
+| `asset_version(path, package=None)` | the version of `path`: for a manifest, the file the build wrote |
+| `asset_integrity(path, package=None)` | the integrity hash the package's manifest wrote for `path`, or `""` |
+| `entry_link_tags(entry, package=None, attributes=None)` | the stylesheets of a build's entry point |
+| `entry_script_tags(entry, package=None, attributes=None)` | the entry's module script, and a `modulepreload` for each chunk it imports |
+
+- **`package`** names the asset package; none is the default one. An unknown package raises the
+  asset package's `PackageNotFoundError`, and a path or an entry its manifest does not have raises
+  `AssetNotFoundError` naming the closest ones. A package that reads no manifest has no entries and
+  no integrity hashes, and asking for them raises `ManifestError`.
+- **Every function is async**, so the engine never folds a call with constant arguments into the
+  compiled template. A manifest the build rewrites, read again in debug mode, reaches the next
+  render of a template compiled before it.
+- **The entry tags skip the files the response loads already**, so two entries sharing a chunk, or
+  one entry written by a layout and by a partial, load it once. What the response loaded belongs
+  to the unit of work the template renders in, and rendering the tags outside one raises a
+  `JinjaRuntimeError`.
+- **`attributes`** go on every tag: `{"defer": True}` writes the name alone, and `False` or `None`
+  leaves the attribute out.
+- **With the csp bundle active**, every tag carries the request's nonce. The script and preload
+  tags sign `script-src` with it, and the stylesheets `style-src`; the request has one nonce for
+  both, so a dev server's stylesheet entry, written by `entry_script_tags`, carries it too. A
+  `nonce` given in `attributes` wins, and `{"nonce": None}` writes none.
+
+In debug mode, with the package's dev server running, the entry tags load the entry from the dev
+server instead; see [xtr-asset](../xtr-asset).
+
+### Content security policy
+
+```jinja
+<script nonce="{{ csp_nonce("script") }}">start()</script>
+{% csp_script %}<script>start({{ settings|tojson }})</script>{% endcsp_script %}
+{% csp_style %}<style>p { color: red }</style>{% endcsp_style %}
+```
+
+- **`csp_nonce(usage)`** is the request's nonce. `"script"` lets it sign `script-src`, and
+  `"style"` `style-src`; any other usage raises a `LogicError`. It is the nonce the response's
+  header carries, a streamed page's included: the header is written after a page renders, and
+  before a streamed one, with the nonce minted first.
+- **`{% csp_script %}` and `{% csp_style %}`** render what they enclose as written, and add the
+  hash of the code inside its one `<script>` or `<style>` element to `script-src` or `style-src`.
+  The hash is of the code as rendered, its variables written in. A block holding anything else
+  raises the csp package's `InvalidInlineContentError`.
+- **A streamed template** renders after the headers left, so a hash can no longer reach them: the
+  tags raise the csp package's `PolicySealedError` there. Use the nonce in a streamed template.
+- **Both read the policy of the unit of work** the template renders in, the request being handled.
+  Outside one they raise a `JinjaRuntimeError`.
 
 ## Commands
 
@@ -833,7 +894,8 @@ template integration, does.
   package adds none.
 - **`dump`** is not here. The web profiler ships its own extension with `dump()` and `profiler_dump`.
 - **No `path()`, `url()`, `logout_path()` or `logout_url()`**: there is no URL generator to
-  call. No form rendering and themes, asset or import-map helpers, validator, YAML, emoji, HTML
+  call. The asset functions are there only while the asset bundle is active, see [Asset](#asset),
+  and there is no import-map helper. No form rendering and themes, validator, YAML, emoji, HTML
   sanitizer or web-link helpers, and no fragment `render()`.
 - **No templated e-mail.** The mime package's body renderer is synchronous, and a synchronous call
   cannot run on this async environment. Render the body with `TemplateRendererInterface` and give

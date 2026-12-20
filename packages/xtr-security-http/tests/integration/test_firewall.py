@@ -4,8 +4,10 @@ The acceptance shape of the chain: the real manager and access steps a
 secured firewall runs, composed over a real map and driven through a real
 dispatcher — the state the chain's caller parks, the order the chain runs
 in, the listener that answers a failure, and the finish that puts it away.
-The seam the bundle's registration leaves: the firewall subscribed beside
-the global exception listener, a firewalled failure answered exactly once.
+A failure is driven the way a served request's is, behind the request
+lifecycle that announces it. The seam the bundle's registration leaves: the
+firewall subscribed beside the global exception listener, a firewalled
+failure answered exactly once.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from typing import TYPE_CHECKING, final, override
 import pytest
 from xtr_event_dispatcher import EventDispatcher
 from xtr_http_foundation import MemorySessionStorage, PathRequestMatcher, Session
-from xtr_http_kernel import ExceptionEvent, FinishRequestEvent, RequestEvent
+from xtr_http_kernel import ExceptionEvent, RequestEvent
 from xtr_http_kernel.bridge import ResponseFactory, StarletteHttpFactory
 from xtr_http_message import Response as PureResponse
 from xtr_security_core.authentication.authentication_trust_resolver import (
@@ -31,6 +33,7 @@ from xtr_security_core.user import InMemoryUser
 
 from tests.support.contexts import FakeFirewallContext
 from tests.support.messages import make_message
+from tests.support.served import send, through_the_lifecycle
 from xtr_security_http._security_state import security_state_of
 from xtr_security_http.access_map import AccessMap
 from xtr_security_http.authenticator.form_login_authenticator import FormLoginAuthenticator
@@ -193,26 +196,19 @@ async def test_the_chain_authenticates_before_it_decides() -> None:
     assert user.get_user_identifier() == "alice"
 
 
-async def test_a_denied_request_is_answered_on_the_request_event_and_finish_clears_it() -> None:
+async def test_a_denied_request_is_answered_and_finish_clears_it() -> None:
     token_storage = TokenStorage()
     dispatcher = _dispatcher(
         _secured_firewall(_Manager(token_storage), token_storage, (r"^/api", "ROLE_ADMIN")),
     )
     bag: dict[str, object] = {}
-    request = make_message(path="/api/books")
-    event = RequestEvent(request, bag)
 
-    _ = await dispatcher.dispatch(event)
+    status, headers, _ = await send(through_the_lifecycle(dispatcher, bag), "GET", "/api/books")
 
     # The denial the access step raised at the request was announced on the
-    # exception event and answered by the stored listener, and the answer
-    # was set on the request's own event: the request is answered, not failed.
-    assert event.response is not None
-    assert event.response.status_code == 401
-    assert event.response.headers["WWW-Authenticate"] == "Bearer"
-
-    _ = await dispatcher.dispatch(FinishRequestEvent(request, bag))
-
+    # exception event and answered by the stored listener: the request is
+    # answered, not failed — and its finish put the stored listener away.
+    assert (status, headers["www-authenticate"]) == (401, "Bearer")
     assert SecurityRequestAttributes.EXCEPTION_LISTENER not in security_state_of(bag).attributes
 
 
@@ -238,13 +234,10 @@ async def test_a_firewalled_failure_is_answered_exactly_once() -> None:
         )
     )
     dispatcher.add_listener(ExceptionEvent, counting_global)
-    bag: dict[str, object] = {}
 
-    event = RequestEvent(make_message(path="/api/books"), bag)
-    _ = await dispatcher.dispatch(event)
+    status, _, _ = await send(through_the_lifecycle(dispatcher), "GET", "/api/books")
 
-    assert event.response is not None
-    assert event.response.status_code == 401
+    assert status == 401
     # The stored listener answered through the firewall's exception phase;
     # the global subscription was skipped by the answer's stop.
     assert answered == []
@@ -455,13 +448,10 @@ async def test_a_denied_anonymous_caller_is_started_over_the_requests_session() 
     session = Session(MemorySessionStorage())
     step = _DenyingStep(session, AccessDeniedError(attributes=("ROLE_USER",)), None)
     dispatcher = _dispatcher(_stateful_firewall(_SessionRequiringEntryPoint(), step))
-    event = RequestEvent(make_message(path="/account"), {})
 
-    _ = await dispatcher.dispatch(event)
+    status, headers, _ = await send(through_the_lifecycle(dispatcher), "GET", "/account")
 
-    assert event.response is not None
-    assert event.response.status_code == 302
-    assert event.response.headers["location"] == "/provider"
+    assert (status, headers["location"]) == (302, "/provider")
 
 
 async def test_a_re_authentication_keeps_the_identifier_on_the_requests_session() -> None:
@@ -482,10 +472,8 @@ async def test_a_re_authentication_keeps_the_identifier_on_the_requests_session(
         {"login_path": "/login"},
     )
     dispatcher = _dispatcher(_stateful_firewall(form_login, _DenyingStep(session, denial, token)))
-    event = RequestEvent(make_message(path="/account"), {})
 
-    _ = await dispatcher.dispatch(event)
+    _, headers, _ = await send(through_the_lifecycle(dispatcher), "GET", "/account")
 
-    assert event.response is not None
-    assert event.response.headers["location"] == "/login"
+    assert headers["location"] == "/login"
     assert await session.get(SecurityRequestAttributes.LAST_USERNAME) == "alice"

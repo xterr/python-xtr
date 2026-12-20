@@ -1,6 +1,6 @@
 ---
 name: xtr-jinja
-description: How to render templates in an xtr application with xtr-jinja, the one shared async Jinja environment behind a renderer interface, with a template namespace per bundle that the application can override, extensions written as decorated methods or as classes, bridges to translation, serializer, workflow, security, csrf and stopwatch, the lint:jinja and debug:jinja commands, a compiled template cache and a jinja profiler panel. Use when code must render a template or one block of it, when a bundle should ship templates an application can override, when a filter, function, test or tag must be added to templates, when a template must translate, check a role or a workflow transition or mint a CSRF token, when a template does not compile or the wrong copy of it loads, when escaping, strict variables or the template cache need configuring, when writing a test that renders templates, or when adding JinjaBundle to an application.
+description: How to render templates in an xtr application with xtr-jinja, the one shared async Jinja environment behind a renderer interface, with a template namespace per bundle that the application can override, extensions written as decorated methods or as classes, bridges to translation, serializer, workflow, security, csrf, stopwatch, asset and csp, the lint:jinja and debug:jinja commands, a compiled template cache and a jinja profiler panel. Use when code must render a template or one block of it, when a bundle should ship templates an application can override, when a filter, function, test or tag must be added to templates, when a template must translate, check a role or a workflow transition or mint a CSRF token, when a template loads built assets or needs a CSP nonce or hash, when a template does not compile or the wrong copy of it loads, when escaping, strict variables or the template cache need configuring, when writing a test that renders templates, or when adding JinjaBundle to an application.
 ---
 
 # xtr-jinja
@@ -35,7 +35,7 @@ asks for the renderer.
 - Escaping follows the file name: HTML, XML and unknown extensions are escaped; `txt`, `py`, `css`,
   `js` and `json` are not. The `.j2` or `.jinja` suffix does not count.
 - Bridges, wired when their bundle is active: translation, serializer, workflow, security, csrf,
-  stopwatch. See [bridges](references/bridges.md). Without one, a template using its filter or tag
+  stopwatch, asset, csp. See [bridges](references/bridges.md). Without one, a template using its filter or tag
   does not compile, and one calling its function raises `UndefinedError` as it renders.
 - Commands (with xtr-console): `debug:jinja [name] [--filter] [--format=txt|json]` and
   `lint:jinja [filename...] [--format=txt|json|github] [--excludes]`.
@@ -327,12 +327,20 @@ A template using a bridge needs no setup beyond its bundle being active:
 <input type="hidden" name="_token" value="{{ csrf_token("delete-post") }}">
 {% if workflow_can(post, "publish") %}...{% endif %}
 {{ post|serialize }}
+{{ entry_link_tags("src/main.ts") }}{{ entry_script_tags("src/main.ts") }}
+<img src="{{ asset("images/logo.png", "images") }}" alt="">
+<script nonce="{{ csp_nonce("script") }}">start()</script>
+{% csp_script %}<script>start({{ settings|tojson }})</script>{% endcsp_script %}
 ```
 
-- `app.user`, `app.token`, `is_granted()` and `csrf_token()` belong to the unit of work the
-  template renders in: a request, a message or a command. Elsewhere they raise a
-  `JinjaRuntimeError`. `app.user` and `app.token` are awaitables that templates await for
+- `app.user`, `app.token`, `is_granted()`, `csrf_token()`, `entry_link_tags()`,
+  `entry_script_tags()`, `csp_nonce()` and the `{% csp_script %}` / `{% csp_style %}` tags belong
+  to the unit of work the template renders in: a request, a message or a command. Elsewhere they
+  raise a `JinjaRuntimeError`. `app.user` and `app.token` are awaitables that templates await for
   themselves; code writes `await app.user`.
+- With the csp bundle active, every entry tag carries the request's nonce, the one the policy
+  header sends. In a streamed template the `{% csp_script %}` and `{% csp_style %}` tags raise
+  `PolicySealedError`, because the header left before they rendered; use `csp_nonce()` there.
 - `{% trans_default_domain "admin" %}` goes at the top level of a template or of a block, not
   inside another tag.
 - `{% trans %}` holds plain text and `%name%` placeholders, not variables or tags.
@@ -474,8 +482,8 @@ Removing it is the same read backwards: `uv run xtr-recipes recipes:remove xtr-j
 | Error | When |
 |---|---|
 | `JinjaError` | the root of what this package raises |
-| `LogicError` | a configuration or declaration that cannot work, found while building: an invalid `cache`, a name declared twice, a decorator on a plain function or asking for both context and environment, no loader, a renderer given a sync environment |
-| `JinjaRuntimeError` | a template needs the current unit of work and none is open (`app.user`, `app.token`, `is_granted()`, `csrf_token()`), or asks for `app.user` without the security bundle. Also a `RuntimeError` |
+| `LogicError` | a configuration or declaration that cannot work, found while building: an invalid `cache`, a name declared twice, a decorator on a plain function or asking for both context and environment, no loader, a renderer given a sync environment; also `csp_nonce()` asked for anything but `"script"` or `"style"` |
+| `JinjaRuntimeError` | a template needs the current unit of work and none is open (`app.user`, `app.token`, `is_granted()`, `csrf_token()`, the entry tags, `csp_nonce()`, the csp tags), or asks for `app.user` without the security bundle. Also a `RuntimeError` |
 
 The engine's own errors pass through unchanged: `jinja2.TemplateNotFound`,
 `jinja2.TemplateSyntaxError`, `jinja2.TemplateAssertionError` (an unknown filter or tag) and

@@ -1,0 +1,3 @@
+{% csp_script %}<script>go()</script>{% endcsp_script %}
+{% csp_style %}<style>p{color:red}</style>{% endcsp_style %}
+<script nonce="{{ csp_nonce('script') }}">later()</script>

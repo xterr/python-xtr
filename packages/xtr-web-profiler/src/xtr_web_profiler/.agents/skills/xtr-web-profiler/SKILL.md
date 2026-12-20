@@ -62,7 +62,8 @@ Register the collector in the library's bundle with the template it is shown wit
 
 - Each block is rendered on its own: do not `extends`, and import inside the block.
 - A block sees `collector` (`.name`, `.data`), `profile`, `token`, `url`, `panel_url`,
-  `open_file_url`, `csp_script_nonce`, `csp_style_nonce`; any other name fails.
+  `open_file_url`, `csp_script_nonce`, `csp_style_nonce` (the page's one nonce under both names);
+  any other name fails.
 - `toolbar_item(name, icon, text, link=None, status="normal")`, `status` one of `normal`, `green`,
   `yellow`, `red`.
 - Filters, added by the package's `WebProfilerExtension`: `profiler_dump` (a `clone_var` tree),
@@ -70,7 +71,9 @@ Register the collector in the library's bundle with the template it is shown wit
   `dump(value)`.
 - A panel imports the toolbar macro from `@web_profiler/profiler/toolbar_item.html.j2`.
 - An inline `<script>` or `<style>` carries `nonce="{{ csp_script_nonce }}"` /
-  `nonce="{{ csp_style_nonce }}"`.
+  `nonce="{{ csp_style_nonce }}"`. The toolbar adds that nonce to the page's policy through
+  `xtr_csp.Policy.merge_into`, reusing the nonce `CspBundle` sent the page with when it is active;
+  it never needs `CspBundle` listed.
 
 ## Change a page of the profiler
 

@@ -23,11 +23,13 @@ packages is one commit, and released separately so an application installs only 
 |---|---|
 | [xtr-ai](packages/xtr-ai) | Named language-model platforms and agents on pydantic-ai, configured once and injected by name, with conversation stores. |
 | [xtr-ai-orm-conversation-store](packages/xtr-ai-orm-conversation-store) | Agent conversations kept in two tables on an xtr-orm connection, for xtr-ai. |
+| [xtr-asset](packages/xtr-asset) | Asset URLs and tags from a build's manifest, and in-app delivery of the built files. |
 | [xtr-cache](packages/xtr-cache) | Cache pools in memory, in files, in Redis, chained or tag-aware, with stampede protection. |
 | [xtr-cache-contracts](packages/xtr-cache-contracts) | The caching interfaces alone: fetch-or-compute, item pools, tags and namespaces. |
 | [xtr-cli](packages/xtr-cli) | `uvx xtr-cli new`: a new console or web application, its packages installed and their recipes applied, in one command; `uvx xtr-cli serve` runs it. |
 | [xtr-clock](packages/xtr-clock) | An injectable clock, a timezone-aware `DatePoint`, and a frozen clock for tests. |
 | [xtr-console](packages/xtr-console) | Async-native console applications: commands as functions or classes, wired by a container. |
+| [xtr-csp](packages/xtr-csp) | Content security policy and browser security headers for every response. |
 | [xtr-dependency-injection](packages/xtr-dependency-injection) | A bundle and kernel layer for Python, compiled to a wireup container. |
 | [xtr-dotenv](packages/xtr-dotenv) | Layered `.env` files loaded into the environment, and the same layers behind a typed settings model. |
 | [xtr-event-dispatcher](packages/xtr-event-dispatcher) | Events dispatched to listeners and subscribers by priority, any of them able to stop the rest. |
@@ -134,7 +136,16 @@ graph LR
     webprofiler --> di
     webprofiler --> httpmsgcon
     webprofiler --> jinja
+    webprofiler --> csp
+    csp[xtr-csp] --> httpkernel
+    csp --> di
+    csp --> events
+    csp --> eventcon
+    csp --> httpmsgcon
+    csp --> logcon
     jinja[xtr-jinja] --> di
+    asset[xtr-asset] --> di
+    asset --> clock
     jinja --> clock
     httpfoundation[xtr-http-foundation] --> httpmsgcon
     httpfoundation --> clock

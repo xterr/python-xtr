@@ -1,0 +1,43 @@
+{#-
+  The layout every page of the shop extends.
+
+  The frontend build is loaded through its entry, `src/main.ts`: its stylesheets in the head,
+  its module script — with a preload of each chunk it imports — at the end of the body, every
+  tag carrying the request's nonce, and the scripts the integrity hash the build wrote. Other files are
+  asked for by name, from the package that holds them: the logo from the build, the icon and
+  the web manifest from the unbuilt static files, the catalogue from the CDN.
+-#}
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} — The Bookshop</title>
+  {# Before anything paints, mark the page as running scripts and hide what needs them until
+     then. Both are the same on every page, so the policy allows them by their hashes. #}
+  {%+ csp_script %}<script>document.documentElement.classList.replace("no-js", "js");</script>{% endcsp_script +%}
+  {%+ csp_style %}<style>.no-js [data-requires-js] { display: none; }</style>{% endcsp_style +%}
+  {# Where the code the build wrote reads the request's nonce from, for the preloads it adds
+     to the page as a chunk is imported — and, from the dev server, the stylesheets. #}
+  <meta property="csp-nonce" nonce="{{ csp_nonce('script') }}">
+  <meta name="build" content="{{ asset_version('src/main.ts') }}">
+  <link rel="icon" href="{{ asset('favicon.svg', 'static') }}" type="image/svg+xml">
+  <link rel="manifest" href="{{ asset('site.webmanifest', 'static') }}">
+  {{ entry_link_tags("src/main.ts") }}
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <img src="{{ asset('src/images/logo.svg') }}" alt="" width="40" height="40">
+    <span>The Bookshop</span>
+  </header>
+  <main>
+{% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <a href="{{ asset('catalogue.pdf', 'cdn') }}">The printable catalogue</a>
+  </footer>
+  {{ entry_script_tags("src/main.ts") }}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

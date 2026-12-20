@@ -1,0 +1,54 @@
+{
+  "_webauthn-DznXIxUe.js": {
+    "file": "assets/webauthn-DznXIxUe.js",
+    "name": "webauthn",
+    "integrity": "sha384-4Jh1NmMCOMlqdc7H7VVpP3F3ixYsbMppRkjDoiftosKb7+tvrwxi7rEOefYwKr7a"
+  },
+  "src/account.ts": {
+    "file": "assets/account-DcvC8kYF.js",
+    "name": "account",
+    "src": "src/account.ts",
+    "isEntry": true,
+    "imports": [
+      "_webauthn-DznXIxUe.js"
+    ],
+    "integrity": "sha384-4zIOk659ieyS0xfW6TnlBfdxglI6dFZcMCsdcrVJP3jfuwAF7iziu0APWEITokE/"
+  },
+  "src/images/key.svg": {
+    "file": "assets/key-D-j1qyap.svg",
+    "src": "src/images/key.svg"
+  },
+  "src/images/logo.svg": {
+    "file": "assets/logo-BthHRAfZ.svg",
+    "src": "src/images/logo.svg"
+  },
+  "src/main.ts": {
+    "file": "assets/main-ADYi8Pd-.js",
+    "name": "main",
+    "src": "src/main.ts",
+    "isEntry": true,
+    "imports": [
+      "_webauthn-DznXIxUe.js"
+    ],
+    "dynamicImports": [
+      "src/sign-in.ts"
+    ],
+    "css": [
+      "assets/main-CuyNpZaR.css"
+    ],
+    "assets": [
+      "assets/key-D-j1qyap.svg"
+    ],
+    "integrity": "sha384-j+EzdAKqz/9ZL0/9yO4mkyWYOxDhsiagucTtw1HyYl8IKVGoLsoKQ2C6L73DadU+"
+  },
+  "src/sign-in.ts": {
+    "file": "assets/sign-in-gKd6HdGz.js",
+    "name": "sign-in",
+    "src": "src/sign-in.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_webauthn-DznXIxUe.js"
+    ],
+    "integrity": "sha384-lyiz3D21v6IbpHvreGddeYG8K+ZlUJYU+/d38rESN7zG0snNUhFJURXUQ9AGbn9c"
+  }
+}

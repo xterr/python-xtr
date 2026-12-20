@@ -79,6 +79,9 @@ def test_it_reads_every_entry_an_application_lists() -> None:
         "xtr_security_webauthn.bundle:WebauthnBundle",
         "xtr_web_profiler.bundle:WebProfilerBundle",
         "xtr_translation.bundle:TranslationBundle",
+        "xtr_asset.bundle:AssetBundle",
+        "xtr_csp.bundle:CspBundle",
+        "xtr_jinja.bundle:JinjaBundle",
     ]
 
 

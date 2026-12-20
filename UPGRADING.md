@@ -1,5 +1,109 @@
 # Upgrading
 
+## To 7.12
+
+7.12 answers a failure nothing answered inside the request lifecycle, so error pages get the
+same response headers as every other page. Every package moves to 7.12 together; only the
+changes below are ones you can observe.
+
+### xtr-http-kernel
+
+- An `Exception` raised before the response started, which no `ExceptionEvent` listener
+  answered, is now answered by the lifecycle itself, then raised on as before — the server still
+  logs it, and a test client that raises application exceptions still raises it. The response is
+  the one the framework's own error handling would have sent: the traceback page when the
+  application runs with `debug=True`, else the application's handler for `500` or `Exception` —
+  the last registered — else plain `Internal Server Error`. Where it was sent from outside the
+  lifecycle, it now goes through `ResponseEvent`: it carries the request id (`X-Request-Id`),
+  `X-Debug-Token` when the profiler is on, and every header a response listener writes.
+- Every `ResponseEvent` listener therefore now also runs on those 500s: the session is saved, the
+  firewall's security context is stored, remember-me cookies are set or cleared, the
+  trusted-device cookie is written, and the profiler collects the 500 at the response and names
+  it on the response. Two-factor preparation is the one that holds back — see
+  [xtr-security-two-factor](#xtr-security-two-factor) below. A listener that assumed a response
+  event meant success checks `event.status_code`.
+- The application's handler for `500` or `Exception` (`@app.exception_handler(Exception)`) now
+  runs twice per failure: once inside the lifecycle, building the answer, and once more when the
+  framework's outermost error handling sees the failure raised on — after `TerminateEvent`,
+  outside the request's unit of work, its return value dropped because the response already
+  left. Such a handler must not resolve scoped services, nor do anything it cannot do twice; to
+  answer a failure inside the unit of work, exactly once, answer it from an `ExceptionEvent`
+  listener. See
+  [Failures nothing answered](packages/xtr-http-kernel/README.md#failures-nothing-answered).
+- An enforced content security policy now applies to the debug traceback page as to any page:
+  one allowing no inline style and script leaves it unstyled, every frame shown.
+- A `RequestEvent` listener that raises, and a response a request listener answered with that
+  raises — a built file served while its manifest is half-written, say — now fail as the
+  application does: the failure is dispatched to `ExceptionEvent`, whose listeners may answer
+  it, and one nothing answered gets the lifecycle's 500, with the headers above, before it is
+  raised on. Before, the lifecycle announced neither, and both left as the framework's bare
+  500. A request listener's own read past `max_body_size` is now announced to `ExceptionEvent`
+  too, and is still answered 413.
+- Unchanged: a cancellation, an interrupt or an exit, a failure once the response started, and
+  an HTTP exception raised past the framework's handling of them — a read past `max_body_size`
+  is still answered 413 — go on as they did.
+
+### xtr-security-http
+
+- A request that failed with nothing answering it now keeps the security state it reached, on the
+  lifecycle's own 500: the firewall stores the request's token into the session — or removes it,
+  after a logout or a deauthentication — and the session is saved. A fresh or rotated session is
+  saved too, its cookie sent on the 500; before, the session such a request started was dropped.
+- A remember-me cookie the request staged leaves on that 500 as well. A persistent series whose
+  value the request spent sends the browser the new one; before, the browser kept presenting the
+  spent value, which — without a token verifier accepting it — was read as a stolen cookie, the
+  series dropped and the user signed out.
+- `Firewall.on_request` takes the event alone: its `name` and `dispatcher` arguments are gone. A
+  failure the chain raises now always goes on out of it, and the request lifecycle announces it
+  on `ExceptionEvent` — once, so it is logged once — and sends what a listener answered; before,
+  the firewall dispatched the exception event itself and set the answer on the `RequestEvent`.
+  A served application sees the same answers. A test driving the firewall by hand, with a
+  dispatcher but no lifecycle, now sees every failure raised: serve the request through
+  `RequestLifecycleMiddleware` to have it answered.
+
+### xtr-security-two-factor
+
+- A provider asked to be prepared as the response is decided — with `prepare_on_login` or
+  `prepare_on_access_denied` — is no longer prepared when the response is a server error, status
+  500 or above, the lifecycle's own 500 included: a request that failed sends no code. The
+  provider stays unprepared on the pending sign-in the session keeps, and the code form prepares
+  it when it is shown.
+- The trusted-device cookie a request staged leaves on the lifecycle's own 500, so the browser
+  holds the validator its record was rotated to.
+
+### xtr-asset
+
+- New package. It gives the URLs of the files a frontend build wrote, from the build's manifest,
+  the tags that load a Vite entry point, and hands out the built files from the application. It
+  adds the `asset`, `asset_version`, `asset_integrity`, `entry_script_tags` and `entry_link_tags`
+  functions to [xtr-jinja](packages/xtr-jinja/README.md) templates, and the `assets:check` and
+  `debug:assets` commands. To add it to an application, follow
+  [Use in an application](packages/xtr-asset/README.md#use-in-an-application).
+
+### xtr-csp
+
+- New package. It writes a content security policy, with a nonce for each request, and the other
+  browser security headers on every response, error pages included, and receives violation
+  reports. It adds the `csp_nonce` function and the `{% csp_script %}` and `{% csp_style %}` tags
+  to [xtr-jinja](packages/xtr-jinja/README.md) templates. To add it to an application, follow
+  [Use in an application](packages/xtr-csp/README.md#use-in-an-application).
+
+### xtr-web-profiler
+
+- The package now depends on [xtr-csp](packages/xtr-csp/README.md), which comes with it; its
+  bundle does not, and need not be listed.
+- `xtr_web_profiler.csp` is removed, with `ContentSecurityPolicyHandler`, `NonceGenerator`,
+  `CSP_HEADERS`, `SCRIPT_NONCE_HEADER` and `STYLE_NONCE_HEADER`: the toolbar merges its nonce
+  with `xtr_csp.Policy.merge_into` and makes it with `xtr_csp.NonceGenerator`. The bundle no
+  longer registers either service, and `WebDebugToolbarMiddleware` and
+  `WebDebugToolbarMiddlewareFactory` no longer take a `csp` argument, nor does the middleware have
+  a `csp` property.
+- The toolbar's script and style share one nonce. On a page whose policy xtr-csp's bundle sent
+  with a nonce, that is the page's own, read from the request's state, so the policy names no
+  second one; otherwise a fresh one, now 22 URL-safe characters where it was 32 hexadecimal ones.
+- A redirect shown as a page by `intercept_redirects` now has the toolbar's nonce added to the
+  policy it carries, as any page drawn into does; the toolbar on it was blocked before.
+
 ## To 7.11
 
 7.11 adds xtr-jinja, the template environment and loader the packages render through, and

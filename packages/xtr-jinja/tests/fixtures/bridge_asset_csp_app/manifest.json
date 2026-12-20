@@ -1,0 +1,24 @@
+{
+  "_shared-B2.js": {
+    "file": "assets/shared-B2.js",
+    "css": [
+      "assets/shared-B2.css"
+    ]
+  },
+  "src/logo.svg": {
+    "file": "assets/logo-E5.svg",
+    "src": "src/logo.svg"
+  },
+  "src/main.ts": {
+    "file": "assets/main-A1.js",
+    "src": "src/main.ts",
+    "isEntry": true,
+    "imports": [
+      "_shared-B2.js"
+    ],
+    "css": [
+      "assets/main-A1.css"
+    ],
+    "integrity": "sha384-TEST"
+  }
+}

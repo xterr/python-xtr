@@ -8,7 +8,8 @@ listener that writes it, the authenticator that spends it, and the switch
 step that changes the user under the request's own feet.
 
 Two more pages name the strength their access rule asks of a caller, so a
-test can read how far a remembered login reaches.
+test can read how far a remembered login reaches; one more fails, so a test
+can read what a failure's 500 carries.
 """
 
 from __future__ import annotations
@@ -75,6 +76,13 @@ async def home(
         f"<p>{user.get_user_identifier()}</p>".encode(),
     )
     return response.with_header("content-type", "text/html")
+
+
+@app.get("/broken")
+async def broken_page() -> Response:
+    """A protected page whose handling fails, with nothing answering the failure."""
+    message = "the page broke"
+    raise RuntimeError(message)
 
 
 @app.get("/visits")

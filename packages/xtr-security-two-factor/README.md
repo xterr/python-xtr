@@ -861,7 +861,9 @@ context — and leaves every other request alone:
   of the code; every other ask once the response is decided — `prepare_two_factor_provider`, a
   listener of the response at 16. Both are filled by the container per call, prepare before the
   session keeps the token, and record the provider prepared on the pending token: once per sign-in,
-  a provider whose message could not be sent included.
+  a provider whose message could not be sent included. A response that is a server error, status
+  500 or above, prepares nothing — a request that failed sends no code — and leaves the provider
+  for the code form to prepare when it is shown.
 
 The page rendering the form takes what it shows through the `TwoFactorForm` route marker:
 

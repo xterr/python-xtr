@@ -334,16 +334,19 @@ dependencies = [
     { name = "fastapi" },
     { name = "pydantic" },
     { name = "uvicorn" },
+    { name = "xtr-asset" },
     { name = "xtr-cache" },
     { name = "xtr-cache-contracts" },
     { name = "xtr-clock" },
     { name = "xtr-console" },
+    { name = "xtr-csp" },
     { name = "xtr-dependency-injection" },
     { name = "xtr-dotenv" },
     { name = "xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts" },
     { name = "xtr-http-foundation" },
     { name = "xtr-http-kernel" },
+    { name = "xtr-jinja" },
     { name = "xtr-lock" },
     { name = "xtr-logging" },
     { name = "xtr-logging-contracts" },
@@ -383,16 +386,19 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.143.1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "uvicorn", specifier = ">=0.45" },
+    { name = "xtr-asset", editable = "../../packages/xtr-asset" },
     { name = "xtr-cache", editable = "../../packages/xtr-cache" },
     { name = "xtr-cache-contracts", editable = "../../packages/xtr-cache-contracts" },
     { name = "xtr-clock", editable = "../../packages/xtr-clock" },
     { name = "xtr-console", editable = "../../packages/xtr-console" },
+    { name = "xtr-csp", editable = "../../packages/xtr-csp" },
     { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
     { name = "xtr-dotenv", editable = "../../packages/xtr-dotenv" },
     { name = "xtr-event-dispatcher", editable = "../../packages/xtr-event-dispatcher" },
     { name = "xtr-event-dispatcher-contracts", editable = "../../packages/xtr-event-dispatcher-contracts" },
     { name = "xtr-http-foundation", editable = "../../packages/xtr-http-foundation" },
     { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
+    { name = "xtr-jinja", editable = "../../packages/xtr-jinja" },
     { name = "xtr-lock", editable = "../../packages/xtr-lock" },
     { name = "xtr-logging", editable = "../../packages/xtr-logging" },
     { name = "xtr-logging-contracts", editable = "../../packages/xtr-logging-contracts" },
@@ -1667,6 +1673,43 @@ dev = [
 ]
 
 [[package]]
+name = "xtr-asset"
+version = "7.11.1"
+source = { editable = "../../packages/xtr-asset" }
+dependencies = [
+    { name = "markupsafe" },
+    { name = "starlette" },
+    { name = "xtr-clock" },
+    { name = "xtr-dependency-injection", extra = ["fastapi"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "markupsafe", specifier = ">=2.1" },
+    { name = "starlette", specifier = ">=1.6" },
+    { name = "xtr-clock", editable = "../../packages/xtr-clock" },
+    { name = "xtr-dependency-injection", extras = ["fastapi"], editable = "../../packages/xtr-dependency-injection" },
+    { name = "xtr-storage", marker = "extra == 'storage'", editable = "../../packages/xtr-storage" },
+]
+provides-extras = ["storage"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-console", editable = "../../packages/xtr-console" },
+    { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
+    { name = "xtr-jinja", editable = "../../packages/xtr-jinja" },
+    { name = "xtr-storage", editable = "../../packages/xtr-storage" },
+    { name = "xtr-web-profiler", editable = "../../packages/xtr-web-profiler" },
+]
+
+[[package]]
 name = "xtr-cache"
 version = "7.11.1"
 source = { editable = "../../packages/xtr-cache" }
@@ -1778,12 +1821,53 @@ dev = [
 ]
 
 [[package]]
+name = "xtr-csp"
+version = "7.11.1"
+source = { editable = "../../packages/xtr-csp" }
+dependencies = [
+    { name = "xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-kernel" },
+    { name = "xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
+    { name = "xtr-event-dispatcher", editable = "../../packages/xtr-event-dispatcher" },
+    { name = "xtr-event-dispatcher-contracts", editable = "../../packages/xtr-event-dispatcher-contracts" },
+    { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
+    { name = "xtr-http-message-contracts", editable = "../../packages/xtr-http-message-contracts" },
+    { name = "xtr-logging-contracts", editable = "../../packages/xtr-logging-contracts" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anyio", specifier = ">=4.10" },
+    { name = "basedpyright", specifier = ">=1.31.7" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.14.7" },
+    { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-jinja", editable = "../../packages/xtr-jinja" },
+    { name = "xtr-logging", editable = "../../packages/xtr-logging" },
+]
+
+[[package]]
 name = "xtr-dependency-injection"
 version = "7.11.1"
 source = { editable = "../../packages/xtr-dependency-injection" }
 dependencies = [
     { name = "wireup" },
     { name = "xtr-service-contracts" },
+]
+
+[package.optional-dependencies]
+fastapi = [
+    { name = "fastapi" },
 ]
 
 [package.metadata]
@@ -2109,7 +2193,9 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "ruff", specifier = ">=0.14.7" },
     { name = "ty", specifier = ">=0.0.83" },
+    { name = "xtr-asset", editable = "../../packages/xtr-asset" },
     { name = "xtr-console", editable = "../../packages/xtr-console" },
+    { name = "xtr-csp", editable = "../../packages/xtr-csp" },
     { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
     { name = "xtr-security", editable = "../../packages/xtr-security" },
     { name = "xtr-security-core", editable = "../../packages/xtr-security-core" },
@@ -3050,6 +3136,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "markupsafe" },
     { name = "starlette" },
+    { name = "xtr-csp" },
     { name = "xtr-dependency-injection" },
     { name = "xtr-http-kernel" },
     { name = "xtr-http-message-contracts" },
@@ -3062,6 +3149,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=2.1" },
     { name = "starlette", specifier = ">=1.6" },
+    { name = "xtr-csp", editable = "../../packages/xtr-csp" },
     { name = "xtr-dependency-injection", editable = "../../packages/xtr-dependency-injection" },
     { name = "xtr-http-kernel", editable = "../../packages/xtr-http-kernel" },
     { name = "xtr-http-message-contracts", editable = "../../packages/xtr-http-message-contracts" },

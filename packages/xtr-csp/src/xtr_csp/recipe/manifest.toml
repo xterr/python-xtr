@@ -1,0 +1,25 @@
+# The recipe for xtr-csp: what *Use in an application* in the README takes, as
+# data. Keep the two in step — the README is the source.
+
+[bundles]
+# "<module>:<class>" = the environments it is listed with, exactly as in BUNDLES.
+"xtr_csp.bundle:CspBundle" = { all = true }
+
+[files]
+# Destination under the application package = template under this recipe.
+# The bundle's own defaults — nothing sent — with a strict starting policy
+# commented out, as the place the policy is written, as [notes] asks.
+"config/packages/csp.py" = "files/config/csp.py.tmpl"
+
+# No [env]: nothing is required.
+
+[gitignore]
+# Nothing of its own: the bundle writes no file.
+lines = []
+
+[notes]
+steps = [
+  "Write the policy in config/packages/csp.py — the commented starting policy is strict: with no configuration no header is sent.",
+  "To receive violation reports, include resources[\"csp_report\"] from a routes file and point report-uri, or reporting_endpoints plus report-to, at /_csp/report.",
+]
+check = ["<script> debug:bundles — csp is listed and active"]

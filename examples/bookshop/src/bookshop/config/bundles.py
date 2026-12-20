@@ -56,6 +56,17 @@ What each entry brings:
   say — and serves each profile under ``/_profiler``, which ``config/routes/dev/web_profiler.py``
   registers. Where the development dependencies are not installed, the kernel stands in for it,
   inactive there, as for ``MakerBundle``.
+- ``AssetBundle`` — the URLs of the files the frontend build under ``frontend/`` wrote, read
+  off its manifest; the tags a page loads an entry with; and the built files themselves,
+  handed out under ``/build`` (and the unbuilt ones under ``/static``) before routing. The
+  packages are named in ``config/packages/asset.py``.
+- ``CspBundle`` — the content security policy every response is sent, enforced and
+  report-only, with the request's nonce and the hashes its page asked for, and the other
+  security headers; written in ``config/packages/csp.py``. Its violation report endpoint is
+  served by ``config/routes/csp.py``.
+- ``JinjaBundle`` — the templates the shop's pages render, under ``templates/``; with the
+  asset and csp bundles active, they call ``asset()``, ``entry_script_tags()``,
+  ``csp_nonce()`` and the rest.
 
 Not listed, and active anyway:
 
@@ -65,12 +76,15 @@ Not listed, and active anyway:
 
 from __future__ import annotations
 
+from xtr_asset.bundle import AssetBundle
 from xtr_cache.bundle import CacheBundle
 from xtr_clock.bundle import ClockBundle
 from xtr_console.bundle import ConsoleBundle
+from xtr_csp.bundle import CspBundle
 from xtr_dotenv.bundle import DotenvBundle
 from xtr_event_dispatcher.bundle import EventDispatcherBundle
 from xtr_http_kernel.bundle import HttpKernelBundle
+from xtr_jinja.bundle import JinjaBundle
 from xtr_lock.bundle import LockBundle
 from xtr_logging.bundle import LoggingBundle
 from xtr_maker.bundle import MakerBundle
@@ -118,4 +132,7 @@ BUNDLES = {
     WebauthnBundle: {"all": True},
     WebProfilerBundle: {"dev": True},
     TranslationBundle: {"all": True},
+    AssetBundle: {"all": True},
+    CspBundle: {"all": True},
+    JinjaBundle: {"all": True},
 }

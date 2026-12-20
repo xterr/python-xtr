@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from xtr_event_dispatcher import SubscribedEvents
-    from xtr_event_dispatcher_contracts import EventDispatcherInterface
 
     from xtr_security_http.firewall_map_interface import FirewallMapInterface
 
@@ -61,17 +60,15 @@ class Firewall(EventSubscriberInterface):
     finish phase puts the reference away. The carrier is one object per
     request, so nothing one request parked reaches another.
 
-    A failure the chain raises at the request is announced on the same
-    lifecycle: the exception event is dispatched, and whichever listener
-    answers it — the matched firewall's stored listener first, the
-    listeners that only observe the failure after it — has its response
-    set on the request's event, so the request is answered rather than
-    failing. A failure no listener answers is raised as it was raised: the
-    steps after the one that failed — the access decision among them — never
-    ran, so letting the request go on would hand the route a request nobody
-    decided about. The firewall fails closed, and the request fails with the
-    error. A caller driving the events by hand, with no dispatcher handed to
-    ``on_request``, sees every failure raise as it was raised.
+    A failure the chain raises at the request is raised as it was raised:
+    the steps after the one that failed — the access decision among them —
+    never run, so letting the request go on would hand the route a request
+    nobody decided about. The firewall fails closed. The request lifecycle
+    announces the failure on the exception event, once, as it does a failure
+    of any request listener: whichever listener answers it — the matched
+    firewall's stored listener first, the listeners that only observe the
+    failure after it — answers the request, and a failure none answers fails
+    the request with the error.
 
     The kernel has one lifecycle per request — no request is handled inside
     another — so the main-request-only guard the upstream subscriber opens
@@ -106,12 +103,7 @@ class Firewall(EventSubscriberInterface):
             FinishRequestEvent: "on_finish_request",
         }
 
-    async def on_request(
-        self,
-        event: RequestEvent,
-        name: str | None = None,
-        dispatcher: EventDispatcherInterface | None = None,
-    ) -> None:
+    async def on_request(self, event: RequestEvent) -> None:
         """Run the chain of the firewall that matched the event's request.
 
         A request no firewall claims runs nothing: no chain, nothing parked,
@@ -122,15 +114,10 @@ class Firewall(EventSubscriberInterface):
 
         Args:
             event: The request the lifecycle announced.
-            name: The name the event was dispatched under; unused.
-            dispatcher: Where a failure the chain raises is announced. The
-                dispatcher passes itself; a caller driving the events by
-                hand leaves it out and sees the failure raise.
 
         Raises:
-            Exception: Whatever a step raised, when no listener answered it.
+            Exception: Whatever a step raised, for the lifecycle to announce.
         """
-        del name
         context = await self._firewall_map.match(event.request)
         if context is None:
             return
@@ -142,21 +129,12 @@ class Firewall(EventSubscriberInterface):
                 context.exception_listener
             )
         asked = event.request.with_attribute(SecurityRequestAttributes.STATE_BAG, event.state)
-        try:
-            for step in _chain_with_logout(context.listeners, context.logout_listener):
-                if await step.supports(asked) is False:
-                    continue
-                await step.authenticate(event)
-                if event.response is not None:
-                    break
-        except Exception as error:
-            if dispatcher is None:
-                raise
-            failure = ExceptionEvent(event.request, event.state, error)
-            _ = await dispatcher.dispatch(failure)
-            if failure.response is None:
-                raise
-            event.set_response(failure.response)
+        for step in _chain_with_logout(context.listeners, context.logout_listener):
+            if await step.supports(asked) is False:
+                continue
+            await step.authenticate(event)
+            if event.response is not None:
+                break
 
     async def on_exception(self, event: ExceptionEvent) -> None:
         """Route the failure to the listener of the firewall that ran the request.

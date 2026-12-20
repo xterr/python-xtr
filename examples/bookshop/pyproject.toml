@@ -11,15 +11,21 @@ dependencies = [
     # 0.45 is the first release that can start each request in a context of its own,
     # which the web entry point asks for.
     "uvicorn>=0.45",
+    # The frontend: the Vite build under frontend/ (its output committed in public/build) read
+    # through its manifest and handed out by the application, the pages rendered from Jinja
+    # templates, and the content security policy and security headers every response carries.
+    "xtr-asset",
     "xtr-cache",
     "xtr-cache-contracts",
     "xtr-clock",
     "xtr-console",
+    "xtr-csp",
     "xtr-dependency-injection",
     "xtr-dotenv",
     "xtr-event-dispatcher",
     "xtr-event-dispatcher-contracts",
     "xtr-http-kernel",
+    "xtr-jinja",
     "xtr-lock",
     "xtr-logging",
     "xtr-logging-contracts",
@@ -100,10 +106,12 @@ module-name = ["bookshop", "fulltext"]
 # every xtr package is taken from the working tree, editable, so a change in
 # packages/ is visible here at once.
 [tool.uv.sources]
+xtr-asset                = { path = "../../packages/xtr-asset", editable = true }
 xtr-cache                = { path = "../../packages/xtr-cache", editable = true }
 xtr-cache-contracts      = { path = "../../packages/xtr-cache-contracts", editable = true }
 xtr-clock                = { path = "../../packages/xtr-clock", editable = true }
 xtr-console              = { path = "../../packages/xtr-console", editable = true }
+xtr-csp                  = { path = "../../packages/xtr-csp", editable = true }
 xtr-dependency-injection = { path = "../../packages/xtr-dependency-injection", editable = true }
 xtr-dotenv               = { path = "../../packages/xtr-dotenv", editable = true }
 xtr-event-dispatcher     = { path = "../../packages/xtr-event-dispatcher", editable = true }

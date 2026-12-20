@@ -131,12 +131,12 @@ def _request_event(cookie_session_id: str | None = None) -> RequestEvent:
     return RequestEvent(request, {})
 
 
-def _response_event(state: dict[str, object]) -> ResponseEvent:
-    """Return a response event over the same state bag the request half used."""
+def _response_event(state: dict[str, object], status: int = 200) -> ResponseEvent:
+    """Return a ``status`` response event over the same state bag the request half used."""
     return ResponseEvent(
         make_message(path="/account"),
         state,
-        200,
+        status,
         MutableHeaders(),
     )
 
@@ -695,6 +695,31 @@ async def test_the_response_half_removes_the_key_of_an_anonymous_request() -> No
     storage.set_token(None)
 
     await listener.on_response(_response_event(state))
+
+    parked = security_state_of(state).attributes[SecurityRequestAttributes.SESSION]
+    assert isinstance(parked, Session)
+    assert await parked.get(_MAIN_KEY) is None
+
+
+async def test_a_server_error_still_removes_the_key_of_a_request_that_ended_anonymous() -> None:
+    """A logout or a deauthentication a failure followed is kept all the same.
+
+    Left as it was, the session would hand the next request the token this
+    one dropped, and the browser would still be signed in.
+    """
+    session_storage = MemorySessionStorage()
+    session_id = await _session_holding(
+        session_storage, _MAIN_KEY, _kept(_token(InMemoryUser("ada")))
+    )
+    storage = TokenStorage()
+    provider = _FakeProvider(refreshed=InMemoryUser("ada"))
+    listener = _listener((provider,), session_storage=session_storage, storage=storage)
+    request_event = _request_event(session_id)
+    await listener.authenticate(request_event)
+    state: dict[str, object] = dict(request_event.state)
+    storage.set_token(None)
+
+    await listener.on_response(_response_event(state, 500))
 
     parked = security_state_of(state).attributes[SecurityRequestAttributes.SESSION]
     assert isinstance(parked, Session)

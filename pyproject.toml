@@ -16,10 +16,12 @@ xtr-cache                = { workspace = true }
 xtr-ai                   = { workspace = true }
 xtr-ai-orm-conversation-store = { workspace = true }
 xtr-amqp-messenger       = { workspace = true }
+xtr-asset                = { workspace = true }
 xtr-cache-contracts      = { workspace = true }
 xtr-clock                = { workspace = true }
 xtr-cli                  = { workspace = true }
 xtr-console              = { workspace = true }
+xtr-csp                  = { workspace = true }
 xtr-dependency-injection = { workspace = true }
 xtr-dotenv               = { workspace = true }
 xtr-event-dispatcher     = { workspace = true }

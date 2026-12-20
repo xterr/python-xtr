@@ -1,0 +1,154 @@
+{#
+  The entry points this request loaded, the tags each wrote, and every asset path it resolved.
+
+  An entry is written down once its tags are, with the dev server they load from when the
+  application runs in debug mode and that server answered; otherwise they load the build. An
+  entry whose tags the response had already wrote none. A lookup is a path resolved through
+  the asset packages — by a template's `asset()`, or for each file an entry's tags load —
+  with the package it went to and what it resolved to.
+#}
+{% block toolbar %}
+{% from "@web_profiler/profiler/toolbar_item.html.j2" import toolbar_item %}
+{% set entries = collector.data.get("entries") or [] %}
+{% set tags = collector.data.get("tag_count") or 0 %}
+{% set lookups = collector.data.get("lookup_count") or 0 %}
+{% set icon %}
+<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 1.6l5.6 3.1v6.6L8 14.4l-5.6-3.1V4.7z"></path>
+  <path d="M2.4 4.7L8 7.8l5.6-3.1M8 7.8v6.6"></path>
+</svg>
+<span class="xtr-toolbar-value">{{ tags }}</span>
+<span class="xtr-toolbar-sep">·</span>
+<span class="xtr-toolbar-value">{{ lookups }}</span>
+{% endset %}
+{% set text %}
+<dl class="xtr-toolbar-rows">
+  <dt>Entries</dt><dd>{{ entries|length }}</dd>
+  <dt>Tags</dt><dd>{{ tags }}</dd>
+  <dt>Lookups</dt><dd>{{ lookups }}</dd>
+  <dt>Loaded from</dt><dd>{{ "the dev server" if collector.data.get("dev_server") else "the build" }}</dd>
+</dl>
+{% endset %}
+{{ toolbar_item(collector.name, icon, text, link=panel_url(collector.name)) }}
+{% endblock %}
+
+{% block menu %}
+<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 1.6l5.6 3.1v6.6L8 14.4l-5.6-3.1V4.7z"></path>
+  <path d="M2.4 4.7L8 7.8l5.6-3.1M8 7.8v6.6"></path>
+</svg>
+<span class="xtr-menu-label">Assets</span>
+<span class="xtr-menu-count">{{ collector.data.get("tag_count") or 0 }}</span>
+{% endblock %}
+
+{% block panel %}
+{% set entries = collector.data.get("entries") or [] %}
+{% set lookups = collector.data.get("lookups") or [] %}
+<h1 class="xtr-panel-title">Assets</h1>
+<section class="xtr-card">
+  <div class="xtr-card-body">
+    <table class="xtr-table xtr-table-key">
+      <tbody>
+        <tr><td>Entries</td><td class="xtr-cell-mono">{{ entries|length }}</td></tr>
+        <tr><td>Tags</td><td class="xtr-cell-mono">{{ collector.data.get("tag_count") or 0 }}</td></tr>
+        <tr><td>Lookups</td><td class="xtr-cell-mono">{{ collector.data.get("lookup_count") or 0 }}</td></tr>
+        <tr><td>Loaded from</td><td class="xtr-cell-mono">{{ "the dev server" if collector.data.get("dev_server") else "the build" }}</td></tr>
+      </tbody>
+    </table>
+    <p class="xtr-card-note">
+      Entries load from their package's dev server only while the application runs in debug
+      mode and that server answers; a content security policy must then let the page load
+      scripts from it, and connect to it.
+    </p>
+  </div>
+</section>
+<section class="xtr-card xtr-card-flush">
+  <header class="xtr-card-head">
+    <h2 class="xtr-card-title">Entry tags</h2>
+    <span class="xtr-card-note">every entry point the response loaded, in the order written</span>
+  </header>
+  {% if entries %}
+  <div class="xtr-scroll">
+    <table class="xtr-table">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Entry</th>
+          <th scope="col">Package</th>
+          <th scope="col">Tags</th>
+          <th scope="col">From</th>
+          <th scope="col">Written</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        {% set written = entry.get("tags") or [] %}
+        <tr>
+          <td class="xtr-cell-num">{{ loop.index }}</td>
+          <td class="xtr-cell-mono xtr-break">{{ entry.get("entry") }}</td>
+          <td class="xtr-cell-mono">{{ entry.get("package") or "default" }}</td>
+          <td class="xtr-cell-tight"><span class="xtr-badge">{{ entry.get("kind") }}</span></td>
+          <td class="xtr-cell-mono xtr-break">
+            {% if entry.get("dev_server") %}
+            <span class="xtr-badge xtr-badge-violet">dev server</span> {{ entry.get("dev_server") }}
+            {% else %}
+            <span class="xtr-badge xtr-badge-green">build</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if written %}
+            <pre class="xtr-code">{{ written|join("\n") }}</pre>
+            {% else %}
+            <span class="xtr-dump-null">none: the response had them already</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="xtr-empty">This response loaded no entry point.</p>
+  {% endif %}
+</section>
+<section class="xtr-card xtr-card-flush">
+  <header class="xtr-card-head">
+    <h2 class="xtr-card-title">Lookups</h2>
+    <span class="xtr-card-note">every path resolved through the asset packages, in the order asked</span>
+  </header>
+  {% if lookups %}
+  <div class="xtr-scroll">
+    <table class="xtr-table">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Asked</th>
+          <th scope="col">Path</th>
+          <th scope="col">Package</th>
+          <th scope="col">Answer</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lookup in lookups %}
+        <tr>
+          <td class="xtr-cell-num">{{ loop.index }}</td>
+          <td class="xtr-cell-tight"><span class="xtr-badge">{{ lookup.get("method") }}</span></td>
+          <td class="xtr-cell-mono xtr-break">{{ lookup.get("path") }}</td>
+          <td class="xtr-cell-mono">{{ lookup.get("package") or "—" }}</td>
+          <td class="xtr-cell-mono xtr-break">{{ lookup.get("answer") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="xtr-empty">This request resolved no asset path.</p>
+  {% endif %}
+  <p class="xtr-card-foot">
+    <span class="xtr-badge">url</span> the versioned URL a template's <code>asset()</code> writes;
+    <span class="xtr-badge">version</span> the version alone;
+    <span class="xtr-badge">base_url</span> the URL never versioned, as an entry's tags load
+    each built file. A package of <code>—</code> is a default one registered under no name.
+  </p>
+</section>
+{% endblock %}

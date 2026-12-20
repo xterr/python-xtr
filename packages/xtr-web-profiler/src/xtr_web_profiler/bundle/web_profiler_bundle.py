@@ -24,8 +24,6 @@ from xtr_http_kernel.profiler import Profiler  # noqa: TC002 — read at runtime
 from xtr_jinja.bundle import JinjaBundle
 
 from xtr_web_profiler.controller.profiler_controller import ProfilerController
-from xtr_web_profiler.csp.content_security_policy_handler import ContentSecurityPolicyHandler
-from xtr_web_profiler.csp.nonce_generator import NonceGenerator
 from xtr_web_profiler.profiler.template_manager import TemplateManager
 from xtr_web_profiler.templating.web_profiler_extension import WebProfilerExtension
 
@@ -89,8 +87,6 @@ class WebProfilerBundle(Bundle[WebProfilerConfig]):
         project_dir = Path(str(builder.get_parameter("kernel.project_dir")))
         # An extension the jinja bundle finds by its class, and hands to its environment.
         _ = services.set(_extension(config.file_link_format))
-        _ = services.set(NonceGenerator)
-        _ = services.set(_csp_handler)
         if profiling:
             _ = services.set(_template_manager)
             _ = services.set(_controller(project_dir))
@@ -112,10 +108,6 @@ def _extension(file_link_format: str | None) -> Callable[[], WebProfilerExtensio
         return WebProfilerExtension(file_link_format)
 
     return extension
-
-
-def _csp_handler(generator: NonceGenerator) -> ContentSecurityPolicyHandler:
-    return ContentSecurityPolicyHandler(generator)
 
 
 def _template_manager(
@@ -142,10 +134,8 @@ def _unprofiled_controller(project_dir: Path) -> Callable[[Environment], Profile
 
 def _middleware_factory(
     config: WebProfilerConfig,
-) -> Callable[[TemplateManager, ContentSecurityPolicyHandler], WebDebugToolbarMiddlewareFactory]:
-    def middleware_factory(
-        manager: TemplateManager, csp: ContentSecurityPolicyHandler
-    ) -> WebDebugToolbarMiddlewareFactory:
-        return WebDebugToolbarMiddlewareFactory(config, manager, csp)
+) -> Callable[[TemplateManager], WebDebugToolbarMiddlewareFactory]:
+    def middleware_factory(manager: TemplateManager) -> WebDebugToolbarMiddlewareFactory:
+        return WebDebugToolbarMiddlewareFactory(config, manager)
 
     return middleware_factory

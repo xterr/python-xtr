@@ -14,8 +14,8 @@ from xtr_security_two_factor.trusted_device.trusted_device_cookie_listener impor
 )
 
 
-def _response(bag: dict[str, object]) -> ResponseEvent:
-    return ResponseEvent(a_request(), bag, 302, MutableHeaders({"Set-Cookie": "session=1"}))
+def _response(bag: dict[str, object], status: int = 302) -> ResponseEvent:
+    return ResponseEvent(a_request(), bag, status, MutableHeaders({"Set-Cookie": "session=1"}))
 
 
 def test_the_listener_writes_at_the_remember_me_cookies_stage() -> None:
@@ -34,6 +34,22 @@ def test_a_staged_cookie_is_appended_beside_the_others() -> None:
 
     assert event.headers.getlist("set-cookie") == ["session=1", cookie.header_value()]
     assert take_staged_cookie(bag) is None
+
+
+def test_a_staged_cookie_leaves_with_a_server_error_too() -> None:
+    """The record already holds the validator the cookie carries.
+
+    Held back, the browser would present the validator the record replaced,
+    and once the grace ran out that reads as a copied cookie: every browser of
+    the user forgotten. A cleared cookie must leave as well, or a forgotten
+    browser keeps presenting it.
+    """
+    cookie = TrustedDeviceCookie("trusted", "rotated")
+    event = _response({"_xtr_two_factor_trusted_device_cookie": cookie}, 500)
+
+    TrustedDeviceCookieListener().on_kernel_response(event)
+
+    assert event.headers.getlist("set-cookie") == ["session=1", cookie.header_value()]
 
 
 def test_a_request_that_staged_nothing_is_left_alone() -> None:
