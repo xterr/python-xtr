@@ -1,6 +1,6 @@
 [project]
 name = "xtr-asset"
-version = "7.12.0"
+version = "7.12.1"
 description = "Asset URLs and tags from a build's manifest, and in-app delivery of the built files"
 readme = "README.md"
 requires-python = ">=3.14.4"

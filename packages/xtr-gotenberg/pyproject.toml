@@ -1,6 +1,6 @@
 [project]
 name = "xtr-gotenberg"
-version = "7.12.0"
+version = "7.12.1"
 description = "PDFs and screenshots made by a Gotenberg 9 server from HTML, URLs, Markdown and office documents, and every PDF operation it runs, through fluent builders with configured defaults, streamed results and processors."
 readme = "README.md"
 authors = [
