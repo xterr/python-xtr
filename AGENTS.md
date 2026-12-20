@@ -4,18 +4,28 @@ Rules for agents working in this repository.
 
 ## Tools — hard rule
 
-Read, search and change files only through the **jetbrains_pycharm** MCP:
+Read and change code through the **agent-lsp** MCP. Its tools answer from the language
+server, so they see what text search misses: re-exports, aliases, a name shadowed in one module.
 
-| Task | Use | Never |
+| Task | Use | Not |
 |---|---|---|
-| Read a file | `read_file` | `cat`, `head`, `sed -n`, the native Read |
-| Find files | `search_file`, `list_directory_tree` | `find`, `ls` |
-| Search code | `search_text`, `search_regex`, `search_symbol` | `grep`, `rg` |
-| Change or create files | `apply_patch`, `create_new_file`, `rename_refactoring` | `sed`, native Edit/Write, Python or shell patch scripts |
-| Check a file | `lint_files`, `get_file_problems` | — |
+| See a file's structure | `list_symbols` | reading the whole file |
+| Find a symbol by name | `find_symbol` | `grep` / `rg` across files |
+| Find every usage | `find_references` | `grep` for the name |
+| Understand a symbol | `inspect_symbol`, `explore_symbol` | reading the file |
+| What calls a function | `find_callers` | `grep` for the name |
+| Rename a symbol | `rename_symbol` | search and replace |
+| Replace a function body | `replace_symbol_body` | an edit matched on text |
+| Delete an unused symbol | `safe_delete_symbol` | deleting the lines |
 
-The shell is for running commands only: `uv`, the gate, `git`. If the MCP does not respond,
-say so before falling back to anything else.
+- Before editing a file, run `blast_radius` on it: every exported symbol with its callers, split
+  between tests and the rest.
+- Before applying an edit, run `preview_edit` to see the diagnostics it adds or removes.
+- After a change, run `get_diagnostics` on the changed files, then the package gate
+  (see *Commands*).
+- Text search stays right for what is not code: string contents, comments, file names, docs.
+- For a multi-step workflow (`lsp-refactor`, `lsp-rename`, `lsp-verify`, …), call
+  `prompts/get` with its name.
 
 ## Naming and vocabulary — hard rule
 
@@ -231,7 +241,7 @@ registers it in an application, linking in every skill the installed packages sh
 Never reinvent a mechanism the repository, or a library it depends on, already provides.
 Before writing a helper, a wrapper, a context manager or any "own" version of something:
 
-- Search for it first: `search_symbol` / `search_text` the concept, and read the README and
+- Search for it first: `find_symbol` the concept (text search for docs), and read the README and
   skill of the package that owns the concern (`xtr-dependency-injection` for units of work and
   scopes, `xtr-orm` for connections and sessions, `xtr-clock` for time, `xtr-lock` for locks,
   `xtr-messenger` for message handling). Read how the nearest existing caller does it, and do
@@ -376,8 +386,8 @@ out here, where someone else's work may be in progress — goes in a git worktre
 - Create it from the branch it builds on, usually `main`, never from the checked-out branch:
   `git worktree add .worktrees/<name> -b <type>/<topic> main`. Confirm the base with
   `git -C .worktrees/<name> log --oneline -1`.
-- It sits inside the project so the jetbrains_pycharm MCP reaches it: every tool path starts
-  with `.worktrees/<name>/`, and the tools rule above applies there as it does here.
+- It sits inside the project so the agent-lsp MCP reaches it: every tool path starts with
+  `.worktrees/<name>/`, and the tools rule above applies there as it does here.
   `/.worktrees/` is ignored, so the worktree never shows up in this checkout's status.
 - It has its own `.venv`. Run `uv sync --all-packages --all-extras` in it before anything else,
   and run every `uv` command there with `VIRTUAL_ENV` unset (`export VIRTUAL_ENV=`), or it
