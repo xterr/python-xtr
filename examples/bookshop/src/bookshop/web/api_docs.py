@@ -13,8 +13,8 @@ template asks ``asset()``.
 
 from __future__ import annotations
 
-import re
-from typing import Final
+from html.parser import HTMLParser
+from typing import Final, override
 
 from fastapi import APIRouter
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -29,9 +29,6 @@ __all__ = ["router"]
 
 #: Where FastAPI's Swagger UI page loads Swagger UI from.
 _SWAGGER_UI_CDN: Final = "https://cdn.jsdelivr.net"
-
-#: The page's inline script — its one ``<script>`` element without a ``src``.
-_INLINE_SCRIPT: Final = re.compile(r"<script>.*?</script>", re.DOTALL)
 
 _POLICY: Final = Policy.from_mapping(
     {
@@ -51,6 +48,35 @@ _POLICY: Final = Policy.from_mapping(
 router = APIRouter()
 
 
+class _InlineScripts(HTMLParser):
+    """Collects the text of every ``<script>`` element without a ``src``, as the browser reads it.
+
+    An HTML parser rather than a pattern: it finds the element whatever the case of its tag
+    and whatever its attributes, the way the browser that enforces the hash does.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.scripts: list[str] = []
+        self._current: list[str] | None = None
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script" and not any(name == "src" for name, _ in attrs):
+            self._current = []
+
+    @override
+    def handle_data(self, data: str) -> None:
+        if self._current is not None:
+            self._current.append(data)
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script" and self._current is not None:
+            self.scripts.append("".join(self._current))
+            self._current = None
+
+
 @router.get("/docs", include_in_schema=False)
 async def api_docs(
     policy_context: Injected[PolicyContext],
@@ -64,8 +90,12 @@ async def api_docs(
         # No badge from the public validator: the page talks to this application alone.
         swagger_ui_parameters={"validatorUrl": None},
     )
-    for script in _INLINE_SCRIPT.finditer(bytes(page.body).decode()):
-        policy_context.add_script(script.group())
+    inline = _InlineScripts()
+    inline.feed(bytes(page.body).decode())
+    inline.close()
+    for script in inline.scripts:
+        # Hashed as the element's text, which is what the browser hashes.
+        policy_context.add_script(f"<script>{script}</script>")
     page.headers["Content-Security-Policy"] = _POLICY.directives.build_header_value(
         policy_context.signatures()
     )
