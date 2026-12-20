@@ -1,6 +1,6 @@
 [project]
 name = "xtr-web-profiler"
-version = "7.11.1"
+version = "7.12.0"
 description = "A development toolbar on every page and a profile of every request: timing, logs, events, routing, the request and the response."
 readme = "README.md"
 requires-python = ">=3.14.4"
@@ -22,11 +22,11 @@ dependencies = [
     "jinja2>=3.1",
     "markupsafe>=2.1",
     "starlette>=1.6",
-    "xtr-csp>=7.11,<8",
-    "xtr-dependency-injection>=7.11,<8",
-    "xtr-http-kernel>=7.11,<8",
-    "xtr-http-message-contracts>=7.11,<8",
-    "xtr-jinja>=7.11,<8",
+    "xtr-csp>=7.12,<8",
+    "xtr-dependency-injection>=7.12,<8",
+    "xtr-http-kernel>=7.12,<8",
+    "xtr-http-message-contracts>=7.12,<8",
+    "xtr-jinja>=7.12,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -48,18 +48,18 @@ dev = [
     "pytest-cov>=7.1",
     "ty>=0.0.83",
     # The log panel's tests log through it.
-    "xtr-logging>=7.11,<8",
+    "xtr-logging>=7.12,<8",
     # Every library shipping a panel, each rendered by the tests.
-    "xtr-cache>=7.11,<8",
-    "xtr-http-client>=7.11,<8",
-    "xtr-mailer>=7.11,<8",
-    "xtr-messenger>=7.11,<8",
-    "xtr-notifier>=7.11,<8",
-    "xtr-orm>=7.11,<8",
-    "xtr-security>=7.11,<8",
-    "xtr-serializer>=7.11,<8",
-    "xtr-translation>=7.11,<8",
-    "xtr-workflow>=7.11,<8",
+    "xtr-cache>=7.12,<8",
+    "xtr-http-client>=7.12,<8",
+    "xtr-mailer>=7.12,<8",
+    "xtr-messenger>=7.12,<8",
+    "xtr-notifier>=7.12,<8",
+    "xtr-orm>=7.12,<8",
+    "xtr-security>=7.12,<8",
+    "xtr-serializer>=7.12,<8",
+    "xtr-translation>=7.12,<8",
+    "xtr-workflow>=7.12,<8",
 ]
 
 [build-system]

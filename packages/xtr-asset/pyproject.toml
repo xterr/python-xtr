@@ -1,6 +1,6 @@
 [project]
 name = "xtr-asset"
-version = "7.11.1"
+version = "7.12.0"
 description = "Asset URLs and tags from a build's manifest, and in-app delivery of the built files"
 readme = "README.md"
 requires-python = ">=3.14.4"
@@ -20,11 +20,11 @@ classifiers = [
 dependencies = [
     # The request context reads the connection being served through the
     # container's web-framework integration, which the extra makes importable.
-    "xtr-dependency-injection[fastapi]>=7.11,<8",
+    "xtr-dependency-injection[fastapi]>=7.12,<8",
     # Entry tags are handed to templates as markup that is already escaped.
     "markupsafe>=2.1",
     # The dev server's liveness is remembered for a while, read off a clock.
-    "xtr-clock>=7.11,<8",
+    "xtr-clock>=7.12,<8",
     # The built files are handed out by the web framework's own static file
     # handling: validators, conditional requests and ranges come from it.
     "starlette>=1.6",
@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Asset URLs handed out by a storage, for files kept there rather than in the build.
-storage = ["xtr-storage>=7.11,<8"]
+storage = ["xtr-storage>=7.12,<8"]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
 # Advertising activates nothing: an application lists the bundles it wants.
@@ -53,15 +53,15 @@ dev = [
     "httpx>=0.28",
     "ty>=0.0.83",
     # The storage package is tested against a real storage, in memory.
-    "xtr-storage>=7.11,<8",
+    "xtr-storage>=7.12,<8",
     # The bundle places URLs where the request was sent once the HTTP kernel is active.
-    "xtr-http-kernel>=7.11,<8",
+    "xtr-http-kernel>=7.12,<8",
     # The commands are loaded only when the application installs the console too.
-    "xtr-console>=7.11,<8",
+    "xtr-console>=7.12,<8",
     # The profiler's asset panel is drawn by the web profiler, and the tests render the entry
     # tags through the template functions it shows.
-    "xtr-web-profiler>=7.11,<8",
-    "xtr-jinja>=7.11,<8",
+    "xtr-web-profiler>=7.12,<8",
+    "xtr-jinja>=7.12,<8",
 ]
 
 [build-system]

@@ -1,6 +1,6 @@
 [project]
 name = "xtr-csp"
-version = "7.11.1"
+version = "7.12.0"
 description = "Content security policy and browser security headers for every response"
 readme = "README.md"
 requires-python = ">=3.14.4"
@@ -18,16 +18,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "xtr-dependency-injection>=7.11,<8",
+    "xtr-dependency-injection>=7.12,<8",
     # The header listeners are tagged for, and the policy's listener declared with, its bundle.
-    "xtr-event-dispatcher>=7.11,<8",
+    "xtr-event-dispatcher>=7.12,<8",
     # The event each violation report is announced as, and the dispatcher announcing it.
-    "xtr-event-dispatcher-contracts>=7.11,<8",
-    "xtr-http-kernel>=7.11,<8",
+    "xtr-event-dispatcher-contracts>=7.12,<8",
+    "xtr-http-kernel>=7.12,<8",
     # The request the report endpoint reads its reports from.
-    "xtr-http-message-contracts>=7.11,<8",
+    "xtr-http-message-contracts>=7.12,<8",
     # The logger each violation report is written to, and the levels it is written at.
-    "xtr-logging-contracts>=7.11,<8",
+    "xtr-logging-contracts>=7.12,<8",
 ]
 
 # Advertises the bundle so debug:bundles can name it when installed but not listed.
@@ -49,9 +49,9 @@ dev = [
     "httpx>=0.28",
     "ty>=0.0.83",
     # A template streamed through its renderer proves the nonce is minted before the body.
-    "xtr-jinja>=7.11,<8",
+    "xtr-jinja>=7.12,<8",
     # The csp channel the report endpoint logs on is declared to the logging bundle.
-    "xtr-logging>=7.11,<8",
+    "xtr-logging>=7.12,<8",
 ]
 
 [build-system]
