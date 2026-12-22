@@ -57,6 +57,9 @@ async function addPasskey(label) {
   every page load, which the options limit (60 a minute per client) allows for.
 - Answers: `200 {"status": "signed_in", "target_path"}`; `401 {"error": "Invalid credentials."}`;
   `401 {"error": "unknown_credential", "credential_id"}`; `429 {"error": "too_many_requests"}`.
+  `target_path` is the page kept for the return trip when it is on the request's own origin, or
+  else the firewall's `default_target_path` — which may be another origin's URL: navigate to it
+  with `location.assign(target_path)`.
 
 ### When `toJSON()` is missing
 

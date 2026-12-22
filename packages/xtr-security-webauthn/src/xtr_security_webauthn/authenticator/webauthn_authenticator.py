@@ -19,8 +19,12 @@ from xtr_security_http.entry_point.re_authentication_entry_point_interface impor
 )
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
-from xtr_security_http.util import json_response
-from xtr_security_http.util.target_path import get_target_path, remove_target_path
+from xtr_security_http.util import (
+    get_target_path,
+    is_same_origin,
+    json_response,
+    remove_target_path,
+)
 
 from xtr_security_webauthn.authentication.token.webauthn_token_attributes import (
     WebauthnTokenAttributes,
@@ -32,6 +36,7 @@ from .passport.credentials.webauthn_credentials import WebauthnCredentials
 
 if TYPE_CHECKING:
     from xtr_dependency_injection import ServiceLocator
+    from xtr_http_foundation import Session
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_http_message_contracts.factory import ResponseFactoryInterface
     from xtr_security_core.authentication.token.token_interface import TokenInterface
@@ -75,8 +80,10 @@ class WebauthnAuthenticator(
     """
 
     __slots__: ClassVar[tuple[str, ...]] = (
+        "_always_use_default_target_path",
         "_assertion_lookup",
         "_check_path",
+        "_default_target_path",
         "_failure_answer",
         "_firewall_name",
         "_http_utils",
@@ -102,6 +109,8 @@ class WebauthnAuthenticator(
         realm: str,
         remember_me: bool = False,
         signal_unknown_credentials: bool = True,
+        default_target_path: str = "/",
+        always_use_default_target_path: bool = False,
         success_answer: AuthenticationSuccessHandlerInterface | None = None,
         failure_answer: AuthenticationFailureHandlerInterface | None = None,
     ) -> None:
@@ -119,6 +128,10 @@ class WebauthnAuthenticator(
             remember_me: Whether a sign-in asks the firewall's remember-me for
                 a cookie.
             signal_unknown_credentials: Whether an unknown id is named back.
+            default_target_path: Where the JSON answer sends a sign-in no
+                page was kept for.
+            always_use_default_target_path: Whether the JSON answer always
+                names the default, whatever page was kept.
             success_answer: Answers a sign-in, or ``None`` to answer in JSON.
             failure_answer: Answers a refusal, or ``None`` to answer in JSON.
         """
@@ -132,6 +145,8 @@ class WebauthnAuthenticator(
         self._realm: str = realm
         self._remember_me: bool = remember_me
         self._signal_unknown_credentials: bool = signal_unknown_credentials
+        self._default_target_path: str = default_target_path
+        self._always_use_default_target_path: bool = always_use_default_target_path
         self._success_answer: AuthenticationSuccessHandlerInterface | None = success_answer
         self._failure_answer: AuthenticationFailureHandlerInterface | None = failure_answer
 
@@ -178,17 +193,37 @@ class WebauthnAuthenticator(
         token: TokenInterface,
         firewall_name: str,
     ) -> ResponseInterface | None:
-        """Let the configured answer answer, or answer in JSON with where the page goes next."""
+        """Let the configured answer answer, or answer in JSON with where the page goes next.
+
+        The kept page is left for a configured answer to follow — the
+        family's default answer reads it and removes it itself.
+        """
         session = parked_session_of(request)
-        target = None
         if session is not None:
             _ = await session.remove(SecurityRequestAttributes.RE_AUTHENTICATION_ATTRIBUTE)
-            target = await get_target_path(session, firewall_name)
-            await remove_target_path(session, firewall_name)
         if self._success_answer is not None:
             return await self._success_answer.on_authentication_success(request, token)
-        document = {"status": "signed_in", "target_path": target if target is not None else "/"}
+        target = await self._target_of(request, session, firewall_name)
+        document = {"status": "signed_in", "target_path": target}
         return await json_response(self._response_factory, 200, document)
+
+    async def _target_of(
+        self, request: ServerRequestInterface, session: Session | None, firewall_name: str
+    ) -> str:
+        """Return the page kept for the return trip, removed as it is followed, or the default.
+
+        A kept page is followed only on the request's own origin: the session
+        is one more place a value can be planted, and the page follows what
+        the answer names. A foreign one is removed all the same. The default
+        is the application's own word, and may name another origin.
+        """
+        if self._always_use_default_target_path or session is None:
+            return self._default_target_path
+        kept = await get_target_path(session, firewall_name)
+        if kept is None:
+            return self._default_target_path
+        await remove_target_path(session, firewall_name)
+        return kept if is_same_origin(request, kept) else self._default_target_path
 
     @override
     async def on_authentication_failure(

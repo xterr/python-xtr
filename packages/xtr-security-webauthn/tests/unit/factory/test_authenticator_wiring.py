@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from typing import cast, final
+from typing import TYPE_CHECKING, Annotated, cast, final
 
 import pytest
 from xtr_clock import ClockInterface, MockClock
+from xtr_dependency_injection import Target
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_security.bundle import firewall_dispatcher_name
+from xtr_security_http import (
+    CustomAuthenticationFailureHandler,
+    CustomAuthenticationSuccessHandler,
+)
 
 from tests.support.locators import OneServiceLocator
 from tests.support.wiring import RecordingConfigurator
@@ -26,6 +31,9 @@ from xtr_security_webauthn.factory._authenticator_wiring import (
     register_authenticator,
     register_check_listener,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 @final
@@ -88,6 +96,18 @@ def test_the_authenticator_built_reads_the_firewall_s_settings() -> None:
     assert not built._signal_unknown_credentials
 
 
+def test_the_authenticator_built_reads_the_firewall_s_default_target() -> None:
+    settings = WebauthnAuthenticatorConfig(
+        default_target_path="https://app.example.com", always_use_default_target_path=True
+    )
+    configurator, _ = _registered(settings)
+
+    built = _built(configurator, FallbackWebauthnAuthenticator)
+
+    assert built._default_target_path == "https://app.example.com"
+    assert built._always_use_default_target_path
+
+
 def test_the_signature_check_is_built_inline_never_asked_of_the_container() -> None:
     configurator, _ = _registered(WebauthnAuthenticatorConfig())
 
@@ -98,7 +118,7 @@ def test_the_signature_check_is_built_inline_never_asked_of_the_container() -> N
     assert isinstance(built._assertion_lookup._signature_verifier, AssertionSignatureVerifier)
 
 
-def test_an_answer_is_asked_for_by_its_class_only_when_one_is_named() -> None:
+def test_an_answer_is_asked_for_through_its_wrapper_only_when_one_is_named() -> None:
     unnamed, _ = _registered(WebauthnAuthenticatorConfig())
     named, _ = _registered(
         WebauthnAuthenticatorConfig(success_answer=_Answer, failure_answer=_Answer)
@@ -109,7 +129,67 @@ def test_an_answer_is_asked_for_by_its_class_only_when_one_is_named() -> None:
 
     assert "success_answer" not in plain
     assert "failure_answer" not in plain
-    assert (answered["success_answer"], answered["failure_answer"]) == (_Answer, _Answer)
+    assert (
+        answered["success_answer"]
+        == Annotated[CustomAuthenticationSuccessHandler, Target("main#webauthn_success_handler")]
+    )
+    assert (
+        answered["failure_answer"]
+        == Annotated[CustomAuthenticationFailureHandler, Target("main#webauthn_failure_handler")]
+    )
+
+
+@final
+class _RecordingAnswer:
+    """An answer of the application's own, recording what the wrapper hands it."""
+
+    def __init__(self) -> None:
+        self.options: list[Mapping[str, object]] = []
+        self.firewalls: list[str] = []
+
+    def set_options(self, options: Mapping[str, object]) -> None:
+        self.options.append(options)
+
+    def set_firewall_name(self, firewall_name: str) -> None:
+        self.firewalls.append(firewall_name)
+
+
+def test_the_application_s_answers_are_wrapped_the_success_one_with_targets_and_firewall() -> None:
+    configurator, _ = _registered(
+        WebauthnAuthenticatorConfig(
+            default_target_path="https://app.example.com",
+            always_use_default_target_path=True,
+            success_answer=_RecordingAnswer,
+            failure_answer=_RecordingAnswer,
+        )
+    )
+    success_definition = configurator.registered(
+        CustomAuthenticationSuccessHandler, "main#webauthn_success_handler"
+    )
+    failure_definition = configurator.registered(
+        CustomAuthenticationFailureHandler, "main#webauthn_failure_handler"
+    )
+    success_answer, failure_answer = _RecordingAnswer(), _RecordingAnswer()
+
+    success = success_definition.provider(handler=success_answer)
+    failure = failure_definition.provider(handler=failure_answer)
+
+    assert isinstance(success, CustomAuthenticationSuccessHandler)
+    assert isinstance(failure, CustomAuthenticationFailureHandler)
+    # The wrapper configures a shallow copy, which shares the recording lists.
+    assert success_answer.options == [
+        {"default_target_path": "https://app.example.com", "always_use_default_target_path": True}
+    ]
+    assert success_answer.firewalls == ["main"]
+    assert failure_answer.options == [{}]
+    # Each wrapper names the answer it wraps, for the bundle to give it the
+    # answer's own lifetime.
+    assert [attributes for _, attributes in success_definition.tags] == [
+        {"service": _RecordingAnswer}
+    ]
+    assert [attributes for _, attributes in failure_definition.tags] == [
+        {"service": _RecordingAnswer}
+    ]
 
 
 def test_the_check_listener_subscribes_on_the_firewall_s_own_dispatcher() -> None:

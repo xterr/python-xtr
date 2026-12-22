@@ -5,6 +5,8 @@ from __future__ import annotations
 # The kernel reads a bundle configuration's annotations at runtime.
 from dataclasses import dataclass, field
 
+from xtr_security.bundle import is_configured_redirect_target
+
 from xtr_security_webauthn.exception.invalid_configuration_error import InvalidConfigurationError
 from xtr_security_webauthn.user_identifier_normalizer_interface import (  # noqa: TC001 -- a bundle config: its annotations are read at runtime
     UserIdentifierNormalizerInterface,
@@ -48,13 +50,28 @@ class WebauthnAuthenticatorConfig:
         options_throttling: How each client's requests for options are
             counted, or ``None`` not to count them.
         success_answer: The service type answering a sign-in — the family's
-            success-answer contract — or ``None`` to answer in JSON.
+            success-answer contract — or ``None`` to answer in JSON. It is
+            answered through the family's wrapper, which takes its lifetime,
+            handed the target settings and the firewall's name, and finds the
+            page kept for the return
+            trip still on the session: one that follows it checks it with
+            ``is_same_origin`` and removes it.
         failure_answer: The service type answering a refusal — the family's
-            failure-answer contract — or ``None`` to answer in JSON.
+            failure-answer contract — or ``None`` to answer in JSON; answered
+            through the family's wrapper, handed empty options.
+        default_target_path: Where the JSON answer sends a sign-in no page
+            was kept for — a path, or an absolute URL such as the origin of a
+            single-page application served apart from the sign-in. It is the
+            application's own word, so unlike a kept page it may leave the
+            request's origin.
+        always_use_default_target_path: Whether the JSON answer always names
+            ``default_target_path``, whatever page the sign-in was heading for.
 
     Raises:
         InvalidConfigurationError: When a path, the realm or a profile names
-            nothing, or the options and check paths overlap.
+            nothing, the options and check paths overlap, or the default target
+            is neither a path opening with one ``/`` nor an absolute
+            ``http(s)`` URL.
     """
 
     options_path: str = "/login/passkey/options"
@@ -71,6 +88,8 @@ class WebauthnAuthenticatorConfig:
     )
     success_answer: type | None = None
     failure_answer: type | None = None
+    default_target_path: str = "/"
+    always_use_default_target_path: bool = False
 
     def __post_init__(self) -> None:
         """Refuse a setting naming nothing, and paths a request could take for each other."""
@@ -83,9 +102,17 @@ class WebauthnAuthenticatorConfig:
             ("realm", self.realm),
             ("request_profile", self.request_profile),
             ("creation_profile", self.creation_profile),
+            ("default_target_path", self.default_target_path),
         ):
             if value == "":
                 raise InvalidConfigurationError(f'The setting "{setting}" names nothing.')
+        target = self.default_target_path
+        if not is_configured_redirect_target(target):
+            raise InvalidConfigurationError(
+                f'The setting "default_target_path" {target!r} is neither a path opening with '
+                'one "/" nor an absolute http(s) URL: the sign-in answer hands it to the '
+                "page, which navigates to it."
+            )
         if _overlap(self.options_path, self.check_path):
             raise InvalidConfigurationError(
                 f'The settings "options_path" ({self.options_path}) and "check_path" '

@@ -78,6 +78,12 @@ def security() -> SecurityConfig:
   provider folds case or trims: a typed username is looked up by the same rule.
 - `user_verification=UserVerificationRequirement.REQUIRED` on a passkey-only firewall.
 - `remember_me=False` (default): a passkey sign-in asks for no remember-me cookie.
+- `default_target_path` (`"/"`) is the `target_path` a sign-in no page was kept for answers — a
+  path opening with one `/` or an absolute `http(s)` URL, such as a single-page application's;
+  `always_use_default_target_path=True` always names it. A kept page is named only when it is on
+  the request's own origin.
+- `success_answer` / `failure_answer` name the application's own answer classes, of any lifetime;
+  a `success_answer` that ignores the kept page leaves it on the session.
 - Every refusal on the check path is `401 {"error": "Invalid credentials."}`, save
   `unknown_credential` ([references/frontend.md](references/frontend.md)).
 
@@ -208,7 +214,7 @@ Import from `xtr_security_webauthn.exception`; every one derives from `WebauthnE
 
 | Error | Raised when |
 | --- | --- |
-| `InvalidConfigurationError` | a setting missing or unusable — the RP id, a secret, an origin outside the RP id, a database without the orm bundle, options counted with no `StorageInterface`, session options on a stateless firewall; the message names it |
+| `InvalidConfigurationError` | a setting missing or unusable — the RP id, a secret, a `default_target_path` no redirect can carry, an origin outside the RP id, a database without the orm bundle, options counted with no `StorageInterface`, session options on a stateless firewall; the message names it |
 | `AuthenticatorResponseVerificationError` | a response failed a ceremony step — the browser sees the generic message |
 | `UnknownCredentialError` | no passkey for the id — `unknown_credential` in a usernameless sign-in |
 | `InvalidDataError` | a malformed credential, an option out of range, a label breaking the rules |

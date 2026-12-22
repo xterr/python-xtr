@@ -6,13 +6,14 @@ to fill each parameter.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Annotated, cast
 
 from xtr_clock import ClockInterface
-from xtr_dependency_injection import ServiceLocator, named_factory
+from xtr_dependency_injection import ServiceLocator, Target, named_factory
 from xtr_event_dispatcher.bundle import SUBSCRIBER_TAG
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_security.bundle import firewall_dispatcher_name
+from xtr_security.factory import register_failure_handler, register_success_handler
 from xtr_security_http import HttpUtils
 
 from xtr_security_webauthn.authenticator._assertion_lookup import AssertionLookup
@@ -101,6 +102,8 @@ def register_authenticator(
             realm=settings.realm,
             remember_me=settings.remember_me,
             signal_unknown_credentials=signal_unknown_credentials,
+            default_target_path=settings.default_target_path,
+            always_use_default_target_path=settings.always_use_default_target_path,
             success_answer=cast("AuthenticationSuccessHandlerInterface | None", success_answer),
             failure_answer=cast("AuthenticationFailureHandlerInterface | None", failure_answer),
         )
@@ -115,11 +118,26 @@ def register_authenticator(
         "return": kind,
     }
     # Named only when configured, and never as an optional: the container
-    # leaves a parameter annotated ``T | None`` to its default.
+    # leaves a parameter annotated ``T | None`` to its default. The
+    # application's answers are wrapped as every login's handlers are, the
+    # success one handed the target settings and the firewall's name.
     if settings.success_answer is not None:
-        annotations["success_answer"] = settings.success_answer
+        success = register_success_handler(
+            services,
+            firewall_name,
+            "webauthn",
+            options={
+                "default_target_path": settings.default_target_path,
+                "always_use_default_target_path": settings.always_use_default_target_path,
+            },
+            handler=settings.success_answer,
+        )
+        annotations["success_answer"] = Annotated[success[0], Target(success[1])]  # ty: ignore[invalid-type-form] -- runtime marker
     if settings.failure_answer is not None:
-        annotations["failure_answer"] = settings.failure_answer
+        failure = register_failure_handler(
+            services, firewall_name, "webauthn", options={}, handler=settings.failure_answer
+        )
+        annotations["failure_answer"] = Annotated[failure[0], Target(failure[1])]  # ty: ignore[invalid-type-form] -- runtime marker
     webauthn_authenticator.__annotations__ = annotations
     return services.set(
         named_factory(webauthn_authenticator, f"webauthn_authenticator_{firewall_name}"),

@@ -153,7 +153,9 @@ from what [the page marker](#the-page) gives it, and a script on it calls the ro
 | `identifier_normalizer` | `None` | a `UserIdentifierNormalizerInterface` class: the user provider's own rule — folding case, trimming — applied to a typed username |
 | `remember_me` | `False` | whether a passkey sign-in may ask the firewall's remember-me for a cookie ([Remember me](#remember-me)) |
 | `options_throttling` | `OptionsThrottlingConfig()` | how each client's requests for options are counted; `None` counts none |
-| `success_answer` / `failure_answer` | `None` | the application's own answer classes; `None` answers in JSON |
+| `default_target_path` | `"/"` | the `target_path` the JSON answer names when no page was kept for the sign-in — a path opening with one `/`, or an absolute `http(s)` URL such as the single-page application's; anything else fails the build, or, read from the environment, every request through the firewall |
+| `always_use_default_target_path` | `False` | the JSON answer always names `default_target_path` |
+| `success_answer` / `failure_answer` | `None` | the application's own answer classes, of any lifetime, answered through the family's wrappers; `None` answers in JSON |
 
 The options and check paths may not overlap, and a firewall lists `WebauthnAuthenticatorConfig`
 once.
@@ -231,7 +233,13 @@ The firewall answers two paths of its own, before its access rules:
   exactly `application/json` and 64 KiB at most. A sign-in answers
   `200 {"status": "signed_in", "target_path": "..."}`; every refusal answers
   `401 {"error": "Invalid credentials."}` — the family's one message — save one: an unknown
-  passkey in a usernameless sign-in ([Signal API](#signal-api)).
+  passkey in a usernameless sign-in ([Signal API](#signal-api)). `target_path` is the page the
+  firewall kept for the return trip — removed as it is named, and only when it is on the
+  request's own origin — or `default_target_path`. A `success_answer` answers instead, handed
+  the target settings and the firewall's name through the family's wrapper, and finds the kept
+  page still there: the family's `DefaultAuthenticationSuccessHandler` follows it, and an answer
+  of the application's own that follows it checks it with `is_same_origin` from
+  `xtr_security_http.util` and removes it.
 
 A body posted as `multipart/form-data` is parsed by the framework before the firewall's
 listeners run, so a malformed one is answered there — the exact-JSON check never sees it.

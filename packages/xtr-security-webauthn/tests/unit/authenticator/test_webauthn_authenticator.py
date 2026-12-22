@@ -24,6 +24,7 @@ from xtr_security_http.entry_point.fallback_authentication_entry_point_interface
     FallbackAuthenticationEntryPointInterface,
 )
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util import get_target_path, save_target_path
 
 from tests.support.ceremonies import (
     CHALLENGE,
@@ -60,6 +61,10 @@ from xtr_security_webauthn.repository import in_memory
 
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
+    from xtr_security_core.authentication.token.token_interface import TokenInterface
+    from xtr_security_http.authentication.authentication_success_handler_interface import (
+        AuthenticationSuccessHandlerInterface,
+    )
 
     from xtr_security_webauthn.model.credential_record_interface import CredentialRecordInterface
     from xtr_security_webauthn.options_storage.options_storage_interface import (
@@ -116,7 +121,13 @@ class _Bench:
         return self.request(json.dumps(document).encode(), media_type)
 
     def signed_in(
-        self, *, login_path: str | None = None, remember_me: bool = False
+        self,
+        *,
+        login_path: str | None = None,
+        remember_me: bool = False,
+        default_target_path: str = "/",
+        always_use_default_target_path: bool = False,
+        success_answer: AuthenticationSuccessHandlerInterface | None = None,
     ) -> WebauthnAuthenticator:
         counting = cast("CredentialRecordRepositoryInterface", cast("object", self))
         lookup = AssertionLookup(
@@ -137,6 +148,9 @@ class _Bench:
             login_path=login_path,
             realm="default",
             remember_me=remember_me,
+            default_target_path=default_target_path,
+            always_use_default_target_path=always_use_default_target_path,
+            success_answer=success_answer,
         )
 
 
@@ -273,6 +287,85 @@ async def test_a_sign_in_is_answered_in_json_with_where_to_go() -> None:
     assert response is not None
     assert response.get_status_code() == 200
     assert await _document(response) == {"status": "signed_in", "target_path": "/"}
+
+
+_SPA = "https://app.example.com"
+
+
+async def _signed_in_to(authenticator: WebauthnAuthenticator, session: Session) -> object:
+    """Return the target the JSON answer names for a sign-in in ``session``."""
+    response = await authenticator.on_authentication_success(
+        in_a_session(session), _token(), "main"
+    )
+    document = await _document(response)
+    assert isinstance(document, dict)
+    return cast("dict[str, object]", document)["target_path"]
+
+
+async def test_a_sign_in_no_page_was_kept_for_is_sent_to_the_configured_default() -> None:
+    authenticator = (await _Bench().prepare()).signed_in(default_target_path=_SPA)
+
+    assert await _signed_in_to(authenticator, Session(MemorySessionStorage())) == _SPA
+
+
+async def test_a_kept_page_of_the_request_s_origin_outranks_the_default_and_is_followed_once() -> (
+    None
+):
+    authenticator = (await _Bench().prepare()).signed_in(default_target_path=_SPA)
+    session = Session(MemorySessionStorage())
+    await save_target_path(session, "main", "https://testserver/authorize?client_id=spa")
+
+    target = await _signed_in_to(authenticator, session)
+
+    assert target == "https://testserver/authorize?client_id=spa"
+    assert await get_target_path(session, "main") is None
+
+
+async def test_a_kept_page_of_another_origin_is_dropped_for_the_default() -> None:
+    authenticator = (await _Bench().prepare()).signed_in(default_target_path=_SPA)
+    session = Session(MemorySessionStorage())
+    await save_target_path(session, "main", "https://evil.example/phish")
+
+    target = await _signed_in_to(authenticator, session)
+
+    assert target == _SPA
+    assert await get_target_path(session, "main") is None
+
+
+async def test_always_using_the_default_outranks_a_kept_page() -> None:
+    authenticator = (await _Bench().prepare()).signed_in(
+        default_target_path=_SPA, always_use_default_target_path=True
+    )
+    session = Session(MemorySessionStorage())
+    await save_target_path(session, "main", "/account")
+
+    assert await _signed_in_to(authenticator, session) == _SPA
+
+
+@final
+class _KeptPageReader:
+    """An application's own answer, reading the page kept for the return trip."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.kept: list[str | None] = []
+
+    async def on_authentication_success(
+        self, request: ServerRequestInterface, token: TokenInterface
+    ) -> None:
+        del request, token
+        self.kept.append(await get_target_path(self.session, "main"))
+
+
+async def test_a_configured_answer_finds_the_kept_page_still_there() -> None:
+    session = Session(MemorySessionStorage())
+    await save_target_path(session, "main", "/account")
+    answer = _KeptPageReader(session)
+    authenticator = (await _Bench().prepare()).signed_in(success_answer=answer)
+
+    _ = await authenticator.on_authentication_success(in_a_session(session), _token(), "main")
+
+    assert answer.kept == ["/account"]
 
 
 async def test_with_a_login_page_an_unauthenticated_request_is_sent_there() -> None:

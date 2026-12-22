@@ -18,6 +18,7 @@ from xtr_security.bundle import (
 )
 
 from tests.fixtures.passkey_app.anchors import AUTHORITY
+from tests.fixtures.passkey_app.services import ScopedRefusal, ScopedSignInAnswer
 from xtr_security_webauthn.bundle import (
     InMemoryPersistenceConfig,
     OptionsThrottlingConfig,
@@ -27,11 +28,13 @@ from xtr_security_webauthn.bundle import (
 
 __all__ = [
     "KEPT_SESSION_ENV",
+    "SCOPED_ANSWERS_ENV",
     "STAFF_CHECK",
     "STAFF_OPTIONS",
     "THROTTLED_ENV",
     "TRUSTED_ENV",
     "TWO_FIREWALLS_ENV",
+    "answering_through_services_of_each_request",
     "beside_a_staff_firewall",
     "counting_two_options",
     "keeping_the_session_at_a_sign_out",
@@ -51,6 +54,9 @@ KEPT_SESSION_ENV: Final = "kept_session"
 
 TRUSTED_ENV: Final = "trusted"
 """Attestations under the test authority's root are trusted."""
+
+SCOPED_ANSWERS_ENV: Final = "scoped_answers"
+"""A sign-in and its refusal are answered by services of the request."""
 
 STAFF_OPTIONS: Final = "/staff/passkey/options"
 """Where the ``staff`` firewall answers the options of a sign-in."""
@@ -137,6 +143,22 @@ def beside_a_staff_firewall(config: SecurityConfig) -> SecurityConfig:
 def keeping_the_session_at_a_sign_out(config: SecurityConfig) -> SecurityConfig:
     """Sign out without ending the session, and without a forgery token."""
     return _with_main(config, logout=LogoutConfig(enable_csrf=False, invalidate_session=False))
+
+
+@configure
+@when(SCOPED_ANSWERS_ENV)
+def answering_through_services_of_each_request(config: SecurityConfig) -> SecurityConfig:
+    """Answer a sign-in and a refusal through the fixture's scoped answers."""
+    return _with_main(
+        config,
+        authenticators=(
+            WebauthnAuthenticatorConfig(
+                options_throttling=_counted(),
+                success_answer=ScopedSignInAnswer,
+                failure_answer=ScopedRefusal,
+            ),
+        ),
+    )
 
 
 @configure
