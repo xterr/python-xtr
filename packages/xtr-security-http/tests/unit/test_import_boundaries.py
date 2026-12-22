@@ -19,6 +19,7 @@ SHARED_HELPERS = (
     "xtr_security_http.util.client_address",
     "xtr_security_http.util.json_answers",
     "xtr_security_http.util.request_forgery",
+    "xtr_security_http.util.same_origin",
     "xtr_security_http.util.state_bag",
 )
 

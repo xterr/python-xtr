@@ -250,6 +250,17 @@ async def test_a_referer_of_another_host_is_not_kept() -> None:
     assert await get_target_path(session, "main") is None
 
 
+async def test_a_referer_of_the_host_over_another_scheme_is_not_kept() -> None:
+    message, session = _request_with_session(referer="http://example.com/where")
+
+    _ = await _handler({"use_referer": True}, firewall_name="main").on_authentication_failure(
+        message,
+        BadCredentialsError("failed"),
+    )
+
+    assert await get_target_path(session, "main") is None
+
+
 async def test_a_referer_naming_the_login_page_is_not_kept() -> None:
     message, session = _request_with_session(referer="https://example.com/login")
 

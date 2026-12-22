@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING, final, override
 from xtr_security_core.exception import InvalidArgumentError
 
 from xtr_security_http._request_parameters import payload_parameter, query_parameter
-from xtr_security_http._same_origin import is_same_origin
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
 from xtr_security_http.session.authentication_error_serializer import (
     authentication_error_to_session,
 )
 from xtr_security_http.util import get_target_path, save_target_path
+from xtr_security_http.util.same_origin import is_same_origin
 
-from ._referer import names_login_or_current, names_request_host, referer_of
+from ._referer import names_login_or_current, referer_of
 from .authentication_failure_handler_interface import AuthenticationFailureHandlerInterface
 
 if TYPE_CHECKING:
@@ -137,10 +137,11 @@ class DefaultAuthenticationFailureHandler(AuthenticationFailureHandlerInterface)
         and no target is kept yet: a target the flow already kept — the
         protected page that sent the caller to the login — is the better
         word of where they were heading, and is not overwritten by where
-        they happened to come from. The referer must name a page of the
-        application's own host, and neither the login page nor the page the
-        request asked for — the first is where the caller already is, the
-        second is what sent them to the login.
+        they happened to come from. The referer must be on the request's own
+        origin — the rule the success side follows a kept target by, so
+        nothing is kept that would never be followed — and name neither the
+        login page nor the page the request asked for: the first is where
+        the caller already is, the second is what sent them to the login.
         """
         if not self._options["use_referer"] or self._options["always_use_default_target_path"]:
             return
@@ -150,7 +151,7 @@ class DefaultAuthenticationFailureHandler(AuthenticationFailureHandlerInterface)
         if session is None or await get_target_path(session, self._firewall_name) is not None:
             return
         referer = referer_of(request)
-        if referer is None or not names_request_host(request, referer):
+        if referer is None or not is_same_origin(request, referer):
             return
         login_path = self._options["login_path"]
         if names_login_or_current(request, referer, str(login_path)):

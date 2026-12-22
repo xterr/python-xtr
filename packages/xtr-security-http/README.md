@@ -389,8 +389,8 @@ firewall_name=None)`** keeps the error on the session for the form that renders 
 by its own ladder (`failure_path_parameter`, `failure_path`, then `login_path`), keeping the
 `Referer` as the return trip's target when `use_referer` is set and the handler knows its firewall.
 A target the client names — the `target_path_parameter` (`_target_path`) or the
-`failure_path_parameter` (`_failure_path`) a form or a query string carries, and the `Referer` the
-success handler weighs — is honoured only when it leads back to the request's own origin: a path
+`failure_path_parameter` (`_failure_path`) a form or a query string carries, and the `Referer` both
+handlers weigh — is honoured only when it leads back to the request's own origin: a path
 opening with a single `/`, or an absolute `http(s)` URL with the request's scheme, host and port (a
 port left out read as the scheme's). A protocol-relative `//host`, a target carrying a backslash or
 a control character, a relative path and an address on any other origin all fall to the next rung,
@@ -1035,7 +1035,8 @@ ever makes it: documentation.
 - **The `Referer` is weighed by path.** The URI builder is path-only (no
   routing component), so the pages a referer must not win — the login page,
   the page the request asked for — are recognised by their paths, and the
-  failure handler's save checks the referer's host against the request's own.
+  failure handler's save checks the referer's origin against the request's
+  own, by the rule the success handler follows it by.
 - **`FormLoginAuthenticator` requires a `login_path` option.** Upstream's
   bundle config guarantees one; here the constructor refuses to build without
   it, where upstream would fail later on a missing array key.
@@ -1729,6 +1730,23 @@ application writes — answers and guards the way the family's routes do, throug
   counting each address would let one client count as many — with an IPv4-mapped address read
   as the IPv4 address it carries, and every request whose address the server did not report
   readable counted under one shared key.
+- **`is_same_origin(request, target)`** tells whether a redirect target leads back to the
+  request's own origin, by the rule the family's handlers weigh a target the client named by: a
+  path opening with a single `/`, or an absolute `http(s)` URL with the request's scheme, host and
+  port. A protocol-relative `//host`, a backslash or a control character, a relative path and any
+  other origin are not, nor is a target carrying a character outside ASCII or a bracketed
+  host that is no IPv6 address. Weigh a target kept on the session with it before an answer
+  names it. The request's own origin is its URI's: the scheme the ASGI server reports and the
+  `Host` header. List the application's hosts in the HTTP kernel's `trusted_hosts`, so a
+  request naming another is refused before any target is weighed, and behind a proxy ending
+  TLS have the server trust its forwarded headers (uvicorn's `--forwarded-allow-ips`) — or
+  every request reads as `http`, and an `https` target of the application's own as another
+  origin.
+- **`is_redirect_target(target)`** tells whether a target a configuration names can be written
+  into a redirect at all: a path opening with a single `/`, or an absolute `http(s)` URL naming
+  a host, in ASCII, with no backslash nor control character. The family's configurations refuse
+  a default target or a failure page that is not one, through the security bundle's
+  `is_configured_redirect_target`.
 
 ```python
 from http import HTTPStatus

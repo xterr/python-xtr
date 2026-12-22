@@ -14,11 +14,16 @@ parser does. A browser reads a ``\`` in an ``http(s)`` address as a ``/``, and
 skips a tab or a line break wherever one stands, so ``/\host`` leads to
 ``//host`` — another site — and where a parser and a browser split an
 authority at different places, they name different hosts. A target carrying a
-backslash or a control character is refused outright.
+backslash or a control character is refused outright, and so is one carrying a
+character outside ASCII: a redirect writes it into a ``Location`` header,
+which cannot carry one, and a browser reads such a host by rules of its own.
+A bracketed host is honoured only as the IPv6 address a browser reads in
+brackets — never as the future address form a URL parser also accepts there.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
@@ -26,7 +31,7 @@ from urllib.parse import urlsplit
 if TYPE_CHECKING:
     from xtr_http_message_contracts import ServerRequestInterface
 
-__all__ = ["is_same_origin"]
+__all__ = ["is_redirect_target", "is_same_origin"]
 
 #: What a browser does not read as it is written: a backslash, read as a slash
 #: in an ``http(s)`` address, and the control characters — the tab and the line
@@ -46,14 +51,37 @@ def is_same_origin(request: ServerRequestInterface, target: str) -> bool:
     absolute URL qualifies when it names ``http`` or ``https`` and the
     request's own scheme, host and port — a port it leaves out read as its
     scheme's. A relative reference never qualifies, nor does a target
-    carrying a backslash or a control character.
+    carrying a backslash, a control character or a character outside ASCII.
+
+    The request's origin is its URI's: the scheme the ASGI server reports and
+    the ``Host`` header. Which hosts a request may name is the HTTP kernel's
+    ``trusted_hosts``; behind a proxy ending TLS, the server must trust its
+    forwarded headers for the scheme to be the one the client used.
     """
-    if _AMBIGUOUS.search(target) is not None:
+    if not target.isascii() or _AMBIGUOUS.search(target) is not None:
         return False
     if target.startswith("/"):
         return not target.startswith("//")
     origin = _origin_of(target)
     return origin is not None and origin == _origin_of(str(request.get_uri()))
+
+
+def is_redirect_target(target: str) -> bool:
+    """Tell whether ``target`` can be written into a redirect at all, whatever its origin.
+
+    The shape a configured target must have — a default target, a failure
+    page — before any request is weighed: a path opening with a single ``/``,
+    or an absolute ``http`` or ``https`` URL naming a host, written in ASCII
+    with no backslash nor control character. A relative reference, a
+    protocol-relative ``//host`` and any other scheme — ``javascript:``
+    among them — are refused: a browser would resolve the first two against
+    the page it is on, and run the last.
+    """
+    if not target.isascii() or _AMBIGUOUS.search(target) is not None:
+        return False
+    if target.startswith("/"):
+        return not target.startswith("//")
+    return _origin_of(target) is not None
 
 
 def _origin_of(url: str) -> tuple[str, str, int] | None:
@@ -73,4 +101,19 @@ def _origin_of(url: str) -> tuple[str, str, int] | None:
     default_port = _DEFAULT_PORTS.get(parts.scheme)
     if default_port is None or parts.hostname is None:
         return None
+    if "[" in parts.netloc and not _is_ipv6(parts.hostname):
+        return None
     return parts.scheme, parts.hostname, default_port if port is None else port
+
+
+def _is_ipv6(host: str) -> bool:
+    """Tell whether ``host``, read out of brackets, is an IPv6 address.
+
+    The parser also takes a ``v``-prefixed future address form in brackets;
+    no browser does, and such a host is no origin to compare.
+    """
+    try:
+        _ = ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True

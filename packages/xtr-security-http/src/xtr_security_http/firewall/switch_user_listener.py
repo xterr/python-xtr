@@ -28,12 +28,12 @@ from xtr_security_core.exception import (
 from xtr_security_core.user.user_interface import UserInterface
 from xtr_security_csrf.csrf_token import CsrfToken
 
-from xtr_security_http._same_origin import is_same_origin
 from xtr_security_http._security_state import security_state_of, state_bag_of
 from xtr_security_http.decorator.firewall_listener_order import FirewallListenerOrder
 from xtr_security_http.event.switch_user_event import SwitchUserEvent
 from xtr_security_http.security_events import SecurityEvents
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+from xtr_security_http.util.same_origin import is_same_origin
 
 from ._switch_load import load_user_timing_equalised
 from ._switch_request import request_parameter_of, switch_username_of
