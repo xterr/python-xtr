@@ -56,6 +56,16 @@ async def test_the_page_it_was_heading_for_is_returned_to_once() -> None:
     assert await get_target_path(session, "main") is None
 
 
+async def test_a_kept_page_of_another_origin_is_dropped_for_the_default_target() -> None:
+    request, session = in_a_session(a_submission())
+    await save_target_path(session, "main", "https://evil.example/phish")
+
+    response = await _handler().on_authentication_success(request, a_first_factor_token())
+
+    assert response.get_header_line("Location") == "/home"
+    assert await get_target_path(session, "main") is None
+
+
 async def test_the_default_target_wins_when_told_to() -> None:
     request, session = in_a_session(a_submission())
     await save_target_path(session, "main", "https://testserver/account")

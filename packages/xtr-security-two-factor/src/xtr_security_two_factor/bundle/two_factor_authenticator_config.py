@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from xtr_security.bundle import is_configured_redirect_target
+
 from xtr_security_two_factor.exception.invalid_configuration_error import (
     InvalidConfigurationError,
 )
@@ -67,12 +69,13 @@ class TwoFactorAuthenticatorConfig:
             that failed, or ``None`` for the default.
         authentication_required_handler: The application's own service type
             answering a sign-in that still owes a code, or ``None`` for the
-            default.
+            default. Any lifetime: a denial is answered per call.
 
     Raises:
         InvalidConfigurationError: When a path, a field name, the forgery
-            token's id or the realm is empty, or the pending lifetime is not
-            positive.
+            token's id or the realm is empty, the pending lifetime is not
+            positive, or the default target is neither a path opening with
+            one ``/`` nor an absolute ``http(s)`` URL.
     """
 
     check_path: str = "/2fa_check"
@@ -117,6 +120,12 @@ class TwoFactorAuthenticatorConfig:
                 raise InvalidConfigurationError(
                     f'The second step\'s "{setting}" must not be empty.',
                 )
+        target = self.default_target_path
+        if not is_configured_redirect_target(target):
+            raise InvalidConfigurationError(
+                f'The second step\'s "default_target_path" {target!r} is neither a path opening '
+                'with one "/" nor an absolute http(s) URL.',
+            )
         if self.pending_lifetime < 1:
             raise InvalidConfigurationError(
                 f'The second step\'s "pending_lifetime" is {self.pending_lifetime}; a pending '

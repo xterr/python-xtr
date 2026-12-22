@@ -58,7 +58,8 @@ step's own, those open to anyone, and the firewall's logout.
 
 In the firewall's chain, :class:`TwoFactorAccessListener` holds a pending
 sign-in to those paths, sending it to its code form from any other, and
-:class:`TwoFactorExceptionListener` answers an access a route denies it with
+:class:`TwoFactorExceptionListener`, built per call by
+:func:`answer_denied_pending_sign_in`, answers an access a route denies it with
 that form too. :class:`TwoFactorProviderPreparationListener` hears the moments
 that ask for a provider to be prepared:
 :func:`prepare_two_factor_provider_for_the_form` prepares it as the code form is
@@ -225,7 +226,11 @@ from .event_listener import (
     TrustedDeviceListener,
     TwoFactorThrottlingListener,
 )
-from .firewall import TwoFactorAccessListener, TwoFactorExceptionListener
+from .firewall import (
+    TwoFactorAccessListener,
+    TwoFactorExceptionListener,
+    answer_denied_pending_sign_in,
+)
 from .ip_whitelist import DefaultIpWhitelistProvider, IpWhitelistProviderInterface
 from .model import (
     AbstractBackupCode,
@@ -413,6 +418,7 @@ __all__ = [
     "TwoFactorTokenFactoryInterface",
     "TwoFactorTokenInterface",
     "__version__",
+    "answer_denied_pending_sign_in",
     "as_two_factor_provider",
     "email_resend_context_of",
     "prepare_two_factor_provider",

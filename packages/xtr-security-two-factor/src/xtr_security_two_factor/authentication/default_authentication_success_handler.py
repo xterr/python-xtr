@@ -9,7 +9,7 @@ from xtr_security_http.authentication.authentication_success_handler_interface i
 )
 from xtr_security_http.parked_session import parked_session_of
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
-from xtr_security_http.util import get_target_path, remove_target_path
+from xtr_security_http.util import get_target_path, is_same_origin, remove_target_path
 
 if TYPE_CHECKING:
     from xtr_http_foundation.session import SessionInterface
@@ -32,8 +32,11 @@ class DefaultAuthenticationSuccessHandler(AuthenticationSuccessHandlerInterface)
     error a code that failed before left for the form is dropped: the form is
     done with.
 
-    A kept page is followed as it was kept: the step and the firewall keep
-    the URI the request itself asked for, never one a client wrote.
+    A kept page is followed only on the request's own origin: the step and
+    the firewall keep the URI the request itself asked for, but the session
+    is one more place a value can be planted, and a foreign one is removed
+    and passed over for the default target. The default target is the
+    application's own word, and may name another origin.
     """
 
     __slots__ = (
@@ -76,15 +79,17 @@ class DefaultAuthenticationSuccessHandler(AuthenticationSuccessHandlerInterface)
         target = self._default_target_path
         if session is not None:
             _ = await session.remove(SecurityRequestAttributes.AUTHENTICATION_ERROR)
-            target = await self._kept_target_of(session)
+            target = await self._kept_target_of(request, session)
         return self._http_utils.create_redirect_response(request, target)
 
-    async def _kept_target_of(self, session: SessionInterface) -> str:
-        """Return the kept page, removed as it is followed, or the default target."""
+    async def _kept_target_of(
+        self, request: ServerRequestInterface, session: SessionInterface
+    ) -> str:
+        """Return the kept page of the request's origin, removed as followed, or the default."""
         if self._always_use_default_target_path:
             return self._default_target_path
         kept = await get_target_path(session, self._firewall_name)
         if kept is None:
             return self._default_target_path
         await remove_target_path(session, self._firewall_name)
-        return kept
+        return kept if is_same_origin(request, kept) else self._default_target_path

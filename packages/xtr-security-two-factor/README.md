@@ -299,7 +299,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `check_path` | `"/2fa_check"` | The path the code form is submitted to |
 | `auth_form_path` | `"/2fa"` | The path of the application's code form; a pending sign-in is sent there |
 | `post_only` | `True` | Only a POST to `check_path` is a submitted code |
-| `default_target_path` | `"/"` | Where a finished sign-in goes when no page it was heading for was kept |
+| `default_target_path` | `"/"` | Where a finished sign-in goes when no page it was heading for was kept: a path opening with one `/`, or an absolute `http(s)` URL; anything else fails the build, or, read from the environment, every request through the firewall |
 | `always_use_default_target_path` | `False` | A finished sign-in always goes to `default_target_path` |
 | `auth_code_parameter_name` | `"_auth_code"` | The field the code is submitted under |
 | `trusted_parameter_name` | `"_trusted"` | The field asking to trust the browser |
@@ -316,7 +316,7 @@ is the bundle's `TwoFactorConfig`. Every class below is importable from
 | `throttling` | `TwoFactorThrottlingConfig()` | How many codes an account may submit ([Throttling](#throttling)); `None` counts nothing |
 | `success_handler` | `None` | The application's own service answering a finished sign-in |
 | `failure_handler` | `None` | The application's own service answering a code that failed |
-| `authentication_required_handler` | `None` | The application's own `AuthenticationRequiredHandlerInterface` answering a sign-in still owing a code |
+| `authentication_required_handler` | `None` | The application's own `AuthenticationRequiredHandlerInterface` answering a sign-in still owing a code; a service of any lifetime |
 
 ### The codes an account may submit: `TwoFactorThrottlingConfig`
 
@@ -718,15 +718,16 @@ Each outcome has its answer, a redirect by default and a JSON body with `json=Tr
 
 | Outcome | Default | `json=True` |
 |---|---|---|
-| finished | `DefaultAuthenticationSuccessHandler`: to the page kept for the return trip, or `default_target_path` | `JsonAuthenticationSuccessHandler`: `200`, `{"two_factor_complete": true}` |
+| finished | `DefaultAuthenticationSuccessHandler`: to the page kept for the return trip when it is on the request's own origin, or `default_target_path` | `JsonAuthenticationSuccessHandler`: `200`, `{"two_factor_complete": true}` |
 | failed | `DefaultAuthenticationFailureHandler`: the error kept for the form, back to `auth_form_path` | `JsonAuthenticationFailureHandler`: `401`, `{"error": "two_factor_failed", "message": ...}` |
 | still owed | `DefaultAuthenticationRequiredHandler`: the page a plain `GET` asked for kept, to `auth_form_path` | `JsonAuthenticationRequiredHandler`: `401`, `{"error": "two_factor_required", "providers": [...]}` |
 
 A service type of the application's own in `success_handler`, `failure_handler` or
 `authentication_required_handler` — the last an `AuthenticationRequiredHandlerInterface` — answers
-instead. A JSON failure's message is the error's public text, translated when the translation bundle
-is active: in the `two_factor` domain for the step's own errors, the security family's for the
-family's.
+instead. Each may be a service of any lifetime, `scoped` included: the one answering a denial on
+the main dispatcher is resolved per call, from the request's own unit of work. A JSON failure's
+message is the error's public text, translated when the translation bundle is active: in the
+`two_factor` domain for the step's own errors, the security family's for the family's.
 
 ## Throttling
 
@@ -850,8 +851,10 @@ context — and leaves every other request alone:
   an `IS_AUTHENTICATED_FULLY` rule, which no pending sign-in is ever granted.
 - **A denial sends to the code form.** A route refusing a pending sign-in more than its rule —
   a role, a finished sign-in — would have the firewall start its entry point, the login page, for a
-  user who already proved the first factor. `TwoFactorExceptionListener` answers first, on the main
-  dispatcher at 2 — the firewall answers at 1 — with the required handler.
+  user who already proved the first factor. `answer_denied_pending_sign_in` — a listener
+  function filled per call, building the firewall's `TwoFactorExceptionListener` for the request —
+  answers first, on the main dispatcher at 2 — the firewall answers at 1 — with the required
+  handler.
 - **Prepared when asked.** `TwoFactorProviderPreparationListener` hears the moments that ask for a
   provider to be prepared: the code form shown, always; the first factor's success, with
   `prepare_on_login`; a pending sign-in sent to the form, with `prepare_on_access_denied` — the way

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, final, override
+from typing import TYPE_CHECKING, Final, final
 
-from xtr_event_dispatcher import EventSubscriberInterface
-from xtr_http_kernel import ExceptionEvent
 from xtr_http_kernel.bridge import Response as FrameworkResponse
 from xtr_security_core.exception import AccessDeniedError
 from xtr_security_http.security_request_attributes import SecurityRequestAttributes
@@ -16,17 +14,15 @@ from xtr_security_two_factor.event.two_factor_authentication_required_event impo
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from xtr_event_dispatcher import SubscribedEvents
     from xtr_event_dispatcher_contracts import EventDispatcherInterface
+    from xtr_http_kernel import ExceptionEvent
     from xtr_http_kernel.bridge import StarletteHttpFactoryInterface
 
     from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
         AuthenticationRequiredHandlerInterface,
     )
 
-__all__ = ["PRIORITY", "TwoFactorExceptionListener"]
+__all__ = ["PRIORITY", "TwoFactorExceptionListener", "denies_access"]
 
 #: The priority the listener answers a failure at: just above the firewall,
 #: which routes a request's failure to its own exception listener at ``1`` —
@@ -35,7 +31,7 @@ PRIORITY: Final = 2
 
 
 @final
-class TwoFactorExceptionListener(EventSubscriberInterface):
+class TwoFactorExceptionListener:
     """Answers an access denied to a pending sign-in with the code form, not the login page.
 
     A pending sign-in reaches a route its firewall's rules open to it — a page
@@ -52,8 +48,10 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
     let through — another firewall's, or one no pending sign-in made — is left
     to the firewall, as is any failure that denies no access.
 
-    A plain class: the wiring registers one per firewall on the main
-    dispatcher, where the lifecycle announces a request's failure.
+    A plain class, never a service the dispatcher keeps: its required handler
+    may be the request's own. ``answer_denied_pending_sign_in``, a listener
+    filled per call on the main dispatcher, builds one for the request whose
+    failure the lifecycle announces.
     """
 
     __slots__ = (
@@ -86,15 +84,9 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
         self._event_dispatcher = event_dispatcher
         self._bridge = bridge
 
-    @classmethod
-    @override
-    def get_subscribed_events(cls) -> Mapping[str | type, SubscribedEvents]:
-        """Listen to a request's failure, at :data:`PRIORITY`."""
-        return {ExceptionEvent: ("on_kernel_exception", PRIORITY)}
-
     async def on_kernel_exception(self, event: ExceptionEvent) -> None:
         """Answer an access denied to a pending sign-in this firewall let through with its form."""
-        if not _denies_access(event.exception):
+        if not denies_access(event.exception):
             return
         parked = parked_sign_in(event.state)
         if parked is None or parked.form.firewall_name != self._firewall_name:
@@ -113,7 +105,7 @@ class TwoFactorExceptionListener(EventSubscriberInterface):
         event.set_response(await self._bridge.create_response(response))
 
 
-def _denies_access(error: BaseException) -> bool:
+def denies_access(error: BaseException) -> bool:
     """Tell whether ``error``, or one of the errors that caused it, denies access."""
     cause: BaseException | None = error
     while cause is not None:

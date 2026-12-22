@@ -99,12 +99,6 @@ def _failed(bag: dict[str, object], error: BaseException) -> ExceptionEvent:
     return ExceptionEvent(a_request("/admin"), bag, error)
 
 
-def test_it_answers_just_ahead_of_the_firewall() -> None:
-    assert TwoFactorExceptionListener.get_subscribed_events() == {
-        ExceptionEvent: ("on_kernel_exception", 2),
-    }
-
-
 async def test_a_pending_sign_in_refused_access_is_sent_to_its_code_form() -> None:
     event = _failed(_parked(_pending()), AccessDeniedError())
 

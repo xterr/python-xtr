@@ -47,10 +47,10 @@ from xtr_security_two_factor.event_listener.suppress_remember_me_listener import
 from xtr_security_two_factor.event_listener.two_factor_throttling_listener import (
     TwoFactorThrottlingListener,
 )
-from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
-from xtr_security_two_factor.firewall.two_factor_exception_listener import (
-    TwoFactorExceptionListener,
+from xtr_security_two_factor.firewall.answer_denied_pending_sign_in import (
+    answer_denied_pending_sign_in,
 )
+from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
 from xtr_security_two_factor.provider.prepare_two_factor_provider import (
     prepare_two_factor_provider,
     prepare_two_factor_provider_for_the_form,
@@ -205,8 +205,8 @@ async def test_a_denied_pending_sign_in_is_answered_ahead_of_the_firewall(
 ) -> None:
     listed = await _main_listeners_of(container, ExceptionEvent)
 
-    owners = [type(owner) for owner, _ in listed]
-    step = owners.index(TwoFactorExceptionListener)
+    owners = [owner for owner, _ in listed]
+    step = owners.index(answer_denied_pending_sign_in)
     # The firewall routes the failure to its own exception listener at 1.
     assert [priority for _, priority in listed[step:]][:1] == [2]
     assert 1 in [priority for _, priority in listed[step + 1 :]]

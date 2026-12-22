@@ -151,12 +151,7 @@ class TwoFactorFactory(AuthenticatorFactoryInterface, FirewallListenerFactoryInt
             lock_active=bundle_active(builder, "lock"),
             clock_active=clock_active,
         )
-        register_kernel_listeners(
-            services,
-            firewall_name,
-            settings,
-            authentication_required_handler=handlers["authentication_required_handler"],
-        )
+        register_kernel_listeners(services, firewall_name, settings)
         return (
             _register_authenticator(
                 services,

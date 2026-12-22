@@ -26,6 +26,9 @@ from tests.support.sign_in import a_first_factor_token, a_passport
 from tests.support.submissions import a_submission
 from tests.support.wiring import RecordingConfigurator, with_security
 from xtr_security_two_factor._two_factor_firewall import TwoFactorFirewall
+from xtr_security_two_factor.authentication.authentication_required_handler_interface import (
+    AuthenticationRequiredHandlerInterface,
+)
 from xtr_security_two_factor.authentication.default_authentication_failure_handler import (
     DefaultAuthenticationFailureHandler,
 )
@@ -55,9 +58,6 @@ from xtr_security_two_factor.event_listener.two_factor_throttling_listener impor
 from xtr_security_two_factor.exception import InvalidConfigurationError
 from xtr_security_two_factor.factory.two_factor_factory import TwoFactorFactory
 from xtr_security_two_factor.firewall.two_factor_access_listener import TwoFactorAccessListener
-from xtr_security_two_factor.firewall.two_factor_exception_listener import (
-    TwoFactorExceptionListener,
-)
 from xtr_security_two_factor.provider.two_factor_provider_preparation_listener import (
     TwoFactorProviderPreparationListener,
 )
@@ -319,7 +319,9 @@ def test_the_answers_and_the_listeners_are_registered_with_the_authenticator() -
     assert (DefaultAuthenticationSuccessHandler, "main#two_factor_success_handler") in keys
     assert (AuthenticationTokenListener, "security.event_dispatcher.main") in keys
     assert (TwoFactorThrottlingListener, "security.event_dispatcher.main") in keys
-    assert (TwoFactorExceptionListener, "main#two_factor_exception_listener") in keys
+    assert configurator.aliases[
+        (AuthenticationRequiredHandlerInterface, "main#two_factor_required_answer")
+    ] == (DefaultAuthenticationRequiredHandler, "main#two_factor_authentication_required_handler")
     assert (
         TwoFactorProviderPreparationListener,
         "main#two_factor_provider_preparation_listener",

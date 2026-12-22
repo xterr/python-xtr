@@ -37,7 +37,7 @@ if TYPE_CHECKING:
         TwoFactorAuthenticatorConfig,
     )
 
-__all__ = ["handler_annotations", "register_handlers"]
+__all__ = ["handler_annotations", "register_handlers", "required_handler_key"]
 
 #: The class of each default answer, by the authenticator's parameter it
 #: fills: the one redirecting to the code form, then the one speaking JSON.
@@ -97,17 +97,38 @@ def handler_annotations(
     an answer this way, and gets the very service the authenticator is
     handed: each answer is registered once.
     """
-    owned = _owned(settings)
     annotations: dict[str, object] = {}
-    for role, (redirecting, speaking_json) in _DEFAULTS.items():
-        own = owned[role]
-        if own is not None:
-            annotations[role] = own
-            continue
-        default = speaking_json if settings.json else redirecting
-        qualified = Target(_qualifier(firewall_name, role))
-        annotations[role] = Annotated[default, qualified]  # ty: ignore[invalid-type-form] -- runtime marker
+    for role in _DEFAULTS:
+        service, qualifier = _handler_key(firewall_name, settings, role)
+        annotations[role] = (
+            service if qualifier is None else Annotated[service, Target(qualifier)]  # ty: ignore[invalid-type-form] -- runtime marker
+        )
     return annotations
+
+
+def required_handler_key(
+    firewall_name: str,
+    settings: TwoFactorAuthenticatorConfig,
+) -> tuple[type, str | None]:
+    """Return the type and qualifier of the firewall's required handler.
+
+    The application's own, registered by its type alone, or the default one
+    :func:`register_handlers` registers under the firewall's qualifier.
+    """
+    return _handler_key(firewall_name, settings, "authentication_required_handler")
+
+
+def _handler_key(
+    firewall_name: str,
+    settings: TwoFactorAuthenticatorConfig,
+    role: str,
+) -> tuple[type, str | None]:
+    """Return the type and qualifier the firewall's ``role`` answer is registered under."""
+    own = _owned(settings)[role]
+    if own is not None:
+        return own, None
+    redirecting, speaking_json = _DEFAULTS[role]
+    return (speaking_json if settings.json else redirecting), _qualifier(firewall_name, role)
 
 
 def _owned(settings: TwoFactorAuthenticatorConfig) -> dict[str, type | None]:

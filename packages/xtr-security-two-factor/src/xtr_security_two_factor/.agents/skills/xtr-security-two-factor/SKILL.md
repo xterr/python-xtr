@@ -96,6 +96,10 @@ def security() -> SecurityConfig:
 - Beside a `JsonLoginConfig`, name the firewall's `entry_point`; with `json=True` the step answers
   `401 {"error": "two_factor_required", "providers": [...]}` instead of redirecting.
 - Two firewalls whose user identifiers overlap set different `realm` values.
+- A finished sign-in goes to the page kept for its return trip only when it is on the request's
+  own origin, else to `default_target_path` — a path opening with one `/` or an absolute
+  `http(s)` URL. `success_handler`, `failure_handler` and `authentication_required_handler` name
+  the application's own classes, of any lifetime.
 - Firewalls sharing a `context_key` each list the step, setting `realm`, `multi_factor`,
   `pending_lifetime`, `post_only`, `enable_csrf` and `throttling` alike: each finishes the others'
   pending sign-ins, so the build is refused otherwise. They count codes in one count.
@@ -335,7 +339,7 @@ Import from `xtr_security_two_factor.exception`; every one derives from `TwoFact
 | `ReusedTwoFactorCodeError` | An app's code of a time step already accepted — shown with a wrong code's text, so the answer tells nobody it was used |
 | `ExpiredTwoFactorAuthenticationError` | A pending sign-in older than `pending_lifetime`: the password again |
 | `TwoFactorProviderNotFoundError` | A code checked for a provider no longer registered |
-| `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, a `context_key` shared with a firewall not running the step or running one that decides otherwise, ORM persistence without the orm bundle; the message names it |
+| `InvalidConfigurationError` | A setting missing or unusable — a secret at first use, a `default_target_path` no redirect can carry, a stateless firewall, throttling with no `StorageInterface`, `enable_csrf` without the form login's, a `context_key` shared with a firewall not running the step or running one that decides otherwise, ORM persistence without the orm bundle; the message names it |
 | `SecretDecryptionError` | A stored app secret that does not decrypt; during a sign-in it surfaces as `AuthenticationServiceError` |
 | `InvalidRecipientError` | An address enrolled that is no email address |
 | `AuthCodeNotSentError` | The mailer's transport refused an email; the step logs it and answers "could not send" — it never fails a request |

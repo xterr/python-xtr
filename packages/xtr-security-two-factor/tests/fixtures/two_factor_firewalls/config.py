@@ -47,6 +47,8 @@ from xtr_security_two_factor.bundle import (
     TwoFactorThrottlingConfig,
 )
 
+from .services import ScopedRequiredHandler
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -72,12 +74,14 @@ __all__ = [
     "PREPARE_ON_ACCESS_DENIED_ENV",
     "PREPARE_ON_LOGIN_ENV",
     "REAL_FACTORS_ENV",
+    "SCOPED_REQUIRED_HANDLER_ENV",
     "SHARED_CONTEXT_ENV",
     "SHARED_CONTEXT_ONE_FACTOR_ENV",
     "TOTP_ISSUER",
     "TRUSTED_DEVICE_ENV",
     "TRUSTED_DEVICE_WITHOUT_SECRET_ENV",
     "USERS",
+    "answering_through_a_handler_of_each_request",
     "carrying_forgery_tokens",
     "counting_more_codes",
     "offering_backup_codes",
@@ -127,6 +131,9 @@ PREPARE_ON_ACCESS_DENIED_ENV: Final = "prepare_on_access_denied"
 
 #: The login form and the code form both carry a forgery token.
 CSRF_ENV: Final = "csrf"
+
+#: The second step of ``main`` answers through a required handler of each request.
+SCOPED_REQUIRED_HANDLER_ENV: Final = "scoped_required_handler"
 
 #: A firewall of its own signs a client speaking JSON in, its second step in JSON too.
 JSON_ENV: Final = "json"
@@ -274,6 +281,13 @@ def preparing_on_login(config: SecurityConfig) -> SecurityConfig:
 def preparing_on_access_denied(config: SecurityConfig) -> SecurityConfig:
     """Prepare the provider asked for now as a pending sign-in is sent to the form."""
     return _with_main(config, prepare_on_access_denied=True)
+
+
+@configure
+@when(SCOPED_REQUIRED_HANDLER_ENV)
+def answering_through_a_handler_of_each_request(config: SecurityConfig) -> SecurityConfig:
+    """Answer a pending sign-in owing a code through the fixture's scoped handler."""
+    return _with_main(config, authentication_required_handler=ScopedRequiredHandler)
 
 
 @configure

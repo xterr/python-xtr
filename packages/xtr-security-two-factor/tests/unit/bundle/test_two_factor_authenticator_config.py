@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from xtr_dependency_injection import env
 
 from xtr_security_two_factor.bundle.two_factor_authenticator_config import (
     TwoFactorAuthenticatorConfig,
@@ -81,3 +82,17 @@ def test_it_is_immutable() -> None:
 
     with pytest.raises(AttributeError):
         config.check_path = "/elsewhere"  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment] -- the refusal is what is tested
+
+
+@pytest.mark.parametrize("target", ["home", "//evil.example", "javascript:alert(1)", "/caf\u00e9"])
+def test_a_default_target_no_redirect_can_carry_is_refused(target: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match="default_target_path"):
+        _ = TwoFactorAuthenticatorConfig(default_target_path=target)
+
+
+def test_a_default_target_read_from_the_environment_waits_for_its_value() -> None:
+    _ = TwoFactorAuthenticatorConfig(default_target_path=env("WEB_APP_ORIGIN"))
+
+
+def test_a_default_target_naming_a_parameter_waits_for_its_value() -> None:
+    _ = TwoFactorAuthenticatorConfig(default_target_path="%app.web_app_home%")

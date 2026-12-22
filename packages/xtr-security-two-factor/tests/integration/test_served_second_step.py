@@ -20,9 +20,11 @@ from tests.fixtures.two_factor_firewalls.config import (
     CODE_LIMIT,
     PASSWORD,
     PENDING_LIFETIME,
+    SCOPED_REQUIRED_HANDLER_ENV,
     USERS,
 )
 from tests.fixtures.two_factor_firewalls.listeners import FINISHED_USER_CLASSES
+from tests.fixtures.two_factor_firewalls.services import ANSWERED_BY
 from tests.support.providers import CODE, FakeProvider
 from tests.support.served import (
     LOGIN_PATH,
@@ -433,3 +435,16 @@ async def test_a_firewall_without_the_step_signs_in_with_the_password_alone(
     assert home.status_code == 200
     assert home.json()["user"] == "ada"
     assert home.json()["proofs"] == ["pwd"]
+
+
+async def test_a_required_handler_of_each_request_answers_a_refusing_page() -> None:
+    ANSWERED_BY.clear()
+    async with serving(served_application(SCOPED_REQUIRED_HANDLER_ENV)) as scoped:
+        _ = await log_in(scoped)
+
+        first = await scoped.get("/public/admin")
+        second = await scoped.get("/public/admin")
+
+    assert [path_of(first), path_of(second)] == [TWO_FACTOR_FORM_PATH, TWO_FACTOR_FORM_PATH]
+    assert len(ANSWERED_BY) == 2
+    assert ANSWERED_BY[0] is not ANSWERED_BY[1]
