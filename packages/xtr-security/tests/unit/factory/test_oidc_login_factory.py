@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Hashable, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
@@ -461,6 +462,109 @@ async def test_a_failed_login_is_sent_to_the_configured_failure_path() -> None:
 
 async def test_without_a_failure_path_a_failed_login_is_sent_to_the_login_page() -> None:
     assert await _failed_login_sent_to(_login()) == "/login"
+
+
+_SPA = "https://app.example.com"
+
+
+async def _successful_login_sent_to(config: OidcLoginConfig, kept: str | None) -> str:
+    """Return where the success handler ``config`` registers sends a callback.
+
+    ``kept`` is the page the firewall kept for the return trip, or ``None``.
+    """
+    from xtr_http_foundation import MemorySessionStorage, Session
+    from xtr_security_core.authentication.token.null_token import NullToken
+    from xtr_security_http import DefaultAuthenticationSuccessHandler, HttpUtils
+    from xtr_security_http._security_state import security_state_of
+    from xtr_security_http.security_request_attributes import SecurityRequestAttributes
+    from xtr_security_http.util import save_target_path
+
+    from tests.support.messages import make_message
+
+    session = Session(MemorySessionStorage())
+    if kept is not None:
+        await save_target_path(session, "api", kept)
+    bag: dict[str, object] = {}
+    security_state_of(bag).attributes[SecurityRequestAttributes.SESSION] = session
+    callback = make_message(path="/oidc/callback").with_attribute(
+        SecurityRequestAttributes.STATE_BAG, bag
+    )
+    success = _create(config).by_qualifier["api#oidc_success_handler"](
+        http_utils=HttpUtils(ResponseFactory()),
+    )
+    assert isinstance(success, DefaultAuthenticationSuccessHandler)
+
+    answered = await success.on_authentication_success(callback, NullToken())
+
+    assert answered is not None
+    return answered.get_header_line("location")
+
+
+def _login_to(**targets: object) -> OidcLoginConfig:
+    """A login against a stand-in provider, its target settings ``targets``."""
+    return replace(_login(), **targets)
+
+
+async def test_a_callback_no_page_was_kept_for_lands_on_the_configured_default() -> None:
+    assert await _successful_login_sent_to(_login_to(default_target_path=_SPA), None) == _SPA
+
+
+async def test_a_kept_page_outranks_the_configured_default() -> None:
+    sent_to = await _successful_login_sent_to(_login_to(default_target_path=_SPA), "/account")
+
+    assert sent_to == "/account"
+
+
+async def test_always_using_the_default_outranks_a_kept_page() -> None:
+    config = _login_to(default_target_path=_SPA, always_use_default_target_path=True)
+
+    assert await _successful_login_sent_to(config, "/account") == _SPA
+
+
+@final
+class _OptionsRecordingHandler:
+    """An application's handler recording the options and the firewall it is configured with."""
+
+    def __init__(self) -> None:
+        # Shared with the wrapper's shallow copy, which is the one configured.
+        self.received: list[tuple[str, object]] = []
+
+    def set_options(self, options: Mapping[str, object]) -> None:
+        self.received.append(("options", dict(options)))
+
+    def set_firewall_name(self, firewall_name: str) -> None:
+        self.received.append(("firewall", firewall_name))
+
+
+def test_the_application_s_handlers_are_wrapped_and_handed_the_login_s_settings() -> None:
+    from xtr_security_http import (
+        CustomAuthenticationFailureHandler,
+        CustomAuthenticationSuccessHandler,
+    )
+
+    application = _OptionsRecordingHandler()
+    services = _create(
+        _login_to(
+            default_target_path=_SPA,
+            failure_path="/sign-in-failed",
+            success_handler=_OptionsRecordingHandler,
+            failure_handler=_OptionsRecordingHandler,
+        )
+    )
+    success_factory = services.by_qualifier["api#oidc_success_handler"]
+    failure_factory = services.by_qualifier["api#oidc_failure_handler"]
+
+    success = success_factory(handler=application)
+    failure = failure_factory(handler=application)
+
+    assert success_factory.__annotations__["handler"] is _OptionsRecordingHandler
+    assert isinstance(success, CustomAuthenticationSuccessHandler)
+    assert isinstance(failure, CustomAuthenticationFailureHandler)
+    assert application.received == [
+        ("options", {"default_target_path": _SPA, "always_use_default_target_path": False}),
+        ("firewall", "api"),
+        ("options", {"failure_path": "/sign-in-failed"}),
+    ]
 
 
 async def test_the_client_authenticates_by_the_configured_method() -> None:

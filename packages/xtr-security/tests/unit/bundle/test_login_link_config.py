@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from xtr_dependency_injection import env
 
@@ -45,3 +47,61 @@ def test_both_paths_may_be_read_from_the_environment() -> None:
     built = resolved(config, {"LINK_CHECK_PATH": "/login_link", "LINK_PATH": "/login"})
 
     assert (built.check_path, built.path) == ("/login_link", "/login")
+
+
+def test_the_target_settings_default_to_the_handlers_own() -> None:
+    config = LoginLinkConfig(check_path="/login_link", path="/login")
+
+    assert config.login_path == "/login"
+    assert config.default_target_path == "/"
+    assert config.always_use_default_target_path is False
+    assert config.target_path_parameter == "_target_path"
+    assert config.use_referer is False
+    assert config.failure_path is None
+    assert config.failure_path_parameter == "_failure_path"
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "login_path",
+        "default_target_path",
+        "target_path_parameter",
+        "failure_path",
+        "failure_path_parameter",
+    ],
+)
+def test_a_target_setting_naming_nothing_is_refused(setting: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match=setting):
+        _ = replace(LoginLinkConfig(check_path="/login_link", path="/login"), **{setting: ""})
+
+
+def test_the_default_target_may_be_read_from_the_environment() -> None:
+    config = LoginLinkConfig(
+        check_path="/login_link", path="/login", default_target_path=env("WEB_APP_ORIGIN")
+    )
+
+    built = resolved(config, {"WEB_APP_ORIGIN": "https://app.example.com"})
+
+    assert built.default_target_path == "https://app.example.com"
+
+
+@pytest.mark.parametrize("setting", ["default_target_path", "failure_path"])
+@pytest.mark.parametrize("target", ["home", "//evil.example", "javascript:alert(1)", "/caf\u00e9"])
+def test_a_link_target_no_redirect_can_carry_is_refused(setting: str, target: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match=setting):
+        _ = replace(LoginLinkConfig(check_path="/link", path="/login"), **{setting: target})
+
+
+@pytest.mark.parametrize("setting", ["default_target_path", "failure_path"])
+def test_a_link_target_read_from_the_environment_waits_for_its_value(setting: str) -> None:
+    _ = replace(
+        LoginLinkConfig(check_path="/link", path="/login"), **{setting: env("WEB_APP_ORIGIN")}
+    )
+
+
+@pytest.mark.parametrize("setting", ["default_target_path", "failure_path"])
+def test_a_link_target_naming_a_parameter_waits_for_its_value(setting: str) -> None:
+    _ = replace(
+        LoginLinkConfig(check_path="/link", path="/login"), **{setting: "%app.web_app_home%"}
+    )

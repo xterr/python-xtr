@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import FastAPI
 from xtr_dependency_injection import Injected, Kernel
@@ -14,11 +14,14 @@ from xtr_security_http import CurrentUser
 from tests.fixtures.env_paths_app.paths import ENVIRON, LOGIN_PATH
 from xtr_security.bundle import SecurityBundle
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 __all__ = ["served"]
 
 
-def served(package: str) -> FastAPI:
-    """Return an application serving the configuration ``package`` carries, in its environment."""
+def served(package: str, environ: Mapping[str, str] = ENVIRON) -> FastAPI:
+    """Return an application serving the configuration ``package`` carries, in ``environ``."""
     app = FastAPI()
 
     @app.get(LOGIN_PATH)
@@ -41,7 +44,7 @@ def served(package: str) -> FastAPI:
         env="test",
         bundles={SecurityBundle: {"all": True}},
         concurrent_scoped_access=True,
-        environ=ENVIRON,
+        environ=environ,
     )
     setup(app, kernel)
     return app

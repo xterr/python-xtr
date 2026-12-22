@@ -26,7 +26,7 @@ from xtr_security.bundle import (
 )
 from xtr_security.firewall_config import FirewallConfig
 
-__all__ = ["CLIENT_ID", "FAILURE_PATH", "ISSUER", "security"]
+__all__ = ["CLIENT_ID", "DEFAULT_TARGET", "FAILURE_PATH", "ISSUER", "security"]
 
 #: The provider the login signs in with.
 ISSUER: Final = "https://issuer.example"
@@ -36,6 +36,9 @@ CLIENT_ID: Final = "shop"
 
 #: Where a callback that fails is sent.
 FAILURE_PATH: Final = "/sign-in-failed"
+
+#: Where a callback no page was kept for lands: the single-page application's own origin.
+DEFAULT_TARGET: Final = "https://web.example/home"
 
 
 @configure
@@ -57,6 +60,7 @@ def security() -> SecurityConfig:
                         client_secret="secret",
                         user_data_source="id_token",
                         failure_path=FAILURE_PATH,
+                        default_target_path=DEFAULT_TARGET,
                     ),
                 ),
             ),

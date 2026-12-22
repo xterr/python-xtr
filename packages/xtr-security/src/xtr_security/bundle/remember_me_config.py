@@ -57,10 +57,6 @@ class RememberMeConfig:
             :class:`~xtr_security_core.user.token_provider_interface.TokenProviderInterface`
             service a persistent handler keeps its series in — required by
             the persistent handler, checked where it is used, never at build.
-        success_handler: The application's own success-handler service type,
-            or ``None`` for the default redirect by the target ladder.
-        failure_handler: The application's own failure-handler service type,
-            or ``None`` for the default redirect to the login page.
 
     Raises:
         InvalidConfigurationError: When the handler is unknown.
@@ -79,8 +75,6 @@ class RememberMeConfig:
     remember_me_parameter: str = "_remember_me"
     signature_properties: Sequence[str] | None = None
     token_provider: str | None = None
-    success_handler: type | None = None
-    failure_handler: type | None = None
 
     def __post_init__(self) -> None:
         """Refuse a handler the bundle cannot build."""

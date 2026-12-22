@@ -25,10 +25,8 @@ from ._oidc_back_channel_services import (
 from ._oidc_login_services import (
     oidc_token_generate_command_factory,
     oidc_token_refresh_listener_name,
-    register_failure_handler,
     register_generator,
     register_refresh_listener,
-    register_success_handler,
 )
 from ._oidc_provider_services import (
     register_client,
@@ -38,7 +36,9 @@ from ._oidc_provider_services import (
     register_refresher,
     register_verifier,
 )
+from ._qualified import qualified
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
+from .login_handlers import register_failure_handler, register_success_handler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -171,8 +171,26 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
             clock_active=clock_active,
         )
         register_end_session_listener(services, firewall_name, settings, discovery_key)
-        success_key = register_success_handler(services, firewall_name)
-        failure_key = register_failure_handler(services, firewall_name, settings)
+        # Only the settings an OIDC login carries: its callback is the
+        # provider's redirect, never a form, so the configuration names no
+        # parameter or referer to read — the handlers keep their defaults.
+        success_key = register_success_handler(
+            services,
+            firewall_name,
+            "oidc",
+            options={
+                "default_target_path": settings.default_target_path,
+                "always_use_default_target_path": settings.always_use_default_target_path,
+            },
+            handler=settings.success_handler,
+        )
+        failure_key = register_failure_handler(
+            services,
+            firewall_name,
+            "oidc",
+            options={"failure_path": settings.failure_path},
+            handler=settings.failure_handler,
+        )
         if settings.token_generator is not None:
             register_generator(
                 services, firewall_name, settings.token_generator, clock_active=clock_active
@@ -192,16 +210,6 @@ class OidcLoginFactory(AuthenticatorFactoryInterface):
                 clock_active=clock_active,
             ),
         )
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names.
-
-    Built at runtime from a service key, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression;
-    the container evaluates it as the marker it forms.
-    """
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
 def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its firewall's parts
@@ -269,12 +277,12 @@ def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its fir
 
     annotations: dict[str, object] = {
         "http_utils": HttpUtils,
-        "provider": _qualified(user_provider),
-        "client": _qualified(client_key),
-        "discovery": _qualified(discovery_key),
-        "id_token": _qualified(id_token_key),
-        "success": _qualified(success_key),
-        "failure": _qualified(failure_key),
+        "provider": qualified(user_provider),
+        "client": qualified(client_key),
+        "discovery": qualified(discovery_key),
+        "id_token": qualified(id_token_key),
+        "success": qualified(success_key),
+        "failure": qualified(failure_key),
         **clock_annotation(clock_active=clock_active),
         "dispatcher": Annotated[
             EventDispatcherInterface, Target(firewall_dispatcher_name(firewall_name))
@@ -282,7 +290,7 @@ def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its fir
         "return": OidcLoginAuthenticator,
     }
     if verifier_key is not None:
-        annotations["verifier"] = _qualified(verifier_key)
+        annotations["verifier"] = qualified(verifier_key)
     oidc_login_authenticator.__annotations__ = annotations
     oidc_login_authenticator.__name__ = f"oidc_login_authenticator_{firewall_name}"
     oidc_login_authenticator.__qualname__ = oidc_login_authenticator.__name__

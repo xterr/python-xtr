@@ -14,7 +14,11 @@ request arrives already carrying, and — when the ``oidc`` extra is installed
 third-party bundle registers its own through
 :func:`add_authenticator_factory`; one that also implements
 :class:`FirewallListenerFactoryInterface` adds steps of its own to the
-listener chain of every firewall listing its authenticator.
+listener chain of every firewall listing its authenticator. Such a bundle
+answers its login through :func:`register_success_handler` and
+:func:`register_failure_handler`, as the built-ins do: the family's default
+handler, or the application's own wrapped so it is handed the login's options
+and the firewall's name, under the lifetime of the handler it wraps.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from .firewall_listener_factory_interface import FirewallListenerFactoryInterfac
 from .form_login_factory import FormLoginFactory
 from .http_basic_factory import HttpBasicFactory
 from .json_login_factory import JsonLoginFactory
+from .login_handlers import register_failure_handler, register_success_handler
 from .login_link_factory import LoginLinkFactory
 from .oidc_login_factory import OidcLoginFactory
 from .pre_authenticated_factory import RemoteUserFactory, X509Factory
@@ -44,4 +49,6 @@ __all__ = [
     "RemoteUserFactory",
     "StatelessAuthenticatorFactoryInterface",
     "X509Factory",
+    "register_failure_handler",
+    "register_success_handler",
 ]

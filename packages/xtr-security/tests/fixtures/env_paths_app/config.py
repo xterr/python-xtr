@@ -50,6 +50,7 @@ def security() -> SecurityConfig:
                         login_path=env("LOGIN_PATH"),
                         check_path=env("CHECK_PATH"),
                         post_only=False,
+                        default_target_path=env("WEB_APP_HOME"),
                     ),
                 ),
             )

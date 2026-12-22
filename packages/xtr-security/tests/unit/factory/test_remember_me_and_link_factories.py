@@ -36,7 +36,7 @@ from xtr_security.factory import (
 from xtr_security.factory.remember_me_factory import remember_me_handler_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable
+    from collections.abc import Callable, Hashable, Mapping
 
     from xtr_dependency_injection import ServiceKey
     from xtr_rate_limiter import RateLimiterFactory
@@ -48,6 +48,11 @@ class _RecordingDefinition:
 
     def __init__(self, key: ServiceKey) -> None:
         self.key = key
+        self.tags: list[tuple[str, dict[str, object]]] = []
+
+    def add_tag(self, name: str, /, **attributes: object) -> _RecordingDefinition:
+        self.tags.append((name, attributes))
+        return self
 
 
 @final
@@ -216,6 +221,89 @@ def test_a_login_link_wraps_the_application_handlers_it_is_given() -> None:
 
     assert isinstance(recorder.factories[1](_Success()), CustomAuthenticationSuccessHandler)
     assert isinstance(recorder.factories[2](_Failure()), CustomAuthenticationFailureHandler)
+
+
+def test_a_login_link_configures_the_default_pair_with_its_target_settings() -> None:
+    from xtr_http_kernel.bridge import ResponseFactory
+    from xtr_security_http import (
+        DefaultAuthenticationFailureHandler,
+        DefaultAuthenticationSuccessHandler,
+        HttpUtils,
+    )
+
+    recorder = _Recorder()
+
+    _ = LoginLinkFactory().create_authenticator(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
+        "main",
+        LoginLinkConfig(
+            check_path="/login_link",
+            path="/login",
+            login_path="/sign-in",
+            default_target_path="https://app.example.com",
+            use_referer=True,
+            failure_path="/link-expired",
+        ),
+        _PROVIDER,
+    )
+
+    http_utils = HttpUtils(ResponseFactory())
+    success = recorder.factories[1](http_utils=http_utils)
+    failure = recorder.factories[2](http_utils=http_utils)
+    assert isinstance(success, DefaultAuthenticationSuccessHandler)
+    assert success.get_firewall_name() == "main"
+    assert success.get_options() == {
+        "always_use_default_target_path": False,
+        "default_target_path": "https://app.example.com",
+        "login_path": "/sign-in",
+        "target_path_parameter": "_target_path",
+        "use_referer": True,
+    }
+    assert isinstance(failure, DefaultAuthenticationFailureHandler)
+    assert failure.get_options() == {
+        "failure_path": "/link-expired",
+        "failure_forward": False,
+        "login_path": "/sign-in",
+        "failure_path_parameter": "_failure_path",
+        "use_referer": True,
+        "always_use_default_target_path": False,
+    }
+
+
+@final
+class _OptionsRecordingSuccess:
+    """An application's success handler recording the options it is configured with."""
+
+    def __init__(self) -> None:
+        # Shared with the wrapper's shallow copy, which is the one configured.
+        self.received: list[dict[str, object]] = []
+
+    def set_options(self, options: Mapping[str, object]) -> None:
+        self.received.append(dict(options))
+
+
+def test_a_login_link_hands_its_target_settings_to_the_application_handler() -> None:
+    application = _OptionsRecordingSuccess()
+    recorder = _Recorder()
+
+    _ = LoginLinkFactory().create_authenticator(
+        recorder,  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        NO_PEERS,
+        "main",
+        LoginLinkConfig(
+            check_path="/login_link",
+            path="/login",
+            default_target_path="https://app.example.com",
+            success_handler=_OptionsRecordingSuccess,
+        ),
+        _PROVIDER,
+    )
+    _ = recorder.factories[1](application)
+
+    assert [options["default_target_path"] for options in application.received] == [
+        "https://app.example.com"
+    ]
 
 
 def test_a_remember_me_without_a_user_provider_fails_the_build() -> None:

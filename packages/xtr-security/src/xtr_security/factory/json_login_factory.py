@@ -23,7 +23,9 @@ from xtr_translation_contracts import TranslatorInterface
 from xtr_security.bundle.authenticator_configs import JsonLoginConfig
 from xtr_security.exception import InvalidConfigurationError
 
+from ._qualified import qualified
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
+from .login_handlers import register_failure_handler, register_success_handler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -128,10 +130,19 @@ class JsonLoginFactory(AuthenticatorFactoryInterface):
             "responses": ResponseFactoryInterface,
             "return": JsonLoginAuthenticator,
         }
+        # The application's own answers, wrapped as on every login — the
+        # success one handed the firewall's name; no target setting applies
+        # to a JSON login, so both are handed empty options.
         if settings.success_handler is not None:
-            annotations["success_handler"] = settings.success_handler
+            key = register_success_handler(
+                services, firewall_name, "json_login", options={}, handler=settings.success_handler
+            )
+            annotations["success_handler"] = qualified(key)
         if settings.failure_handler is not None:
-            annotations["failure_handler"] = settings.failure_handler
+            key = register_failure_handler(
+                services, firewall_name, "json_login", options={}, handler=settings.failure_handler
+            )
+            annotations["failure_handler"] = qualified(key)
         if translated:
             annotations["translator"] = TranslatorInterface
         json_login_authenticator.__annotations__ = annotations

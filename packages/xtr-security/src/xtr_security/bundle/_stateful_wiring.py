@@ -35,6 +35,7 @@ from xtr_security_csrf.token_storage.clearable_token_storage_interface import (
 )
 
 from xtr_security.bundle._authenticator_wiring import register_missing_user_provider
+from xtr_security.factory._qualified import qualified
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -56,16 +57,6 @@ __all__ = [
 def context_listener_name(firewall_name: str) -> str:
     """The qualifier of a firewall's context chain listener."""
     return f"{firewall_name}#context_listener"
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names.
-
-    Built at runtime from a service key, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression;
-    the container evaluates it as the marker it forms.
-    """
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
 def register_context_listener(
@@ -131,7 +122,7 @@ def register_context_listener(
 
     context_listener.__annotations__ = {
         "storage": TokenStorageInterface,
-        "provider": _qualified(provider_key),
+        "provider": qualified(provider_key),
         "session_storage": SessionStorageInterface,
         "dispatcher": EventDispatcherInterface,
         "trust_resolver": AuthenticationTrustResolverInterface,

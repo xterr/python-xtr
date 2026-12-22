@@ -43,6 +43,7 @@ from xtr_security.factory.oidc_login_factory import oidc_token_generate_command_
 
 from ._profiler import register_profiler
 from ._wiring import VOTER_TAG, build_firewall_map
+from .follow_login_handler_lifetime_pass import FollowLoginHandlerLifetimePass
 from .make_firewalls_event_dispatcher_traceable_pass import (
     MakeFirewallsEventDispatcherTraceablePass,
 )
@@ -100,6 +101,9 @@ class SecurityBundle(Bundle[SecurityConfig]):
         bundle's ``process`` hook, so a listener another bundle adds to one is
         sorted with the rest.
 
+        The wrapper of an application's login handler takes that handler's
+        lifetime once the application's services are settled.
+
         The firewall itself runs as one listener per lifecycle event, loaded
         here so the scan finds it whatever the application configures.
         """
@@ -125,6 +129,13 @@ class SecurityBundle(Bundle[SecurityConfig]):
             RefuseStatefulFirewallsWithoutSessionStoragePass(),
             stage=PassStage.BEFORE_OPTIMIZATION,
             priority=0,
+        )
+        # After the autoconfiguration rules, which may set the lifetime of
+        # an application's login handler the wrapper takes.
+        builder.add_compiler_pass(
+            FollowLoginHandlerLifetimePass(),
+            stage=PassStage.BEFORE_OPTIMIZATION,
+            priority=BUNDLE_PASS_PRIORITY - 1,
         )
         builder.add_compiler_pass(
             SortFirewallListenersPass(),

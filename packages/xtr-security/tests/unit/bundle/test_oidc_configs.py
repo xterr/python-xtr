@@ -71,7 +71,7 @@ def test_a_redirect_uri_may_be_read_from_the_environment() -> None:
 
 
 def test_a_login_refuses_a_failure_path_that_is_no_absolute_path() -> None:
-    with pytest.raises(InvalidConfigurationError, match="not an absolute path"):
+    with pytest.raises(InvalidConfigurationError, match="not a path of the application's own"):
         _ = OidcLoginConfig(
             issuer="https://issuer.example",
             client_id="shop",
@@ -91,6 +91,37 @@ def test_a_failure_path_may_be_read_from_the_environment() -> None:
     built = resolved(config, {"OIDC_FAILURE_PATH": "/sign-in-failed"})
 
     assert built.failure_path == "/sign-in-failed"
+
+
+def test_a_login_defaults_its_targets_and_handlers_to_the_bundle_s_own() -> None:
+    config = OidcLoginConfig(issuer="https://issuer.example", client_id="shop", client_secret="s")
+
+    assert config.default_target_path == "/"
+    assert config.always_use_default_target_path is False
+    assert (config.success_handler, config.failure_handler) == (None, None)
+
+
+def test_a_login_refuses_an_empty_default_target() -> None:
+    with pytest.raises(InvalidConfigurationError, match="default_target_path"):
+        _ = OidcLoginConfig(
+            issuer="https://issuer.example",
+            client_id="shop",
+            client_secret="secret",
+            default_target_path="",
+        )
+
+
+def test_a_default_target_may_be_read_from_the_environment() -> None:
+    config = OidcLoginConfig(
+        issuer="https://issuer.example",
+        client_id="shop",
+        client_secret="secret",
+        default_target_path=env("WEB_APP_ORIGIN"),
+    )
+
+    built = resolved(config, {"WEB_APP_ORIGIN": "https://app.example.com"})
+
+    assert built.default_target_path == "https://app.example.com"
 
 
 def test_a_login_refuses_an_unknown_endpoint_authentication_method() -> None:
@@ -380,3 +411,36 @@ def test_an_end_session_redirect_the_environment_makes_relative_is_refused() -> 
 
     with pytest.raises(InvalidConfigurationError, match="not an absolute path"):
         _ = resolved(config, {"BYE_PATH": "bye"})
+
+
+@pytest.mark.parametrize("target", ["home", "//evil.example", "javascript:alert(1)", "/caf\u00e9"])
+def test_an_oidc_default_target_no_redirect_can_carry_is_refused(target: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match="default_target_path"):
+        _ = OidcLoginConfig(
+            issuer="https://issuer.example",
+            client_id="shop",
+            client_secret="s3cret",
+            default_target_path=target,
+        )
+
+
+@pytest.mark.parametrize("path", ["//evil.example", "/\\evil.example", "https://evil.example/x"])
+def test_an_oidc_failure_path_that_is_no_path_of_the_application_s_is_refused(path: str) -> None:
+    with pytest.raises(InvalidConfigurationError, match="not a path of the application's own"):
+        _ = OidcLoginConfig(
+            issuer="https://issuer.example",
+            client_id="shop",
+            client_secret="s3cret",
+            failure_path=path,
+        )
+
+
+def test_an_oidc_failure_path_naming_a_parameter_waits_for_its_value() -> None:
+    config = OidcLoginConfig(
+        issuer="https://issuer.example",
+        client_id="shop",
+        client_secret="s3cret",
+        failure_path="%app.sign_in_failed%",
+    )
+
+    assert config.failure_path == "%app.sign_in_failed%"

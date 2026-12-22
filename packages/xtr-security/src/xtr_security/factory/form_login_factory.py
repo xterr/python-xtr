@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, cast, final, override
+from typing import TYPE_CHECKING, cast, final, override
 
-from xtr_dependency_injection import Target
 from xtr_security_core.user.user_provider_interface import (  # noqa: TC002 -- a factory signature the container reads
     UserProviderInterface,
 )
@@ -19,10 +18,17 @@ from xtr_security_http.authentication.authentication_success_handler_interface i
 from xtr_security.bundle.authenticator_configs import FormLoginConfig
 from xtr_security.exception import InvalidConfigurationError
 
+from ._qualified import qualified
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
+from .login_handlers import (
+    failure_handler_options,
+    register_failure_handler,
+    register_success_handler,
+    success_handler_options,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from xtr_dependency_injection import ContainerBuilder, ServiceConfigurator, ServiceKey
 
@@ -85,119 +91,25 @@ class FormLoginFactory(AuthenticatorFactoryInterface):
                 f"name one on the firewall.",
             )
 
-        success_key = _register_success_handler(services, firewall_name, settings)
-        failure_key = _register_failure_handler(services, firewall_name, settings)
+        success_key = register_success_handler(
+            services,
+            firewall_name,
+            "form_login",
+            options=success_handler_options(settings),
+            handler=settings.success_handler,
+        )
+        failure_key = register_failure_handler(
+            services,
+            firewall_name,
+            "form_login",
+            options=failure_handler_options(settings),
+            handler=settings.failure_handler,
+        )
         return (
             _register_authenticator(
                 services, firewall_name, settings, user_provider, success_key, failure_key
             ),
         )
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names."""
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
-
-
-def _register_success_handler(
-    services: ServiceConfigurator,
-    firewall_name: str,
-    settings: FormLoginConfig,
-) -> ServiceKey:
-    """Register the handler a successful login is answered by."""
-    from xtr_security_http import (  # noqa: PLC0415 -- the family's login import
-        CustomAuthenticationSuccessHandler,
-        DefaultAuthenticationSuccessHandler,
-    )
-
-    options = {"login_path": settings.login_path}
-
-    if settings.success_handler is None:
-
-        def default_success_handler(
-            http_utils: HttpUtils,
-        ) -> DefaultAuthenticationSuccessHandler:
-            handler = DefaultAuthenticationSuccessHandler(http_utils, options)
-            handler.set_firewall_name(firewall_name)
-            return handler
-
-        default_success_handler.__annotations__ = {
-            "http_utils": HttpUtils,
-            "return": DefaultAuthenticationSuccessHandler,
-        }
-        success_handler: Callable[..., object] = default_success_handler
-    else:
-
-        def wrapped_success_handler(
-            handler: object,
-        ) -> CustomAuthenticationSuccessHandler:
-            return CustomAuthenticationSuccessHandler(
-                cast("AuthenticationSuccessHandlerInterface", handler),
-                options,
-                firewall_name,
-            )
-
-        wrapped_success_handler.__annotations__ = {
-            "handler": settings.success_handler,
-            "return": CustomAuthenticationSuccessHandler,
-        }
-        success_handler = wrapped_success_handler
-
-    success_handler.__name__ = f"form_login_success_handler_{firewall_name}"
-    success_handler.__qualname__ = success_handler.__name__
-    return services.set(
-        success_handler, qualifier=f"{firewall_name}#form_login_success_handler"
-    ).key
-
-
-def _register_failure_handler(
-    services: ServiceConfigurator,
-    firewall_name: str,
-    settings: FormLoginConfig,
-) -> ServiceKey:
-    """Register the handler a failed login is answered by."""
-    from xtr_security_http import (  # noqa: PLC0415 -- the family's login import
-        CustomAuthenticationFailureHandler,
-        DefaultAuthenticationFailureHandler,
-    )
-
-    options = {"login_path": settings.login_path}
-
-    if settings.failure_handler is None:
-
-        def default_failure_handler(
-            http_utils: HttpUtils,
-        ) -> DefaultAuthenticationFailureHandler:
-            return DefaultAuthenticationFailureHandler(
-                http_utils, options, firewall_name=firewall_name
-            )
-
-        default_failure_handler.__annotations__ = {
-            "http_utils": HttpUtils,
-            "return": DefaultAuthenticationFailureHandler,
-        }
-        failure_handler: Callable[..., object] = default_failure_handler
-    else:
-
-        def wrapped_failure_handler(
-            handler: object,
-        ) -> CustomAuthenticationFailureHandler:
-            return CustomAuthenticationFailureHandler(
-                cast("AuthenticationFailureHandlerInterface", handler),
-                options,
-            )
-
-        wrapped_failure_handler.__annotations__ = {
-            "handler": settings.failure_handler,
-            "return": CustomAuthenticationFailureHandler,
-        }
-        failure_handler = wrapped_failure_handler
-
-    failure_handler.__name__ = f"form_login_failure_handler_{firewall_name}"
-    failure_handler.__qualname__ = failure_handler.__name__
-    return services.set(
-        failure_handler, qualifier=f"{firewall_name}#form_login_failure_handler"
-    ).key
 
 
 def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its firewall's parts
@@ -245,9 +157,9 @@ def _register_authenticator(  # noqa: PLR0913, PLR0917 -- one login from its fir
 
     form_login_authenticator.__annotations__ = {
         "http_utils": HttpUtils,
-        "provider": _qualified(user_provider),
-        "success_handler": _qualified(success_key),
-        "failure_handler": _qualified(failure_key),
+        "provider": qualified(user_provider),
+        "success_handler": qualified(success_key),
+        "failure_handler": qualified(failure_key),
         "return": FormLoginAuthenticator,
     }
     form_login_authenticator.__name__ = f"form_login_authenticator_{firewall_name}"

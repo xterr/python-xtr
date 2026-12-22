@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, final, override
 
 from xtr_dependency_injection import as_service
 from xtr_http_foundation import MemorySessionStorage, SessionStorageInterface
+from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_password_hasher import Pbkdf2PasswordHasher
 from xtr_rate_limiter import InMemoryStorage
 from xtr_rate_limiter.storage.storage_interface import StorageInterface
@@ -34,10 +35,17 @@ from xtr_security_http import UserBadge
 from xtr_security_http.access_token.access_token_handler_interface import (
     AccessTokenHandlerInterface,
 )
+from xtr_security_http.authentication.authentication_failure_handler_interface import (
+    AuthenticationFailureHandlerInterface,
+)
+from xtr_security_http.authentication.authentication_success_handler_interface import (
+    AuthenticationSuccessHandlerInterface,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from xtr_http_message_contracts import ResponseInterface, ServerRequestInterface
     from xtr_password_hasher import PasswordAuthenticatedUserInterface
     from xtr_security_core.authentication.remember_me.persistent_token import PersistentToken
     from xtr_security_core.authentication.token.token_interface import TokenInterface
@@ -48,7 +56,10 @@ __all__ = [
     "STORED_HASH",
     "NamingTokenHandler",
     "Recorded",
+    "RefusingBearerHandler",
+    "RefusingJsonLoginHandler",
     "RequestUnit",
+    "ScopedLoginAnswer",
     "ScopedUserChecker",
     "ScopedUserProvider",
     "fixture_login_counters",
@@ -66,13 +77,20 @@ STORED_HASH = Pbkdf2PasswordHasher().hash(PASSWORD)
 @final
 @dataclass
 class Recorded:
-    """What the request's services were asked, by the identity of the instance asked."""
+    """What the request's services were asked, by the identity of the instance asked.
+
+    The handlers' answers keep the instance itself: a request's instance is
+    freed with the request, and the next may be given its identity.
+    """
 
     units: list[int] = field(default_factory=list[int])
     providers: list[int] = field(default_factory=list[int])
     loads: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
     upgrades: list[int] = field(default_factory=list[int])
     checks: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
+    refusals: list[object] = field(default_factory=list[object])
+    logins: list[object] = field(default_factory=list[object])
+    bearer_refusals: list[object] = field(default_factory=list[object])
 
     def reset(self) -> None:
         """Forget everything recorded, for the next test."""
@@ -81,6 +99,9 @@ class Recorded:
         self.loads.clear()
         self.upgrades.clear()
         self.checks.clear()
+        self.refusals.clear()
+        self.logins.clear()
+        self.bearer_refusals.clear()
 
 
 RECORDED = Recorded()
@@ -165,6 +186,69 @@ class ScopedUserChecker(UserCheckerInterface):
         """Record the post-authentication check."""
         del user, token
         RECORDED.checks.append(("post", id(self)))
+
+
+@final
+@as_service(lifetime="scoped")
+class RefusingJsonLoginHandler(AuthenticationFailureHandlerInterface):
+    """Answers a refused JSON login through the request's unit, recording which instance did."""
+
+    __slots__ = ("_responses", "unit")
+
+    def __init__(self, unit: RequestUnit, responses: ResponseFactoryInterface) -> None:
+        self.unit = unit
+        self._responses = responses
+
+    @override
+    async def on_authentication_failure(
+        self, request: ServerRequestInterface, error: AuthenticationError
+    ) -> ResponseInterface:
+        """Answer ``401``, recording the instance that answered."""
+        del request, error
+        RECORDED.refusals.append(self)
+        return self._responses.create_response(401)
+
+
+@final
+@as_service(lifetime="scoped")
+class ScopedLoginAnswer(AuthenticationSuccessHandlerInterface):
+    """Answers a form login or a followed link through the request's unit, sending it home."""
+
+    __slots__ = ("_responses", "unit")
+
+    def __init__(self, unit: RequestUnit, responses: ResponseFactoryInterface) -> None:
+        self.unit = unit
+        self._responses = responses
+
+    @override
+    async def on_authentication_success(
+        self, request: ServerRequestInterface, token: TokenInterface
+    ) -> ResponseInterface:
+        """Redirect home, recording the instance that answered."""
+        del request, token
+        RECORDED.logins.append(self)
+        return self._responses.create_response(302).with_header("Location", "/")
+
+
+@final
+@as_service(lifetime="scoped")
+class RefusingBearerHandler(AuthenticationFailureHandlerInterface):
+    """Answers a refused bearer token through the request's unit, recording which instance did."""
+
+    __slots__ = ("_responses", "unit")
+
+    def __init__(self, unit: RequestUnit, responses: ResponseFactoryInterface) -> None:
+        self.unit = unit
+        self._responses = responses
+
+    @override
+    async def on_authentication_failure(
+        self, request: ServerRequestInterface, error: AuthenticationError
+    ) -> ResponseInterface:
+        """Answer ``401``, recording the instance that answered."""
+        del request, error
+        RECORDED.bearer_refusals.append(self)
+        return self._responses.create_response(401)
 
 
 @final

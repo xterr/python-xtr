@@ -1,7 +1,7 @@
 """A stateful firewall whose form login and logout paths are parameter references.
 
-The login paths are parameters written as values; the logout target is a
-parameter reading the environment, the way a deployment names its other origin, and so
+The login paths are parameters written as values; the login and logout targets are
+parameters reading the environment, the way a deployment names its other origin, and so
 is the user's password, the way a deployment keeps its secrets.
 """
 
@@ -37,6 +37,7 @@ def app_parameters() -> Mapping[str, object]:
             "check_path": CHECK_PATH,
             "logout_path": LOGOUT_PATH,
             "web_app_origin": "%env(WEB_APP_ORIGIN)%",
+            "web_app_home": "%env(WEB_APP_HOME)%",
             "alice_password": "%env(ALICE_PASSWORD)%",
         }
     }
@@ -75,6 +76,7 @@ def security() -> SecurityConfig:
                         login_path="%app.login_path%",
                         check_path="%app.check_path%",
                         post_only=False,
+                        default_target_path="%app.web_app_home%",
                     ),
                 ),
             )

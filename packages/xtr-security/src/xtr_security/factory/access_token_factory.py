@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, assert_never, cast, final, override
+from typing import TYPE_CHECKING, assert_never, cast, final, override
 
 # These annotate factory parameters and returns the container reads at runtime,
 # so the marker, the qualifier helper and the return types stay importable here.
-from xtr_dependency_injection import Target, bundle_active, named_factory
+from xtr_dependency_injection import bundle_active, named_factory
 from xtr_http_message_contracts.factory import ResponseFactoryInterface
 from xtr_security_http import (
     AccessTokenAuthenticator,
@@ -24,6 +24,8 @@ from xtr_translation_contracts import TranslatorInterface
 from xtr_security.bundle.authenticator_configs import AccessTokenConfig, ExtractorName
 from xtr_security.exception import InvalidConfigurationError
 
+from ._qualified import qualified
+from .login_handlers import register_failure_handler, register_success_handler
 from .stateless_authenticator_factory_interface import StatelessAuthenticatorFactoryInterface
 
 if TYPE_CHECKING:
@@ -33,6 +35,12 @@ if TYPE_CHECKING:
     from xtr_security_core.user.user_provider_interface import UserProviderInterface
     from xtr_security_http.access_token.access_token_handler_interface import (
         AccessTokenHandlerInterface,
+    )
+    from xtr_security_http.authentication.authentication_failure_handler_interface import (
+        AuthenticationFailureHandlerInterface,
+    )
+    from xtr_security_http.authentication.authentication_success_handler_interface import (
+        AuthenticationSuccessHandlerInterface,
     )
 
     from xtr_security.access_token.token_handler_factory_interface import (
@@ -129,6 +137,7 @@ class AccessTokenFactory(StatelessAuthenticatorFactoryInterface):
             settings.resource_metadata_uri,
             settings.sender_constraint,
             translated=bundle_active(builder, "translation"),
+            answers=_register_answers(services, firewall_name, settings),
         )
         key = services.set(authenticator, qualifier=firewall_name, lifetime="scoped").key
         return (key,)
@@ -170,6 +179,29 @@ class AccessTokenFactory(StatelessAuthenticatorFactoryInterface):
         return services.set(factory, qualifier=firewall_name).key
 
 
+def _register_answers(
+    services: ServiceConfigurator,
+    firewall_name: str,
+    settings: AccessTokenConfig,
+) -> dict[str, ServiceKey]:
+    """Register the application's own handlers the configuration names, by parameter.
+
+    Each is wrapped as on every login — the success handler handed the
+    firewall's name; no target setting applies to a bearer token, so the
+    options are empty.
+    """
+    answers: dict[str, ServiceKey] = {}
+    if settings.success_handler is not None:
+        answers["success_handler"] = register_success_handler(
+            services, firewall_name, "access_token", options={}, handler=settings.success_handler
+        )
+    if settings.failure_handler is not None:
+        answers["failure_handler"] = register_failure_handler(
+            services, firewall_name, "access_token", options={}, handler=settings.failure_handler
+        )
+    return answers
+
+
 def _extractor_factory(
     names: tuple[ExtractorName, ...],
 ) -> Callable[[], AccessTokenExtractorInterface]:
@@ -207,6 +239,7 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
     sender_constraint: str | None,
     *,
     translated: bool,
+    answers: Mapping[str, ServiceKey],
 ) -> Callable[..., Awaitable[AccessTokenAuthenticator]]:
     """Return a factory building the access-token authenticator from injected services.
 
@@ -225,6 +258,8 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
         constraint: object | None = None,
         *,
         translator: object | None = None,
+        success_handler: object | None = None,
+        failure_handler: object | None = None,
     ) -> AccessTokenAuthenticator:
         return AccessTokenAuthenticator(
             cast("AccessTokenHandlerInterface", handler),
@@ -235,29 +270,25 @@ def _authenticator_factory(  # noqa: PLR0913, PLR0917 -- one authenticator from 
             resource_metadata_uri=resource_metadata_uri,
             sender_constraint=cast("SenderConstraintInterface | None", constraint),
             translator=cast("TranslatorInterface | None", translator),
+            success_handler=cast("AuthenticationSuccessHandlerInterface | None", success_handler),
+            failure_handler=cast("AuthenticationFailureHandlerInterface | None", failure_handler),
         )
 
     annotations: dict[str, object] = {
-        "handler": _qualified(handler_key),
-        "extractor": _qualified(extractor_key),
+        "handler": qualified(handler_key),
+        "extractor": qualified(extractor_key),
         "responses": ResponseFactoryInterface,
         "return": AccessTokenAuthenticator,
     }
     if user_provider is not None:
-        annotations["provider"] = _qualified(user_provider)
+        annotations["provider"] = qualified(user_provider)
     if sender_constraint is not None:
-        annotations["constraint"] = _qualified((SenderConstraintInterface, sender_constraint))
+        annotations["constraint"] = qualified((SenderConstraintInterface, sender_constraint))
     if translated:
         annotations["translator"] = TranslatorInterface
+    # Named only when configured, and never as an optional: the container
+    # leaves a parameter annotated ``T | None`` to its default.
+    for parameter, key in answers.items():
+        annotations[parameter] = qualified(key)
     access_token_authenticator.__annotations__ = annotations
     return named_factory(access_token_authenticator, f"authenticator_{firewall_name}")
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names.
-
-    Built at runtime from a service key, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression; the
-    container evaluates it as the marker it forms.
-    """
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker

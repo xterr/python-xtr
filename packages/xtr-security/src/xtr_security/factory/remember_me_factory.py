@@ -23,6 +23,7 @@ from xtr_security.bundle.remember_me_config import RememberMeConfig
 from xtr_security.exception import InvalidConfigurationError
 
 from ._clock_annotation import clock_annotation
+from ._qualified import qualified
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
 
 if TYPE_CHECKING:
@@ -112,7 +113,7 @@ class RememberMeFactory(AuthenticatorFactoryInterface):
             user_provider,
             clock_active=bundle_active(builder, "clock"),
         )
-        handler_annotation = Annotated[handler_key[0], Target(handler_key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
+        handler_annotation = qualified(handler_key)
 
         def remember_me_authenticator(
             handler: object,

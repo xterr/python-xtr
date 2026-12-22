@@ -230,13 +230,26 @@ challenges, so a request they cannot read goes on anonymous to the next authenti
 `FormLoginConfig(login_path, check_path="/login_check", username_parameter="_username",
 password_parameter="_password", post_only=True, form_only=False, enable_csrf=False,
 csrf_parameter="_csrf_token", csrf_token_id="authenticate", success_handler=None,
-failure_handler=None)` builds the form login — stateful only, needing the firewall's user
-provider, its redirect to the login page a real entry point. The handlers are the bundle's
-default pair, or the application's own services named by type and answered through its wrappers.
+failure_handler=None, default_target_path="/", always_use_default_target_path=False,
+target_path_parameter="_target_path", use_referer=False, failure_path=None,
+failure_path_parameter="_failure_path")` builds the form login — stateful only, needing the
+firewall's user provider, its redirect to the login page a real entry point. The handlers are
+the bundle's default pair, or the application's own services named by type and answered through
+its wrappers, which hand them the target settings through `set_options`. A wrapper takes the
+lifetime of the handler it wraps, on every login, so a handler may be `scoped` — a service of the
+request. A successful login goes to the target
+the request asked for, then the page kept on the session, then the referer (with `use_referer`),
+then `default_target_path` — each but the last only on the request's own origin. An application
+whose single-page client lives on another origin sets `default_target_path=env("WEB_APP_ORIGIN")`;
+a kept `/authorize` page still wins — keep `always_use_default_target_path` off on a firewall
+serving `/authorize`, or that return trip is lost. A failed login goes to `failure_path`, or the
+login page.
 
 `JsonLoginConfig(check_path=None, username_path="username", password_path="password",
 success_handler=None, failure_handler=None)` builds the stateless JSON login, which never
-challenges: a firewall whose only login is it resolves its entry point elsewhere.
+challenges: a firewall whose only login is it resolves its entry point elsewhere. Its handlers,
+when named, are answered through the bundle's wrappers: the success handler is handed the
+firewall's name, and both are handed empty options (`set_options({})`).
 
 ### OIDC login
 
@@ -266,6 +279,16 @@ token that does not check out — is redirected to `failure_path` (an absolute p
 build); `failure_path=None` (the default) sends it to the failure handler's login page,
 `/login`. An application signing in with OIDC alone sets `failure_path="/sign-in-failed"`, or
 any page of its own.
+
+A callback that succeeds returns to the page the firewall kept before sending the caller to the
+provider — only on the request's own origin — or to `default_target_path="/"`;
+`always_use_default_target_path=True` sends every login there. A single-page client on another
+origin sets `default_target_path=env("WEB_APP_ORIGIN")`. `success_handler=None` and
+`failure_handler=None` name the application's own handlers by service type, wrapped as on the
+form login: handed the target settings (or `failure_path`) through `set_options` and the
+firewall's name through `set_firewall_name` — the success handler only. The callback is the
+provider's redirect, so the referer is never read from it; a `_target_path` in its query is
+still followed on the request's own origin only.
 
 The provider is reached through one HTTP client, the service `HttpClientInterface` qualified
 `<firewall>#oidc_http_client` (an `HttpxHttpClient`, 10-second timeout, built on first use):
@@ -316,12 +339,19 @@ application mints through. `path` is the literal path every minted link leads to
 `signature_properties` (the password by default) retires every link of a user when any of
 them changes. The `secret` the hash is signed with is a configuration field, read from the
 environment — never generated. The success and failure handlers follow the form login's
-pattern.
+pattern, and so do the target settings: `login_path="/login"` (where a failed link goes without
+a `failure_path`), `default_target_path="/"`, `always_use_default_target_path=False`,
+`target_path_parameter="_target_path"`, `use_referer=False`, `failure_path=None`,
+`failure_path_parameter="_failure_path"`.
 
 ## Access-token authenticators
 
 `AccessTokenConfig(token_handler, token_extractors=("header",), realm=None,
-resource_metadata_uri=None, sender_constraint=None)`. Extractors are `"header"`, `"query"`
+resource_metadata_uri=None, sender_constraint=None, success_handler=None,
+failure_handler=None)`. A valid token lets the request reach its endpoint, a refused one is
+answered `401` naming `invalid_token`; `success_handler`/`failure_handler` name the
+application's own handlers by service type instead, wrapped and handed empty options — the
+success handler also the firewall's name. Extractors are `"header"`, `"query"`
 and `"body"`, tried in order; the first one's scheme documents the firewall in the generated
 schema. `realm` is named in the `WWW-Authenticate` challenge, and the `resource_metadata_uri`
 (RFC 9728) is advertised in every challenge. A `sender_constraint` (a
@@ -455,6 +485,13 @@ A route that changes or shows what protects an account answers and guards throug
   `None` or no `token_id`, exact JSON alone counts.
 - `with_state_bag(request, connection)` hands an endpoint's request message the firewall's state
   bag from the framework's `Request`.
+- `is_same_origin(request, target)` tells whether a redirect target — a page kept on the session,
+  a parameter the client sent — leads back to the request's own origin; weigh one with it before
+  an answer names it. `is_redirect_target(target)` tells whether a configured target is a path or
+  an absolute `http(s)` URL a redirect can carry at all; a configuration checks its targets with
+  `xtr_security.bundle.is_configured_redirect_target`, which lets a value the container has yet
+  to read wait — a `%parameter%` is weighed once resolved, at build; an `env()` value when a
+  request first builds the firewall, failing every request through it if it is no target.
 
 A CORS policy allowing credentials from another origin on such a path removes the exact-JSON
 proof: keep the path out of it.
@@ -783,6 +820,12 @@ handler — is registered `lifetime="scoped"`: the provider may be a service of 
 and a singleton cannot hold one. A listener that needs it is a function whose injected
 parameters are filled per call, never a listener service, which the dispatcher keeps for the
 application's life.
+A factory answering its login through the application's own handlers registers them with
+`register_success_handler(services, firewall_name, kind, options=..., handler=...)` and
+`register_failure_handler(...)` from `xtr_security.factory`, and injects the key each returns:
+the handler is wrapped, handed `options` (and, on success, the firewall's name) and given its
+own lifetime — so register what injects the key `lifetime="scoped"`, or a scoped handler fails
+the build.
 `add_token_handler_factory` and `add_user_provider_factory` are the same seam for the other two
 registries. An application configures what those factories accept; it does not write factories.
 

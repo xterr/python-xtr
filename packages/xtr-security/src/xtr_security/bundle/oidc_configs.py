@@ -14,8 +14,11 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from xtr_dependency_injection.config.env_placeholder import env_placeholders_in
+from xtr_security_http.util import is_redirect_target
 
 from xtr_security.exception import InvalidConfigurationError
+
+from .is_configured_redirect_target import is_configured_redirect_target
 
 __all__ = [
     "OidcBackChannelLogoutConfig",
@@ -241,13 +244,28 @@ class OidcLoginConfig:
             none. Needs a stateful firewall.
         end_session: The provider's own session ended when the
             application's logout runs, or ``None`` for a local logout alone.
+        default_target_path: Where a successful callback goes when no page
+            was kept for the return trip — a path, or an absolute URL such as
+            the origin of a single-page application served apart from the
+            login. It is the application's own word, so unlike a kept page it
+            may leave the request's origin.
+        always_use_default_target_path: Whether a successful callback always
+            goes to ``default_target_path``, whatever page was kept.
+        success_handler: The application's own success-handler service type,
+            answered through the bundle's wrapper — handed the target
+            settings and the firewall's name — or ``None`` for the default
+            redirect to the kept page or ``default_target_path``.
+        failure_handler: The application's own failure-handler service type,
+            answered through the bundle's wrapper — handed the failure path —
+            or ``None`` for the default redirect to ``failure_path``.
 
     Raises:
         InvalidConfigurationError: When the issuer or client is missing, when
             a secret-bearing method has no secret or a public one does, or
             when the PKCE method or the user-data source is unknown, the
-            redirect URI is no absolute URL of ``check_path``, or the failure
-            path is not an absolute path.
+            redirect URI is no absolute URL of ``check_path``, the failure
+            path is no path of the application's own, or the default target
+            is empty or neither a path nor an absolute ``http(s)`` URL.
     """
 
     issuer: str
@@ -270,6 +288,10 @@ class OidcLoginConfig:
     token_generator: OidcTokenGeneratorConfig | None = None
     backchannel_logout: OidcBackChannelLogoutConfig | None = None
     end_session: OidcEndSessionConfig | None = None
+    default_target_path: str = "/"
+    always_use_default_target_path: bool = False
+    success_handler: type | None = None
+    failure_handler: type | None = None
 
     def __post_init__(self) -> None:
         """Check the client, its secret and the login's choices."""
@@ -314,7 +336,7 @@ class OidcLoginConfig:
                 f"known are {sorted(_KNOWN_USER_DATA_SOURCES)}.",
             )
         self._check_redirect_uri()
-        self._check_failure_path()
+        self._check_targets()
 
     def _check_redirect_uri(self) -> None:
         """Check the redirect URI is an absolute URL the login answers on.
@@ -339,11 +361,33 @@ class OidcLoginConfig:
                 f"{self.check_path!r} the login answers the callback on.",
             )
 
-    def _check_failure_path(self) -> None:
-        """Refuse a failure path that is not an absolute path: no routing resolves a name here."""
-        path = self.failure_path
-        if path is not None and not _waits_on_the_environment(path) and not path.startswith("/"):
+    def _check_targets(self) -> None:
+        """Refuse a default target no redirect can carry, and a failure path that is no path.
+
+        No routing resolves a name here. The default target may be an absolute
+        URL of another origin; the failure path is a path of the application's
+        own — a protocol-relative ``//host`` is another host's. A value the
+        container has yet to read waits, and is weighed again once read: a
+        parameter reference as the container is built, an environment
+        placeholder as a request first builds the firewall.
+        """
+        if self.default_target_path == "":
             raise InvalidConfigurationError(
-                f"The OIDC failure path {path!r} is not an absolute path; route names "
-                "are not supported, only literal paths.",
+                'An OIDC login\'s "default_target_path" must not be empty.',
+            )
+        if not is_configured_redirect_target(self.default_target_path):
+            raise InvalidConfigurationError(
+                f'An OIDC login\'s "default_target_path" {self.default_target_path!r} is '
+                'neither a path opening with one "/" nor an absolute http(s) URL.',
+            )
+        path = self.failure_path
+        # A failure path is the application's own page: an absolute URL, which
+        # the shared check lets a default target be, is refused here.
+        if path is not None and (
+            not is_configured_redirect_target(path)
+            or (is_redirect_target(path) and not path.startswith("/"))
+        ):
+            raise InvalidConfigurationError(
+                f"The OIDC failure path {path!r} is not a path of the application's own: write "
+                'one opening with a single "/" — route names and URLs are not supported.',
             )

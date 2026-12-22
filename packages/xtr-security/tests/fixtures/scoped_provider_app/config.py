@@ -3,15 +3,17 @@
 Every firewall loads its users through :class:`ScopedUserProvider`, a service
 of the request, so each kind of firewall the bundle wires is built over one:
 
-- ``api`` — stateless, a bearer token naming the user, loaded by the firewall;
+- ``api`` — stateless, a bearer token naming the user, loaded by the firewall,
+  a refused one answered through a handler of the request;
 - ``chained`` — stateless, HTTP basic over a chain whose second member is the
   scoped provider;
 - ``loaderless`` — stateless, a login leaving the user's load and the rehash's
   store to the firewall, with the scoped user checker;
 - ``guarded`` — stateful, a form login carrying a forgery token, behind login
   throttling that lets one failure through;
-- ``main`` — stateful, a form login, a JSON login, a login link, a remembered
-  login and a switch-user block, with a logout and the scoped user checker.
+- ``main`` — stateful, a form login and a login link answered through a
+  handler of the request, a JSON login refused through one, a remembered login
+  and a switch-user block, with a logout and the scoped user checker.
 
 The ``persistent`` environment keeps the remembered logins in series instead,
 over a token provider of the request too.
@@ -29,6 +31,9 @@ from tests.fixtures.scoped_provider_app.authenticator import LoaderlessLoginConf
 from tests.fixtures.scoped_provider_app.services import (
     STORED_HASH,
     NamingTokenHandler,
+    RefusingBearerHandler,
+    RefusingJsonLoginHandler,
+    ScopedLoginAnswer,
     ScopedUserChecker,
     ScopedUserProvider,
 )
@@ -77,7 +82,10 @@ def security() -> SecurityConfig:
                 pattern=r"^/api",
                 provider="users",
                 authenticators=(
-                    AccessTokenConfig(token_handler=ServiceTokenHandlerConfig(NamingTokenHandler)),
+                    AccessTokenConfig(
+                        token_handler=ServiceTokenHandlerConfig(NamingTokenHandler),
+                        failure_handler=RefusingBearerHandler,
+                    ),
                 ),
             ),
             "chained": FirewallConfig(
@@ -117,9 +125,18 @@ def security() -> SecurityConfig:
                 logout=LogoutConfig(enable_csrf=False),
                 switch_user=SwitchUserConfig(enable_csrf=False),
                 authenticators=(
-                    FormLoginConfig(login_path="/login", post_only=False),
-                    JsonLoginConfig(check_path="/json_login"),
-                    LoginLinkConfig(check_path="/link", path="/login", secret="link-secret"),
+                    FormLoginConfig(
+                        login_path="/login", post_only=False, success_handler=ScopedLoginAnswer
+                    ),
+                    JsonLoginConfig(
+                        check_path="/json_login", failure_handler=RefusingJsonLoginHandler
+                    ),
+                    LoginLinkConfig(
+                        check_path="/link",
+                        path="/login",
+                        secret="link-secret",
+                        success_handler=ScopedLoginAnswer,
+                    ),
                     RememberMeConfig(secret="remember-secret", always_remember_me=True),
                 ),
             ),

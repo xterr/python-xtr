@@ -54,6 +54,8 @@ from .authenticator_configs import (
 from .firewall_access_listener_name import firewall_access_listener_name
 from .firewall_dispatcher_name import firewall_dispatcher_name
 from .firewall_manager_listener_name import firewall_manager_listener_name
+from .follow_login_handler_lifetime_pass import FollowLoginHandlerLifetimePass
+from .is_configured_redirect_target import is_configured_redirect_target
 from .login_link_config import LoginLinkConfig
 from .make_firewalls_event_dispatcher_traceable_pass import (
     MakeFirewallsEventDispatcherTraceablePass,
@@ -111,6 +113,7 @@ __all__ = [
     "ExposeSecurityLevel",
     "FirewallConfig",
     "FirewallListenerFactoryInterface",
+    "FollowLoginHandlerLifetimePass",
     "FormLoginConfig",
     "FormLoginFactory",
     "HasherConfig",
@@ -169,4 +172,5 @@ __all__ = [
     "firewall_access_listener_name",
     "firewall_dispatcher_name",
     "firewall_manager_listener_name",
+    "is_configured_redirect_target",
 ]

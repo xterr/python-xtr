@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Mapping
-from typing import TYPE_CHECKING, Annotated, cast, final
+from typing import TYPE_CHECKING, cast, final
 
-from xtr_dependency_injection import Target, named_factory
+from xtr_dependency_injection import named_factory
 from xtr_password_hasher import (
     PasswordHasherFactory,
     PasswordHasherFactoryInterface,
@@ -16,6 +16,7 @@ from xtr_password_hasher import (
 
 from xtr_security.bundle._password_hasher_build import build_hasher
 from xtr_security.bundle.password_hasher_configs import AutoHasherConfig, ServiceHasherConfig
+from xtr_security.factory._qualified import qualified
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -50,16 +51,6 @@ class _ServiceHasher:
     """
 
     __slots__ = ()
-
-
-def _qualified(service: type, qualifier: Hashable) -> object:
-    """Return the injection annotation selecting ``service`` under ``qualifier``.
-
-    Built at runtime from a configured type, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression; the
-    container evaluates it as the marker it forms.
-    """
-    return Annotated[service, Target(qualifier)]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
 def register_hashers(services: ServiceConfigurator, config: SecurityConfig) -> None:
@@ -135,7 +126,7 @@ def _service_hasher_forward(
         return cast("_ServiceHasher", hasher)
 
     service_hasher.__annotations__ = {
-        "hasher": _qualified(service, qualifier) if qualifier is not None else service,
+        "hasher": qualified((service, qualifier)) if qualifier is not None else service,
         "return": _ServiceHasher,
     }
     return service_hasher

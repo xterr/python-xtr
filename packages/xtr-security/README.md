@@ -441,6 +441,18 @@ attempt, an ID token that does not check out — is redirected to `failure_path`
 path checked at build. Left `None`, it goes to the failure handler's default login page,
 `/login`: an application that signs in with OIDC alone names a page of its own there.
 
+A callback that succeeds returns to the page the firewall kept when it sent the caller to the
+provider — when it is on the request's own origin — or to `default_target_path` (`/`);
+`always_use_default_target_path` sends every login there. The default may name another
+origin: an application whose single-page client is served apart from the login sets it to
+`env("WEB_APP_ORIGIN")`. `success_handler` and `failure_handler` name the application's own
+handlers by service type, answered through the bundle's wrappers as on the form login: the
+success handler is handed the target settings and the firewall's name, the failure handler the
+failure path. A callback is the provider's redirect, so the referer is never read from it; a
+`_target_path` in its query is still followed, on the request's own origin only. A firewall
+that also serves an authorization server's `/authorize` keeps `always_use_default_target_path`
+off: the page that request kept is how the caller returns to it.
+
 Every request the login sends the provider — the discovery, the code exchange, the
 userinfo and the key fetch — goes through one HTTP client, a service of its own:
 `HttpClientInterface` qualified `<firewall>#oidc_http_client`, an `HttpxHttpClient` with a
@@ -492,7 +504,10 @@ counts 600 seconds by default; `check_post_only` demands a POST of the follow;
 them changes. The `secret` the hash is signed with is a configuration field, read from the
 environment the way [Secrets](#secrets) shows — never generated. The success and failure
 handlers follow the form login's pattern — the default pair, or the application's own
-named by service type.
+named by service type — and so do the target settings: `login_path` (`/login`, where a failed
+link goes without a `failure_path`), `default_target_path`, `always_use_default_target_path`,
+`target_path_parameter`, `use_referer`, `failure_path` and `failure_path_parameter`, as in the
+[form login's table](#form-login).
 
 A link is usable any number of times until it expires, unless `max_uses` says otherwise:
 `max_uses=1` makes every link single-use. The uses are counted per link — keyed by its hash,
@@ -569,8 +584,43 @@ A `FormLoginConfig` builds the form login: the form rendered at `login_path`, su
 set. A failed login stores its error on the session and redirects back to the page; a successful
 one is answered by the target ladder — the default pair of handlers, or the application's own
 pair, named by service type in `success_handler` and `failure_handler`, answered through the
-bundle's wrappers. The redirect to the login page is a real entry point: an unauthenticated
-request is sent there to prove itself.
+bundle's wrappers. A wrapper takes the lifetime of the handler it wraps
+(`FollowLoginHandlerLifetimePass`), so a handler may be a service of the request — one reading
+the unit of work's session — on every login: a singleton handler is wrapped once per firewall, a
+scoped or transient one each time the request's authenticator is built. The redirect to the
+login page is a real entry point: an unauthenticated request is sent there to prove itself.
+
+The target ladder is configured on the login, and the same settings reach an application's own
+handler through its `set_options`:
+
+| Field | Default | What it does |
+|---|---|---|
+| `default_target_path` | `"/"` | where a successful login goes when no target was asked for, kept on the session or taken from the referer |
+| `always_use_default_target_path` | `False` | a successful login always goes to `default_target_path` |
+| `target_path_parameter` | `"_target_path"` | the field or query parameter a login may name its target under |
+| `use_referer` | `False` | a successful login returns to the page it came from; a failed one keeps that page for the return trip |
+| `failure_path` | `None` | where a failed login goes; `None` is the login page |
+| `failure_path_parameter` | `"_failure_path"` | the field or query parameter a failed login may name its target under |
+
+A target the client names — either parameter, the referer, a page kept on the session — is
+followed only on the request's own origin. `default_target_path` is the application's own word
+and may name another one: an application whose single-page client is served from another origin
+than the login sets it to that origin, `default_target_path=env("WEB_APP_ORIGIN")`, while a page
+kept on the session — an `/authorize` request the login interrupted — still wins, so a
+firewall serving `/authorize` keeps `always_use_default_target_path` off. An
+application that replaces the bundle's `HttpUtils` with one carrying a `domain_regexp` must let
+that host through, or the redirect falls back to `/`. `default_target_path` and `failure_path`
+must be a path opening with one `/` or an absolute `http(s)` URL; anything else is refused at
+build (`is_configured_redirect_target`, which the family's other configurations use too). A
+`%parameter%` reference is weighed once the container resolves it, failing the build. A value
+read from the environment is weighed when a request first builds its firewall: one no redirect
+can carry fails every request through that firewall, rather than the build.
+
+The request's own origin is read from its URI: the scheme the ASGI server reports and the
+`Host` header. List the application's hosts in the HTTP kernel's `trusted_hosts`, and behind a
+proxy that ends TLS have the server trust its forwarded headers (uvicorn's
+`--forwarded-allow-ips`): otherwise every request reads as `http`, and a kept `https` page of the
+application's own is passed over for the default.
 
 The login is stateful — its errors travel in the session, its success rotates it — so it is
 refused on a stateless firewall, where it could only ever answer the one request that submitted
@@ -582,8 +632,10 @@ A `JsonLoginConfig` builds the JSON login: the request's parsed body read by the
 `username_path` and `password_path`, the path it is submitted to named by `check_path` — or
 `None` for every request carrying a JSON body. The login is stateless and never challenges: a
 failed login is answered with a plain `401` carrying the error's message, or the application's
-own handlers when `success_handler` and `failure_handler` name them. A firewall whose only login
-is this one resolves its entry point elsewhere.
+own handlers when `success_handler` and `failure_handler` name them — answered through the
+bundle's wrappers, which hand the success handler the firewall's name and both handlers empty
+options — a handler with `set_options` is handed `{}`. A firewall whose only login is this one
+resolves its entry point elsewhere.
 
 ### Cross-site request forgery
 
@@ -689,7 +741,11 @@ order it runs, each step with its priority.
 ### Token handlers
 
 An access-token authenticator (`AccessTokenConfig`) names a `token_handler` the bundle builds
-through a factory matched by its type:
+through a factory matched by its type. A request whose token checks out goes on to its
+endpoint, and one whose token does not is answered `401` naming `invalid_token` — unless
+`success_handler` or `failure_handler` names the application's own handler by service type,
+answered through the bundle's wrappers: the success handler is handed the firewall's name,
+and both are handed empty options.
 
 | Configuration | Key | Verifies |
 |---|---|---|
@@ -814,6 +870,12 @@ and `UserProviderFactoryInterface` are the same shape for the other two registri
 A factory whose authenticator can settle on a user without a provider — as the access-token one
 can, its handler building the user — inherits `StatelessAuthenticatorFactoryInterface`, and is
 handed no provider rather than a `MissingUserProvider` when the application configures none.
+A factory answering its login through the application's own handlers registers them with
+`register_success_handler` and `register_failure_handler` from `xtr_security.factory`, as the
+built-ins do: the handler is wrapped, handed the options given and — on success — the firewall's
+name, under a `<firewall>#<kind>_success_handler` qualifier, with the handler's own lifetime.
+What injects the key is built per request, as the built-in authenticators are: a singleton
+cannot hold a wrapper the application's scoped handler made scoped too.
 
 An authenticator that needs a step of the firewall's own — a second sign-in step holding a
 half-signed-in request back, say — has its factory implement `FirewallListenerFactoryInterface`

@@ -12,10 +12,6 @@ from xtr_security_core.user.user_provider_interface import (
     UserProviderInterface,
 )
 from xtr_security_http import (
-    CustomAuthenticationFailureHandler,
-    CustomAuthenticationSuccessHandler,
-    DefaultAuthenticationFailureHandler,
-    DefaultAuthenticationSuccessHandler,
     HttpUtils,
     LoginLinkAuthenticator,
     LoginLinkHandler,
@@ -26,7 +22,14 @@ from xtr_security.bundle.login_link_config import LoginLinkConfig
 from xtr_security.exception import InvalidConfigurationError
 
 from ._clock_annotation import clock_annotation
+from ._qualified import qualified
 from .authenticator_factory_interface import AuthenticatorFactoryInterface
+from .login_handlers import (
+    failure_handler_options,
+    register_failure_handler,
+    register_success_handler,
+    success_handler_options,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -122,9 +125,21 @@ class LoginLinkFactory(AuthenticatorFactoryInterface):
             lock_active=bundle_active(builder, "lock"),
             clock_active=bundle_active(builder, "clock"),
         )
-        success_key = _register_success_handler(services, firewall_name, settings)
-        failure_key = _register_failure_handler(services, firewall_name, settings)
-        handler_annotation = Annotated[handler_key[0], Target(handler_key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
+        success_key = register_success_handler(
+            services,
+            firewall_name,
+            "login_link",
+            options=success_handler_options(settings),
+            handler=settings.success_handler,
+        )
+        failure_key = register_failure_handler(
+            services,
+            firewall_name,
+            "login_link",
+            options=failure_handler_options(settings),
+            handler=settings.failure_handler,
+        )
+        handler_annotation = qualified(handler_key)
 
         def login_link_authenticator(
             handler: object,
@@ -147,8 +162,8 @@ class LoginLinkFactory(AuthenticatorFactoryInterface):
         login_link_authenticator.__annotations__ = {
             "handler": handler_annotation,
             "http_utils": HttpUtils,
-            "success_handler": Annotated[success_key[0], Target(success_key[1])],  # ty: ignore[invalid-type-form] -- runtime marker
-            "failure_handler": Annotated[failure_key[0], Target(failure_key[1])],  # ty: ignore[invalid-type-form] -- runtime marker
+            "success_handler": qualified(success_key),
+            "failure_handler": qualified(failure_key),
             "return": LoginLinkAuthenticator,
         }
         login_link_authenticator.__name__ = f"login_link_authenticator_{firewall_name}"
@@ -233,89 +248,4 @@ def _register_handler(  # noqa: PLR0913 -- one handler from its firewall's parts
     login_link_handler.__qualname__ = login_link_handler.__name__
     return services.set(
         login_link_handler, qualifier=login_link_handler_name(firewall_name), lifetime="scoped"
-    ).key
-
-
-def _register_success_handler(
-    services: ServiceConfigurator,
-    firewall_name: str,
-    settings: LoginLinkConfig,
-) -> ServiceKey:
-    """Register the handler a successful login link is answered by."""
-    if settings.success_handler is None:
-
-        def default_success_handler(
-            http_utils: HttpUtils,
-        ) -> DefaultAuthenticationSuccessHandler:
-            handler = DefaultAuthenticationSuccessHandler(http_utils, {})
-            handler.set_firewall_name(firewall_name)
-            return handler
-
-        default_success_handler.__annotations__ = {
-            "http_utils": HttpUtils,
-            "return": DefaultAuthenticationSuccessHandler,
-        }
-        success_handler = default_success_handler
-    else:
-
-        def wrapped_success_handler(
-            handler: object,
-        ) -> CustomAuthenticationSuccessHandler:
-            return CustomAuthenticationSuccessHandler(
-                cast("AuthenticationSuccessHandlerInterface", handler),
-                {},
-                firewall_name,
-            )
-
-        wrapped_success_handler.__annotations__ = {
-            "handler": settings.success_handler,
-            "return": CustomAuthenticationSuccessHandler,
-        }
-        success_handler = wrapped_success_handler
-
-    success_handler.__name__ = f"login_link_success_handler_{firewall_name}"
-    success_handler.__qualname__ = success_handler.__name__
-    return services.set(
-        success_handler, qualifier=f"{firewall_name}#login_link_success_handler"
-    ).key
-
-
-def _register_failure_handler(
-    services: ServiceConfigurator,
-    firewall_name: str,
-    settings: LoginLinkConfig,
-) -> ServiceKey:
-    """Register the handler a failed login link is answered by."""
-    if settings.failure_handler is None:
-
-        def default_failure_handler(
-            http_utils: HttpUtils,
-        ) -> DefaultAuthenticationFailureHandler:
-            return DefaultAuthenticationFailureHandler(http_utils, {}, firewall_name=firewall_name)
-
-        default_failure_handler.__annotations__ = {
-            "http_utils": HttpUtils,
-            "return": DefaultAuthenticationFailureHandler,
-        }
-        failure_handler = default_failure_handler
-    else:
-
-        def wrapped_failure_handler(
-            handler: object,
-        ) -> CustomAuthenticationFailureHandler:
-            return CustomAuthenticationFailureHandler(
-                cast("AuthenticationFailureHandlerInterface", handler),
-                {},
-            )
-
-        wrapped_failure_handler.__annotations__ = {
-            "handler": settings.failure_handler,
-            "return": CustomAuthenticationFailureHandler,
-        }
-        failure_handler = wrapped_failure_handler
-
-    failure_handler.__name__ = f"login_link_failure_handler_{firewall_name}"
-    failure_handler.__qualname__ = failure_handler.__name__
-    return services.set(
-        failure_handler, qualifier=f"{firewall_name}#login_link_failure_handler"
     ).key

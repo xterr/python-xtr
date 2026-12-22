@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Annotated, assert_never, cast
-
-from xtr_dependency_injection import Target
+from typing import TYPE_CHECKING, assert_never, cast
 
 from ._clock_annotation import clock_annotation
+from ._qualified import qualified
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -33,16 +32,6 @@ avoids a spurious failure on first use.
 
 _DISCOVERY_MAX_CONNECTIONS = 10
 """The ceiling on connections one provider's HTTP client keeps open."""
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names.
-
-    Built at runtime from a service key, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression;
-    the container evaluates it as the marker it forms.
-    """
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
 def register_http_client(services: ServiceConfigurator, firewall_name: str) -> ServiceKey:
@@ -94,7 +83,7 @@ def register_discovery(
         )
 
     oidc_discovery.__annotations__ = {
-        "http_client": _qualified(http_client_key),
+        "http_client": qualified(http_client_key),
         "return": OidcDiscovery,
     }
     oidc_discovery.__name__ = f"oidc_discovery_{firewall_name}"
@@ -158,8 +147,8 @@ def register_verifier(  # noqa: PLR0913 -- one verifier from its firewall's part
         )
 
     oidc_signature_verifier.__annotations__ = {
-        "discovery": _qualified(discovery_key),
-        "http_client": _qualified(http_client_key),
+        "discovery": qualified(discovery_key),
+        "http_client": qualified(http_client_key),
         **clock_annotation(clock_active=clock_active),
         "return": OidcSignatureVerifier,
     }
@@ -277,8 +266,8 @@ def register_client(  # noqa: PLR0913 -- one client from its firewall's parts
         )
 
     oidc_client.__annotations__ = {
-        "discovery": _qualified(discovery_key),
-        "http_client": _qualified(http_client_key),
+        "discovery": qualified(discovery_key),
+        "http_client": qualified(http_client_key),
         **clock_annotation(clock_active=clock_active),
         "return": OidcClient,
     }
@@ -323,14 +312,14 @@ def register_refresher(  # noqa: PLR0913, PLR0917 -- one refresher from its fire
         )
 
     oidc_token_refresher.__annotations__ = {
-        "client": _qualified(client_key),
-        "discovery": _qualified(discovery_key),
-        "id_token": _qualified(id_token_key),
+        "client": qualified(client_key),
+        "discovery": qualified(discovery_key),
+        "id_token": qualified(id_token_key),
         **clock_annotation(clock_active=clock_active),
         "return": OidcTokenRefresher,
     }
     if verifier_key is not None:
-        oidc_token_refresher.__annotations__["verifier"] = _qualified(verifier_key)
+        oidc_token_refresher.__annotations__["verifier"] = qualified(verifier_key)
     oidc_token_refresher.__name__ = f"oidc_token_refresher_{firewall_name}"
     oidc_token_refresher.__qualname__ = oidc_token_refresher.__name__
     return services.set(oidc_token_refresher, qualifier=f"{firewall_name}#oidc_token_refresher").key

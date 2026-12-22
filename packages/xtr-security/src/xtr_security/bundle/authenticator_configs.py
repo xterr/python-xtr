@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 from xtr_security.exception import InvalidConfigurationError
 
+from .is_configured_redirect_target import is_configured_redirect_target
+
 if TYPE_CHECKING:
     from .token_handler_configs import TokenHandlerConfig
 
@@ -51,6 +53,13 @@ class AccessTokenConfig:
             :class:`~xtr_security_http.SenderConstraintInterface` service
             whose challenge the ``WWW-Authenticate`` parameters carry, or
             ``None`` for a plain bearer challenge.
+        success_handler: The application's own success-handler service type,
+            answered through the bundle's wrapper, which hands it the
+            firewall's name — or ``None`` to let the request reach its
+            endpoint.
+        failure_handler: The application's own failure-handler service type,
+            answered through the bundle's wrapper — or ``None`` for the
+            ``401`` naming ``invalid_token``.
 
     Raises:
         InvalidConfigurationError: When no extractor is named, or one is unknown.
@@ -61,6 +70,8 @@ class AccessTokenConfig:
     realm: str | None = None
     resource_metadata_uri: str | None = None
     sender_constraint: str | None = None
+    success_handler: type | None = None
+    failure_handler: type | None = None
 
     def __post_init__(self) -> None:
         """Check every named extractor is one the bundle can build."""
@@ -132,9 +143,31 @@ class FormLoginConfig:
             answered through the bundle's wrapper — or ``None`` for the
             default redirect to the login page, the error stored on the
             session.
+        default_target_path: Where a successful login goes when no target
+            was asked for, kept on the session or taken from the referer — a
+            path, or an absolute URL such as the origin of a single-page
+            application served apart from the login. It is the
+            application's own word, so unlike the other targets it may
+            leave the request's origin; an ``HttpUtils`` carrying a domain
+            regexp must allow its host.
+        always_use_default_target_path: Whether a successful login always
+            goes to ``default_target_path``, whatever page it was heading for.
+        target_path_parameter: The field or query parameter a login may name
+            its target under — followed only on the request's own origin.
+        use_referer: Whether a successful login returns to the page of the
+            request's own origin it came from, when no other target is kept;
+            a failed one keeps that page as the return trip's target.
+        failure_path: Where a failed login goes, or ``None`` for the login
+            page.
+        failure_path_parameter: The field or query parameter a failed login
+            may name its target under — followed only on the request's own
+            origin.
 
     Raises:
-        InvalidConfigurationError: When the login path is empty.
+        InvalidConfigurationError: When the login path, the default target,
+            a parameter name or the failure path is empty, or the default
+            target or the failure path is neither a path opening with one
+            ``/`` nor an absolute ``http(s)`` URL.
     """
 
     login_path: str
@@ -148,15 +181,40 @@ class FormLoginConfig:
     csrf_token_id: str = "authenticate"  # noqa: S105 -- the token's id, not a credential
     success_handler: type | None = None
     failure_handler: type | None = None
+    default_target_path: str = "/"
+    always_use_default_target_path: bool = False
+    target_path_parameter: str = "_target_path"
+    use_referer: bool = False
+    failure_path: str | None = None
+    failure_path_parameter: str = "_failure_path"
 
     def __post_init__(self) -> None:
-        """Check the page the form lives on is named."""
+        """Check the form's page is named, nothing is empty, and each target is redirectable."""
         # Compared, never tested for truth: a path read from the environment is a
         # placeholder until the service needing it is built, and refuses to decide.
         if self.login_path == "":
             raise InvalidConfigurationError(
                 "A form login needs the path of the page its form lives on.",
             )
+        for setting, value in (
+            ("default_target_path", self.default_target_path),
+            ("target_path_parameter", self.target_path_parameter),
+            ("failure_path", self.failure_path),
+            ("failure_path_parameter", self.failure_path_parameter),
+        ):
+            if value == "":
+                raise InvalidConfigurationError(
+                    f'A form login\'s "{setting}" must not be empty.',
+                )
+        for setting, value in (
+            ("default_target_path", self.default_target_path),
+            ("failure_path", self.failure_path),
+        ):
+            if value is not None and not is_configured_redirect_target(value):
+                raise InvalidConfigurationError(
+                    f'A form login\'s "{setting}" {value!r} is neither a path opening with '
+                    'one "/" nor an absolute http(s) URL.',
+                )
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Protocol, cast, final, override, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, final, override, runtime_checkable
 
-from xtr_dependency_injection import Target, named_factory
+from xtr_dependency_injection import named_factory
 
 # The container keys the handler service by this factory's evaluated return type,
 # so the interface stays importable at runtime — it pulls in no joserfc.
@@ -13,6 +13,7 @@ from xtr_security_http.access_token.access_token_handler_interface import (
 )
 
 from xtr_security.bundle.token_handler_configs import OidcTokenHandlerConfig
+from xtr_security.factory._qualified import qualified
 
 from .token_handler_factory_interface import TokenHandlerFactoryInterface
 
@@ -182,7 +183,7 @@ def _discovery_handler_factory(
         return _build_handler(settings, provider)
 
     oidc_token_handler.__annotations__ = {
-        "http_client": Annotated[client_key[0], Target(client_key[1])],  # ty: ignore[invalid-type-form] -- runtime marker
+        "http_client": qualified(client_key),
         "return": AccessTokenHandlerInterface,
     }
     return oidc_token_handler

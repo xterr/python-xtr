@@ -10,12 +10,11 @@ application's logout to the provider.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, cast
 
 from xtr_cache import (
     CacheItemPoolInterface,
 )
-from xtr_dependency_injection import Target
 from xtr_event_dispatcher.bundle import LISTENER_TAG, SUBSCRIBER_TAG
 from xtr_security_http import HttpUtils
 
@@ -24,6 +23,7 @@ from xtr_security.exception import InvalidConfigurationError
 from xtr_security.oidc_back_channel_logout_handler import OidcBackChannelLogoutHandler
 
 from ._clock_annotation import clock_annotation
+from ._qualified import qualified
 
 if TYPE_CHECKING:
     from xtr_clock import ClockInterface
@@ -36,16 +36,6 @@ if TYPE_CHECKING:
     from xtr_security.bundle.oidc_configs import OidcLoginConfig
 
 __all__ = ["register_back_channel_logout", "register_end_session_listener"]
-
-
-def _qualified(key: ServiceKey) -> object:
-    """Return the injection annotation selecting the service ``key`` names.
-
-    Built at runtime from a service key, so the second type checker reads the
-    subscript as a static type expression it is not — hence the suppression;
-    the container evaluates it as the marker it forms.
-    """
-    return Annotated[key[0], Target(key[1])]  # ty: ignore[invalid-type-form] -- runtime marker
 
 
 def register_back_channel_logout(  # noqa: PLR0913 -- one logout from its firewall's parts
@@ -137,10 +127,10 @@ def register_back_channel_logout(  # noqa: PLR0913 -- one logout from its firewa
         )
 
     oidc_back_channel_logout.__annotations__ = {
-        "verifier": _qualified(verifier_key),
-        "logout_token": _qualified(logout_token_key),
-        "discovery": _qualified(discovery_key),
-        "ended_sessions": _qualified(ended_sessions_key),
+        "verifier": qualified(verifier_key),
+        "logout_token": qualified(logout_token_key),
+        "discovery": qualified(discovery_key),
+        "ended_sessions": qualified(ended_sessions_key),
         "return": OidcBackChannelLogout,
     }
     oidc_back_channel_logout.__name__ = f"oidc_back_channel_logout_{firewall_name}"
@@ -154,7 +144,7 @@ def register_back_channel_logout(  # noqa: PLR0913 -- one logout from its firewa
         return OidcBackChannelLogoutHandler(cast("OidcBackChannelLogout", logout))
 
     oidc_back_channel_logout_handler.__annotations__ = {
-        "logout": _qualified(logout_key),
+        "logout": qualified(logout_key),
         "return": OidcBackChannelLogoutHandler,
     }
     oidc_back_channel_logout_handler.__name__ = f"oidc_back_channel_logout_handler_{firewall_name}"
@@ -170,7 +160,7 @@ def register_back_channel_logout(  # noqa: PLR0913 -- one logout from its firewa
         )
 
     oidc_back_channel_logout_listener.__annotations__ = {
-        "ended_sessions": _qualified(ended_sessions_key),
+        "ended_sessions": qualified(ended_sessions_key),
         "return": OidcBackChannelLogoutListener,
     }
     oidc_back_channel_logout_listener.__name__ = (
@@ -220,7 +210,7 @@ def register_end_session_listener(
         )
 
     oidc_end_session_listener.__annotations__ = {
-        "discovery": _qualified(discovery_key),
+        "discovery": qualified(discovery_key),
         "http_utils": HttpUtils,
         "return": OidcEndSessionListener,
     }

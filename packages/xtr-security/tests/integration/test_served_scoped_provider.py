@@ -1,4 +1,4 @@
-"""A user provider and a user checker of the request, over a served app.
+"""A user provider, a user checker and login handlers of the request, over a served app.
 
 Drives the scoped-provider fixture through ``httpx.ASGITransport`` inside the
 app's own lifespan. The provider and the checker record every question by the
@@ -152,6 +152,40 @@ async def test_a_json_login_answers_through_the_requests_provider(
     assert response.status_code == 200
     assert response.json() == {"user": "ada"}
     assert RECORDED.loads == [("ada", _only_provider())]
+
+
+async def test_a_refused_json_login_answers_through_a_handler_of_each_request(
+    client: httpx.AsyncClient,
+) -> None:
+    first = await client.post("/json_login", json={"username": "ada", "password": "wrong"})
+    second = await client.post("/json_login", json={"username": "ada", "password": "wrong"})
+
+    assert (first.status_code, second.status_code) == (401, 401)
+    first, second = RECORDED.refusals
+    assert first is not second
+
+
+async def test_a_form_login_answers_through_a_handler_of_each_request(
+    client: httpx.AsyncClient,
+) -> None:
+    query = {"_username": "ada", "_password": PASSWORD}
+    first = await client.post("/login_check", params=query)
+    second = await client.post("/login_check", params=query)
+
+    assert [first.headers["location"], second.headers["location"]] == ["/", "/"]
+    first, second = RECORDED.logins
+    assert first is not second
+
+
+async def test_a_refused_bearer_token_answers_through_a_handler_of_each_request(
+    client: httpx.AsyncClient,
+) -> None:
+    first = await client.get("/api/me", headers={"authorization": "Bearer nobody"})
+    second = await client.get("/api/me", headers={"authorization": "Bearer nobody"})
+
+    assert (first.status_code, second.status_code) == (401, 401)
+    first, second = RECORDED.bearer_refusals
+    assert first is not second
 
 
 async def test_a_remembered_login_sets_and_a_logout_clears_the_cookie(
