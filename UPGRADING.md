@@ -1,5 +1,109 @@
 # Upgrading
 
+## To 7.13
+
+7.13 lets every login say where it lands — an application whose single-page client is served from
+another origin than its login names that origin once — and weighs every page kept for a return
+trip by the same-origin rule. Every package moves to 7.13 together; only the changes below are
+ones you can observe.
+
+### xtr-security
+
+- `RememberMeConfig` no longer takes `success_handler` or `failure_handler`. Nothing ever read
+  them: a remembered login answers nothing on success and clears its cookie on failure, whatever
+  they named. Drop them from the configuration; a configuration still naming them now fails at
+  build with a `TypeError` instead of being ignored.
+- `FormLoginConfig` takes the target settings its handlers always read: `default_target_path`,
+  `always_use_default_target_path`, `target_path_parameter`, `use_referer`, `failure_path` and
+  `failure_path_parameter`. `LoginLinkConfig` takes the same, and `login_path`. `OidcLoginConfig`
+  takes `default_target_path`, `always_use_default_target_path`, `success_handler` and
+  `failure_handler`. `AccessTokenConfig` takes `success_handler` and `failure_handler`. Every
+  new field comes after the existing ones, and the family's default handlers read every default
+  as before.
+- An application's own `success_handler` or `failure_handler` on a form login or a login link is
+  now handed every target setting through `set_options`, the defaults included — a form login
+  handed it `login_path` alone before, a login link nothing. A handler that merges what it is
+  handed over defaults of its own has those overridden by the bundle's.
+- An application's own `success_handler` or `failure_handler` — on any login, and a passkey
+  firewall's `success_answer` and `failure_answer` — may now be a service of any lifetime: its
+  wrapper takes the handler's own. A singleton handler is wrapped once per firewall, as before; a
+  scoped or transient one each time the request's authenticator is built. A scoped handler on a
+  form login or a login link failed the build before.
+- An application's own `success_handler` or `failure_handler` on a JSON login is now answered
+  through the bundle's wrappers, as on every other login. The wrapper answers through a shallow
+  copy of the service. A handler with `set_options` is handed `{}` — no target setting applies
+  to a JSON login — so a handler that replaces its options there loses those its constructor
+  set; and the success handler is handed the firewall's name through `set_firewall_name` when
+  it has one. An attribute the handler rebinds on itself is no longer seen on the service the
+  container holds. An access token's new `success_handler` and `failure_handler` are answered the
+  same way.
+- A configured redirect target must be a path opening with one `/` or an absolute `http(s)` URL;
+  anything else — a relative `dashboard`, a protocol-relative `//host`, `javascript:…`, a
+  character outside ASCII — now fails the build. This covers `default_target_path` and
+  `failure_path` on `FormLoginConfig` and `LoginLinkConfig`, and `default_target_path` on
+  `OidcLoginConfig`. `OidcLoginConfig.failure_path` must be a path of the application's own:
+  a `//host` or a path outside ASCII, which passed before, now fails too, while a `%parameter%`
+  reference, which failed before, now waits for its value. A `%parameter%` reference is weighed
+  once the container resolves it, failing the build. A value read from the environment is weighed
+  when a request first builds the firewall, the whole value included, and one no redirect can
+  carry fails every request through that firewall.
+- New public names: `is_configured_redirect_target` and `FollowLoginHandlerLifetimePass` from
+  `xtr_security.bundle`, and `register_success_handler` and `register_failure_handler` from
+  `xtr_security.factory`, which wrap and register an application's own handlers for a kind of
+  login a library adds, as the built-in logins do.
+
+### xtr-security-http
+
+- `is_same_origin(request, target)` is public, from `xtr_security_http.util`: the rule the
+  family's handlers weigh a redirect target by, for a handler of the application's own. It now
+  also refuses a target carrying a character outside ASCII, and a bracketed host that is no IPv6
+  address: a `_target_path` of either kind, followed before, now gives way to the default.
+- `is_redirect_target(target)` is public, from `xtr_security_http.util`: whether a target can be
+  written into a redirect at all, whatever its origin.
+- With `use_referer`, a failed login keeps the referer only when it is on the request's own
+  origin — the rule a successful one follows it by. A referer of the same host over another
+  scheme was kept before, then never followed.
+
+### xtr-security-two-factor
+
+- A finished sign-in follows the page kept for its return trip only when it is on the request's
+  own origin; a foreign one is removed and the sign-in goes to `default_target_path`.
+- `default_target_path` must be a path opening with one `/` or an absolute `http(s)` URL; any
+  other value fails the build. A value read from the environment is weighed when a request first
+  builds the firewall, and fails every request through it if it is no target.
+- A denial of a pending sign-in is answered by `answer_denied_pending_sign_in`, exported from
+  `xtr_security_two_factor` and `xtr_security_two_factor.firewall`, a listener function filled per
+  call, which builds the firewall's `TwoFactorExceptionListener` for the request; the
+  `<firewall>#two_factor_exception_listener` service is gone. The required handler is reached
+  through an `AuthenticationRequiredHandlerInterface` alias, `<firewall>#two_factor_required_answer`
+  (`required_answer_name(firewall_name)`, public from the listener's module), so an
+  `authentication_required_handler` may now be a service of any lifetime — a scoped one failed
+  the build before. The listener asks for the
+  required handler only for a failure that denies access; the firewall's access listener and the
+  second-step authenticator still take it as built, on every request through the firewall.
+- `TwoFactorExceptionListener` is no longer an `EventSubscriberInterface`: nothing subscribes it,
+  and it has no `get_subscribed_events`. `denies_access(error)`, the check it answers by, is
+  public from its module.
+
+### xtr-security-webauthn
+
+- `WebauthnAuthenticatorConfig` takes `default_target_path` and `always_use_default_target_path`:
+  the `target_path` a sign-in no page was kept for answers, `/` before. `default_target_path` must
+  be a path opening with one `/` or an absolute `http(s)` URL; any other value fails the build,
+  since the page navigates to it. A value read from the environment is weighed when a request
+  first builds the firewall, and fails every request through it if it is no target.
+- The kept page is named only when it is on the request's own origin; a foreign one is removed
+  and the answer names `default_target_path`.
+- `success_answer` and `failure_answer` are answered through the family's wrappers, as every
+  login's handlers are, registered as `<firewall>#webauthn_success_handler` and
+  `<firewall>#webauthn_failure_handler` with the answer's own lifetime: through a shallow copy of
+  the service, the success answer handed `default_target_path` and
+  `always_use_default_target_path` through `set_options` and the firewall's name through
+  `set_firewall_name`, the failure answer handed `{}`. An attribute the answer rebinds on itself
+  is no longer seen on the service the container holds. The page kept for the return trip is
+  left on the session for the success answer to follow — the family's
+  `DefaultAuthenticationSuccessHandler` follows it; before, it was removed before the answer ran.
+
 ## To 7.12
 
 7.12 answers a failure nothing answered inside the request lifecycle, so error pages get the
