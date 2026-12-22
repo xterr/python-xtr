@@ -382,10 +382,15 @@ class OidcLoginConfig:
             )
         path = self.failure_path
         # A failure path is the application's own page: an absolute URL, which
-        # the shared check lets a default target be, is refused here.
+        # the shared check lets a default target be, is refused here — once
+        # there is a value to read, a placeholder having no shape until then.
         if path is not None and (
             not is_configured_redirect_target(path)
-            or (is_redirect_target(path) and not path.startswith("/"))
+            or (
+                not _waits_on_the_environment(path)
+                and is_redirect_target(path)
+                and not path.startswith("/")
+            )
         ):
             raise InvalidConfigurationError(
                 f"The OIDC failure path {path!r} is not a path of the application's own: write "
